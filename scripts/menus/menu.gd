@@ -26,6 +26,7 @@ var story = null
 
 
 func _ready() -> void:
+	_dress_room()
 	var xr := XRServer.find_interface("OpenXR")
 	in_vr = xr != null and xr.is_initialized()
 	if in_vr:
@@ -447,6 +448,29 @@ func _coming_soon_page(what: String) -> Control:
 
 
 # ---------------------------------------------------------------- pieces
+
+## The menu room takes its colors from the theme: a deep navy lobby, a soft
+## floor and a faint accent ring, so the glass panel reads as glass.
+func _dress_room() -> void:
+	var env: Environment = $WorldEnvironment.environment
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = MenuTheme.ROOM_SKY
+	sky_mat.sky_horizon_color = MenuTheme.ROOM_BG
+	sky_mat.ground_horizon_color = MenuTheme.ROOM_BG
+	sky_mat.ground_bottom_color = MenuTheme.ROOM_BG
+	sky_mat.sun_angle_max = 0.0
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	env.sky = sky
+	env.background_mode = Environment.BG_SKY
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = MenuTheme.ROOM_FLOOR.lightened(0.5)
+	var floor_mat := ($Floor.mesh as PlaneMesh).material as StandardMaterial3D
+	floor_mat.albedo_color = MenuTheme.ROOM_FLOOR
+	var ring_mat := ($StandRing.mesh as TorusMesh).material as StandardMaterial3D
+	ring_mat.albedo_color = MenuTheme.ROOM_RING
+	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
 ## A page with a Back button (to `back_to`) and a heading.
 func _page_column(heading: String, back_to: String) -> VBoxContainer:
