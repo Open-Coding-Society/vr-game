@@ -10,14 +10,19 @@ extends Node3D
 @export var size := Vector2(1.6, 1.0)
 ## Pixels per meter for the UI; 1000 means a 1.6 m screen is 1600 px wide.
 @export var pixels_per_meter := 1000
-## Draw the frosted-glass panel behind the UI (Phase 6). Off, the UI floats
-## on its own, as a screen with its own background would.
+## Draw the UI on a frosted-glass panel (Phase 6). Off, the UI floats on its
+## own, as a screen with its own background would.
 @export var glass := true
 
 const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
 const GlassShader := preload("res://scripts/ui/glass_panel.gdshader")
+const SolidShader := preload("res://scripts/ui/glass_panel_solid.gdshader")
 
-## The glass panel behind the UI (null with `glass` off).
+## Every glass screen is in this group, so the solid switch reaches them all.
+const GROUP := &"menu_glass_screens"
+
+## The quad the screen is drawn on: with `glass`, the glass panel and the UI
+## in one shader (null before _ready).
 var glass_mesh: MeshInstance3D
 
 var viewport: SubViewport
@@ -45,31 +50,24 @@ func _ready() -> void:
 
 	var quad := QuadMesh.new()
 	quad.size = size
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.albedo_texture = viewport.get_texture()
-	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var mesh := MeshInstance3D.new()
 	mesh.name = "Screen"
 	mesh.mesh = quad
-	mesh.material_override = material
-	add_child(mesh)
-
 	if glass:
-		glass_mesh = MeshInstance3D.new()
-		glass_mesh.name = "Glass"
-		var glass_quad := QuadMesh.new()
-		glass_quad.size = size
-		glass_mesh.mesh = glass_quad
-		glass_mesh.position = Vector3(0, 0, -0.002)
+		# One quad, one shader: the glass and the UI on it.
 		var glass_material := ShaderMaterial.new()
-		glass_material.shader = GlassShader
-		glass_mesh.material_override = glass_material
-		# Drawn before the UI quad in front of it.
-		glass_material.render_priority = -1
-		add_child(glass_mesh)
-		refresh_glass()
+		mesh.material_override = glass_material
+		glass_mesh = mesh
+		add_to_group(GROUP)
+	else:
+		var material := StandardMaterial3D.new()
+		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.albedo_texture = viewport.get_texture()
+		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		mesh.material_override = material
+	add_child(mesh)
+	refresh_glass()
 
 	body = StaticBody3D.new()
 	body.name = "Body"
@@ -82,18 +80,27 @@ func _ready() -> void:
 	add_child(body)
 
 
-## Gives the glass the theme's current values: see-through, or solid with
-## the fallback switch (MenuTheme.solid) on. Call it after changing the switch.
+## Gives the glass the theme's current values: see-through, or the solid
+## fallback (MenuTheme.solid), which is a separate opaque shader so it really
+## costs less. MenuTheme.set_solid() calls this on every open screen.
 func refresh_glass() -> void:
 	if glass_mesh == null:
 		return
 	var m: ShaderMaterial = glass_mesh.material_override
+	m.shader = SolidShader if MenuTheme.solid else GlassShader
+	var ppm := float(pixels_per_meter)
+	m.set_shader_parameter("ui", viewport.get_texture())
 	m.set_shader_parameter("tint", MenuTheme.glass_color())
 	m.set_shader_parameter("rim", MenuTheme.RIM)
 	m.set_shader_parameter("size_m", size)
-	m.set_shader_parameter("radius_m", MenuTheme.RADIUS_LG / float(pixels_per_meter))
-	m.set_shader_parameter("rim_m", MenuTheme.BORDER_WIDTH * 1.5 / float(pixels_per_meter))
+	m.set_shader_parameter("radius_m", MenuTheme.RADIUS_LG / ppm)
+	m.set_shader_parameter("rim_m", MenuTheme.RIM_WIDTH / ppm)
+	m.set_shader_parameter("inset_m", MenuTheme.GLASS_INSET / ppm)
 	m.set_shader_parameter("grain", 0.0 if MenuTheme.solid else MenuTheme.GLASS_GRAIN)
+	m.set_shader_parameter("grain_cell_m", MenuTheme.GLASS_GRAIN_CELL)
+	m.set_shader_parameter("sheen", 0.0 if MenuTheme.solid else MenuTheme.GLASS_SHEEN)
+	m.set_shader_parameter("rim_top", MenuTheme.RIM_TOP)
+	m.set_shader_parameter("rim_bottom", MenuTheme.RIM_BOTTOM)
 
 
 ## The UI pixel under a point on the screen (world space), or (-1, -1) when the

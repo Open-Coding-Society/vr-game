@@ -463,19 +463,11 @@ func _coming_soon_page(what: String) -> Control:
 ## floor and a faint accent ring, so the glass panel reads as glass.
 func _dress_room() -> void:
 	var env: Environment = $WorldEnvironment.environment
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = MenuTheme.ROOM_SKY
-	sky_mat.sky_horizon_color = MenuTheme.ROOM_BG
-	sky_mat.ground_horizon_color = MenuTheme.ROOM_BG
-	sky_mat.ground_bottom_color = MenuTheme.ROOM_BG
-	sky_mat.sun_angle_max = 0.0
-	var sky := Sky.new()
-	sky.sky_material = sky_mat
-	sky.radiance_size = Sky.RADIANCE_SIZE_32
-	env.sky = sky
-	env.background_mode = Environment.BG_SKY
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = MenuTheme.ROOM_BG
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = MenuTheme.ROOM_FLOOR.lightened(0.5)
+	env.ambient_light_color = MenuTheme.ROOM_AMBIENT
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	var floor_mat := ($Floor.mesh as PlaneMesh).material as StandardMaterial3D
 	floor_mat.albedo_color = MenuTheme.ROOM_FLOOR
 	var ring_mat := ($StandRing.mesh as TorusMesh).material as StandardMaterial3D

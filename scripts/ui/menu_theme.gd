@@ -11,8 +11,18 @@ extends RefCounted
 ## grain, and a thin light rim (scripts/ui/menu_screen_3d.gd draws it).
 const GLASS_TINT := Color("#141B2A")
 const GLASS_ALPHA := 0.8
+## The frost: how strong, and how big its soft cells are (meters).
 const GLASS_GRAIN := 0.015
+const GLASS_GRAIN_CELL := 0.004
+## A faint sheen toward the panel's top, added to its brightness.
+const GLASS_SHEEN := 0.06
 const RIM := Color(1, 1, 1, 0.16)
+## The rim's width and how far the panel's edge sits inside its quad, so the
+## edge is anti-aliased (pixels); the rim is brighter along the top.
+const RIM_WIDTH := 3.0
+const GLASS_INSET := 2.0
+const RIM_TOP := 1.9
+const RIM_BOTTOM := 0.5
 
 ## The panel as it looks when solid (and what text sits on): the glass with
 ## the room fully hidden.
@@ -64,8 +74,8 @@ const DONE_SOFT := Color(0.435, 0.827, 0.604, 0.16)
 ## The menu room behind the panels: a deep navy lobby, lighter overhead, a
 ## soft floor and a faint accent ring.
 const ROOM_BG := Color("#0E1420")
-const ROOM_SKY := Color("#2A3A55")
 const ROOM_FLOOR := Color("#1F2838")
+const ROOM_AMBIENT := Color("#5A6680")
 const ROOM_RING := Color(0.498, 0.698, 1.0, 0.35)
 
 # ---------------------------------------------------------------- sizes
@@ -133,6 +143,14 @@ const IMAGE_DIR := "res://ui/images/"
 ## The glass's color now: see-through, or solid with the fallback on.
 static func glass_color() -> Color:
 	return PANEL if solid else Color(GLASS_TINT, GLASS_ALPHA)
+
+
+## Turns the solid fallback on or off and updates every glass screen that's
+## open (menu_screen_3d.gd puts them in a group).
+static func set_solid(on: bool, tree: SceneTree) -> void:
+	solid = on
+	if tree:
+		tree.call_group(&"menu_glass_screens", "refresh_glass")
 
 
 ## How long a motion lasts, or 0 with Reduce motion on.

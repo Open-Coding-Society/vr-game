@@ -180,21 +180,22 @@ func _test_theme_switches() -> void:
 	check("otherwise motions are short", MenuTheme.motion() > 0.0 and MenuTheme.motion() <= 0.2)
 
 
-## Phase 6, step 3: every menu screen floats on a frosted glass panel.
+## Phase 6, step 3: every menu screen floats on a frosted glass panel, drawn
+## with its UI by one shader on one quad.
 func _test_glass_panel() -> void:
 	var menu := await _menu()
 	var glass: MeshInstance3D = menu.screen.glass_mesh
-	check("the menu screen has a glass panel behind its UI", glass != null and glass.position.z < 0.0
-		and (glass.mesh as QuadMesh).size == menu.screen.size)
+	check("the menu screen is drawn on a glass panel", glass != null and (glass.mesh as QuadMesh).size == menu.screen.size)
 	var m: ShaderMaterial = glass.material_override
-	check("it's see-through, with the theme's tint", (m.get_shader_parameter("tint") as Color).a < 1.0
-		and is_equal_approx((m.get_shader_parameter("tint") as Color).a, MenuTheme.GLASS_ALPHA))
-	MenuTheme.solid = true
-	menu.screen.refresh_glass()
-	check("the solid fallback makes it opaque, with no grain", (m.get_shader_parameter("tint") as Color).a == 1.0
+	check("one shader draws the glass and the UI on it", m.shader == preload("res://scripts/ui/glass_panel.gdshader")
+		and m.get_shader_parameter("ui") == menu.screen.viewport.get_texture())
+	check("it's see-through, with the theme's tint", is_equal_approx((m.get_shader_parameter("tint") as Color).a, MenuTheme.GLASS_ALPHA))
+	MenuTheme.set_solid(true, self)
+	check("the solid fallback switches every open screen to the opaque shader, with no frost",
+		m.shader == preload("res://scripts/ui/glass_panel_solid.gdshader") and (m.get_shader_parameter("tint") as Color).a == 1.0
 		and m.get_shader_parameter("grain") == 0.0)
-	MenuTheme.solid = false
-	menu.screen.refresh_glass()
+	MenuTheme.set_solid(false, self)
+	check("and back", m.shader == preload("res://scripts/ui/glass_panel.gdshader"))
 	check("the page frame is clear, so the glass shows through",
 		menu.screen.ui_root.get_child(0).get_theme_stylebox("panel") is StyleBoxEmpty)
 	check("the menu room takes its colors from the theme",
