@@ -50,7 +50,7 @@ func _tests() -> Array:
 		_test_components_have_every_state, _test_hover_lifts, _test_pages_use_the_theme, _test_tag_keeps_its_size,
 		_test_ray_transform, _test_home_page, _test_login_placeholder,
 		_test_mode_picker, _test_free_play_lists_tasks, _test_free_play_lists_the_new_modes, _test_free_play_cloud_empty,
-		_test_free_play_starts_task, _test_done_task_shows_best, _test_finished_tiles_fit, _test_mission_returns_to_menu,
+		_test_free_play_starts_task, _test_done_task_shows_best, _test_finished_tiles_fit, _test_settings_reduce_motion_and_transparency, _test_mission_returns_to_menu,
 		_test_settings_page, _test_settings_comfort_lowers_the_desk, _test_settings_pointer_hand,
 		_test_back_to_menu_leaves_early, _test_back_to_menu_without_the_menu, _test_back_button_in_every_mission,
 		_test_menu_reopens_return_page, _test_story_map_states, _test_story_act_1_unlocks_in_order,
@@ -506,6 +506,40 @@ func _test_finished_tiles_fit() -> void:
 	for task in first:
 		saves.profile.tasks.erase(task.full_id)
 	menu.queue_free()
+
+
+## Reduce motion and Reduce transparency (MENU_STYLE.md) are in Settings,
+## saved, applied straight away and again when the game starts.
+func _test_settings_reduce_motion_and_transparency() -> void:
+	var saves := root.get_node("SaveService")
+	saves.set_setting("reduce_motion", "off")
+	saves.set_setting("reduce_transparency", "off")
+	var menu := await _menu()
+	menu.show_page("settings")
+	await process_frame
+	var names := ["Setting_reduce_motion_off", "Setting_reduce_motion_on", "Setting_reduce_transparency_off", "Setting_reduce_transparency_on"]
+	check("Settings has Reduce motion and Reduce transparency, each Off or On", names.all(func(n) -> bool: return menu.find_button(n) != null))
+	check("both start off", not MenuTheme.reduce_motion and not MenuTheme.solid)
+	await _click(menu, "Setting_reduce_motion_on")
+	check("Reduce motion on is saved and turns motion off", saves.setting("reduce_motion", "") == "on" and MenuTheme.reduce_motion
+		and MenuTheme.motion() == 0.0)
+	await _click(menu, "Setting_reduce_transparency_on")
+	check("Reduce transparency on is saved and makes the menu solid", saves.setting("reduce_transparency", "") == "on" and MenuTheme.solid
+		and MenuTheme.glass_color().a == 1.0)
+	var glass: ShaderMaterial = menu.screen.glass_mesh.material_override
+	check("the open menu screen switches to the solid shader", glass.shader == preload("res://scripts/ui/glass_panel_solid.gdshader"))
+	menu.queue_free()
+	MenuTheme.reduce_motion = false
+	MenuTheme.set_solid(false, self)
+	var again := await _menu()
+	check("a new start applies the saved choices", MenuTheme.reduce_motion and MenuTheme.solid)
+	again.show_page("settings")
+	await process_frame
+	await _click(again, "Setting_reduce_motion_off")
+	await _click(again, "Setting_reduce_transparency_off")
+	check("turned off again, the glass and motion are back", not MenuTheme.reduce_motion and not MenuTheme.solid
+		and saves.setting("reduce_transparency", "") == "off")
+	again.queue_free()
 
 
 # ---- Phase 5, step 10: Settings ----

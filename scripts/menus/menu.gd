@@ -35,6 +35,7 @@ func _ready() -> void:
 		$XROrigin3D.visible = false
 	pointer.use_vr(in_vr)
 	apply_pointer_hand()
+	apply_look()
 	var manager_for_story := _manager()
 	story = StoryMap.load_from(manager_for_story.registry if manager_for_story else null)
 	for problem in story.errors:
@@ -202,6 +203,12 @@ const SETTINGS := [
 	{"key": "pointer_hand", "title": "Menu pointer", "default": "right",
 		"help": "The controller whose ray points at menus and panels in the headset.",
 		"options": [["right", "Right hand"], ["left", "Left hand"]]},
+	{"key": "reduce_motion", "title": "Reduce motion", "default": "off",
+		"help": "Pages open and buttons react without fading, sliding or growing.",
+		"options": [["off", "Off"], ["on", "On"]]},
+	{"key": "reduce_transparency", "title": "Reduce transparency", "default": "off",
+		"help": "Menu panels are solid instead of see-through glass.",
+		"options": [["off", "Off"], ["on", "On"]]},
 ]
 
 
@@ -227,7 +234,7 @@ func _settings_page() -> Control:
 			b.custom_minimum_size = Vector2(250, 80)
 			row.add_child(b)
 		column.add_child(row)
-	column.add_child(MenuTheme.label("These change how the game feels in the headset; on a laptop they make no difference.",
+	column.add_child(MenuTheme.label("Comfort and Menu pointer only change the game in the headset; the others work on a laptop too.",
 		MenuTheme.SIZE_SMALL, MenuTheme.MUTED))
 	return column
 
@@ -238,7 +245,17 @@ func choose_setting(key: String, value: String) -> void:
 	if saves:
 		saves.set_setting(key, value)
 	apply_pointer_hand()
+	apply_look()
 	show_page("settings")
+
+
+## Applies "Reduce motion" and "Reduce transparency" to the menu theme, which
+## every menu screen and panel builds from (MenuTheme.reduce_motion and the
+## solid fallback, MenuTheme.solid).
+func apply_look() -> void:
+	var saves := get_node_or_null("/root/SaveService")
+	MenuTheme.reduce_motion = saves != null and saves.setting("reduce_motion", "off") == "on"
+	MenuTheme.set_solid(saves != null and saves.setting("reduce_transparency", "off") == "on", get_tree())
 
 
 ## Points the menu with the controller the "pointer_hand" setting names.
