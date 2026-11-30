@@ -11,9 +11,6 @@ const MenuScreen3D := preload("res://scripts/ui/menu_screen_3d.gd")
 const MenuPointer := preload("res://scripts/input/menu_pointer.gd")
 const StoryMap := preload("res://scripts/menus/story_map.gd")
 
-## How many steps of a roadmap sit side by side.
-const ROADMAP_COLUMNS := 4
-
 ## The page on screen ("home", "login", "modes", "coming_soon", ...).
 var page := ""
 ## True when playing in a headset.
@@ -148,8 +145,9 @@ func _home_page() -> Control:
 	column.add_child(login)
 	column.add_child(_button("PlayLocallyButton", MenuTheme.secondary_button("Skip: play locally"),
 		func(): show_page("modes")))
-	column.add_child(_spacer(MenuTheme.SPACE_SM))
-	column.add_child(MenuTheme.label(_how_to_point(), MenuTheme.SIZE_SMALL, MenuTheme.MUTED))
+	if in_vr:
+		column.add_child(_spacer(MenuTheme.SPACE_SM))
+		column.add_child(MenuTheme.label(_how_to_point(), MenuTheme.SIZE_SMALL, MenuTheme.MUTED))
 	row.add_child(column)
 	var hero := MenuTheme.image("home_hero", Vector2(640, 640))
 	hero.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -253,11 +251,12 @@ func apply_pointer_hand() -> void:
 func _free_play_page(category: String) -> Control:
 	var column := _page_column("Free Play", "modes")
 	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 16)
+	tabs.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
 	for tab in [["computer", "Computer"], ["cloud", "Cloud"]]:
-		var look: Button = MenuTheme.primary_button(tab[1]) if tab[0] == category else MenuTheme.secondary_button(tab[1])
+		var look: Button = MenuTheme.selected_button(tab[1]) if tab[0] == category else MenuTheme.secondary_button(tab[1])
 		var b := _button("Tab" + tab[1], look, func(): show_page("free_play", tab[0]))
-		b.custom_minimum_size = Vector2(240, 80)
+		b.custom_minimum_size = MenuTheme.TAB_SIZE
+		b.add_theme_font_size_override("font_size", MenuTheme.SIZE_LABEL)
 		tabs.add_child(b)
 	column.add_child(tabs)
 	var manager := _manager()
@@ -270,89 +269,86 @@ func _free_play_page(category: String) -> Control:
 		return column
 	var scroll := MenuTheme.scroll()
 	scroll.name = "TaskList"
-	var list := VBoxContainer.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", 18)
+	var grid := GridContainer.new()
+	grid.columns = MenuTheme.TASK_COLUMNS
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", MenuTheme.SPACE_MD)
+	grid.add_theme_constant_override("v_separation", MenuTheme.SPACE_MD)
 	for task in tasks:
-		list.add_child(_task_row(task, "free_play:" + category))
-	scroll.add_child(list)
+		grid.add_child(_task_row(task, "free_play:" + category))
+	scroll.add_child(grid)
 	column.add_child(scroll)
 	return column
 
 
-## One task in a list: image, title, description, tags, and Done/best score or
-## Start. The card is a panel that grows with its text; a clear button on top
-## of it ("Task_<id>") takes the click and draws the accent hover border.
+## One task tile: image, title, chips (topic, difficulty), then ✔ and the best
+## score when it's done, or "Start ›". A clear layer on top ("Task_<id>")
+## makes the whole tile one target, and the tile grows a little while it's
+## pointed at.
 func _task_row(task: Dictionary, return_page: String) -> Control:
 	var card := PanelContainer.new()
 	card.name = "TaskCard_" + task.full_id.replace(".", "_")
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.add_theme_stylebox_override("panel", MenuTheme.box(MenuTheme.CARD, MenuTheme.BORDER, MenuTheme.RADIUS, 20))
-	var inside := HBoxContainer.new()
-	inside.add_theme_constant_override("separation", 28)
-	inside.add_child(MenuTheme.image(task.image, Vector2(230, 150)))
-	var text := VBoxContainer.new()
-	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	text.alignment = BoxContainer.ALIGNMENT_CENTER
-	text.add_theme_constant_override("separation", 8)
-	text.add_child(MenuTheme.label(task.title.strip_edges(), MenuTheme.SIZE_BODY + 4))
+	card.add_theme_stylebox_override("panel", MenuTheme.box(MenuTheme.SURFACE, MenuTheme.BORDER, MenuTheme.RADIUS, MenuTheme.SPACE_MD))
+	var inside := VBoxContainer.new()
+	inside.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
+	inside.add_child(MenuTheme.image(task.image, Vector2(0, MenuTheme.TASK_IMAGE_HEIGHT)))
+	var title := MenuTheme.label(task.title.strip_edges(), MenuTheme.SIZE_BODY)
+	inside.add_child(title)
 	if task.description != "":
-		text.add_child(MenuTheme.label(task.description, MenuTheme.SIZE_SMALL, MenuTheme.MUTED))
-	var tags := HBoxContainer.new()
-	tags.add_theme_constant_override("separation", 10)
+		inside.add_child(MenuTheme.label(task.description, MenuTheme.SIZE_SMALL, MenuTheme.MUTED))
+	var tags := HFlowContainer.new()
+	tags.add_theme_constant_override("h_separation", MenuTheme.SPACE_XS)
+	tags.add_theme_constant_override("v_separation", MenuTheme.SPACE_XS)
 	for t in [task.topic, task.difficulty, "Practice" if task.practice else ""]:
 		if t != "":
 			tags.add_child(MenuTheme.tag(t))
-	text.add_child(tags)
-	inside.add_child(text)
-	var side := VBoxContainer.new()
-	side.alignment = BoxContainer.ALIGNMENT_CENTER
-	side.add_theme_constant_override("separation", 8)
+	inside.add_child(tags)
+	var push := Control.new()
+	push.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	inside.add_child(push)
+	var bottom := HBoxContainer.new()
+	bottom.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
 	var saves := get_node_or_null("/root/SaveService")
 	var progress: Dictionary = saves.task_progress(task.full_id) if saves else {}
 	if not progress.is_empty():
-		var done := MenuTheme.tag("Done", Color(MenuTheme.DONE, 0.14), MenuTheme.DONE)
+		var done := MenuTheme.tag("✔ Done", MenuTheme.DONE_SOFT, MenuTheme.DONE)
 		done.name = "DoneTag"
-		done.size_flags_horizontal = Control.SIZE_SHRINK_END
-		side.add_child(done)
-		side.add_child(_nowrap(MenuTheme.label("Best %d" % progress.best_score, MenuTheme.SIZE_SMALL, MenuTheme.MUTED)))
-	side.add_child(_nowrap(MenuTheme.label("Start  >", MenuTheme.SIZE_BODY, MenuTheme.ACCENT)))
-	inside.add_child(side)
+		bottom.add_child(done)
+		bottom.add_child(_nowrap(MenuTheme.label("Best %d" % progress.best_score, MenuTheme.SIZE_SMALL, MenuTheme.MUTED)))
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom.add_child(gap)
+	bottom.add_child(MenuTheme.link("Start"))
+	inside.add_child(bottom)
 	_ignore_mouse(inside)
 	card.add_child(inside)
-	card.add_child(_click_layer("Task_" + task.full_id.replace(".", "_"),
-		func(): launch_task(task.full_id, return_page, "Free Play")))
+	var layer := MenuTheme.click_layer("Task_" + task.full_id.replace(".", "_"))
+	layer.pressed.connect(func(): launch_task(task.full_id, return_page, "Free Play"))
+	MenuTheme.lift_on_hover(card, layer)
+	card.add_child(layer)
 	return card
-
-
-## A see-through button that covers a card: it takes the click and shows a
-## border in the accent color on hover.
-func _click_layer(button_name: String, on_press: Callable) -> Button:
-	var b := Button.new()
-	b.name = button_name
-	b.focus_mode = Control.FOCUS_NONE
-	var clear := Color(0, 0, 0, 0)
-	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
-	b.add_theme_stylebox_override("hover", MenuTheme.box(clear, MenuTheme.ACCENT))
-	b.add_theme_stylebox_override("pressed", MenuTheme.box(clear, MenuTheme.ACCENT_PRESSED))
-	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.pressed.connect(on_press)
-	return b
 
 
 func _story_page() -> Control:
 	var column := _page_column("Story Mode", "modes")
 	var cards := HBoxContainer.new()
-	cards.add_theme_constant_override("separation", 32)
+	cards.add_theme_constant_override("separation", MenuTheme.SPACE_LG)
 	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	for id in ["irl", "cloud"]:
 		var c: Dictionary = story.chapter(id)
 		if c.is_empty():
 			continue
 		var p: Array = story.progress(id, _is_done)
-		var tags := [] if p[1] > 0 else ["No tasks yet"]
-		var card := _card("Chapter_" + id, "story_" + id, c.title, c.subtitle, tags,
-			func(): show_page("roadmap", id), "%d of %d done" % [p[0], p[1]])
+		var footer := VBoxContainer.new()
+		footer.add_theme_constant_override("separation", MenuTheme.SPACE_XS)
+		if p[1] > 0:
+			footer.add_child(MenuTheme.progress(float(p[0]) / p[1]))
+			footer.add_child(MenuTheme.label("%d of %d done" % [p[0], p[1]], MenuTheme.SIZE_SMALL, MenuTheme.MUTED))
+		else:
+			footer.add_child(MenuTheme.tag("No tasks yet"))
+		var card := MenuTheme.tile("Chapter_" + id, "story_" + id, c.title, c.subtitle, footer, MenuTheme.CARD_IMAGE_HEIGHT)
+		card.pressed.connect(func(): show_page("roadmap", id))
 		cards.add_child(card)
 	var both_done: bool = story.chapter_complete("irl", _is_done) and story.chapter_complete("cloud", _is_done)
 	var bridge := _card("Chapter_bridge", "story_bridge", str(story.bridge.get("title", "Bridge")),
@@ -368,23 +364,25 @@ func _story_page() -> Control:
 func _roadmap_page(chapter_id: String) -> Control:
 	var c: Dictionary = story.chapter(chapter_id)
 	var column := _page_column("Story: " + str(c.get("title", chapter_id)), "story")
-	column.add_child(MenuTheme.label(str(c.get("subtitle", "")), MenuTheme.SIZE_SMALL, MenuTheme.MUTED))
+	column.add_child(MenuTheme.label(str(c.get("subtitle", "")), MenuTheme.SIZE_BODY, MenuTheme.MUTED))
 	var states: Dictionary = story.states(chapter_id, _is_done)
 	var scroll := MenuTheme.scroll()
 	scroll.name = "Roadmap"
 	var acts := VBoxContainer.new()
 	acts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	acts.add_theme_constant_override("separation", 22)
+	acts.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
 	var number := 0
 	for act in c.get("acts", []):
-		acts.add_child(MenuTheme.label(act.title, MenuTheme.SIZE_BODY + 2))
+		if number > 0:
+			acts.add_child(_spacer(MenuTheme.SPACE_MD))
+		acts.add_child(MenuTheme.label(act.title, MenuTheme.SIZE_BODY, MenuTheme.MUTED))
 		# A grid, so the steps share the screen's width evenly and a short last
 		# row still lines up under the one above.
 		var steps := GridContainer.new()
-		steps.columns = ROADMAP_COLUMNS
+		steps.columns = MenuTheme.ROADMAP_COLUMNS
 		steps.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		steps.add_theme_constant_override("h_separation", 20)
-		steps.add_theme_constant_override("v_separation", 20)
+		steps.add_theme_constant_override("h_separation", MenuTheme.SPACE_MD)
+		steps.add_theme_constant_override("v_separation", MenuTheme.SPACE_MD)
 		for task in act.tasks:
 			number += 1
 			steps.add_child(_roadmap_node(chapter_id, task, states[task.id], number))
@@ -394,55 +392,57 @@ func _roadmap_page(chapter_id: String) -> Control:
 	return column
 
 
-## One step on the roadmap. Done and next steps can be played; locked and
-## planned ones can't. Its state is in the "state" meta (for tests).
+## One step on the roadmap. The next step is the accent one; done steps have
+## a green check; locked and planned steps are dimmed. Done and next steps can
+## be played. Its state is in the "state" meta (for tests).
 func _roadmap_node(chapter_id: String, task: Dictionary, state: String, number: int) -> Control:
-	var fill := MenuTheme.CARD
+	var fill := MenuTheme.SURFACE
 	var border := MenuTheme.BORDER
 	var text_color := MenuTheme.TEXT
-	var tag_text := ""
+	var tag: Control
 	match state:
 		StoryMap.DONE:
-			border = MenuTheme.DONE
-			tag_text = "Done"
+			tag = MenuTheme.tag("✔ Done", MenuTheme.DONE_SOFT, MenuTheme.DONE)
 		StoryMap.NEXT:
-			fill = MenuTheme.PRIMARY
+			fill = MenuTheme.ACCENT_SOFT
 			border = MenuTheme.ACCENT
-			text_color = MenuTheme.ON_PRIMARY
-			tag_text = "Play"
+			tag = MenuTheme.link("Play")
 		StoryMap.LOCKED:
+			fill = MenuTheme.LOCKED_SURFACE
 			text_color = MenuTheme.MUTED
-			tag_text = "Locked"
+			tag = MenuTheme.tag("Locked")
 		_:
-			fill = MenuTheme.PANEL
+			fill = MenuTheme.LOCKED_SURFACE
+			border = MenuTheme.CLEAR
 			text_color = MenuTheme.MUTED
-			tag_text = "Planned"
+			tag = MenuTheme.tag("Planned")
 	var node := PanelContainer.new()
 	node.name = "Node_" + task.id.replace(".", "_")
 	node.set_meta("state", state)
-	node.custom_minimum_size = Vector2(262, 150)
+	node.custom_minimum_size = Vector2(0, MenuTheme.ROADMAP_NODE_HEIGHT)
 	node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	node.add_theme_stylebox_override("panel", MenuTheme.box(fill, border, MenuTheme.RADIUS, 18))
+	node.add_theme_stylebox_override("panel", MenuTheme.box(fill, border, MenuTheme.RADIUS, MenuTheme.SPACE_MD))
 	var inside := VBoxContainer.new()
-	inside.add_theme_constant_override("separation", 8)
+	inside.add_theme_constant_override("separation", MenuTheme.SPACE_XS)
 	var top := HBoxContainer.new()
-	top.add_child(_nowrap(MenuTheme.label(str(number), MenuTheme.SIZE_SMALL, MenuTheme.ON_PRIMARY if state == StoryMap.NEXT else MenuTheme.MUTED)))
+	top.add_child(_nowrap(MenuTheme.label(str(number), MenuTheme.SIZE_SMALL, MenuTheme.FAINT)))
 	var push := Control.new()
 	push.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(push)
-	var tag_fill := Color(1, 1, 1, 0.16) if state == StoryMap.NEXT else (Color(MenuTheme.DONE, 0.14) if state == StoryMap.DONE else MenuTheme.CARD_HOVER)
-	var tag_font := MenuTheme.ON_PRIMARY if state == StoryMap.NEXT else (MenuTheme.DONE if state == StoryMap.DONE else MenuTheme.MUTED)
-	top.add_child(MenuTheme.tag(tag_text, tag_fill, tag_font))
+	top.add_child(tag)
 	inside.add_child(top)
-	inside.add_child(MenuTheme.label(task.title, MenuTheme.SIZE_SMALL, text_color))
+	inside.add_child(MenuTheme.label(task.title, MenuTheme.SIZE_LABEL, text_color))
 	_ignore_mouse(inside)
 	node.add_child(inside)
 	if state == StoryMap.DONE or state == StoryMap.NEXT:
-		node.add_child(_click_layer("Play_" + task.id.replace(".", "_"), func():
+		var layer := MenuTheme.click_layer("Play_" + task.id.replace(".", "_"))
+		layer.pressed.connect(func():
 			var saves := get_node_or_null("/root/SaveService")
 			if saves:
 				saves.set_story_current(chapter_id, task.id)
-			launch_task(task.mission, "roadmap:" + chapter_id, "Story Mode")))
+			launch_task(task.mission, "roadmap:" + chapter_id, "Story Mode"))
+		MenuTheme.lift_on_hover(node, layer)
+		node.add_child(layer)
 	return node
 
 
