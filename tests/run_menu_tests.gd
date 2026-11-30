@@ -50,7 +50,7 @@ func _tests() -> Array:
 		_test_components_have_every_state, _test_hover_lifts, _test_pages_use_the_theme, _test_tag_keeps_its_size,
 		_test_ray_transform, _test_home_page, _test_login_placeholder,
 		_test_mode_picker, _test_free_play_lists_tasks, _test_free_play_lists_the_new_modes, _test_free_play_cloud_empty,
-		_test_free_play_starts_task, _test_done_task_shows_best, _test_mission_returns_to_menu,
+		_test_free_play_starts_task, _test_done_task_shows_best, _test_finished_tiles_fit, _test_mission_returns_to_menu,
 		_test_settings_page, _test_settings_comfort_lowers_the_desk, _test_settings_pointer_hand,
 		_test_back_to_menu_leaves_early, _test_back_to_menu_without_the_menu, _test_back_button_in_every_mission,
 		_test_menu_reopens_return_page, _test_story_map_states, _test_story_act_1_unlocks_in_order,
@@ -480,6 +480,31 @@ func _test_done_task_shows_best() -> void:
 	var other: Button = menu.find_button("Task_build_computer_add_capacity")
 	check("a finished task is marked Done", row != null and row.get_parent().find_child("DoneTag", true, false) != null)
 	check("an unfinished task isn't", other != null and other.get_parent().find_child("DoneTag", true, false) == null)
+	menu.queue_free()
+
+
+## Three finished tiles side by side (Done, the best score and Start) still
+## fit across the page, so no column is pushed off its right edge.
+func _test_finished_tiles_fit() -> void:
+	var saves := root.get_node("SaveService")
+	var manager := root.get_node("TrainingManager")
+	var first: Array = manager.registry.missions_in("computer").slice(0, 3)
+	for task in first:
+		saves.record_task_result(task.full_id, 100, 30, 1)
+	var menu := await _menu()
+	menu.show_page("free_play", "computer")
+	await process_frame
+	await process_frame
+	var scroll := menu.screen.ui_root.find_child("TaskList", true, false) as ScrollContainer
+	var grid := scroll.get_child(0) as Control
+	var right_edge := scroll.get_global_rect().end.x
+	check("a row of three finished tiles fits on the screen",
+		right_edge <= menu.screen.ui_root.size.x and grid.size.x <= scroll.size.x, "list ends at %s of %s" % [right_edge, menu.screen.ui_root.size.x])
+	var card: Node = menu.screen.ui_root.find_child("TaskCard_" + first[0].full_id.replace(".", "_"), true, false)
+	var best := card.find_child("BestScore", true, false) as Label if card else null
+	check("a finished tile shows its best score on a line of its own", best != null and best.text == "Best score 100")
+	for task in first:
+		saves.profile.tasks.erase(task.full_id)
 	menu.queue_free()
 
 
