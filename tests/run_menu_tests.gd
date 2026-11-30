@@ -50,7 +50,7 @@ func _tests() -> Array:
 		_test_components_have_every_state, _test_hover_lifts, _test_pages_use_the_theme, _test_tag_keeps_its_size,
 		_test_ray_transform, _test_home_page, _test_login_placeholder,
 		_test_mode_picker, _test_free_play_lists_tasks, _test_free_play_lists_the_new_modes, _test_free_play_cloud_empty,
-		_test_free_play_starts_task, _test_done_task_shows_best, _test_finished_tiles_fit, _test_settings_reduce_motion_and_transparency, _test_mission_returns_to_menu,
+		_test_free_play_starts_task, _test_done_task_shows_best, _test_finished_tiles_fit, _test_settings_reduce_motion_and_transparency, _test_page_opens_with_motion, _test_mission_returns_to_menu,
 		_test_settings_page, _test_settings_comfort_lowers_the_desk, _test_settings_pointer_hand,
 		_test_back_to_menu_leaves_early, _test_back_to_menu_without_the_menu, _test_back_button_in_every_mission,
 		_test_menu_reopens_return_page, _test_story_map_states, _test_story_act_1_unlocks_in_order,
@@ -540,6 +540,29 @@ func _test_settings_reduce_motion_and_transparency() -> void:
 	check("turned off again, the glass and motion are back", not MenuTheme.reduce_motion and not MenuTheme.solid
 		and saves.setting("reduce_transparency", "") == "off")
 	again.queue_free()
+
+
+## A page fades in and rises into place as it opens (about 180 ms), and with
+## Reduce motion on it's simply there.
+func _test_page_opens_with_motion() -> void:
+	MenuTheme.reduce_motion = false
+	var menu := await _menu()
+	menu.show_page("modes")
+	var frame := menu.screen.ui_root.find_child("Page_modes", false, false) as Control
+	check("an opening page starts faded and a little low", frame != null and frame.modulate.a < 0.5 and frame.offset_top > 0.0,
+		[frame.modulate.a, frame.offset_top] if frame else null)
+	var waited := 0.0
+	while waited < MenuTheme.MOTION + 0.15:
+		await process_frame
+		waited += menu.get_process_delta_time()
+	check("and settles in place, fully shown", is_equal_approx(frame.modulate.a, 1.0) and is_zero_approx(frame.offset_top)
+		and is_zero_approx(frame.offset_bottom), [frame.modulate.a, frame.offset_top])
+	MenuTheme.reduce_motion = true
+	menu.show_page("story")
+	var still := menu.screen.ui_root.find_child("Page_story", false, false) as Control
+	check("with Reduce motion on a page just appears", still != null and still.modulate.a == 1.0 and still.offset_top == 0.0)
+	MenuTheme.reduce_motion = false
+	menu.queue_free()
 
 
 # ---- Phase 5, step 10: Settings ----

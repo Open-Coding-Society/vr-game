@@ -90,6 +90,7 @@ func show_page(name: String, arg := "") -> void:
 	else:
 		frame.add_child(content)
 	screen.ui_root.add_child(frame)
+	MenuTheme.page_enter(frame)
 
 
 ## Starts a mission from the menu. When it ends, the game comes back here and

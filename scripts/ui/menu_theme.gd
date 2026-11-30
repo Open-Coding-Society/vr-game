@@ -301,6 +301,21 @@ static func quiet_button(text: String) -> Button:
 	return b
 
 
+## Brings a page in as it opens: it fades in and rises PAGE_SLIDE pixels into
+## place over MOTION. With Reduce motion on it's simply there.
+static func page_enter(c: Control) -> void:
+	var seconds := motion()
+	if seconds <= 0.0 or not c.is_inside_tree():
+		return
+	c.modulate.a = 0.0
+	c.offset_top += PAGE_SLIDE
+	c.offset_bottom += PAGE_SLIDE
+	var t := c.create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	t.tween_property(c, "modulate:a", 1.0, seconds)
+	t.tween_property(c, "offset_top", c.offset_top - PAGE_SLIDE, seconds)
+	t.tween_property(c, "offset_bottom", c.offset_bottom - PAGE_SLIDE, seconds)
+
+
 ## Makes a control grow slightly while it's pointed at (HOVER_SCALE), the way
 ## Quest menus lift what the ray is on. Nothing moves with Reduce motion on;
 ## the lighter hover color still shows.
