@@ -79,4 +79,12 @@ The menus at the start of Phase 6 (`docs/phase6/before/`):
 | ![Free Play](phase6/before/free_play_computer.png) | ![Story Mode](phase6/before/story.png) |
 | ![Story: IRL](phase6/before/roadmap_irl.png) | ![Settings](phase6/before/settings.png) |
 
-The "after" screenshots are in `docs/phase6/after/`.
+## After
+
+The same pages with the Phase 6 look (`docs/phase6/after/`, made with `tools/screenshot_menus.gd -- out=build/after_raw`, room view, scaled to 960 × 540):
+
+| | |
+|---|---|
+| ![Home](phase6/after/home.png) | ![Mode picker](phase6/after/modes.png) |
+| ![Free Play](phase6/after/free_play_computer.png) | ![Story Mode](phase6/after/story.png) |
+| ![Story: IRL](phase6/after/roadmap_irl.png) | ![Settings](phase6/after/settings.png) |
