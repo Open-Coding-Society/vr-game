@@ -281,8 +281,8 @@ func _free_play_page(category: String) -> Control:
 	return column
 
 
-## One task tile: image, title, chips (topic, difficulty), then ✔ and the best
-## score when it's done, or "Start ›". A clear layer on top ("Task_<id>")
+## One task tile: image, title, chips (topic, difficulty), the best score
+## when it's done, then ✔ Done and "Start ›". A clear layer on top ("Task_<id>")
 ## makes the whole tile one target, and the tile grows a little while it's
 ## pointed at.
 func _task_row(task: Dictionary, return_page: String) -> Control:
@@ -307,15 +307,20 @@ func _task_row(task: Dictionary, return_page: String) -> Control:
 	var push := Control.new()
 	push.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	inside.add_child(push)
-	var bottom := HBoxContainer.new()
-	bottom.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
+	# The best score has a line of its own, so the bottom row stays narrow
+	# enough for three finished tiles to sit side by side.
 	var saves := get_node_or_null("/root/SaveService")
 	var progress: Dictionary = saves.task_progress(task.full_id) if saves else {}
+	if not progress.is_empty():
+		var best := MenuTheme.label("Best score %d" % progress.best_score, MenuTheme.SIZE_SMALL, MenuTheme.MUTED)
+		best.name = "BestScore"
+		inside.add_child(best)
+	var bottom := HBoxContainer.new()
+	bottom.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
 	if not progress.is_empty():
 		var done := MenuTheme.tag("✔ Done", MenuTheme.DONE_SOFT, MenuTheme.DONE)
 		done.name = "DoneTag"
 		bottom.add_child(done)
-		bottom.add_child(_nowrap(MenuTheme.label("Best %d" % progress.best_score, MenuTheme.SIZE_SMALL, MenuTheme.MUTED)))
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(gap)
