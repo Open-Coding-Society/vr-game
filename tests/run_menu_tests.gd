@@ -46,7 +46,7 @@ const BUILD_NETWORK := ["build_network.connect_two", "build_network.switch", "bu
 
 func _tests() -> Array:
 	return [_test_screen_pixels, _test_pointer_clicks_button, _test_pointer_misses_off_screen,
-		_test_theme_placeholder_image, _test_theme_text_is_readable, _test_tag_keeps_its_size,
+		_test_theme_placeholder_image, _test_theme_text_is_readable, _test_theme_switches, _test_tag_keeps_its_size,
 		_test_ray_transform, _test_home_page, _test_login_placeholder,
 		_test_mode_picker, _test_free_play_lists_tasks, _test_free_play_lists_the_new_modes, _test_free_play_cloud_empty,
 		_test_free_play_starts_task, _test_done_task_shows_best, _test_mission_returns_to_menu,
@@ -141,8 +141,8 @@ static func _luminance(c: Color) -> float:
 	return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
 
 
-## The light theme only works if every kind of text stands out from what it
-## sits on: a pale accent or a pale grey on white is the easy mistake.
+## The theme only works if every kind of text stands out from what it sits
+## on: a soft gray or the accent on a raised glass card is the easy mistake.
 func _test_theme_text_is_readable() -> void:
 	var pairs := [
 		["text on the screen", MenuTheme.TEXT, MenuTheme.PANEL],
@@ -155,10 +155,26 @@ func _test_theme_text_is_readable() -> void:
 		["text on the main button", MenuTheme.ON_PRIMARY, MenuTheme.PRIMARY],
 		["text on the main button when pointed at", MenuTheme.ON_PRIMARY, MenuTheme.PRIMARY_HOVER],
 		["the Done word on a card", MenuTheme.DONE, MenuTheme.CARD],
+		["text on a card that's pointed at", MenuTheme.TEXT, MenuTheme.CARD_HOVER],
+		["quiet text on a locked step", MenuTheme.MUTED, MenuTheme.LOCKED],
+		["accent text on a pointed-at card", MenuTheme.ACCENT, MenuTheme.CARD_HOVER],
 	]
 	for pair in pairs:
 		var ratio := _contrast(pair[1], pair[2])
 		check("%s is readable" % pair[0], ratio >= 4.5, "contrast %.2f" % ratio)
+
+
+## Phase 6: the two switches the look depends on.
+func _test_theme_switches() -> void:
+	MenuTheme.solid = false
+	check("the glass is see-through by default", MenuTheme.glass_color().a < 1.0, MenuTheme.glass_color())
+	MenuTheme.solid = true
+	check("the solid fallback makes it fully solid", MenuTheme.glass_color() == MenuTheme.PANEL and MenuTheme.glass_color().a == 1.0)
+	MenuTheme.solid = false
+	MenuTheme.reduce_motion = true
+	check("Reduce motion makes every motion instant", MenuTheme.motion() == 0.0 and MenuTheme.motion(MenuTheme.MOTION_FAST) == 0.0)
+	MenuTheme.reduce_motion = false
+	check("otherwise motions are short", MenuTheme.motion() > 0.0 and MenuTheme.motion() <= 0.2)
 
 
 ## A tag in a column or a tall row used to be stretched to the container's size.

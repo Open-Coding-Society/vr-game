@@ -1,57 +1,136 @@
 extends RefCounted
-## The menus' look: warm white panels and white cards on cream, charcoal text,
-## and one bronze accent. Rounded corners and thin borders, no gradients or
-## shadows. Every menu builds its controls through these helpers, so the style
-## lives in one place.
+## The menus' look (Phase 6, docs/MENU_STYLE.md): dark frosted-glass panels
+## floating in the room, white and soft-gray text, one calm azure accent, pill
+## buttons and big image tiles. Every color, size, corner, spacing, glass and
+## motion value lives here; pages and panels build their controls through
+## these helpers, so the style lives in one place.
 
-const BG := Color("#EDE6D9")
-const PANEL := Color("#FAF6EE")
-const CARD := Color("#FFFFFF")
-const CARD_HOVER := Color("#F6EFE2")
-const BORDER := Color("#E0D6C4")
-const TEXT := Color("#26231F")
-const MUTED := Color("#6B645A")
-## The accent: links such as "Start >", the border of whatever is pointed at.
-const ACCENT := Color("#8C6A3A")
-const ACCENT_HOVER := Color("#9E7B49")
-const ACCENT_PRESSED := Color("#735629")
-## The fill of the main button on a screen and of the selected tab or step, and
-## the text that goes on it.
-const PRIMARY := Color("#26231F")
-const PRIMARY_HOVER := Color("#3B362F")
-const PRIMARY_PRESSED := Color("#15130F")
-const ON_PRIMARY := Color("#FBF7EF")
-const LOCKED := Color("#D8CFBF")
-const DONE := Color("#2F7D4F")
+# ---------------------------------------------------------------- color
 
-const RADIUS := 20
+## The glass: a dark tint the room shows faintly through, a fine frosted
+## grain, and a thin light rim (scripts/ui/menu_screen_3d.gd draws it).
+const GLASS_TINT := Color("#161C28")
+const GLASS_ALPHA := 0.82
+const GLASS_GRAIN := 0.04
+const RIM := Color(1, 1, 1, 0.16)
+
+## The panel as it looks when solid (and what text sits on): the glass with
+## the room fully hidden.
+const PANEL := Color("#1A2130")
+## Raised surfaces on the glass: cards, tiles, normal buttons.
+const CARD := Color("#232B3B")
+const CARD_HOVER := Color("#2C3647")
+const CARD_PRESSED := Color("#364154")
+## A step or tile that can't be used yet.
+const LOCKED := Color("#1E2533")
+## Thin edges: card borders, the rail's divider.
+const BORDER := Color(1, 1, 1, 0.10)
+## The screen behind the panels inside a scroll bar's track.
+const BG := Color(1, 1, 1, 0.04)
+
+const TEXT := Color("#F3F5F8")
+## Secondary text: descriptions, captions.
+const MUTED := Color("#A9B1BF")
+## Decoration only (numbers on locked steps), never text you must read.
+const FAINT := Color("#6E7787")
+
+## The one accent: what's selected, what's next, what's pointed at.
+const ACCENT := Color("#7FB2FF")
+const ACCENT_HOVER := Color("#9AC3FF")
+const ACCENT_PRESSED := Color("#6399EA")
+## The accent as a soft fill (a selected rail item, the next roadmap step).
+const ACCENT_SOFT := Color(0.498, 0.698, 1.0, 0.16)
+
+## The main button on a screen: a light pill with dark text.
+const PRIMARY := Color("#F3F5F8")
+const PRIMARY_HOVER := Color("#FFFFFF")
+const PRIMARY_PRESSED := Color("#DCE1E8")
+const ON_PRIMARY := Color("#121722")
+
+## Done, and only done.
+const DONE := Color("#6FD39A")
+const DONE_SOFT := Color(0.435, 0.827, 0.604, 0.16)
+
+## The menu room behind the panels.
+const ROOM_BG := Color("#0E1420")
+const ROOM_FLOOR := Color("#1A2232")
+const ROOM_RING := Color(0.498, 0.698, 1.0, 0.35)
+
+# ---------------------------------------------------------------- sizes
+
+## Type, in pixels on a menu screen (1000 px per meter).
+const SIZE_DISPLAY := 88
+const SIZE_TITLE := 60
+const SIZE_HEADING := 44
+const SIZE_BODY := 32
+const SIZE_SMALL := 26
+const SIZE_CAPTION := 22
+
+const SPACE_XS := 8
+const SPACE_SM := 12
+const SPACE_MD := 20
+const SPACE_LG := 32
+const SPACE_XL := 48
+
+const RADIUS_SM := 14
+const RADIUS := 22
+const RADIUS_LG := 36
+const RADIUS_PILL := 999
 const BORDER_WIDTH := 2
 
-const SIZE_TITLE := 72
-const SIZE_HEADING := 48
-const SIZE_BODY := 34
-const SIZE_SMALL := 28
+## Button heights: normal, and the compact kind in rows.
+const BUTTON_HEIGHT := 84
+const BUTTON_HEIGHT_SMALL := 64
+
+# ---------------------------------------------------------------- motion
+
+const MOTION_FAST := 0.12
+const MOTION := 0.18
+## How much a pointed-at button or tile grows, and how far a page slides in.
+const HOVER_SCALE := 1.035
+const PAGE_SLIDE := 14.0
+
+# ---------------------------------------------------------------- switches
+
+## The solid fallback: every glass panel is drawn fully solid, with no room
+## showing through (for the Quest if the VR test shows the see-through
+## panels cost too much). "Reduce transparency" in Settings sets it too.
+static var solid := false
+## "Reduce motion" in Settings: no fades, slides or hover growth.
+static var reduce_motion := false
 
 ## Where finished menu images go. Until a file is there, a placeholder shows.
 ## The list of images is in docs/IMAGES_NEEDED.md.
 const IMAGE_DIR := "res://ui/images/"
 
 
-static func box(fill: Color, border := BORDER, radius := RADIUS, margin := 32) -> StyleBoxFlat:
+## The glass's color now: see-through, or solid with the fallback on.
+static func glass_color() -> Color:
+	return PANEL if solid else Color(GLASS_TINT, GLASS_ALPHA)
+
+
+## How long a motion lasts, or 0 with Reduce motion on.
+static func motion(seconds := MOTION) -> float:
+	return 0.0 if reduce_motion else seconds
+
+
+# ---------------------------------------------------------------- pieces
+
+static func box(fill: Color, border := BORDER, radius := RADIUS, margin := SPACE_LG) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = fill
 	s.border_color = border
-	s.set_border_width_all(BORDER_WIDTH)
+	s.set_border_width_all(BORDER_WIDTH if border.a > 0.0 else 0)
 	s.set_corner_radius_all(radius)
 	s.set_content_margin_all(margin)
 	s.anti_aliasing = true
 	return s
 
 
-## A screen's background panel.
+## A screen's page frame: the panel's surface with its inner margin.
 static func panel() -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", box(PANEL, BORDER, RADIUS + 8, 48))
+	p.add_theme_stylebox_override("panel", box(PANEL, RIM, RADIUS_LG, SPACE_XL))
 	return p
 
 
@@ -64,36 +143,36 @@ static func label(text: String, size := SIZE_BODY, color := TEXT) -> Label:
 	return l
 
 
-## A filled charcoal button for the main action on a screen.
+## A light pill for the main action on a screen.
 static func primary_button(text: String) -> Button:
-	return _button(text, PRIMARY, PRIMARY, PRIMARY_HOVER, PRIMARY_PRESSED, ON_PRIMARY)
+	return _button(text, PRIMARY, PRIMARY_HOVER, PRIMARY_PRESSED, ON_PRIMARY, Color(0, 0, 0, 0))
 
 
-## A white outlined button for every other action.
+## A glass pill for every other action.
 static func secondary_button(text: String) -> Button:
-	return _button(text, CARD, BORDER, CARD_HOVER, CARD_HOVER, TEXT)
+	return _button(text, CARD, CARD_HOVER, CARD_PRESSED, TEXT, BORDER)
 
 
-static func _button(text: String, fill: Color, border: Color, hover: Color, pressed: Color, font: Color) -> Button:
+static func _button(text: String, fill: Color, hover: Color, pressed: Color, font: Color, border: Color) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", SIZE_BODY)
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(state, font)
-	b.add_theme_color_override("font_disabled_color", MUTED)
-	b.add_theme_stylebox_override("normal", box(fill, border, RADIUS, 24))
-	b.add_theme_stylebox_override("hover", box(hover, ACCENT if border == BORDER else border, RADIUS, 24))
-	b.add_theme_stylebox_override("pressed", box(pressed, ACCENT, RADIUS, 24))
-	b.add_theme_stylebox_override("disabled", box(CARD, BORDER, RADIUS, 24))
+	b.add_theme_color_override("font_disabled_color", FAINT)
+	b.add_theme_stylebox_override("normal", box(fill, border, RADIUS_PILL, SPACE_LG))
+	b.add_theme_stylebox_override("hover", box(hover, border, RADIUS_PILL, SPACE_LG))
+	b.add_theme_stylebox_override("pressed", box(pressed, border, RADIUS_PILL, SPACE_LG))
+	b.add_theme_stylebox_override("disabled", box(LOCKED, Color(0, 0, 0, 0), RADIUS_PILL, SPACE_LG))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.custom_minimum_size = Vector2(0, 88)
+	b.custom_minimum_size = Vector2(0, BUTTON_HEIGHT)
 	return b
 
 
 ## A menu image by name (e.g. "mode_free_play"), sized `size` pixels. Shows
-## res://ui/images/<name>.png when it exists, otherwise a flat placeholder
-## with the image's name, so it's clear which image goes there.
+## res://ui/images/<name>.png when it exists, otherwise a placeholder with the
+## image's name, so it's clear which image goes there.
 static func image(name: String, size: Vector2) -> Control:
 	var path := IMAGE_DIR + name + ".png"
 	if ResourceLoader.exists(path):
@@ -103,7 +182,7 @@ static func image(name: String, size: Vector2) -> Control:
 		frame.name = "Image_" + name
 		frame.custom_minimum_size = size
 		frame.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
-		frame.add_theme_stylebox_override("panel", box(Color.WHITE, Color.WHITE, RADIUS - 6, 0))
+		frame.add_theme_stylebox_override("panel", box(Color.WHITE, Color(0, 0, 0, 0), RADIUS - 6, 0))
 		var t := TextureRect.new()
 		t.texture = load(path)
 		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -113,9 +192,9 @@ static func image(name: String, size: Vector2) -> Control:
 	var p := PanelContainer.new()
 	p.name = "Placeholder_" + name
 	p.custom_minimum_size = size
-	p.add_theme_stylebox_override("panel", box(CARD_HOVER, BORDER, RADIUS - 6, 12))
+	p.add_theme_stylebox_override("panel", box(LOCKED, BORDER, RADIUS - 6, SPACE_SM))
 	# Small placeholders get smaller text, so the image's name fits.
-	var l := label("image: " + name, SIZE_SMALL if size.x == 0 or size.x >= 400 else SIZE_SMALL - 10, MUTED)
+	var l := label("image: " + name, SIZE_SMALL if size.x == 0 or size.x >= 400 else SIZE_CAPTION, FAINT)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	p.add_child(l)
@@ -126,31 +205,29 @@ static func image(name: String, size: Vector2) -> Control:
 ## text: a row or column it sits in can't stretch it into a wide or tall blob.
 static func tag(text: String, fill := CARD_HOVER, font := MUTED) -> PanelContainer:
 	var p := PanelContainer.new()
-	var pill := box(fill, fill, 999, 0)
-	# No border: over a see-through fill it would show as a darker ring
-	pill.set_border_width_all(0)
-	pill.content_margin_left = 20
-	pill.content_margin_right = 20
+	var pill := box(fill, Color(0, 0, 0, 0), RADIUS_PILL, 0)
+	pill.content_margin_left = SPACE_MD
+	pill.content_margin_right = SPACE_MD
 	pill.content_margin_top = 6
 	pill.content_margin_bottom = 6
 	p.add_theme_stylebox_override("panel", pill)
 	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var l := label(text, SIZE_SMALL - 4, font)
+	var l := label(text, SIZE_CAPTION, font)
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	p.add_child(l)
 	return p
 
 
-## A vertical scroll area with a slim flat scrollbar.
+## A vertical scroll area with a slim, quiet scrollbar.
 static func scroll() -> ScrollContainer:
 	var s := ScrollContainer.new()
 	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	s.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var bar := s.get_v_scroll_bar()
-	bar.add_theme_stylebox_override("scroll", box(BG, BG, 999, 6))
-	bar.add_theme_stylebox_override("grabber", box(BORDER, BORDER, 999, 6))
-	bar.add_theme_stylebox_override("grabber_highlight", box(MUTED, MUTED, 999, 6))
-	bar.add_theme_stylebox_override("grabber_pressed", box(ACCENT, ACCENT, 999, 6))
+	bar.add_theme_stylebox_override("scroll", box(BG, Color(0, 0, 0, 0), RADIUS_PILL, 6))
+	bar.add_theme_stylebox_override("grabber", box(CARD_HOVER, Color(0, 0, 0, 0), RADIUS_PILL, 6))
+	bar.add_theme_stylebox_override("grabber_highlight", box(MUTED, Color(0, 0, 0, 0), RADIUS_PILL, 6))
+	bar.add_theme_stylebox_override("grabber_pressed", box(ACCENT, Color(0, 0, 0, 0), RADIUS_PILL, 6))
 	return s
