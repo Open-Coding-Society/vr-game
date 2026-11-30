@@ -81,7 +81,16 @@ func show_page(name: String, arg := "") -> void:
 	var frame := MenuTheme.panel()
 	frame.name = "Page_" + name
 	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	frame.add_child(content)
+	if RAIL_SECTION.has(name):
+		# Every page after the welcome screen: the nav rail, then the page.
+		var body := HBoxContainer.new()
+		body.add_theme_constant_override("separation", MenuTheme.SPACE_XL)
+		body.add_child(_rail(RAIL_SECTION[name]))
+		content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		body.add_child(content)
+		frame.add_child(body)
+	else:
+		frame.add_child(content)
 	screen.ui_root.add_child(frame)
 
 
@@ -126,23 +135,23 @@ func find_button(button_name: String) -> Button:
 
 func _home_page() -> Control:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 56)
+	row.add_theme_constant_override("separation", MenuTheme.SPACE_XL + MenuTheme.SPACE_LG)
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	column.add_theme_constant_override("separation", 24)
-	column.add_child(MenuTheme.label("OCS VR", MenuTheme.SIZE_TITLE + 24))
+	column.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
+	column.add_child(MenuTheme.label("OCS VR", MenuTheme.SIZE_DISPLAY))
 	column.add_child(MenuTheme.label("Learn how computers and the cloud work, with your own hands.",
-		MenuTheme.SIZE_BODY, MenuTheme.MUTED))
-	column.add_child(_spacer(24))
-	column.add_child(_button("LoginButton", MenuTheme.primary_button("Log in to your OCS account"),
-		func(): show_page("login")))
+		MenuTheme.SIZE_BODY + 4, MenuTheme.MUTED))
+	column.add_child(_spacer(MenuTheme.SPACE_LG))
+	var login := _button("LoginButton", MenuTheme.primary_button("Log in to your OCS account"), func(): show_page("login"))
+	column.add_child(login)
 	column.add_child(_button("PlayLocallyButton", MenuTheme.secondary_button("Skip: play locally"),
 		func(): show_page("modes")))
-	column.add_child(_spacer(16))
+	column.add_child(_spacer(MenuTheme.SPACE_SM))
 	column.add_child(MenuTheme.label(_how_to_point(), MenuTheme.SIZE_SMALL, MenuTheme.MUTED))
 	row.add_child(column)
-	var hero := MenuTheme.image("home_hero", Vector2(620, 620))
+	var hero := MenuTheme.image("home_hero", Vector2(640, 640))
 	hero.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(hero)
 	return row
@@ -150,37 +159,38 @@ func _home_page() -> Control:
 
 func _login_page() -> Control:
 	var column := _page_column("Log in", "home")
-	column.add_child(MenuTheme.label(
+	var text := VBoxContainer.new()
+	text.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
+	text.custom_minimum_size = Vector2(1100, 0)
+	text.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	text.add_child(MenuTheme.label(
 		"Signing in to your OCS account will save your progress to the OCS server, so it follows you to any headset.",
-		MenuTheme.SIZE_BODY))
-	column.add_child(MenuTheme.label(
+		MenuTheme.SIZE_BODY + 2))
+	text.add_child(MenuTheme.label(
 		"Sign-in arrives when the game is connected to the OCS backend. Until then, your progress is saved on this device.",
 		MenuTheme.SIZE_BODY, MenuTheme.MUTED))
-	column.add_child(_spacer(8))
+	text.add_child(_spacer(MenuTheme.SPACE_SM))
 	var play := _button("PlayLocallyButton", MenuTheme.primary_button("Play locally"), func(): show_page("modes"))
 	play.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	play.custom_minimum_size = Vector2(520, 88)
-	column.add_child(play)
+	play.custom_minimum_size = Vector2(420, MenuTheme.BUTTON_HEIGHT)
+	text.add_child(play)
+	column.add_child(text)
 	return column
 
 
 func _modes_page() -> Control:
 	var column := _page_column("Choose how to play", "home")
 	var cards := HBoxContainer.new()
-	cards.add_theme_constant_override("separation", 32)
+	cards.add_theme_constant_override("separation", MenuTheme.SPACE_LG)
 	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	cards.add_child(_card("FreePlayCard", "mode_free_play", "Free Play",
 		"Pick any Computer or Cloud task and start it.", [], func(): show_page("free_play", "computer")))
 	cards.add_child(_card("StoryCard", "mode_story", "Story Mode",
-		"Follow a roadmap: from plugging in a PC to building rigs, or into the cloud.", [],
+		"Follow a roadmap, from plugging in a PC to building rigs, or into the cloud.", [],
 		func(): show_page("story")))
 	cards.add_child(_card("OpenWorldCard", "mode_open_world", "Open World",
-		"Your own desk and room, every part and tool.", [], open_world))
+		"Your own desk and room, with every part and tool.", [], open_world))
 	column.add_child(cards)
-	var settings := _button("SettingsButton", MenuTheme.secondary_button("Settings"), func(): show_page("settings"))
-	settings.custom_minimum_size = Vector2(240, 80)
-	settings.size_flags_horizontal = Control.SIZE_SHRINK_END
-	column.add_child(settings)
 	return column
 
 
@@ -472,22 +482,67 @@ func _dress_room() -> void:
 	ring_mat.albedo_color = MenuTheme.ROOM_RING
 	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
-## A page with a Back button (to `back_to`) and a heading.
+## A page's header and body: Back on the left, the title in the middle, then
+## whatever the page adds below.
 func _page_column(heading: String, back_to: String) -> VBoxContainer:
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 28)
+	column.add_theme_constant_override("separation", MenuTheme.SPACE_LG)
 	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 28)
+	top.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
 	var back := _button("BackButton", MenuTheme.secondary_button("Back"), func(): show_page(back_to))
-	back.custom_minimum_size = Vector2(180, 80)
+	back.custom_minimum_size = Vector2(HEADER_SIDE, MenuTheme.BUTTON_HEIGHT_SMALL)
+	back.add_theme_font_size_override("font_size", MenuTheme.SIZE_SMALL + 2)
 	top.add_child(back)
-	var title := MenuTheme.label(heading, MenuTheme.SIZE_HEADING)
+	var title := MenuTheme.label(heading, MenuTheme.SIZE_TITLE)
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(title)
-	top.add_child(MenuTheme.tag("Playing locally"))
+	# As wide as Back, so the title sits in the middle.
+	var balance := Control.new()
+	balance.custom_minimum_size = Vector2(HEADER_SIDE, 0)
+	top.add_child(balance)
 	column.add_child(top)
 	return column
+
+
+## How wide the header's Back button (and the space balancing it) is.
+const HEADER_SIDE := 170
+
+## Which rail item each page belongs to. Pages not listed (the welcome
+## screen and Log in) have no rail.
+const RAIL_SECTION := {
+	"modes": "home", "free_play": "free_play", "story": "story", "roadmap": "story",
+	"settings": "settings", "coming_soon": "home",
+}
+
+
+## The nav rail: the game's name, its main sections (the one you're in is
+## marked), and how you're playing at the bottom.
+func _rail(section: String) -> Control:
+	var rail := VBoxContainer.new()
+	rail.name = "Rail"
+	rail.custom_minimum_size = Vector2(RAIL_WIDTH, 0)
+	rail.add_theme_constant_override("separation", MenuTheme.SPACE_XS)
+	var brand := MenuTheme.label("OCS VR", MenuTheme.SIZE_HEADING - 4)
+	brand.autowrap_mode = TextServer.AUTOWRAP_OFF
+	rail.add_child(brand)
+	rail.add_child(_spacer(MenuTheme.SPACE_LG))
+	for item in [["home", "Home", func(): show_page("modes")], ["free_play", "Free Play", func(): show_page("free_play", "computer")],
+			["story", "Story Mode", func(): show_page("story")], ["open_world", "Open World", open_world],
+			["settings", "Settings", func(): show_page("settings")]]:
+		var b := MenuTheme.nav_item("Nav_" + item[0], item[1], item[0] == section)
+		b.pressed.connect(item[2])
+		rail.add_child(b)
+	var push := Control.new()
+	push.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rail.add_child(push)
+	rail.add_child(MenuTheme.tag("Playing locally"))
+	return rail
+
+
+## How wide the nav rail is (pixels on the menu screen).
+const RAIL_WIDTH := 260
 
 
 func _button(button_name: String, button: Button, on_press: Callable) -> Button:
@@ -496,54 +551,29 @@ func _button(button_name: String, button: Button, on_press: Callable) -> Button:
 	return button
 
 
-## A big clickable card: image, title, description, then either an action
-## ("Open >", in the accent color) or tags such as "Coming soon" along the bottom.
+## A big clickable tile: image, title, description, then either an action
+## link ("Open  >") or tags such as "Locked" along the bottom.
 func _card(card_name: String, image_name: String, title: String, text: String, tags: Array, on_press: Callable, action := "Open") -> Button:
-	var card := Button.new()
-	card.name = card_name
-	card.focus_mode = Control.FOCUS_NONE
-	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	card.add_theme_stylebox_override("normal", MenuTheme.box(MenuTheme.CARD))
-	card.add_theme_stylebox_override("hover", MenuTheme.box(MenuTheme.CARD_HOVER, MenuTheme.ACCENT))
-	card.add_theme_stylebox_override("pressed", MenuTheme.box(MenuTheme.CARD_HOVER, MenuTheme.ACCENT_PRESSED))
-	card.add_theme_stylebox_override("disabled", MenuTheme.box(MenuTheme.PANEL))
-	card.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	var inside := VBoxContainer.new()
-	inside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	inside.offset_left = 24
-	inside.offset_top = 24
-	inside.offset_right = -24
-	inside.offset_bottom = -24
-	inside.add_theme_constant_override("separation", 18)
-	var img := MenuTheme.image(image_name, Vector2(0, 340))
-	inside.add_child(img)
-	inside.add_child(MenuTheme.label(title, MenuTheme.SIZE_HEADING - 6))
-	inside.add_child(MenuTheme.label(text, MenuTheme.SIZE_SMALL, MenuTheme.MUTED))
-	var push_down := Control.new()
-	push_down.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	inside.add_child(push_down)
-	var bottom := HBoxContainer.new()
-	bottom.add_theme_constant_override("separation", 12)
+	var footer: Control
 	if tags.is_empty():
-		var go := MenuTheme.label(action + "  >", MenuTheme.SIZE_BODY, MenuTheme.ACCENT)
-		go.autowrap_mode = TextServer.AUTOWRAP_OFF  # in a row, a wrapping label gets no width
-		bottom.add_child(go)
-	for t in tags:
-		bottom.add_child(MenuTheme.tag(t))
-	inside.add_child(bottom)
-	_ignore_mouse(inside)
-	card.add_child(inside)
+		footer = MenuTheme.link(action)
+	else:
+		footer = HBoxContainer.new()
+		footer.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
+		for t in tags:
+			footer.add_child(MenuTheme.tag(t))
+	var card := MenuTheme.tile(card_name, image_name, title, text, footer, CARD_IMAGE_HEIGHT)
 	card.pressed.connect(on_press)
 	return card
 
 
+## How tall a mode or chapter tile's image is.
+const CARD_IMAGE_HEIGHT := 330
+
+
 ## Children of a card pass clicks through to the card.
 func _ignore_mouse(node: Node) -> void:
-	if node is Control:
-		node.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for child in node.get_children():
-		_ignore_mouse(child)
+	MenuTheme.pass_clicks_through(node)
 
 
 ## A label that stays on one line (in a row, a wrapping label gets no width).

@@ -200,7 +200,7 @@ func _open_world_leg(menu: Node, manager: Node, saves: Node) -> void:
 func _settings_leg(menu: Node, manager: Node, saves: Node) -> void:
 	menu.show_page("modes")
 	await _wait()
-	await _click(menu, "SettingsButton")
+	await _click(menu, "Nav_settings")
 	await _wait()
 	check("settings: the mode picker opens Settings", menu.page == "settings", menu.page)
 	await _click(menu, "Setting_comfort_seated")
