@@ -466,7 +466,7 @@ func _test_settings_page() -> void:
 	var menu := await _menu()
 	menu.show_page("modes")
 	await process_frame
-	await _click(menu, "SettingsButton")
+	await _click(menu, "Nav_settings")
 	check("the mode picker opens Settings", menu.page == "settings", menu.page)
 	var names := ["Setting_comfort_standing", "Setting_comfort_seated", "Setting_pointer_hand_right", "Setting_pointer_hand_left"]
 	check("it has Comfort (standing or seated) and the menu pointer's hand", names.all(func(n) -> bool: return menu.find_button(n) != null))
