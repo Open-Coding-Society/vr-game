@@ -236,3 +236,172 @@ static func scroll() -> ScrollContainer:
 	bar.add_theme_stylebox_override("grabber_highlight", box(MUTED, Color(0, 0, 0, 0), RADIUS_PILL, 6))
 	bar.add_theme_stylebox_override("grabber_pressed", box(ACCENT, Color(0, 0, 0, 0), RADIUS_PILL, 6))
 	return s
+
+
+# ---------------------------------------------------------------- components
+# Every clickable kind below has a style for each state: normal, hover
+# (lighter, and it grows a little toward you), pressed, focus and disabled.
+# Hover and press come from the one pointer, so they work the same with the
+# mouse on a laptop and the controller ray in the headset.
+
+## A text-only pill for small actions ("Clear the desk"); a soft fill on hover.
+static func quiet_button(text: String) -> Button:
+	var b := _button(text, Color(0, 0, 0, 0), CARD, CARD_PRESSED, MUTED, Color(0, 0, 0, 0))
+	b.add_theme_color_override("font_hover_color", TEXT)
+	b.add_theme_color_override("font_pressed_color", TEXT)
+	return b
+
+
+## Makes a control grow slightly while it's pointed at (HOVER_SCALE), the way
+## Quest menus lift what the ray is on. Nothing moves with Reduce motion on;
+## the lighter hover color still shows.
+static func lift_on_hover(c: Control) -> Control:
+	c.resized.connect(func() -> void: c.pivot_offset = c.size / 2.0)
+	c.mouse_entered.connect(func() -> void: _scale_to(c, HOVER_SCALE))
+	c.mouse_exited.connect(func() -> void: _scale_to(c, 1.0))
+	return c
+
+
+static func _scale_to(c: Control, to: float) -> void:
+	if not c.is_inside_tree():
+		return
+	var old = c.get_meta("hover_tween", null)
+	if old is Tween and old.is_valid():
+		old.kill()
+	if reduce_motion or (c is BaseButton and c.disabled):
+		c.scale = Vector2.ONE
+		return
+	var t := c.create_tween()
+	t.tween_property(c, "scale", Vector2(to, to), MOTION_FAST).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	c.set_meta("hover_tween", t)
+
+
+## A big clickable tile: an image on top, a title, a line of text, and a
+## footer (an "Open" link, a progress line or tags). For modes, chapters and
+## tasks. `image_height` 0 leaves the image out.
+static func tile(tile_name: String, image_name: String, title: String, text: String, footer: Control, image_height := 300) -> Button:
+	var card := Button.new()
+	card.name = tile_name
+	card.focus_mode = Control.FOCUS_NONE
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override("normal", box(CARD, BORDER, RADIUS, 0))
+	card.add_theme_stylebox_override("hover", box(CARD_HOVER, ACCENT, RADIUS, 0))
+	card.add_theme_stylebox_override("pressed", box(CARD_PRESSED, ACCENT_PRESSED, RADIUS, 0))
+	card.add_theme_stylebox_override("disabled", box(LOCKED, BORDER, RADIUS, 0))
+	card.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var inside := VBoxContainer.new()
+	inside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	inside.offset_left = SPACE_MD
+	inside.offset_top = SPACE_MD
+	inside.offset_right = -SPACE_MD
+	inside.offset_bottom = -SPACE_MD
+	inside.add_theme_constant_override("separation", SPACE_SM)
+	if image_height > 0:
+		inside.add_child(image(image_name, Vector2(0, image_height)))
+	var t := label(title, SIZE_HEADING - 8)
+	inside.add_child(t)
+	if text != "":
+		inside.add_child(label(text, SIZE_SMALL, MUTED))
+	var push_down := Control.new()
+	push_down.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	inside.add_child(push_down)
+	if footer:
+		inside.add_child(footer)
+	pass_clicks_through(inside)
+	card.add_child(inside)
+	lift_on_hover(card)
+	return card
+
+
+## An accent link line for a tile's footer, e.g. "Open  >".
+static func link(text: String) -> Label:
+	var l := label(text + "  >", SIZE_BODY - 2, ACCENT)
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	return l
+
+
+## A see-through button laid over a card, so the whole card is one target:
+## it takes the click and draws the hover and press states over the card.
+static func click_layer(button_name: String) -> Button:
+	var b := Button.new()
+	b.name = button_name
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("hover", box(Color(1, 1, 1, 0.05), ACCENT, RADIUS, 0))
+	b.add_theme_stylebox_override("pressed", box(Color(1, 1, 1, 0.09), ACCENT_PRESSED, RADIUS, 0))
+	b.add_theme_stylebox_override("disabled", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	return b
+
+
+## One item of the nav rail. The selected one has a soft accent fill and
+## white text; the others are quiet until pointed at.
+static func nav_item(item_name: String, text: String, selected: bool) -> Button:
+	var b := Button.new()
+	b.name = item_name
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size = Vector2(0, BUTTON_HEIGHT_SMALL)
+	b.add_theme_font_size_override("font_size", SIZE_SMALL + 2)
+	var font := TEXT if selected else MUTED
+	for state in ["font_color", "font_focus_color"]:
+		b.add_theme_color_override(state, font)
+	b.add_theme_color_override("font_hover_color", TEXT)
+	b.add_theme_color_override("font_pressed_color", TEXT)
+	b.add_theme_color_override("font_disabled_color", FAINT)
+	var fill := ACCENT_SOFT if selected else Color(0, 0, 0, 0)
+	var normal := box(fill, Color(0, 0, 0, 0), RADIUS_PILL, SPACE_MD)
+	if selected:
+		# The accent bar on the left edge marks where you are.
+		normal.border_color = ACCENT
+		normal.border_width_left = 6
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", box(CARD if not selected else ACCENT_SOFT, Color(0, 0, 0, 0), RADIUS_PILL, SPACE_MD))
+	b.add_theme_stylebox_override("pressed", box(CARD_PRESSED, Color(0, 0, 0, 0), RADIUS_PILL, SPACE_MD))
+	b.add_theme_stylebox_override("disabled", box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), RADIUS_PILL, SPACE_MD))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	return b
+
+
+## A row of pills to pick one option from, e.g. Standing / Seated. The chosen
+## one is the main kind. Each pill is named "<prefix><value>" and calls
+## on_pick(value).
+static func choice(prefix: String, options: Array, chosen: String, on_pick: Callable) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", SPACE_SM)
+	for option in options:
+		var b: Button = primary_button(option[1]) if option[0] == chosen else secondary_button(option[1])
+		b.name = prefix + str(option[0])
+		b.custom_minimum_size = Vector2(240, BUTTON_HEIGHT_SMALL)
+		b.add_theme_font_size_override("font_size", SIZE_SMALL + 2)
+		b.pressed.connect(on_pick.bind(option[0]))
+		row.add_child(b)
+	return row
+
+
+## A slim progress bar, 0 to 1, e.g. how much of a chapter is done.
+static func progress(value: float, width := 0) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.min_value = 0.0
+	bar.max_value = 1.0
+	bar.value = clampf(value, 0.0, 1.0)
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(width, 10)
+	bar.add_theme_stylebox_override("background", box(BG, Color(0, 0, 0, 0), RADIUS_PILL, 0))
+	bar.add_theme_stylebox_override("fill", box(ACCENT, Color(0, 0, 0, 0), RADIUS_PILL, 0))
+	return bar
+
+
+## Children of a card pass clicks through to the card under them.
+static func pass_clicks_through(node: Node) -> void:
+	if node is Control:
+		node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for child in node.get_children():
+		pass_clicks_through(child)
+
+
+## The kinds of buttons the helpers make, for the tests: each must have a
+## style for every state.
+const BUTTON_STATES := ["normal", "hover", "pressed", "focus", "disabled"]
