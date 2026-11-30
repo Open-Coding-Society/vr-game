@@ -9,20 +9,28 @@ extends RefCounted
 
 ## The glass: a dark tint the room shows faintly through, a fine frosted
 ## grain, and a thin light rim (scripts/ui/menu_screen_3d.gd draws it).
-const GLASS_TINT := Color("#161C28")
-const GLASS_ALPHA := 0.82
-const GLASS_GRAIN := 0.04
+const GLASS_TINT := Color("#141B2A")
+const GLASS_ALPHA := 0.8
+const GLASS_GRAIN := 0.015
 const RIM := Color(1, 1, 1, 0.16)
 
 ## The panel as it looks when solid (and what text sits on): the glass with
 ## the room fully hidden.
 const PANEL := Color("#1A2130")
-## Raised surfaces on the glass: cards, tiles, normal buttons.
-const CARD := Color("#232B3B")
-const CARD_HOVER := Color("#2C3647")
-const CARD_PRESSED := Color("#364154")
-## A step or tile that can't be used yet.
-const LOCKED := Color("#1E2533")
+## Raised surfaces on the glass (cards, tiles, normal buttons) are see-through
+## too: SURFACE is what's drawn. CARD is how a surface looks over the solid
+## panel, the color text contrast is checked against.
+const SURFACE := Color(1, 1, 1, 0.07)
+const SURFACE_HOVER := Color(1, 1, 1, 0.12)
+const SURFACE_PRESSED := Color(1, 1, 1, 0.17)
+const CARD := Color("#2A3140")
+const CARD_HOVER := Color("#333B4A")
+const CARD_PRESSED := Color("#3C4453")
+## A step or tile that can't be used yet: darker than the glass.
+const LOCKED := Color("#161C28")
+const LOCKED_SURFACE := Color(0, 0, 0, 0.18)
+## Fully see-through: no fill or no edge.
+const CLEAR := Color(0, 0, 0, 0)
 ## Thin edges: card borders, the rail's divider.
 const BORDER := Color(1, 1, 1, 0.10)
 ## The screen behind the panels inside a scroll bar's track.
@@ -38,8 +46,10 @@ const FAINT := Color("#6E7787")
 const ACCENT := Color("#7FB2FF")
 const ACCENT_HOVER := Color("#9AC3FF")
 const ACCENT_PRESSED := Color("#6399EA")
-## The accent as a soft fill (a selected rail item, the next roadmap step).
-const ACCENT_SOFT := Color(0.498, 0.698, 1.0, 0.16)
+## The accent as a soft fill (a selected rail item or choice, the next
+## roadmap step), and that fill over the panel (for contrast checks).
+const ACCENT_SOFT := Color(0.498, 0.698, 1.0, 0.18)
+const ACCENT_SOFT_ON_PANEL := Color("#2C3B53")
 
 ## The main button on a screen: a light pill with dark text.
 const PRIMARY := Color("#F3F5F8")
@@ -83,6 +93,20 @@ const BORDER_WIDTH := 2
 ## Button heights: normal, and the compact kind in rows.
 const BUTTON_HEIGHT := 84
 const BUTTON_HEIGHT_SMALL := 64
+## Labels on compact controls (tabs, rail items, roadmap steps).
+const SIZE_LABEL := SIZE_SMALL + 2
+
+## Layout sizes the pages share (pixels on a menu screen).
+const TAB_SIZE := Vector2(220, BUTTON_HEIGHT_SMALL)
+const TASK_COLUMNS := 3
+const TASK_IMAGE_HEIGHT := 170
+## Room for two lines of body text.
+const TWO_LINES_BODY := 2 * SIZE_BODY + SPACE_SM
+const ROADMAP_COLUMNS := 4
+## The least height of a roadmap step: its number and two lines of title.
+const ROADMAP_NODE_HEIGHT := 150
+## How tall a mode or chapter tile's image is.
+const CARD_IMAGE_HEIGHT := 330
 
 # ---------------------------------------------------------------- motion
 
@@ -155,7 +179,13 @@ static func primary_button(text: String) -> Button:
 
 ## A glass pill for every other action.
 static func secondary_button(text: String) -> Button:
-	return _button(text, CARD, CARD_HOVER, CARD_PRESSED, TEXT, BORDER)
+	return _button(text, SURFACE, SURFACE_HOVER, SURFACE_PRESSED, TEXT, BORDER)
+
+
+## A pill for the chosen one of several (a tab, a setting): an accent tint
+## and rim, so the white main button stays the one main action on a screen.
+static func selected_button(text: String) -> Button:
+	return _button(text, ACCENT_SOFT, ACCENT_SOFT, ACCENT_SOFT, TEXT, ACCENT)
 
 
 static func _button(text: String, fill: Color, hover: Color, pressed: Color, font: Color, border: Color) -> Button:
@@ -169,7 +199,7 @@ static func _button(text: String, fill: Color, hover: Color, pressed: Color, fon
 	b.add_theme_stylebox_override("normal", box(fill, border, RADIUS_PILL, SPACE_LG))
 	b.add_theme_stylebox_override("hover", box(hover, border, RADIUS_PILL, SPACE_LG))
 	b.add_theme_stylebox_override("pressed", box(pressed, border, RADIUS_PILL, SPACE_LG))
-	b.add_theme_stylebox_override("disabled", box(LOCKED, Color(0, 0, 0, 0), RADIUS_PILL, SPACE_LG))
+	b.add_theme_stylebox_override("disabled", box(LOCKED_SURFACE, Color(0, 0, 0, 0), RADIUS_PILL, SPACE_LG))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.custom_minimum_size = Vector2(0, BUTTON_HEIGHT)
 	return b
@@ -197,7 +227,7 @@ static func image(name: String, size: Vector2) -> Control:
 	var p := PanelContainer.new()
 	p.name = "Placeholder_" + name
 	p.custom_minimum_size = size
-	p.add_theme_stylebox_override("panel", box(LOCKED, BORDER, RADIUS - 6, SPACE_SM))
+	p.add_theme_stylebox_override("panel", box(LOCKED_SURFACE, BORDER, RADIUS - 6, SPACE_SM))
 	# Small placeholders get smaller text, so the image's name fits.
 	var l := label("image: " + name, SIZE_SMALL if size.x == 0 or size.x >= 400 else SIZE_CAPTION, FAINT)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -208,17 +238,17 @@ static func image(name: String, size: Vector2) -> Control:
 
 ## A small rounded tag, e.g. a topic or "Done". It stays the size of its
 ## text: a row or column it sits in can't stretch it into a wide or tall blob.
-static func tag(text: String, fill := CARD_HOVER, font := MUTED) -> PanelContainer:
+static func tag(text: String, fill := SURFACE_HOVER, font := MUTED) -> PanelContainer:
 	var p := PanelContainer.new()
 	var pill := box(fill, Color(0, 0, 0, 0), RADIUS_PILL, 0)
 	pill.content_margin_left = SPACE_MD
 	pill.content_margin_right = SPACE_MD
-	pill.content_margin_top = 6
-	pill.content_margin_bottom = 6
+	pill.content_margin_top = 8
+	pill.content_margin_bottom = 8
 	p.add_theme_stylebox_override("panel", pill)
 	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var l := label(text, SIZE_CAPTION, font)
+	var l := label(text, SIZE_SMALL, font)
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	p.add_child(l)
@@ -231,10 +261,11 @@ static func scroll() -> ScrollContainer:
 	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	s.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var bar := s.get_v_scroll_bar()
-	bar.add_theme_stylebox_override("scroll", box(BG, Color(0, 0, 0, 0), RADIUS_PILL, 6))
-	bar.add_theme_stylebox_override("grabber", box(CARD_HOVER, Color(0, 0, 0, 0), RADIUS_PILL, 6))
-	bar.add_theme_stylebox_override("grabber_highlight", box(MUTED, Color(0, 0, 0, 0), RADIUS_PILL, 6))
-	bar.add_theme_stylebox_override("grabber_pressed", box(ACCENT, Color(0, 0, 0, 0), RADIUS_PILL, 6))
+	# A slim pill and no track, so it's there without drawing the eye.
+	bar.add_theme_stylebox_override("scroll", StyleBoxEmpty.new())
+	bar.add_theme_stylebox_override("grabber", box(FAINT, Color(0, 0, 0, 0), RADIUS_PILL, 3))
+	bar.add_theme_stylebox_override("grabber_highlight", box(MUTED, Color(0, 0, 0, 0), RADIUS_PILL, 3))
+	bar.add_theme_stylebox_override("grabber_pressed", box(ACCENT, Color(0, 0, 0, 0), RADIUS_PILL, 3))
 	return s
 
 
@@ -246,7 +277,7 @@ static func scroll() -> ScrollContainer:
 
 ## A text-only pill for small actions ("Clear the desk"); a soft fill on hover.
 static func quiet_button(text: String) -> Button:
-	var b := _button(text, Color(0, 0, 0, 0), CARD, CARD_PRESSED, MUTED, Color(0, 0, 0, 0))
+	var b := _button(text, Color(0, 0, 0, 0), SURFACE_HOVER, SURFACE_PRESSED, MUTED, Color(0, 0, 0, 0))
 	b.add_theme_color_override("font_hover_color", TEXT)
 	b.add_theme_color_override("font_pressed_color", TEXT)
 	return b
@@ -255,10 +286,13 @@ static func quiet_button(text: String) -> Button:
 ## Makes a control grow slightly while it's pointed at (HOVER_SCALE), the way
 ## Quest menus lift what the ray is on. Nothing moves with Reduce motion on;
 ## the lighter hover color still shows.
-static func lift_on_hover(c: Control) -> Control:
+## `trigger` is what the pointer is really over when it isn't `c` itself
+## (the clear click layer on top of a card).
+static func lift_on_hover(c: Control, trigger: Control = null) -> Control:
+	var source := trigger if trigger else c
 	c.resized.connect(func() -> void: c.pivot_offset = c.size / 2.0)
-	c.mouse_entered.connect(func() -> void: _scale_to(c, HOVER_SCALE))
-	c.mouse_exited.connect(func() -> void: _scale_to(c, 1.0))
+	source.mouse_entered.connect(func() -> void: _scale_to(c, HOVER_SCALE))
+	source.mouse_exited.connect(func() -> void: _scale_to(c, 1.0))
 	return c
 
 
@@ -285,10 +319,10 @@ static func tile(tile_name: String, image_name: String, title: String, text: Str
 	card.focus_mode = Control.FOCUS_NONE
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	card.add_theme_stylebox_override("normal", box(CARD, BORDER, RADIUS, 0))
-	card.add_theme_stylebox_override("hover", box(CARD_HOVER, ACCENT, RADIUS, 0))
-	card.add_theme_stylebox_override("pressed", box(CARD_PRESSED, ACCENT_PRESSED, RADIUS, 0))
-	card.add_theme_stylebox_override("disabled", box(LOCKED, BORDER, RADIUS, 0))
+	card.add_theme_stylebox_override("normal", box(SURFACE, BORDER, RADIUS, 0))
+	card.add_theme_stylebox_override("hover", box(SURFACE_HOVER, ACCENT, RADIUS, 0))
+	card.add_theme_stylebox_override("pressed", box(SURFACE_PRESSED, ACCENT_PRESSED, RADIUS, 0))
+	card.add_theme_stylebox_override("disabled", box(LOCKED_SURFACE, BORDER, RADIUS, 0))
 	card.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	var inside := VBoxContainer.new()
 	inside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -314,11 +348,10 @@ static func tile(tile_name: String, image_name: String, title: String, text: Str
 	return card
 
 
-## An accent link line for a tile's footer, e.g. "Open  >".
-static func link(text: String) -> Label:
-	var l := label(text + "  >", SIZE_BODY - 2, ACCENT)
-	l.autowrap_mode = TextServer.AUTOWRAP_OFF
-	return l
+## A tile's action, e.g. "Open ›": accent text on a soft accent pill, so it
+## reads as something you can press.
+static func link(text: String) -> PanelContainer:
+	return tag(text + "  ›", ACCENT_SOFT, ACCENT)
 
 
 ## A see-through button laid over a card, so the whole card is one target:
@@ -352,15 +385,19 @@ static func nav_item(item_name: String, text: String, selected: bool) -> Button:
 	b.add_theme_color_override("font_pressed_color", TEXT)
 	b.add_theme_color_override("font_disabled_color", FAINT)
 	var fill := ACCENT_SOFT if selected else Color(0, 0, 0, 0)
-	var normal := box(fill, Color(0, 0, 0, 0), RADIUS_PILL, SPACE_MD)
+	var normal := box(fill, Color(0, 0, 0, 0), RADIUS_SM, SPACE_MD)
 	if selected:
 		# The accent bar on the left edge marks where you are.
 		normal.border_color = ACCENT
-		normal.border_width_left = 6
+		normal.border_width_left = 5
 	b.add_theme_stylebox_override("normal", normal)
-	b.add_theme_stylebox_override("hover", box(CARD if not selected else ACCENT_SOFT, Color(0, 0, 0, 0), RADIUS_PILL, SPACE_MD))
-	b.add_theme_stylebox_override("pressed", box(CARD_PRESSED, Color(0, 0, 0, 0), RADIUS_PILL, SPACE_MD))
-	b.add_theme_stylebox_override("disabled", box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), RADIUS_PILL, SPACE_MD))
+	var hover := box(SURFACE_HOVER if not selected else ACCENT_SOFT, Color(0, 0, 0, 0), RADIUS_SM, SPACE_MD)
+	if selected:
+		hover.border_color = ACCENT
+		hover.border_width_left = 5
+	b.add_theme_stylebox_override("hover", hover)
+	b.add_theme_stylebox_override("pressed", box(SURFACE_PRESSED, Color(0, 0, 0, 0), RADIUS_SM, SPACE_MD))
+	b.add_theme_stylebox_override("disabled", box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), RADIUS_SM, SPACE_MD))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	return b
 
@@ -372,7 +409,7 @@ static func choice(prefix: String, options: Array, chosen: String, on_pick: Call
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", SPACE_SM)
 	for option in options:
-		var b: Button = primary_button(option[1]) if option[0] == chosen else secondary_button(option[1])
+		var b: Button = selected_button(option[1]) if option[0] == chosen else secondary_button(option[1])
 		b.name = prefix + str(option[0])
 		b.custom_minimum_size = Vector2(240, BUTTON_HEIGHT_SMALL)
 		b.add_theme_font_size_override("font_size", SIZE_SMALL + 2)

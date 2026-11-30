@@ -47,7 +47,7 @@ const BUILD_NETWORK := ["build_network.connect_two", "build_network.switch", "bu
 func _tests() -> Array:
 	return [_test_screen_pixels, _test_pointer_clicks_button, _test_pointer_misses_off_screen,
 		_test_theme_placeholder_image, _test_theme_text_is_readable, _test_theme_switches, _test_glass_panel,
-		_test_components_have_every_state, _test_hover_lifts, _test_tag_keeps_its_size,
+		_test_components_have_every_state, _test_hover_lifts, _test_pages_use_the_theme, _test_tag_keeps_its_size,
 		_test_ray_transform, _test_home_page, _test_login_placeholder,
 		_test_mode_picker, _test_free_play_lists_tasks, _test_free_play_lists_the_new_modes, _test_free_play_cloud_empty,
 		_test_free_play_starts_task, _test_done_task_shows_best, _test_mission_returns_to_menu,
@@ -159,6 +159,8 @@ func _test_theme_text_is_readable() -> void:
 		["text on a card that's pointed at", MenuTheme.TEXT, MenuTheme.CARD_HOVER],
 		["quiet text on a locked step", MenuTheme.MUTED, MenuTheme.LOCKED],
 		["accent text on a pointed-at card", MenuTheme.ACCENT, MenuTheme.CARD_HOVER],
+		["text on a chosen option", MenuTheme.TEXT, MenuTheme.ACCENT_SOFT_ON_PANEL],
+		["accent text on a tile's link pill", MenuTheme.ACCENT, MenuTheme.ACCENT_SOFT_ON_PANEL],
 	]
 	for pair in pairs:
 		var ratio := _contrast(pair[1], pair[2])
@@ -201,6 +203,22 @@ func _test_glass_panel() -> void:
 	await process_frame
 
 
+## Phase 6: the look lives only in menu_theme.gd. A page script with a
+## color or font size of its own would drift from the rest.
+func _test_pages_use_the_theme() -> void:
+	var found := []
+	var font_size := RegEx.create_from_string("font_size\"?, *[0-9]")
+	for path in ["res://scripts/menus/menu.gd", "res://scripts/menus/story_map.gd"]:
+		var lines := FileAccess.get_file_as_string(path).split("\n")
+		for i in lines.size():
+			var line: String = lines[i]
+			if line.strip_edges().begins_with("#"):
+				continue
+			if "Color(" in line or "Color.html" in line or font_size.search(line) != null:
+				found.append("%s:%d" % [path.get_file(), i + 1])
+	check("no menu page sets a color or font size of its own: they all come from menu_theme.gd", found.is_empty(), found)
+
+
 ## Phase 6, step 4: every kind of button has a style for every state.
 func _test_components_have_every_state() -> void:
 	var made := {
@@ -221,7 +239,10 @@ func _test_components_have_every_state() -> void:
 			if not made[kind].has_theme_stylebox_override(state):
 				missing.append("%s: %s" % [kind, state])
 	check("every kind of button has normal, hover, pressed, focus and disabled styles", missing.is_empty(), missing)
-	check("the chosen option is the main kind", picks.get_child(0).get_theme_stylebox("normal").bg_color == MenuTheme.PRIMARY)
+	check("the chosen option has the accent tint, not the main button's white (one main action per screen)",
+		picks.get_child(0).get_theme_stylebox("normal").bg_color == MenuTheme.ACCENT_SOFT
+		and picks.get_child(0).get_theme_stylebox("normal").border_color == MenuTheme.ACCENT)
+	made["selected button"] = MenuTheme.selected_button("A")
 	check("a tile passes clicks from its contents to itself",
 		made.tile.find_children("*", "Control", true, false).all(func(c) -> bool: return c.mouse_filter == Control.MOUSE_FILTER_IGNORE))
 	for kind in made:
@@ -368,12 +389,16 @@ func _test_free_play_lists_tasks() -> void:
 		and tasks.all(func(t) -> bool: return t.description != ""))
 	await process_frame
 	var overlaps := []
-	for i in tasks.size() - 1:
-		var a: Control = menu.find_button("Task_" + tasks[i].full_id.replace(".", "_")).get_parent()
-		var b: Control = menu.find_button("Task_" + tasks[i + 1].full_id.replace(".", "_")).get_parent()
-		if a.get_global_rect().end.y > b.get_global_rect().position.y + 0.5:
-			overlaps.append(tasks[i].id)
+	var rects := tasks.map(func(t) -> Rect2: return menu.find_button("Task_" + t.full_id.replace(".", "_")).get_parent().get_global_rect().grow(-0.5))
+	for i in rects.size():
+		for j in range(i + 1, rects.size()):
+			if rects[i].intersects(rects[j]):
+				overlaps.append("%s / %s" % [tasks[i].id, tasks[j].id])
 	check("task cards don't overlap", overlaps.is_empty(), overlaps)
+	var first: Control = menu.find_button("Task_" + tasks[0].full_id.replace(".", "_")).get_parent()
+	var second: Control = menu.find_button("Task_" + tasks[1].full_id.replace(".", "_")).get_parent()
+	check("Free Play's tasks are tiles side by side (Phase 6)", is_equal_approx(first.position.y, second.position.y)
+		and second.position.x > first.position.x)
 	menu.queue_free()
 
 

@@ -13,13 +13,20 @@ uniform vec2 size_m = vec2(1.6, 1.0);
 uniform float radius_m = 0.036;
 uniform float rim_m = 0.003;
 // How strong the frosted grain is, and how bright the top sheen.
-uniform float grain = 0.04;
-uniform float sheen = 0.035;
+uniform float grain = 0.015;
+uniform float sheen = 0.06;
+// How much brighter the rim is along the top edge than along the bottom.
+uniform float rim_top = 1.9;
+uniform float rim_bottom = 0.5;
 
 // Distance from p to a rounded rectangle of half-size b and corner radius r.
 float rounded_box(vec2 p, vec2 b, float r) {
 	vec2 q = abs(p) - b + r;
 	return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+float hash(vec2 p) {
+	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
 }
 
 void fragment() {
@@ -28,11 +35,19 @@ void fragment() {
 	float aa = max(fwidth(d), 0.0005);
 	float inside = 1.0 - smoothstep(-aa, aa, d);
 	float edge = 1.0 - smoothstep(0.0, rim_m + aa, -d);
-	// A fixed grain, about 1 mm across: it reads as frosted, not as noise.
-	vec2 cell = floor(UV * size_m * 1000.0);
-	float n = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+	// A soft, fixed frost: smooth value noise about 4 mm across, so it reads as
+	// frosted glass rather than as grain or static.
+	vec2 g = UV * size_m * 250.0;
+	vec2 i = floor(g);
+	vec2 f = smoothstep(0.0, 1.0, fract(g));
+	float a = hash(i);
+	float b = hash(i + vec2(1.0, 0.0));
+	float c = hash(i + vec2(0.0, 1.0));
+	float e = hash(i + vec2(1.0, 1.0));
+	float n = mix(mix(a, b, f.x), mix(c, e, f.x), f.y);
 	vec3 color = tint.rgb + (n - 0.5) * grain + sheen * (1.0 - UV.y);
-	color = mix(color, rim.rgb, edge * rim.a);
+	float rim_a = rim.a * mix(rim_top, rim_bottom, UV.y);
+	color = mix(color, rim.rgb, edge * rim_a);
 	ALBEDO = color;
-	ALPHA = inside * max(tint.a, edge * rim.a);
+	ALPHA = inside * max(tint.a + sheen * (1.0 - UV.y), edge * rim_a);
 }
