@@ -10,6 +10,15 @@ extends Node3D
 @export var size := Vector2(1.6, 1.0)
 ## Pixels per meter for the UI; 1000 means a 1.6 m screen is 1600 px wide.
 @export var pixels_per_meter := 1000
+## Draw the frosted-glass panel behind the UI (Phase 6). Off, the UI floats
+## on its own, as a screen with its own background would.
+@export var glass := true
+
+const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
+const GlassShader := preload("res://scripts/ui/glass_panel.gdshader")
+
+## The glass panel behind the UI (null with `glass` off).
+var glass_mesh: MeshInstance3D
 
 var viewport: SubViewport
 ## Put the menu's controls under this; it fills the screen.
@@ -47,6 +56,21 @@ func _ready() -> void:
 	mesh.material_override = material
 	add_child(mesh)
 
+	if glass:
+		glass_mesh = MeshInstance3D.new()
+		glass_mesh.name = "Glass"
+		var glass_quad := QuadMesh.new()
+		glass_quad.size = size
+		glass_mesh.mesh = glass_quad
+		glass_mesh.position = Vector3(0, 0, -0.002)
+		var glass_material := ShaderMaterial.new()
+		glass_material.shader = GlassShader
+		glass_mesh.material_override = glass_material
+		# Drawn before the UI quad in front of it.
+		glass_material.render_priority = -1
+		add_child(glass_mesh)
+		refresh_glass()
+
 	body = StaticBody3D.new()
 	body.name = "Body"
 	body.set_meta("menu_screen", self)
@@ -56,6 +80,20 @@ func _ready() -> void:
 	shape.shape = box
 	body.add_child(shape)
 	add_child(body)
+
+
+## Gives the glass the theme's current values: see-through, or solid with
+## the fallback switch (MenuTheme.solid) on. Call it after changing the switch.
+func refresh_glass() -> void:
+	if glass_mesh == null:
+		return
+	var m: ShaderMaterial = glass_mesh.material_override
+	m.set_shader_parameter("tint", MenuTheme.glass_color())
+	m.set_shader_parameter("rim", MenuTheme.RIM)
+	m.set_shader_parameter("size_m", size)
+	m.set_shader_parameter("radius_m", MenuTheme.RADIUS_LG / float(pixels_per_meter))
+	m.set_shader_parameter("rim_m", MenuTheme.BORDER_WIDTH * 1.5 / float(pixels_per_meter))
+	m.set_shader_parameter("grain", 0.0 if MenuTheme.solid else MenuTheme.GLASS_GRAIN)
 
 
 ## The UI pixel under a point on the screen (world space), or (-1, -1) when the
