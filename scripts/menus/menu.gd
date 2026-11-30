@@ -497,8 +497,9 @@ func _dress_room() -> void:
 	ring_mat.albedo_color = MenuTheme.ROOM_RING
 	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
-## A page's header and body: Back on the left, the title in the middle, then
-## whatever the page adds below.
+## A page's header and body: Back on the left, the title in the middle,
+## "Playing locally" on the right (pages with the rail), then whatever the
+## page adds below.
 func _page_column(heading: String, back_to: String) -> VBoxContainer:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", MenuTheme.SPACE_LG)
@@ -513,16 +514,23 @@ func _page_column(heading: String, back_to: String) -> VBoxContainer:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(title)
-	# As wide as Back, so the title sits in the middle.
-	var balance := Control.new()
-	balance.custom_minimum_size = Vector2(HEADER_SIDE, 0)
-	top.add_child(balance)
+	# As wide as Back, so the title sits in the middle. On pages with the
+	# rail it holds how you're playing ("Playing locally"), on the right.
+	var side := HBoxContainer.new()
+	side.custom_minimum_size = Vector2(HEADER_SIDE, 0)
+	side.alignment = BoxContainer.ALIGNMENT_END
+	if RAIL_SECTION.has(page):
+		var chip := MenuTheme.tag("Playing locally")
+		chip.name = "PlayingChip"
+		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		side.add_child(chip)
+	top.add_child(side)
 	column.add_child(top)
 	return column
 
 
 ## How wide the header's Back button (and the space balancing it) is.
-const HEADER_SIDE := 170
+const HEADER_SIDE := 230
 
 ## Which rail item each page belongs to. Pages not listed (the welcome
 ## screen and Log in) have no rail.
@@ -532,8 +540,8 @@ const RAIL_SECTION := {
 }
 
 
-## The nav rail: the game's name, its main sections (the one you're in is
-## marked), and how you're playing at the bottom.
+## The nav rail: the game's name and its main sections (the one you're in is
+## marked). How you're playing is on the right of the page's header.
 func _rail(section: String) -> Control:
 	var rail := VBoxContainer.new()
 	rail.name = "Rail"
@@ -549,10 +557,6 @@ func _rail(section: String) -> Control:
 		var b := MenuTheme.nav_item("Nav_" + item[0], item[1], item[0] == section)
 		b.pressed.connect(item[2])
 		rail.add_child(b)
-	var push := Control.new()
-	push.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	rail.add_child(push)
-	rail.add_child(MenuTheme.tag("Playing locally"))
 	return rail
 
 

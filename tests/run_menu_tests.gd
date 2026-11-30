@@ -50,7 +50,7 @@ func _tests() -> Array:
 		_test_components_have_every_state, _test_hover_lifts, _test_pages_use_the_theme, _test_tag_keeps_its_size,
 		_test_ray_transform, _test_home_page, _test_login_placeholder,
 		_test_mode_picker, _test_free_play_lists_tasks, _test_free_play_lists_the_new_modes, _test_free_play_cloud_empty,
-		_test_free_play_starts_task, _test_done_task_shows_best, _test_finished_tiles_fit, _test_settings_reduce_motion_and_transparency, _test_page_opens_with_motion, _test_mission_returns_to_menu,
+		_test_free_play_starts_task, _test_done_task_shows_best, _test_finished_tiles_fit, _test_settings_reduce_motion_and_transparency, _test_page_opens_with_motion, _test_playing_chip_in_header, _test_mission_returns_to_menu,
 		_test_settings_page, _test_settings_comfort_lowers_the_desk, _test_settings_pointer_hand,
 		_test_back_to_menu_leaves_early, _test_back_to_menu_without_the_menu, _test_back_button_in_every_mission,
 		_test_menu_reopens_return_page, _test_story_map_states, _test_story_act_1_unlocks_in_order,
@@ -562,6 +562,31 @@ func _test_page_opens_with_motion() -> void:
 	var still := menu.screen.ui_root.find_child("Page_story", false, false) as Control
 	check("with Reduce motion on a page just appears", still != null and still.modulate.a == 1.0 and still.offset_top == 0.0)
 	MenuTheme.reduce_motion = false
+	menu.queue_free()
+
+
+## "Playing locally" is on the right of the header, as the style guide has
+## it, on every page with the rail, and not on Log in.
+func _test_playing_chip_in_header() -> void:
+	var menu := await _menu()
+	var wrong := []
+	for spec in [["modes", ""], ["free_play", "computer"], ["story", ""], ["roadmap", "irl"], ["settings", ""]]:
+		menu.show_page(spec[0], spec[1])
+		await process_frame
+		var chip := menu.screen.ui_root.find_child("PlayingChip", true, false) as Control
+		for label in menu.screen.ui_root.find_children("*", "Label", true, false):
+			if label.text == "Playing locally" and label.get_parent() != chip:
+				wrong.append("%s: a second chip" % spec[0])
+		if chip == null:
+			wrong.append("%s: no chip" % spec[0])
+		elif chip.get_global_rect().end.x < menu.screen.ui_root.size.x * 0.85:
+			wrong.append("%s: not on the right" % spec[0])
+		elif menu.screen.ui_root.find_child("Rail", true, false).is_ancestor_of(chip):
+			wrong.append("%s: in the rail" % spec[0])
+	check("every page with the rail shows Playing locally on the right of its header", wrong.is_empty(), wrong)
+	menu.show_page("login")
+	await process_frame
+	check("Log in doesn't (you haven't chosen yet)", menu.screen.ui_root.find_child("PlayingChip", true, false) == null)
 	menu.queue_free()
 
 
