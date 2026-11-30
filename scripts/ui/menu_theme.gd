@@ -51,9 +51,11 @@ const ON_PRIMARY := Color("#121722")
 const DONE := Color("#6FD39A")
 const DONE_SOFT := Color(0.435, 0.827, 0.604, 0.16)
 
-## The menu room behind the panels.
+## The menu room behind the panels: a deep navy lobby, lighter overhead, a
+## soft floor and a faint accent ring.
 const ROOM_BG := Color("#0E1420")
-const ROOM_FLOOR := Color("#1A2232")
+const ROOM_SKY := Color("#2A3A55")
+const ROOM_FLOOR := Color("#1F2838")
 const ROOM_RING := Color(0.498, 0.698, 1.0, 0.35)
 
 # ---------------------------------------------------------------- sizes
@@ -127,10 +129,13 @@ static func box(fill: Color, border := BORDER, radius := RADIUS, margin := SPACE
 	return s
 
 
-## A screen's page frame: the panel's surface with its inner margin.
+## A screen's page frame. The glass behind it is the screen's own surface
+## (menu_screen_3d.gd), so the frame only gives the page its inner margin.
 static func panel() -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", box(PANEL, RIM, RADIUS_LG, SPACE_XL))
+	var s := StyleBoxEmpty.new()
+	s.set_content_margin_all(SPACE_XL)
+	p.add_theme_stylebox_override("panel", s)
 	return p
 
 
