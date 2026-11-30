@@ -46,7 +46,8 @@ const BUILD_NETWORK := ["build_network.connect_two", "build_network.switch", "bu
 
 func _tests() -> Array:
 	return [_test_screen_pixels, _test_pointer_clicks_button, _test_pointer_misses_off_screen,
-		_test_theme_placeholder_image, _test_theme_text_is_readable, _test_theme_switches, _test_glass_panel, _test_tag_keeps_its_size,
+		_test_theme_placeholder_image, _test_theme_text_is_readable, _test_theme_switches, _test_glass_panel,
+		_test_components_have_every_state, _test_hover_lifts, _test_tag_keeps_its_size,
 		_test_ray_transform, _test_home_page, _test_login_placeholder,
 		_test_mode_picker, _test_free_play_lists_tasks, _test_free_play_lists_the_new_modes, _test_free_play_cloud_empty,
 		_test_free_play_starts_task, _test_done_task_shows_best, _test_mission_returns_to_menu,
@@ -198,6 +199,54 @@ func _test_glass_panel() -> void:
 		(menu.get_node("Floor").mesh.material as StandardMaterial3D).albedo_color == MenuTheme.ROOM_FLOOR)
 	menu.queue_free()
 	await process_frame
+
+
+## Phase 6, step 4: every kind of button has a style for every state.
+func _test_components_have_every_state() -> void:
+	var made := {
+		"main button": MenuTheme.primary_button("A"),
+		"normal button": MenuTheme.secondary_button("A"),
+		"quiet button": MenuTheme.quiet_button("A"),
+		"tile": MenuTheme.tile("T", "mode_story", "Title", "Text", MenuTheme.link("Open")),
+		"nav item": MenuTheme.nav_item("N", "Home", false),
+		"selected nav item": MenuTheme.nav_item("N", "Home", true),
+		"card's click layer": MenuTheme.click_layer("C"),
+	}
+	var picks := MenuTheme.choice("Pick_", [["a", "A"], ["b", "B"]], "a", func(_v) -> void: pass)
+	made["chosen option"] = picks.get_child(0)
+	made["other option"] = picks.get_child(1)
+	var missing := []
+	for kind in made:
+		for state in MenuTheme.BUTTON_STATES:
+			if not made[kind].has_theme_stylebox_override(state):
+				missing.append("%s: %s" % [kind, state])
+	check("every kind of button has normal, hover, pressed, focus and disabled styles", missing.is_empty(), missing)
+	check("the chosen option is the main kind", picks.get_child(0).get_theme_stylebox("normal").bg_color == MenuTheme.PRIMARY)
+	check("a tile passes clicks from its contents to itself",
+		made.tile.find_children("*", "Control", true, false).all(func(c) -> bool: return c.mouse_filter == Control.MOUSE_FILTER_IGNORE))
+	for kind in made:
+		made[kind].free()
+	picks.free()
+
+
+func _test_hover_lifts() -> void:
+	var tile := MenuTheme.tile("T", "mode_story", "Title", "Text", null)
+	tile.custom_minimum_size = Vector2(300, 300)
+	root.add_child(tile)
+	await process_frame
+	tile.mouse_entered.emit()
+	await create_timer(MenuTheme.MOTION_FAST + 0.1).timeout
+	check("a tile grows a little while it's pointed at", is_equal_approx(tile.scale.x, MenuTheme.HOVER_SCALE), tile.scale)
+	check("it grows from its middle", tile.pivot_offset.is_equal_approx(tile.size / 2.0), tile.pivot_offset)
+	tile.mouse_exited.emit()
+	await create_timer(MenuTheme.MOTION_FAST + 0.1).timeout
+	check("and goes back when the pointer leaves", tile.scale.is_equal_approx(Vector2.ONE), tile.scale)
+	MenuTheme.reduce_motion = true
+	tile.mouse_entered.emit()
+	await process_frame
+	check("with Reduce motion on, nothing moves", tile.scale.is_equal_approx(Vector2.ONE), tile.scale)
+	MenuTheme.reduce_motion = false
+	tile.queue_free()
 
 
 ## A tag in a column or a tall row used to be stretched to the container's size.
