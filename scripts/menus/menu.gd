@@ -10,6 +10,7 @@ const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
 const MenuScreen3D := preload("res://scripts/ui/menu_screen_3d.gd")
 const MenuPointer := preload("res://scripts/input/menu_pointer.gd")
 const StoryMap := preload("res://scripts/menus/story_map.gd")
+const Room := preload("res://scripts/room.gd")
 
 ## The page on screen ("home", "login", "modes", "coming_soon", ...).
 var page := ""
@@ -36,6 +37,7 @@ func _ready() -> void:
 	pointer.use_vr(in_vr)
 	apply_pointer_hand()
 	apply_look()
+	apply_comfort()
 	var manager_for_story := _manager()
 	story = StoryMap.load_from(manager_for_story.registry if manager_for_story else null)
 	for problem in story.errors:
@@ -198,10 +200,10 @@ func _modes_page() -> Control:
 ## change something are here: no volume while the game has no sound, and no
 ## hand tracking until it's built.
 const SETTINGS := [
-	{"key": "comfort", "title": "Comfort", "default": "standing",
+	{"key": "comfort", "title": "Comfort", "default": "standing", "headset_only": true,
 		"help": "Seated lowers the desk by 20 cm in the headset, so everything is in reach sitting down.",
 		"options": [["standing", "Standing"], ["seated", "Seated"]]},
-	{"key": "pointer_hand", "title": "Menu pointer", "default": "right",
+	{"key": "pointer_hand", "title": "Menu pointer", "default": "right", "headset_only": true,
 		"help": "The controller whose ray points at menus and panels in the headset.",
 		"options": [["right", "Right hand"], ["left", "Left hand"]]},
 	{"key": "reduce_motion", "title": "Reduce motion", "default": "off",
@@ -219,11 +221,22 @@ func _settings_page() -> Control:
 	var column := _page_column("Settings", "modes")
 	var saves := get_node_or_null("/root/SaveService")
 	for s in SETTINGS:
+		# A headset-only setting can't do anything on a laptop (#44): it's
+		# greyed out there and says why, instead of looking like it's broken.
+		var asleep: bool = s.get("headset_only", false) and not in_vr
 		var row := HBoxContainer.new()
+		row.name = "SettingRow_" + s.key
 		row.add_theme_constant_override("separation", 20)
 		var text := VBoxContainer.new()
 		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		text.add_child(MenuTheme.label(s.title, MenuTheme.SIZE_BODY + 4))
+		var heading := HBoxContainer.new()
+		heading.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
+		heading.add_child(_nowrap(MenuTheme.label(s.title, MenuTheme.SIZE_BODY + 4, MenuTheme.MUTED if asleep else MenuTheme.TEXT)))
+		if asleep:
+			var chip := MenuTheme.tag("Headset only")
+			chip.name = "HeadsetOnly"
+			heading.add_child(chip)
+		text.add_child(heading)
 		var help := MenuTheme.label(s.help, MenuTheme.SIZE_SMALL, MenuTheme.MUTED)
 		help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		text.add_child(help)
@@ -233,11 +246,21 @@ func _settings_page() -> Control:
 			var look: Button = MenuTheme.primary_button(option[1]) if option[0] == chosen else MenuTheme.secondary_button(option[1])
 			var b := _button("Setting_%s_%s" % [s.key, option[0]], look, choose_setting.bind(s.key, option[0]))
 			b.custom_minimum_size = Vector2(250, 80)
+			b.disabled = asleep
 			row.add_child(b)
 		column.add_child(row)
-	column.add_child(MenuTheme.label("Comfort and Menu pointer only change the game in the headset; the others work on a laptop too.",
-		MenuTheme.SIZE_SMALL, MenuTheme.MUTED))
+	# Every press says it was saved, so no button feels dead (#44).
+	if _just_saved != "":
+		var note := MenuTheme.tag("✔ Saved: " + _just_saved, MenuTheme.DONE_SOFT, MenuTheme.DONE)
+		note.name = "SavedNote"
+		column.add_child(note)
+		_just_saved = ""
 	return column
+
+
+## What the last setting press saved ("Comfort: Seated"), shown once as the
+## page redraws; "" when nothing was just saved.
+var _just_saved := ""
 
 
 ## Saves a setting, applies it, and shows the page again with it chosen.
@@ -247,7 +270,21 @@ func choose_setting(key: String, value: String) -> void:
 		saves.set_setting(key, value)
 	apply_pointer_hand()
 	apply_look()
+	apply_comfort()
+	for s in SETTINGS:
+		if s.key == key:
+			for option in s.options:
+				if option[0] == value:
+					_just_saved = "%s: %s" % [s.title, option[1]]
 	show_page("settings")
+
+
+## Applies Comfort here in the menu room too, as room.gd does in a mission:
+## seated raises the player's origin, which brings everything down to them.
+func apply_comfort() -> void:
+	var saves := get_node_or_null("/root/SaveService")
+	var seated: bool = saves != null and saves.setting("comfort", "standing") == "seated"
+	$XROrigin3D.position.y = Room.SEATED_LOWER if seated else 0.0
 
 
 ## Applies "Reduce motion" and "Reduce transparency" to the menu theme, which
