@@ -5,6 +5,17 @@ extends Node3D
 ## VR rule 4: normal screen UI (CanvasLayer) doesn't show up in the headset, so
 ## the text is drawn in a SubViewport and shown on a quad in the room. The
 ## panel builds its own nodes, so a scene only places it and calls show_text().
+##
+## Its colors are the menus' (scripts/ui/menu_theme.gd): the dark glass, the
+## thin light rim and the theme's text, see-through or solid as "Reduce
+## transparency" says. A mission's success screen uses the "done" tone: the
+## theme's green on the title and rim (set_tone).
+
+const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
+
+## The panel's tones: the normal glass, or "done" for a success screen.
+const TONE_NORMAL := &"normal"
+const TONE_DONE := &"done"
 
 ## Panel size in the room (meters).
 @export var size := Vector2(0.6, 0.32)
@@ -24,6 +35,8 @@ const BORDER := 6
 
 var title: String = ""
 var lines: PackedStringArray = []
+## The tone showing now (TONE_NORMAL or TONE_DONE).
+var tone: StringName = TONE_NORMAL
 
 var _viewport: SubViewport
 ## The panel's background, kept so a panel with its own look can change it.
@@ -41,8 +54,6 @@ func _ready() -> void:
 	var background := PanelContainer.new()
 	background.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_style = StyleBoxFlat.new()
-	_style.bg_color = Color(0.08, 0.09, 0.12, 0.95)
-	_style.border_color = Color(0.35, 0.6, 0.95)
 	_style.set_border_width_all(BORDER)
 	_style.set_corner_radius_all(24)
 	_style.set_content_margin_all(MARGIN)
@@ -59,12 +70,10 @@ func _ready() -> void:
 	# (see _refresh) and, if still too long, cut short with "...".
 	_title_label.clip_text = true
 	_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_title_label.add_theme_color_override("font_color", Color(1, 1, 1))
 	column.add_child(_title_label)
 
 	_body_label = Label.new()
 	_body_label.add_theme_font_size_override("font_size", body_size)
-	_body_label.add_theme_color_override("font_color", Color(0.88, 0.9, 0.95))
 	_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_body_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(_body_label)
@@ -81,7 +90,36 @@ func _ready() -> void:
 	screen.material_override = material
 	add_child(screen)
 
+	if uses_glass():
+		# MenuTheme.set_solid() reaches every glass panel through this group.
+		add_to_group(&"menu_glass_screens")
+	refresh_glass()
 	_refresh()
+
+
+## True for a panel in the menus' glass look. A panel with a look of its own
+## (a PC's monitor screen) says false and keeps its own colors.
+func uses_glass() -> bool:
+	return true
+
+
+## Gives the panel the theme's colors for its tone: the glass (see-through, or
+## solid with Reduce transparency on), the rim, and the text.
+func refresh_glass() -> void:
+	if _style == null:
+		return
+	_title_label.add_theme_color_override("font_color", MenuTheme.DONE if tone == TONE_DONE else MenuTheme.TEXT)
+	_body_label.add_theme_color_override("font_color", MenuTheme.TEXT)
+	if not uses_glass():
+		return
+	_style.bg_color = MenuTheme.glass_color()
+	_style.border_color = MenuTheme.DONE if tone == TONE_DONE else MenuTheme.RIM
+
+
+## Sets the panel's tone: TONE_NORMAL, or TONE_DONE for a success screen.
+func set_tone(new_tone: StringName) -> void:
+	tone = new_tone
+	refresh_glass()
 
 
 ## Shows a title and a list of lines (each line its own paragraph).

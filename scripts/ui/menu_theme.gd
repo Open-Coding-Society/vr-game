@@ -1,57 +1,183 @@
 extends RefCounted
-## The menus' look: warm white panels and white cards on cream, charcoal text,
-## and one bronze accent. Rounded corners and thin borders, no gradients or
-## shadows. Every menu builds its controls through these helpers, so the style
-## lives in one place.
+## The menus' look (Phase 6, docs/MENU_STYLE.md): dark frosted-glass panels
+## floating in the room, white and soft-gray text, one calm azure accent, pill
+## buttons and big image tiles. Every color, size, corner, spacing, glass and
+## motion value lives here; pages and panels build their controls through
+## these helpers, so the style lives in one place.
 
-const BG := Color("#EDE6D9")
-const PANEL := Color("#FAF6EE")
-const CARD := Color("#FFFFFF")
-const CARD_HOVER := Color("#F6EFE2")
-const BORDER := Color("#E0D6C4")
-const TEXT := Color("#26231F")
-const MUTED := Color("#6B645A")
-## The accent: links such as "Start >", the border of whatever is pointed at.
-const ACCENT := Color("#8C6A3A")
-const ACCENT_HOVER := Color("#9E7B49")
-const ACCENT_PRESSED := Color("#735629")
-## The fill of the main button on a screen and of the selected tab or step, and
-## the text that goes on it.
-const PRIMARY := Color("#26231F")
-const PRIMARY_HOVER := Color("#3B362F")
-const PRIMARY_PRESSED := Color("#15130F")
-const ON_PRIMARY := Color("#FBF7EF")
-const LOCKED := Color("#D8CFBF")
-const DONE := Color("#2F7D4F")
+# ---------------------------------------------------------------- color
 
-const RADIUS := 20
+## The glass: a dark tint the room shows faintly through, a fine frosted
+## grain, and a thin light rim (scripts/ui/menu_screen_3d.gd draws it).
+const GLASS_TINT := Color("#141B2A")
+const GLASS_ALPHA := 0.8
+## The frost: how strong, and how big its soft cells are (meters).
+const GLASS_GRAIN := 0.015
+const GLASS_GRAIN_CELL := 0.004
+## A faint sheen toward the panel's top, added to its brightness.
+const GLASS_SHEEN := 0.06
+const RIM := Color(1, 1, 1, 0.16)
+## The rim's width and how far the panel's edge sits inside its quad, so the
+## edge is anti-aliased (pixels); the rim is brighter along the top.
+const RIM_WIDTH := 3.0
+const GLASS_INSET := 2.0
+const RIM_TOP := 1.9
+const RIM_BOTTOM := 0.5
+
+## The panel as it looks when solid (and what text sits on): the glass with
+## the room fully hidden.
+const PANEL := Color("#1A2130")
+## Raised surfaces on the glass (cards, tiles, normal buttons) are see-through
+## too: SURFACE is what's drawn. CARD is how a surface looks over the solid
+## panel, the color text contrast is checked against.
+const SURFACE := Color(1, 1, 1, 0.07)
+const SURFACE_HOVER := Color(1, 1, 1, 0.12)
+const SURFACE_PRESSED := Color(1, 1, 1, 0.17)
+const CARD := Color("#2A3140")
+const CARD_HOVER := Color("#333B4A")
+const CARD_PRESSED := Color("#3C4453")
+## A step or tile that can't be used yet: darker than the glass.
+const LOCKED := Color("#161C28")
+const LOCKED_SURFACE := Color(0, 0, 0, 0.18)
+## Fully see-through: no fill or no edge.
+const CLEAR := Color(0, 0, 0, 0)
+## Thin edges: card borders, the rail's divider.
+const BORDER := Color(1, 1, 1, 0.10)
+## The screen behind the panels inside a scroll bar's track.
+const BG := Color(1, 1, 1, 0.04)
+
+const TEXT := Color("#F3F5F8")
+## Secondary text: descriptions, captions.
+const MUTED := Color("#A9B1BF")
+## Decoration only (numbers on locked steps), never text you must read.
+const FAINT := Color("#6E7787")
+
+## The one accent: what's selected, what's next, what's pointed at.
+const ACCENT := Color("#7FB2FF")
+const ACCENT_HOVER := Color("#9AC3FF")
+const ACCENT_PRESSED := Color("#6399EA")
+## The accent as a soft fill (a selected rail item or choice, the next
+## roadmap step), and that fill over the panel (for contrast checks).
+const ACCENT_SOFT := Color(0.498, 0.698, 1.0, 0.18)
+const ACCENT_SOFT_ON_PANEL := Color("#2C3B53")
+
+## The main button on a screen: a light pill with dark text.
+const PRIMARY := Color("#F3F5F8")
+const PRIMARY_HOVER := Color("#FFFFFF")
+const PRIMARY_PRESSED := Color("#DCE1E8")
+const ON_PRIMARY := Color("#121722")
+
+## Done, and only done.
+const DONE := Color("#6FD39A")
+const DONE_SOFT := Color(0.435, 0.827, 0.604, 0.16)
+
+## The menu room behind the panels: a deep navy lobby, lighter overhead, a
+## soft floor and a faint accent ring.
+const ROOM_BG := Color("#0E1420")
+const ROOM_FLOOR := Color("#1F2838")
+const ROOM_AMBIENT := Color("#5A6680")
+const ROOM_RING := Color(0.498, 0.698, 1.0, 0.35)
+
+# ---------------------------------------------------------------- sizes
+
+## Type, in pixels on a menu screen (1000 px per meter).
+const SIZE_DISPLAY := 88
+const SIZE_TITLE := 60
+const SIZE_HEADING := 44
+const SIZE_BODY := 32
+const SIZE_SMALL := 26
+const SIZE_CAPTION := 22
+
+const SPACE_XS := 8
+const SPACE_SM := 12
+const SPACE_MD := 20
+const SPACE_LG := 32
+const SPACE_XL := 48
+
+const RADIUS_SM := 14
+const RADIUS := 22
+const RADIUS_LG := 36
+const RADIUS_PILL := 999
 const BORDER_WIDTH := 2
 
-const SIZE_TITLE := 72
-const SIZE_HEADING := 48
-const SIZE_BODY := 34
-const SIZE_SMALL := 28
+## Button heights: normal, and the compact kind in rows.
+const BUTTON_HEIGHT := 84
+const BUTTON_HEIGHT_SMALL := 64
+## Labels on compact controls (tabs, rail items, roadmap steps).
+const SIZE_LABEL := SIZE_SMALL + 2
+
+## Layout sizes the pages share (pixels on a menu screen).
+const TAB_SIZE := Vector2(220, BUTTON_HEIGHT_SMALL)
+const TASK_COLUMNS := 3
+const TASK_IMAGE_HEIGHT := 170
+## Room for two lines of body text.
+const TWO_LINES_BODY := 2 * SIZE_BODY + SPACE_SM
+const ROADMAP_COLUMNS := 4
+## The least height of a roadmap step: its number and two lines of title.
+const ROADMAP_NODE_HEIGHT := 150
+## How tall a mode or chapter tile's image is.
+const CARD_IMAGE_HEIGHT := 330
+
+# ---------------------------------------------------------------- motion
+
+const MOTION_FAST := 0.12
+const MOTION := 0.18
+## How much a pointed-at button or tile grows, and how far a page slides in.
+const HOVER_SCALE := 1.035
+const PAGE_SLIDE := 14.0
+
+# ---------------------------------------------------------------- switches
+
+## The solid fallback: every glass panel is drawn fully solid, with no room
+## showing through (for the Quest if the VR test shows the see-through
+## panels cost too much). "Reduce transparency" in Settings sets it too.
+static var solid := false
+## "Reduce motion" in Settings: no fades, slides or hover growth.
+static var reduce_motion := false
 
 ## Where finished menu images go. Until a file is there, a placeholder shows.
 ## The list of images is in docs/IMAGES_NEEDED.md.
 const IMAGE_DIR := "res://ui/images/"
 
 
-static func box(fill: Color, border := BORDER, radius := RADIUS, margin := 32) -> StyleBoxFlat:
+## The glass's color now: see-through, or solid with the fallback on.
+static func glass_color() -> Color:
+	return PANEL if solid else Color(GLASS_TINT, GLASS_ALPHA)
+
+
+## Turns the solid fallback on or off and updates every glass screen that's
+## open (menu_screen_3d.gd puts them in a group).
+static func set_solid(on: bool, tree: SceneTree) -> void:
+	solid = on
+	if tree:
+		tree.call_group(&"menu_glass_screens", "refresh_glass")
+
+
+## How long a motion lasts, or 0 with Reduce motion on.
+static func motion(seconds := MOTION) -> float:
+	return 0.0 if reduce_motion else seconds
+
+
+# ---------------------------------------------------------------- pieces
+
+static func box(fill: Color, border := BORDER, radius := RADIUS, margin := SPACE_LG) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = fill
 	s.border_color = border
-	s.set_border_width_all(BORDER_WIDTH)
+	s.set_border_width_all(BORDER_WIDTH if border.a > 0.0 else 0)
 	s.set_corner_radius_all(radius)
 	s.set_content_margin_all(margin)
 	s.anti_aliasing = true
 	return s
 
 
-## A screen's background panel.
+## A screen's page frame. The glass behind it is the screen's own surface
+## (menu_screen_3d.gd), so the frame only gives the page its inner margin.
 static func panel() -> PanelContainer:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", box(PANEL, BORDER, RADIUS + 8, 48))
+	var s := StyleBoxEmpty.new()
+	s.set_content_margin_all(SPACE_XL)
+	p.add_theme_stylebox_override("panel", s)
 	return p
 
 
@@ -64,36 +190,46 @@ static func label(text: String, size := SIZE_BODY, color := TEXT) -> Label:
 	return l
 
 
-## A filled charcoal button for the main action on a screen.
+## A light pill for the main action on a screen.
 static func primary_button(text: String) -> Button:
-	return _button(text, PRIMARY, PRIMARY, PRIMARY_HOVER, PRIMARY_PRESSED, ON_PRIMARY)
+	return _button(text, PRIMARY, PRIMARY_HOVER, PRIMARY_PRESSED, ON_PRIMARY, Color(0, 0, 0, 0))
 
 
-## A white outlined button for every other action.
+## A glass pill for every other action.
 static func secondary_button(text: String) -> Button:
-	return _button(text, CARD, BORDER, CARD_HOVER, CARD_HOVER, TEXT)
+	return _button(text, SURFACE, SURFACE_HOVER, SURFACE_PRESSED, TEXT, BORDER)
 
 
-static func _button(text: String, fill: Color, border: Color, hover: Color, pressed: Color, font: Color) -> Button:
+## A pill for the chosen one of several (a tab, a setting): an accent tint
+## and rim, so the white main button stays the one main action on a screen.
+static func selected_button(text: String) -> Button:
+	return _button(text, ACCENT_SOFT, ACCENT_SOFT, ACCENT_SOFT, TEXT, ACCENT)
+
+
+static func _button(text: String, fill: Color, hover: Color, pressed: Color, font: Color, border: Color) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", SIZE_BODY)
 	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(state, font)
-	b.add_theme_color_override("font_disabled_color", MUTED)
-	b.add_theme_stylebox_override("normal", box(fill, border, RADIUS, 24))
-	b.add_theme_stylebox_override("hover", box(hover, ACCENT if border == BORDER else border, RADIUS, 24))
-	b.add_theme_stylebox_override("pressed", box(pressed, ACCENT, RADIUS, 24))
-	b.add_theme_stylebox_override("disabled", box(CARD, BORDER, RADIUS, 24))
+	b.add_theme_color_override("font_disabled_color", FAINT)
+	b.add_theme_stylebox_override("normal", box(fill, border, RADIUS_PILL, SPACE_LG))
+	b.add_theme_stylebox_override("hover", box(hover, border, RADIUS_PILL, SPACE_LG))
+	b.add_theme_stylebox_override("pressed", box(pressed, border, RADIUS_PILL, SPACE_LG))
+	b.add_theme_stylebox_override("disabled", box(LOCKED_SURFACE, Color(0, 0, 0, 0), RADIUS_PILL, SPACE_LG))
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	b.custom_minimum_size = Vector2(0, 88)
+	b.custom_minimum_size = Vector2(0, BUTTON_HEIGHT)
 	return b
 
 
+## The interim tile shown for an image that isn't made yet (ui/images/).
+const PLACEHOLDER_IMAGE := "placeholder"
+
+
 ## A menu image by name (e.g. "mode_free_play"), sized `size` pixels. Shows
-## res://ui/images/<name>.png when it exists, otherwise a flat placeholder
-## with the image's name, so it's clear which image goes there.
+## res://ui/images/<name>.png when it exists, otherwise the interim placeholder tile
+## (PLACEHOLDER_IMAGE), named after the image it stands in for.
 static func image(name: String, size: Vector2) -> Control:
 	var path := IMAGE_DIR + name + ".png"
 	if ResourceLoader.exists(path):
@@ -103,54 +239,251 @@ static func image(name: String, size: Vector2) -> Control:
 		frame.name = "Image_" + name
 		frame.custom_minimum_size = size
 		frame.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
-		frame.add_theme_stylebox_override("panel", box(Color.WHITE, Color.WHITE, RADIUS - 6, 0))
+		frame.add_theme_stylebox_override("panel", box(Color.WHITE, Color(0, 0, 0, 0), RADIUS - 6, 0))
 		var t := TextureRect.new()
 		t.texture = load(path)
 		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		frame.add_child(t)
 		return frame
+	# Not made yet: the generic interim tile (a picture icon on the same cream
+	# as the other interim images), so the card still looks finished. Its
+	# node name, and the "image_name" meta, still say which image is missing
+	# (docs/IMAGES_NEEDED.md lists them all).
+	var stand_in := IMAGE_DIR + PLACEHOLDER_IMAGE + ".png"
 	var p := PanelContainer.new()
 	p.name = "Placeholder_" + name
+	p.set_meta("image_name", name)
 	p.custom_minimum_size = size
-	p.add_theme_stylebox_override("panel", box(CARD_HOVER, BORDER, RADIUS - 6, 12))
-	# Small placeholders get smaller text, so the image's name fits.
-	var l := label("image: " + name, SIZE_SMALL if size.x == 0 or size.x >= 400 else SIZE_SMALL - 10, MUTED)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	p.add_child(l)
+	p.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	p.add_theme_stylebox_override("panel", box(Color.WHITE, Color(0, 0, 0, 0), RADIUS - 6, 0))
+	if ResourceLoader.exists(stand_in):
+		var t := TextureRect.new()
+		t.texture = load(stand_in)
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		p.add_child(t)
 	return p
 
 
 ## A small rounded tag, e.g. a topic or "Done". It stays the size of its
 ## text: a row or column it sits in can't stretch it into a wide or tall blob.
-static func tag(text: String, fill := CARD_HOVER, font := MUTED) -> PanelContainer:
+static func tag(text: String, fill := SURFACE_HOVER, font := MUTED) -> PanelContainer:
 	var p := PanelContainer.new()
-	var pill := box(fill, fill, 999, 0)
-	# No border: over a see-through fill it would show as a darker ring
-	pill.set_border_width_all(0)
-	pill.content_margin_left = 20
-	pill.content_margin_right = 20
-	pill.content_margin_top = 6
-	pill.content_margin_bottom = 6
+	var pill := box(fill, Color(0, 0, 0, 0), RADIUS_PILL, 0)
+	pill.content_margin_left = SPACE_MD
+	pill.content_margin_right = SPACE_MD
+	pill.content_margin_top = 8
+	pill.content_margin_bottom = 8
 	p.add_theme_stylebox_override("panel", pill)
 	p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var l := label(text, SIZE_SMALL - 4, font)
+	var l := label(text, SIZE_SMALL, font)
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	p.add_child(l)
 	return p
 
 
-## A vertical scroll area with a slim flat scrollbar.
+## A vertical scroll area with a slim, quiet scrollbar.
 static func scroll() -> ScrollContainer:
 	var s := ScrollContainer.new()
 	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	s.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var bar := s.get_v_scroll_bar()
-	bar.add_theme_stylebox_override("scroll", box(BG, BG, 999, 6))
-	bar.add_theme_stylebox_override("grabber", box(BORDER, BORDER, 999, 6))
-	bar.add_theme_stylebox_override("grabber_highlight", box(MUTED, MUTED, 999, 6))
-	bar.add_theme_stylebox_override("grabber_pressed", box(ACCENT, ACCENT, 999, 6))
+	# A slim pill and no track, so it's there without drawing the eye.
+	bar.add_theme_stylebox_override("scroll", StyleBoxEmpty.new())
+	bar.add_theme_stylebox_override("grabber", box(FAINT, Color(0, 0, 0, 0), RADIUS_PILL, 3))
+	bar.add_theme_stylebox_override("grabber_highlight", box(MUTED, Color(0, 0, 0, 0), RADIUS_PILL, 3))
+	bar.add_theme_stylebox_override("grabber_pressed", box(ACCENT, Color(0, 0, 0, 0), RADIUS_PILL, 3))
 	return s
+
+
+# ---------------------------------------------------------------- components
+# Every clickable kind below has a style for each state: normal, hover
+# (lighter, and it grows a little toward you), pressed, focus and disabled.
+# Hover and press come from the one pointer, so they work the same with the
+# mouse on a laptop and the controller ray in the headset.
+
+## A text-only pill for small actions ("Clear the desk"); a soft fill on hover.
+static func quiet_button(text: String) -> Button:
+	var b := _button(text, Color(0, 0, 0, 0), SURFACE_HOVER, SURFACE_PRESSED, MUTED, Color(0, 0, 0, 0))
+	b.add_theme_color_override("font_hover_color", TEXT)
+	b.add_theme_color_override("font_pressed_color", TEXT)
+	return b
+
+
+## Brings a page in as it opens: it fades in and rises PAGE_SLIDE pixels into
+## place over MOTION. With Reduce motion on it's simply there.
+static func page_enter(c: Control) -> void:
+	var seconds := motion()
+	if seconds <= 0.0 or not c.is_inside_tree():
+		return
+	c.modulate.a = 0.0
+	c.offset_top += PAGE_SLIDE
+	c.offset_bottom += PAGE_SLIDE
+	var t := c.create_tween().set_parallel().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	t.tween_property(c, "modulate:a", 1.0, seconds)
+	t.tween_property(c, "offset_top", c.offset_top - PAGE_SLIDE, seconds)
+	t.tween_property(c, "offset_bottom", c.offset_bottom - PAGE_SLIDE, seconds)
+
+
+## Makes a control grow slightly while it's pointed at (HOVER_SCALE), the way
+## Quest menus lift what the ray is on. Nothing moves with Reduce motion on;
+## the lighter hover color still shows.
+## `trigger` is what the pointer is really over when it isn't `c` itself
+## (the clear click layer on top of a card).
+static func lift_on_hover(c: Control, trigger: Control = null) -> Control:
+	var source := trigger if trigger else c
+	c.resized.connect(func() -> void: c.pivot_offset = c.size / 2.0)
+	source.mouse_entered.connect(func() -> void: _scale_to(c, HOVER_SCALE))
+	source.mouse_exited.connect(func() -> void: _scale_to(c, 1.0))
+	return c
+
+
+static func _scale_to(c: Control, to: float) -> void:
+	if not c.is_inside_tree():
+		return
+	var old = c.get_meta("hover_tween", null)
+	if old is Tween and old.is_valid():
+		old.kill()
+	if reduce_motion or (c is BaseButton and c.disabled):
+		c.scale = Vector2.ONE
+		return
+	var t := c.create_tween()
+	t.tween_property(c, "scale", Vector2(to, to), MOTION_FAST).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	c.set_meta("hover_tween", t)
+
+
+## A big clickable tile: an image on top, a title, a line of text, and a
+## footer (an "Open" link, a progress line or tags). For modes, chapters and
+## tasks. `image_height` 0 leaves the image out.
+static func tile(tile_name: String, image_name: String, title: String, text: String, footer: Control, image_height := 300) -> Button:
+	var card := Button.new()
+	card.name = tile_name
+	card.focus_mode = Control.FOCUS_NONE
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override("normal", box(SURFACE, BORDER, RADIUS, 0))
+	card.add_theme_stylebox_override("hover", box(SURFACE_HOVER, ACCENT, RADIUS, 0))
+	card.add_theme_stylebox_override("pressed", box(SURFACE_PRESSED, ACCENT_PRESSED, RADIUS, 0))
+	card.add_theme_stylebox_override("disabled", box(LOCKED_SURFACE, BORDER, RADIUS, 0))
+	card.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var inside := VBoxContainer.new()
+	inside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	inside.offset_left = SPACE_MD
+	inside.offset_top = SPACE_MD
+	inside.offset_right = -SPACE_MD
+	inside.offset_bottom = -SPACE_MD
+	inside.add_theme_constant_override("separation", SPACE_SM)
+	if image_height > 0:
+		inside.add_child(image(image_name, Vector2(0, image_height)))
+	var t := label(title, SIZE_HEADING - 8)
+	inside.add_child(t)
+	if text != "":
+		inside.add_child(label(text, SIZE_SMALL, MUTED))
+	var push_down := Control.new()
+	push_down.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	inside.add_child(push_down)
+	if footer:
+		inside.add_child(footer)
+	pass_clicks_through(inside)
+	card.add_child(inside)
+	lift_on_hover(card)
+	return card
+
+
+## A tile's action, e.g. "Open ›": accent text on a soft accent pill, so it
+## reads as something you can press.
+static func link(text: String) -> PanelContainer:
+	return tag(text + "  ›", ACCENT_SOFT, ACCENT)
+
+
+## A see-through button laid over a card, so the whole card is one target:
+## it takes the click and draws the hover and press states over the card.
+static func click_layer(button_name: String) -> Button:
+	var b := Button.new()
+	b.name = button_name
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("hover", box(Color(1, 1, 1, 0.05), ACCENT, RADIUS, 0))
+	b.add_theme_stylebox_override("pressed", box(Color(1, 1, 1, 0.09), ACCENT_PRESSED, RADIUS, 0))
+	b.add_theme_stylebox_override("disabled", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	return b
+
+
+## One item of the nav rail. The selected one has a soft accent fill and
+## white text; the others are quiet until pointed at.
+static func nav_item(item_name: String, text: String, selected: bool) -> Button:
+	var b := Button.new()
+	b.name = item_name
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size = Vector2(0, BUTTON_HEIGHT_SMALL)
+	b.add_theme_font_size_override("font_size", SIZE_SMALL + 2)
+	var font := TEXT if selected else MUTED
+	for state in ["font_color", "font_focus_color"]:
+		b.add_theme_color_override(state, font)
+	b.add_theme_color_override("font_hover_color", TEXT)
+	b.add_theme_color_override("font_pressed_color", TEXT)
+	b.add_theme_color_override("font_disabled_color", FAINT)
+	var fill := ACCENT_SOFT if selected else Color(0, 0, 0, 0)
+	var normal := box(fill, Color(0, 0, 0, 0), RADIUS_SM, SPACE_MD)
+	if selected:
+		# The accent bar on the left edge marks where you are.
+		normal.border_color = ACCENT
+		normal.border_width_left = 5
+	b.add_theme_stylebox_override("normal", normal)
+	var hover := box(SURFACE_HOVER if not selected else ACCENT_SOFT, Color(0, 0, 0, 0), RADIUS_SM, SPACE_MD)
+	if selected:
+		hover.border_color = ACCENT
+		hover.border_width_left = 5
+	b.add_theme_stylebox_override("hover", hover)
+	b.add_theme_stylebox_override("pressed", box(SURFACE_PRESSED, Color(0, 0, 0, 0), RADIUS_SM, SPACE_MD))
+	b.add_theme_stylebox_override("disabled", box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), RADIUS_SM, SPACE_MD))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	return b
+
+
+## A row of pills to pick one option from, e.g. Standing / Seated. The chosen
+## one is the main kind. Each pill is named "<prefix><value>" and calls
+## on_pick(value).
+static func choice(prefix: String, options: Array, chosen: String, on_pick: Callable) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", SPACE_SM)
+	for option in options:
+		var b: Button = selected_button(option[1]) if option[0] == chosen else secondary_button(option[1])
+		b.name = prefix + str(option[0])
+		b.custom_minimum_size = Vector2(240, BUTTON_HEIGHT_SMALL)
+		b.add_theme_font_size_override("font_size", SIZE_SMALL + 2)
+		b.pressed.connect(on_pick.bind(option[0]))
+		row.add_child(b)
+	return row
+
+
+## A slim progress bar, 0 to 1, e.g. how much of a chapter is done.
+static func progress(value: float, width := 0) -> ProgressBar:
+	var bar := ProgressBar.new()
+	bar.min_value = 0.0
+	bar.max_value = 1.0
+	bar.value = clampf(value, 0.0, 1.0)
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(width, 10)
+	bar.add_theme_stylebox_override("background", box(BG, Color(0, 0, 0, 0), RADIUS_PILL, 0))
+	bar.add_theme_stylebox_override("fill", box(ACCENT, Color(0, 0, 0, 0), RADIUS_PILL, 0))
+	return bar
+
+
+## Children of a card pass clicks through to the card under them.
+static func pass_clicks_through(node: Node) -> void:
+	if node is Control:
+		node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for child in node.get_children():
+		pass_clicks_through(child)
+
+
+## The kinds of buttons the helpers make, for the tests: each must have a
+## style for every state.
+const BUTTON_STATES := ["normal", "hover", "pressed", "focus", "disabled"]

@@ -44,6 +44,11 @@ func _ready() -> void:
 		light.lit.connect(func() -> void: show_desktop(linked_title, linked_lines))
 
 
+## A screen has its own look (desktop blue, boot black), not the menus' glass.
+func uses_glass() -> bool:
+	return false
+
+
 ## Turns the screen on with the desktop's colour and this text.
 func show_desktop(new_title: String, new_lines: PackedStringArray) -> void:
 	is_on = true

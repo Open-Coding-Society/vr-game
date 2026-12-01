@@ -24,6 +24,25 @@ const IMAGES := {
 	"task_execute_task": ["swap_horiz", 460, 300],
 	"task_add_capacity": ["speed", 460, 300],
 	"task_diagnose_failure": ["bug_report", 460, 300],
+	"task_build_your_own": ["desktop_windows", 460, 300],
+	"task_swap_ssd": ["hard_drive", 460, 300],
+	"task_cooler_paste": ["mode_fan", 460, 300],
+	"task_unbox": ["inventory_2", 460, 300],
+	"task_connect_peripherals": ["keyboard", 460, 300],
+	"task_power_on": ["power", 460, 300],
+	"task_go_online": ["lan", 460, 300],
+	"task_build_network_connect_two": ["cable", 460, 300],
+	"task_build_network_switch": ["device_hub", 460, 300],
+	"task_build_network_router": ["router", 460, 300],
+	"task_build_network_send_packets": ["send", 460, 300],
+	"task_build_network_interrupt": ["link_off", 460, 300],
+	"task_build_network_redundancy": ["alt_route", 460, 300],
+	"task_build_network_distribute": ["call_split", 460, 300],
+	"task_build_network_server_rack": ["dns", 460, 300],
+	"task_build_network_pi_cluster": ["workspaces", 460, 300],
+	# Not a menu image of its own: what MenuTheme.image() shows for any image
+	# that isn't made yet, so a new task's card still looks finished.
+	"placeholder": ["image", 460, 300],
 }
 
 

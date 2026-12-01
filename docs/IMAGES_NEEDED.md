@@ -43,6 +43,6 @@ Every image below has a file name. Save the finished image as **`ui/images/<name
 | `task_build_network_server_rack.png` | Free Play: "Build a mini server rack" | 460 × 300 | A small rack with servers sliding into its bays and short blue cables to a switch. |
 | `task_build_network_pi_cluster.png` | Free Play: "A Raspberry Pi cluster" | 460 × 300 | Four small Raspberry Pis cabled to one switch, each with a few tiles of one picture. |
 
-The five Phase 2 tasks (`task_build_your_own.png` and the four after it), the seven Build a Network tasks (`task_build_network_*.png`, Phase 3) and Phase 5's tasks (`task_swap_ssd.png`, `task_cooler_paste.png` and the ones listed after them) have no interim icon yet, so their cards show the named placeholder.
+Every image above has its interim icon now (Phase 6 added them for the five Phase 2 tasks, the nine Build a Network tasks and Phase 5's two Act 2 tasks), so every card looks finished until the Canva art replaces it.
 
-**Later:** every new task gets a `task_<mission id>.png` (460 × 300), or the name in its `"image"` field in `data/modules.json`. The menu shows its placeholder until the file is there, so a missing image is easy to spot.
+**Later:** every new task gets a `task_<mission id>.png` (460 × 300), or the name in its `"image"` field in `data/modules.json`. Add its icon to `tools/make_menu_images.gd` for an interim image. Until a file is there, the menu shows a generic picture tile (`ui/images/placeholder.png`) so the card still looks finished; the tile's node is named `Placeholder_<name>`, so a test can still spot it.

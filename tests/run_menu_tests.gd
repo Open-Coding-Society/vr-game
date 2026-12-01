@@ -46,11 +46,12 @@ const BUILD_NETWORK := ["build_network.connect_two", "build_network.switch", "bu
 
 func _tests() -> Array:
 	return [_test_screen_pixels, _test_pointer_clicks_button, _test_pointer_misses_off_screen,
-		_test_theme_placeholder_image, _test_theme_text_is_readable, _test_tag_keeps_its_size,
+		_test_theme_placeholder_image, _test_theme_text_is_readable, _test_theme_switches, _test_glass_panel,
+		_test_components_have_every_state, _test_hover_lifts, _test_pages_use_the_theme, _test_tag_keeps_its_size,
 		_test_ray_transform, _test_home_page, _test_login_placeholder,
 		_test_mode_picker, _test_free_play_lists_tasks, _test_free_play_lists_the_new_modes, _test_free_play_cloud_empty,
-		_test_free_play_starts_task, _test_done_task_shows_best, _test_mission_returns_to_menu,
-		_test_settings_page, _test_settings_comfort_lowers_the_desk, _test_settings_pointer_hand,
+		_test_free_play_starts_task, _test_done_task_shows_best, _test_finished_tiles_fit, _test_settings_reduce_motion_and_transparency, _test_page_opens_with_motion, _test_playing_chip_in_header, _test_mission_returns_to_menu,
+		_test_settings_page, _test_settings_on_a_laptop, _test_settings_say_saved, _test_settings_comfort_in_the_menu, _test_settings_comfort_lowers_the_desk, _test_settings_pointer_hand,
 		_test_back_to_menu_leaves_early, _test_back_to_menu_without_the_menu, _test_back_button_in_every_mission,
 		_test_menu_reopens_return_page, _test_story_map_states, _test_story_act_1_unlocks_in_order,
 		_test_story_act_2_plays_the_new_tasks, _test_free_play_lists_act_2, _test_story_act_3_starts_with_build_your_own, _test_story_act_4_unlocks_in_order,
@@ -122,8 +123,17 @@ func _test_pointer_misses_off_screen() -> void:
 func _test_theme_placeholder_image() -> void:
 	var img := MenuTheme.image("not_a_real_image_name", Vector2(400, 300))
 	check("a missing image shows a named placeholder", img.name == "Placeholder_not_a_real_image_name"
-		and img.custom_minimum_size == Vector2(400, 300), img.name)
+		and img.custom_minimum_size == Vector2(400, 300) and img.get_meta("image_name", "") == "not_a_real_image_name", img.name)
+	var picture := img.get_child(0) as TextureRect if img.get_child_count() > 0 else null
+	check("and it looks finished: the interim picture tile, with no debug text", picture != null and picture.texture != null
+		and img.find_children("*", "Label", true, false).is_empty())
 	img.free()
+	var missing := []
+	var manager := root.get_node_or_null("TrainingManager")
+	for task in (manager.registry.missions_in("computer") if manager else []):
+		if not ResourceLoader.exists(MenuTheme.IMAGE_DIR + task.image + ".png"):
+			missing.append(task.image)
+	check("every Free Play task has its interim image", missing.is_empty(), missing)
 
 
 ## How far apart two colors are in brightness, from 1 (the same) to 21 (black
@@ -141,8 +151,8 @@ static func _luminance(c: Color) -> float:
 	return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
 
 
-## The light theme only works if every kind of text stands out from what it
-## sits on: a pale accent or a pale grey on white is the easy mistake.
+## The theme only works if every kind of text stands out from what it sits
+## on: a soft gray or the accent on a raised glass card is the easy mistake.
 func _test_theme_text_is_readable() -> void:
 	var pairs := [
 		["text on the screen", MenuTheme.TEXT, MenuTheme.PANEL],
@@ -155,10 +165,119 @@ func _test_theme_text_is_readable() -> void:
 		["text on the main button", MenuTheme.ON_PRIMARY, MenuTheme.PRIMARY],
 		["text on the main button when pointed at", MenuTheme.ON_PRIMARY, MenuTheme.PRIMARY_HOVER],
 		["the Done word on a card", MenuTheme.DONE, MenuTheme.CARD],
+		["text on a card that's pointed at", MenuTheme.TEXT, MenuTheme.CARD_HOVER],
+		["quiet text on a locked step", MenuTheme.MUTED, MenuTheme.LOCKED],
+		["accent text on a pointed-at card", MenuTheme.ACCENT, MenuTheme.CARD_HOVER],
+		["text on a chosen option", MenuTheme.TEXT, MenuTheme.ACCENT_SOFT_ON_PANEL],
+		["accent text on a tile's link pill", MenuTheme.ACCENT, MenuTheme.ACCENT_SOFT_ON_PANEL],
 	]
 	for pair in pairs:
 		var ratio := _contrast(pair[1], pair[2])
 		check("%s is readable" % pair[0], ratio >= 4.5, "contrast %.2f" % ratio)
+
+
+## Phase 6: the two switches the look depends on.
+func _test_theme_switches() -> void:
+	MenuTheme.solid = false
+	check("the glass is see-through by default", MenuTheme.glass_color().a < 1.0, MenuTheme.glass_color())
+	MenuTheme.solid = true
+	check("the solid fallback makes it fully solid", MenuTheme.glass_color() == MenuTheme.PANEL and MenuTheme.glass_color().a == 1.0)
+	MenuTheme.solid = false
+	MenuTheme.reduce_motion = true
+	check("Reduce motion makes every motion instant", MenuTheme.motion() == 0.0 and MenuTheme.motion(MenuTheme.MOTION_FAST) == 0.0)
+	MenuTheme.reduce_motion = false
+	check("otherwise motions are short", MenuTheme.motion() > 0.0 and MenuTheme.motion() <= 0.2)
+
+
+## Phase 6, step 3: every menu screen floats on a frosted glass panel, drawn
+## with its UI by one shader on one quad.
+func _test_glass_panel() -> void:
+	var menu := await _menu()
+	var glass: MeshInstance3D = menu.screen.glass_mesh
+	check("the menu screen is drawn on a glass panel", glass != null and (glass.mesh as QuadMesh).size == menu.screen.size)
+	var m: ShaderMaterial = glass.material_override
+	check("one shader draws the glass and the UI on it", m.shader == preload("res://scripts/ui/glass_panel.gdshader")
+		and m.get_shader_parameter("ui") == menu.screen.viewport.get_texture())
+	check("it's see-through, with the theme's tint", is_equal_approx((m.get_shader_parameter("tint") as Color).a, MenuTheme.GLASS_ALPHA))
+	MenuTheme.set_solid(true, self)
+	check("the solid fallback switches every open screen to the opaque shader, with no frost",
+		m.shader == preload("res://scripts/ui/glass_panel_solid.gdshader") and (m.get_shader_parameter("tint") as Color).a == 1.0
+		and m.get_shader_parameter("grain") == 0.0)
+	MenuTheme.set_solid(false, self)
+	check("and back", m.shader == preload("res://scripts/ui/glass_panel.gdshader"))
+	check("the page frame is clear, so the glass shows through",
+		menu.screen.ui_root.get_child(0).get_theme_stylebox("panel") is StyleBoxEmpty)
+	check("the menu room takes its colors from the theme",
+		(menu.get_node("Floor").mesh.material as StandardMaterial3D).albedo_color == MenuTheme.ROOM_FLOOR)
+	menu.queue_free()
+	await process_frame
+
+
+## Phase 6: the look lives only in menu_theme.gd. A page script with a
+## color or font size of its own would drift from the rest.
+func _test_pages_use_the_theme() -> void:
+	var found := []
+	var font_size := RegEx.create_from_string("font_size\"?, *[0-9]")
+	for path in ["res://scripts/menus/menu.gd", "res://scripts/menus/story_map.gd"]:
+		var lines := FileAccess.get_file_as_string(path).split("\n")
+		for i in lines.size():
+			var line: String = lines[i]
+			if line.strip_edges().begins_with("#"):
+				continue
+			if "Color(" in line or "Color.html" in line or font_size.search(line) != null:
+				found.append("%s:%d" % [path.get_file(), i + 1])
+	check("no menu page sets a color or font size of its own: they all come from menu_theme.gd", found.is_empty(), found)
+
+
+## Phase 6, step 4: every kind of button has a style for every state.
+func _test_components_have_every_state() -> void:
+	var made := {
+		"main button": MenuTheme.primary_button("A"),
+		"normal button": MenuTheme.secondary_button("A"),
+		"quiet button": MenuTheme.quiet_button("A"),
+		"tile": MenuTheme.tile("T", "mode_story", "Title", "Text", MenuTheme.link("Open")),
+		"nav item": MenuTheme.nav_item("N", "Home", false),
+		"selected nav item": MenuTheme.nav_item("N", "Home", true),
+		"card's click layer": MenuTheme.click_layer("C"),
+	}
+	var picks := MenuTheme.choice("Pick_", [["a", "A"], ["b", "B"]], "a", func(_v) -> void: pass)
+	made["chosen option"] = picks.get_child(0)
+	made["other option"] = picks.get_child(1)
+	var missing := []
+	for kind in made:
+		for state in MenuTheme.BUTTON_STATES:
+			if not made[kind].has_theme_stylebox_override(state):
+				missing.append("%s: %s" % [kind, state])
+	check("every kind of button has normal, hover, pressed, focus and disabled styles", missing.is_empty(), missing)
+	check("the chosen option has the accent tint, not the main button's white (one main action per screen)",
+		picks.get_child(0).get_theme_stylebox("normal").bg_color == MenuTheme.ACCENT_SOFT
+		and picks.get_child(0).get_theme_stylebox("normal").border_color == MenuTheme.ACCENT)
+	made["selected button"] = MenuTheme.selected_button("A")
+	check("a tile passes clicks from its contents to itself",
+		made.tile.find_children("*", "Control", true, false).all(func(c) -> bool: return c.mouse_filter == Control.MOUSE_FILTER_IGNORE))
+	for kind in made:
+		made[kind].free()
+	picks.free()
+
+
+func _test_hover_lifts() -> void:
+	var tile := MenuTheme.tile("T", "mode_story", "Title", "Text", null)
+	tile.custom_minimum_size = Vector2(300, 300)
+	root.add_child(tile)
+	await process_frame
+	tile.mouse_entered.emit()
+	await create_timer(MenuTheme.MOTION_FAST + 0.1).timeout
+	check("a tile grows a little while it's pointed at", is_equal_approx(tile.scale.x, MenuTheme.HOVER_SCALE), tile.scale)
+	check("it grows from its middle", tile.pivot_offset.is_equal_approx(tile.size / 2.0), tile.pivot_offset)
+	tile.mouse_exited.emit()
+	await create_timer(MenuTheme.MOTION_FAST + 0.1).timeout
+	check("and goes back when the pointer leaves", tile.scale.is_equal_approx(Vector2.ONE), tile.scale)
+	MenuTheme.reduce_motion = true
+	tile.mouse_entered.emit()
+	await process_frame
+	check("with Reduce motion on, nothing moves", tile.scale.is_equal_approx(Vector2.ONE), tile.scale)
+	MenuTheme.reduce_motion = false
+	tile.queue_free()
 
 
 ## A tag in a column or a tall row used to be stretched to the container's size.
@@ -280,12 +399,16 @@ func _test_free_play_lists_tasks() -> void:
 		and tasks.all(func(t) -> bool: return t.description != ""))
 	await process_frame
 	var overlaps := []
-	for i in tasks.size() - 1:
-		var a: Control = menu.find_button("Task_" + tasks[i].full_id.replace(".", "_")).get_parent()
-		var b: Control = menu.find_button("Task_" + tasks[i + 1].full_id.replace(".", "_")).get_parent()
-		if a.get_global_rect().end.y > b.get_global_rect().position.y + 0.5:
-			overlaps.append(tasks[i].id)
+	var rects := tasks.map(func(t) -> Rect2: return menu.find_button("Task_" + t.full_id.replace(".", "_")).get_parent().get_global_rect().grow(-0.5))
+	for i in rects.size():
+		for j in range(i + 1, rects.size()):
+			if rects[i].intersects(rects[j]):
+				overlaps.append("%s / %s" % [tasks[i].id, tasks[j].id])
 	check("task cards don't overlap", overlaps.is_empty(), overlaps)
+	var first: Control = menu.find_button("Task_" + tasks[0].full_id.replace(".", "_")).get_parent()
+	var second: Control = menu.find_button("Task_" + tasks[1].full_id.replace(".", "_")).get_parent()
+	check("Free Play's tasks are tiles side by side (Phase 6)", is_equal_approx(first.position.y, second.position.y)
+		and second.position.x > first.position.x)
 	menu.queue_free()
 
 
@@ -369,6 +492,113 @@ func _test_done_task_shows_best() -> void:
 	menu.queue_free()
 
 
+## Three finished tiles side by side (Done, the best score and Start) still
+## fit across the page, so no column is pushed off its right edge.
+func _test_finished_tiles_fit() -> void:
+	var saves := root.get_node("SaveService")
+	var manager := root.get_node("TrainingManager")
+	var first: Array = manager.registry.missions_in("computer").slice(0, 3)
+	for task in first:
+		saves.record_task_result(task.full_id, 100, 30, 1)
+	var menu := await _menu()
+	menu.show_page("free_play", "computer")
+	await process_frame
+	await process_frame
+	var scroll := menu.screen.ui_root.find_child("TaskList", true, false) as ScrollContainer
+	var grid := scroll.get_child(0) as Control
+	var right_edge := scroll.get_global_rect().end.x
+	check("a row of three finished tiles fits on the screen",
+		right_edge <= menu.screen.ui_root.size.x and grid.size.x <= scroll.size.x, "list ends at %s of %s" % [right_edge, menu.screen.ui_root.size.x])
+	var card: Node = menu.screen.ui_root.find_child("TaskCard_" + first[0].full_id.replace(".", "_"), true, false)
+	var best := card.find_child("BestScore", true, false) as Label if card else null
+	check("a finished tile shows its best score on a line of its own", best != null and best.text == "Best score 100")
+	for task in first:
+		saves.profile.tasks.erase(task.full_id)
+	menu.queue_free()
+
+
+## Reduce motion and Reduce transparency (MENU_STYLE.md) are in Settings,
+## saved, applied straight away and again when the game starts.
+func _test_settings_reduce_motion_and_transparency() -> void:
+	var saves := root.get_node("SaveService")
+	saves.set_setting("reduce_motion", "off")
+	saves.set_setting("reduce_transparency", "off")
+	var menu := await _menu()
+	menu.show_page("settings")
+	await process_frame
+	var names := ["Setting_reduce_motion_off", "Setting_reduce_motion_on", "Setting_reduce_transparency_off", "Setting_reduce_transparency_on"]
+	check("Settings has Reduce motion and Reduce transparency, each Off or On", names.all(func(n) -> bool: return menu.find_button(n) != null))
+	check("both start off", not MenuTheme.reduce_motion and not MenuTheme.solid)
+	await _click(menu, "Setting_reduce_motion_on")
+	check("Reduce motion on is saved and turns motion off", saves.setting("reduce_motion", "") == "on" and MenuTheme.reduce_motion
+		and MenuTheme.motion() == 0.0)
+	await _click(menu, "Setting_reduce_transparency_on")
+	check("Reduce transparency on is saved and makes the menu solid", saves.setting("reduce_transparency", "") == "on" and MenuTheme.solid
+		and MenuTheme.glass_color().a == 1.0)
+	var glass: ShaderMaterial = menu.screen.glass_mesh.material_override
+	check("the open menu screen switches to the solid shader", glass.shader == preload("res://scripts/ui/glass_panel_solid.gdshader"))
+	menu.queue_free()
+	MenuTheme.reduce_motion = false
+	MenuTheme.set_solid(false, self)
+	var again := await _menu()
+	check("a new start applies the saved choices", MenuTheme.reduce_motion and MenuTheme.solid)
+	again.show_page("settings")
+	await process_frame
+	await _click(again, "Setting_reduce_motion_off")
+	await _click(again, "Setting_reduce_transparency_off")
+	check("turned off again, the glass and motion are back", not MenuTheme.reduce_motion and not MenuTheme.solid
+		and saves.setting("reduce_transparency", "") == "off")
+	again.queue_free()
+
+
+## A page fades in and rises into place as it opens (about 180 ms), and with
+## Reduce motion on it's simply there.
+func _test_page_opens_with_motion() -> void:
+	MenuTheme.reduce_motion = false
+	var menu := await _menu()
+	menu.show_page("modes")
+	var frame := menu.screen.ui_root.find_child("Page_modes", false, false) as Control
+	check("an opening page starts faded and a little low", frame != null and frame.modulate.a < 0.5 and frame.offset_top > 0.0,
+		[frame.modulate.a, frame.offset_top] if frame else null)
+	var waited := 0.0
+	while waited < MenuTheme.MOTION + 0.15:
+		await process_frame
+		waited += menu.get_process_delta_time()
+	check("and settles in place, fully shown", is_equal_approx(frame.modulate.a, 1.0) and is_zero_approx(frame.offset_top)
+		and is_zero_approx(frame.offset_bottom), [frame.modulate.a, frame.offset_top])
+	MenuTheme.reduce_motion = true
+	menu.show_page("story")
+	var still := menu.screen.ui_root.find_child("Page_story", false, false) as Control
+	check("with Reduce motion on a page just appears", still != null and still.modulate.a == 1.0 and still.offset_top == 0.0)
+	MenuTheme.reduce_motion = false
+	menu.queue_free()
+
+
+## "Playing locally" is on the right of the header, as the style guide has
+## it, on every page with the rail, and not on Log in.
+func _test_playing_chip_in_header() -> void:
+	var menu := await _menu()
+	var wrong := []
+	for spec in [["modes", ""], ["free_play", "computer"], ["story", ""], ["roadmap", "irl"], ["settings", ""]]:
+		menu.show_page(spec[0], spec[1])
+		await process_frame
+		var chip := menu.screen.ui_root.find_child("PlayingChip", true, false) as Control
+		for label in menu.screen.ui_root.find_children("*", "Label", true, false):
+			if label.text == "Playing locally" and label.get_parent() != chip:
+				wrong.append("%s: a second chip" % spec[0])
+		if chip == null:
+			wrong.append("%s: no chip" % spec[0])
+		elif chip.get_global_rect().end.x < menu.screen.ui_root.size.x * 0.85:
+			wrong.append("%s: not on the right" % spec[0])
+		elif menu.screen.ui_root.find_child("Rail", true, false).is_ancestor_of(chip):
+			wrong.append("%s: in the rail" % spec[0])
+	check("every page with the rail shows Playing locally on the right of its header", wrong.is_empty(), wrong)
+	menu.show_page("login")
+	await process_frame
+	check("Log in doesn't (you haven't chosen yet)", menu.screen.ui_root.find_child("PlayingChip", true, false) == null)
+	menu.queue_free()
+
+
 # ---- Phase 5, step 10: Settings ----
 
 func _test_settings_page() -> void:
@@ -376,9 +606,12 @@ func _test_settings_page() -> void:
 	saves.set_setting("comfort", "standing")
 	saves.set_setting("pointer_hand", "right")
 	var menu := await _menu()
+	# As in the headset: on a laptop the headset-only settings are greyed out
+	# (_test_settings_on_a_laptop).
+	menu.in_vr = true
 	menu.show_page("modes")
 	await process_frame
-	await _click(menu, "SettingsButton")
+	await _click(menu, "Nav_settings")
 	check("the mode picker opens Settings", menu.page == "settings", menu.page)
 	var names := ["Setting_comfort_standing", "Setting_comfort_seated", "Setting_pointer_hand_right", "Setting_pointer_hand_left"]
 	check("it has Comfort (standing or seated) and the menu pointer's hand", names.all(func(n) -> bool: return menu.find_button(n) != null))
@@ -396,6 +629,66 @@ func _test_settings_page() -> void:
 	saves.set_setting("comfort", "standing")
 	menu.queue_free()
 	await process_frame
+
+
+## On a laptop the headset-only settings (Comfort, Menu pointer) are greyed
+## out with a "Headset only" chip instead of looking dead (#44); the ones that
+## work on a laptop stay live.
+func _test_settings_on_a_laptop() -> void:
+	var menu := await _menu()
+	check("the tests run as a laptop", not menu.in_vr)
+	menu.show_page("settings")
+	await process_frame
+	var asleep := ["Setting_comfort_standing", "Setting_comfort_seated", "Setting_pointer_hand_right", "Setting_pointer_hand_left"]
+	check("on a laptop, Comfort and Menu pointer can't be pressed", asleep.all(func(n) -> bool: return menu.find_button(n).disabled))
+	var chips: Array = menu.screen.ui_root.find_children("HeadsetOnly", "", true, false)
+	check("and each says Headset only", chips.size() == 2
+		and menu.screen.ui_root.find_child("SettingRow_comfort", true, false).find_child("HeadsetOnly", true, false) != null)
+	var live := ["Setting_reduce_motion_off", "Setting_reduce_motion_on", "Setting_reduce_transparency_off", "Setting_reduce_transparency_on"]
+	check("the settings that work on a laptop stay live", live.all(func(n) -> bool: return not menu.find_button(n).disabled))
+	menu.in_vr = true
+	menu.show_page("settings")
+	await process_frame
+	check("in the headset all of them are live, with no chip", asleep.all(func(n) -> bool: return not menu.find_button(n).disabled)
+		and menu.screen.ui_root.find_child("HeadsetOnly", true, false) == null)
+	menu.queue_free()
+
+
+## Every press says it was saved (#44), once.
+func _test_settings_say_saved() -> void:
+	var saves := root.get_node("SaveService")
+	saves.set_setting("reduce_motion", "off")
+	var menu := await _menu()
+	menu.show_page("settings")
+	await process_frame
+	check("no Saved note before anything is pressed", menu.screen.ui_root.find_child("SavedNote", true, false) == null)
+	await _click(menu, "Setting_reduce_motion_on")
+	var note: Node = menu.screen.ui_root.find_child("SavedNote", true, false)
+	var words: Array = note.find_children("*", "Label", true, false).map(func(l) -> String: return l.text) if note else []
+	check("a press shows what was saved", words == ["✔ Saved: Reduce motion: On"], words)
+	menu.show_page("settings")
+	await process_frame
+	check("and only once: coming back to the page doesn't repeat it", menu.screen.ui_root.find_child("SavedNote", true, false) == null)
+	await _click(menu, "Setting_reduce_motion_off")
+	menu.queue_free()
+
+
+## Comfort applies straight away in the menu room too, not only in the next
+## mission (#44).
+func _test_settings_comfort_in_the_menu() -> void:
+	var saves := root.get_node("SaveService")
+	saves.set_setting("comfort", "standing")
+	var menu := await _menu()
+	var origin: Node3D = menu.get_node("XROrigin3D")
+	check("standing: the menu room's origin is at the floor", origin.position.y == 0.0)
+	menu.in_vr = true
+	menu.show_page("settings")
+	await process_frame
+	await _click(menu, "Setting_comfort_seated")
+	check("seated: it rises 20 cm at once, as in a mission", is_equal_approx(origin.position.y, 0.2), origin.position.y)
+	await _click(menu, "Setting_comfort_standing")
+	check("standing again: back down", origin.position.y == 0.0)
+	menu.queue_free()
 
 
 func _test_settings_comfort_lowers_the_desk() -> void:
@@ -841,8 +1134,8 @@ func _test_free_play_lists_build_network() -> void:
 	var missing: Array = BUILD_NETWORK.filter(func(id) -> bool: return menu.find_button("Task_" + id.replace(".", "_")) == null)
 	check("each of the seven has a card in Free Play", missing.is_empty(), missing)
 	var card: Node = menu.screen.ui_root.find_child("TaskCard_build_network_router", true, false)
-	check("its card shows its image, task_build_network_router (a placeholder for now)",
-		card != null and card.find_child("Placeholder_task_build_network_router", true, false) != null)
+	check("its card shows its image, task_build_network_router (an interim icon for now)",
+		card != null and card.find_child("Image_task_build_network_router", true, false) != null)
 	_opened.clear()
 	await _scroll_to(menu, "Task_build_network_redundancy")
 	await _click(menu, "Task_build_network_redundancy")

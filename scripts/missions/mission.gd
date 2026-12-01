@@ -362,6 +362,7 @@ func _show_result() -> void:
 	var out := _result_lines.duplicate()
 	if not config.practice:
 		out.append(_save_message if _save_message != "" else say("saving"))
+	panel.set_tone(panel.TONE_DONE)
 	panel.show_text(say("result_title"), out)
 
 

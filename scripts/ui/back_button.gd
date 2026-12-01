@@ -9,7 +9,10 @@ extends Node3D
 ##   the trigger with a controller touching the plate
 ##
 ## It only emits `pressed`; the mission decides what leaving means
-## (scripts/missions/mission.gd, leave_early()).
+## (scripts/missions/mission.gd, leave_early()). Its colors are the menus'
+## (scripts/ui/menu_theme.gd): a card on the glass, with the theme's text.
+
+const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
 
 signal pressed
 
@@ -36,8 +39,10 @@ func _ready() -> void:
 	var box := BoxMesh.new()
 	box.size = Vector3(SIZE.x, SIZE.y, 0.008)
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.97, 0.95, 0.9)
-	mat.roughness = 0.7
+	mat.albedo_color = MenuTheme.CARD
+	# Unshaded like the panels, so the room's light doesn't wash the card out
+	# and its text keeps the theme's contrast.
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	box.material = mat
 	plate.mesh = box
 	add_child(plate)
@@ -46,8 +51,9 @@ func _ready() -> void:
 	label.name = "Label"
 	label.text = "Back to menu"
 	label.font_size = 40
-	label.pixel_size = 0.0007
-	label.modulate = Color(0.15, 0.13, 0.11)
+	# Small enough that the words stay inside the plate.
+	label.pixel_size = 0.0006
+	label.modulate = MenuTheme.TEXT
 	label.outline_size = 0
 	label.position = Vector3(0, 0, 0.0045)
 	add_child(label)
