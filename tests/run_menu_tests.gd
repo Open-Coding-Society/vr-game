@@ -51,7 +51,7 @@ func _tests() -> Array:
 		_test_ray_transform, _test_home_page, _test_login_placeholder,
 		_test_mode_picker, _test_free_play_lists_tasks, _test_free_play_lists_the_new_modes, _test_free_play_cloud_empty,
 		_test_free_play_starts_task, _test_done_task_shows_best, _test_finished_tiles_fit, _test_settings_reduce_motion_and_transparency, _test_page_opens_with_motion, _test_playing_chip_in_header, _test_mission_returns_to_menu,
-		_test_settings_page, _test_settings_comfort_lowers_the_desk, _test_settings_pointer_hand,
+		_test_settings_page, _test_settings_on_a_laptop, _test_settings_say_saved, _test_settings_comfort_in_the_menu, _test_settings_comfort_lowers_the_desk, _test_settings_pointer_hand,
 		_test_back_to_menu_leaves_early, _test_back_to_menu_without_the_menu, _test_back_button_in_every_mission,
 		_test_menu_reopens_return_page, _test_story_map_states, _test_story_act_1_unlocks_in_order,
 		_test_story_act_2_plays_the_new_tasks, _test_free_play_lists_act_2, _test_story_act_3_starts_with_build_your_own, _test_story_act_4_unlocks_in_order,
@@ -606,6 +606,9 @@ func _test_settings_page() -> void:
 	saves.set_setting("comfort", "standing")
 	saves.set_setting("pointer_hand", "right")
 	var menu := await _menu()
+	# As in the headset: on a laptop the headset-only settings are greyed out
+	# (_test_settings_on_a_laptop).
+	menu.in_vr = true
 	menu.show_page("modes")
 	await process_frame
 	await _click(menu, "Nav_settings")
@@ -626,6 +629,66 @@ func _test_settings_page() -> void:
 	saves.set_setting("comfort", "standing")
 	menu.queue_free()
 	await process_frame
+
+
+## On a laptop the headset-only settings (Comfort, Menu pointer) are greyed
+## out with a "Headset only" chip instead of looking dead (#44); the ones that
+## work on a laptop stay live.
+func _test_settings_on_a_laptop() -> void:
+	var menu := await _menu()
+	check("the tests run as a laptop", not menu.in_vr)
+	menu.show_page("settings")
+	await process_frame
+	var asleep := ["Setting_comfort_standing", "Setting_comfort_seated", "Setting_pointer_hand_right", "Setting_pointer_hand_left"]
+	check("on a laptop, Comfort and Menu pointer can't be pressed", asleep.all(func(n) -> bool: return menu.find_button(n).disabled))
+	var chips: Array = menu.screen.ui_root.find_children("HeadsetOnly", "", true, false)
+	check("and each says Headset only", chips.size() == 2
+		and menu.screen.ui_root.find_child("SettingRow_comfort", true, false).find_child("HeadsetOnly", true, false) != null)
+	var live := ["Setting_reduce_motion_off", "Setting_reduce_motion_on", "Setting_reduce_transparency_off", "Setting_reduce_transparency_on"]
+	check("the settings that work on a laptop stay live", live.all(func(n) -> bool: return not menu.find_button(n).disabled))
+	menu.in_vr = true
+	menu.show_page("settings")
+	await process_frame
+	check("in the headset all of them are live, with no chip", asleep.all(func(n) -> bool: return not menu.find_button(n).disabled)
+		and menu.screen.ui_root.find_child("HeadsetOnly", true, false) == null)
+	menu.queue_free()
+
+
+## Every press says it was saved (#44), once.
+func _test_settings_say_saved() -> void:
+	var saves := root.get_node("SaveService")
+	saves.set_setting("reduce_motion", "off")
+	var menu := await _menu()
+	menu.show_page("settings")
+	await process_frame
+	check("no Saved note before anything is pressed", menu.screen.ui_root.find_child("SavedNote", true, false) == null)
+	await _click(menu, "Setting_reduce_motion_on")
+	var note: Node = menu.screen.ui_root.find_child("SavedNote", true, false)
+	var words: Array = note.find_children("*", "Label", true, false).map(func(l) -> String: return l.text) if note else []
+	check("a press shows what was saved", words == ["✔ Saved: Reduce motion: On"], words)
+	menu.show_page("settings")
+	await process_frame
+	check("and only once: coming back to the page doesn't repeat it", menu.screen.ui_root.find_child("SavedNote", true, false) == null)
+	await _click(menu, "Setting_reduce_motion_off")
+	menu.queue_free()
+
+
+## Comfort applies straight away in the menu room too, not only in the next
+## mission (#44).
+func _test_settings_comfort_in_the_menu() -> void:
+	var saves := root.get_node("SaveService")
+	saves.set_setting("comfort", "standing")
+	var menu := await _menu()
+	var origin: Node3D = menu.get_node("XROrigin3D")
+	check("standing: the menu room's origin is at the floor", origin.position.y == 0.0)
+	menu.in_vr = true
+	menu.show_page("settings")
+	await process_frame
+	await _click(menu, "Setting_comfort_seated")
+	check("seated: it rises 20 cm at once, as in a mission", is_equal_approx(origin.position.y, 0.2), origin.position.y)
+	await _click(menu, "Setting_comfort_standing")
+	check("standing again: back down", origin.position.y == 0.0)
+	menu.queue_free()
 
 
 func _test_settings_comfort_lowers_the_desk() -> void:
