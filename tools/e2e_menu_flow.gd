@@ -197,12 +197,18 @@ func _open_world_leg(menu: Node, manager: Node, saves: Node) -> void:
 
 
 ## Settings: choose Seated, and a mission then lowers the desk in the headset.
+## Comfort is headset-only (greyed out on a laptop, #44), so this leg plays
+## the menu as in the headset, then checks that a laptop greys it out.
 func _settings_leg(menu: Node, manager: Node, saves: Node) -> void:
 	menu.show_page("modes")
 	await _wait()
 	await _click(menu, "Nav_settings")
 	await _wait()
 	check("settings: the mode picker opens Settings", menu.page == "settings", menu.page)
+	check("settings: on a laptop, Seated is greyed out", menu.find_button("Setting_comfort_seated").disabled)
+	menu.in_vr = true
+	menu.show_page("settings")
+	await _wait()
 	await _click(menu, "Setting_comfort_seated")
 	await _wait()
 	check("settings: Seated is saved", saves.setting("comfort") == "seated")
