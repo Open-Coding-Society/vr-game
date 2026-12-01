@@ -51,7 +51,8 @@ func _ready() -> void:
 	label.name = "Label"
 	label.text = "Back to menu"
 	label.font_size = 40
-	label.pixel_size = 0.0007
+	# Small enough that the words stay inside the plate.
+	label.pixel_size = 0.0006
 	label.modulate = MenuTheme.TEXT
 	label.outline_size = 0
 	label.position = Vector3(0, 0, 0.0045)
