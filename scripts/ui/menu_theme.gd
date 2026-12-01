@@ -223,9 +223,13 @@ static func _button(text: String, fill: Color, hover: Color, pressed: Color, fon
 	return b
 
 
+## The interim tile shown for an image that isn't made yet (ui/images/).
+const PLACEHOLDER_IMAGE := "placeholder"
+
+
 ## A menu image by name (e.g. "mode_free_play"), sized `size` pixels. Shows
-## res://ui/images/<name>.png when it exists, otherwise a placeholder with the
-## image's name, so it's clear which image goes there.
+## res://ui/images/<name>.png when it exists, otherwise the interim placeholder tile
+## (PLACEHOLDER_IMAGE), named after the image it stands in for.
 static func image(name: String, size: Vector2) -> Control:
 	var path := IMAGE_DIR + name + ".png"
 	if ResourceLoader.exists(path):
@@ -242,15 +246,23 @@ static func image(name: String, size: Vector2) -> Control:
 		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		frame.add_child(t)
 		return frame
+	# Not made yet: the generic interim tile (a picture icon on the same cream
+	# as the other interim images), so the card still looks finished. Its
+	# node name, and the "image_name" meta, still say which image is missing
+	# (docs/IMAGES_NEEDED.md lists them all).
+	var stand_in := IMAGE_DIR + PLACEHOLDER_IMAGE + ".png"
 	var p := PanelContainer.new()
 	p.name = "Placeholder_" + name
+	p.set_meta("image_name", name)
 	p.custom_minimum_size = size
-	p.add_theme_stylebox_override("panel", box(LOCKED_SURFACE, BORDER, RADIUS - 6, SPACE_SM))
-	# Small placeholders get smaller text, so the image's name fits.
-	var l := label("image: " + name, SIZE_SMALL if size.x == 0 or size.x >= 400 else SIZE_CAPTION, FAINT)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	p.add_child(l)
+	p.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	p.add_theme_stylebox_override("panel", box(Color.WHITE, Color(0, 0, 0, 0), RADIUS - 6, 0))
+	if ResourceLoader.exists(stand_in):
+		var t := TextureRect.new()
+		t.texture = load(stand_in)
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		p.add_child(t)
 	return p
 
 
