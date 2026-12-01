@@ -50,7 +50,7 @@ func _tests() -> Array:
 		_test_components_have_every_state, _test_hover_lifts, _test_pages_use_the_theme, _test_tag_keeps_its_size,
 		_test_ray_transform, _test_home_page, _test_login_placeholder,
 		_test_mode_picker, _test_free_play_lists_tasks, _test_free_play_lists_the_new_modes, _test_free_play_cloud_empty,
-		_test_free_play_starts_task, _test_done_task_shows_best, _test_mission_returns_to_menu,
+		_test_free_play_starts_task, _test_done_task_shows_best, _test_finished_tiles_fit, _test_settings_reduce_motion_and_transparency, _test_page_opens_with_motion, _test_playing_chip_in_header, _test_mission_returns_to_menu,
 		_test_settings_page, _test_settings_comfort_lowers_the_desk, _test_settings_pointer_hand,
 		_test_back_to_menu_leaves_early, _test_back_to_menu_without_the_menu, _test_back_button_in_every_mission,
 		_test_menu_reopens_return_page, _test_story_map_states, _test_story_act_1_unlocks_in_order,
@@ -480,6 +480,113 @@ func _test_done_task_shows_best() -> void:
 	var other: Button = menu.find_button("Task_build_computer_add_capacity")
 	check("a finished task is marked Done", row != null and row.get_parent().find_child("DoneTag", true, false) != null)
 	check("an unfinished task isn't", other != null and other.get_parent().find_child("DoneTag", true, false) == null)
+	menu.queue_free()
+
+
+## Three finished tiles side by side (Done, the best score and Start) still
+## fit across the page, so no column is pushed off its right edge.
+func _test_finished_tiles_fit() -> void:
+	var saves := root.get_node("SaveService")
+	var manager := root.get_node("TrainingManager")
+	var first: Array = manager.registry.missions_in("computer").slice(0, 3)
+	for task in first:
+		saves.record_task_result(task.full_id, 100, 30, 1)
+	var menu := await _menu()
+	menu.show_page("free_play", "computer")
+	await process_frame
+	await process_frame
+	var scroll := menu.screen.ui_root.find_child("TaskList", true, false) as ScrollContainer
+	var grid := scroll.get_child(0) as Control
+	var right_edge := scroll.get_global_rect().end.x
+	check("a row of three finished tiles fits on the screen",
+		right_edge <= menu.screen.ui_root.size.x and grid.size.x <= scroll.size.x, "list ends at %s of %s" % [right_edge, menu.screen.ui_root.size.x])
+	var card: Node = menu.screen.ui_root.find_child("TaskCard_" + first[0].full_id.replace(".", "_"), true, false)
+	var best := card.find_child("BestScore", true, false) as Label if card else null
+	check("a finished tile shows its best score on a line of its own", best != null and best.text == "Best score 100")
+	for task in first:
+		saves.profile.tasks.erase(task.full_id)
+	menu.queue_free()
+
+
+## Reduce motion and Reduce transparency (MENU_STYLE.md) are in Settings,
+## saved, applied straight away and again when the game starts.
+func _test_settings_reduce_motion_and_transparency() -> void:
+	var saves := root.get_node("SaveService")
+	saves.set_setting("reduce_motion", "off")
+	saves.set_setting("reduce_transparency", "off")
+	var menu := await _menu()
+	menu.show_page("settings")
+	await process_frame
+	var names := ["Setting_reduce_motion_off", "Setting_reduce_motion_on", "Setting_reduce_transparency_off", "Setting_reduce_transparency_on"]
+	check("Settings has Reduce motion and Reduce transparency, each Off or On", names.all(func(n) -> bool: return menu.find_button(n) != null))
+	check("both start off", not MenuTheme.reduce_motion and not MenuTheme.solid)
+	await _click(menu, "Setting_reduce_motion_on")
+	check("Reduce motion on is saved and turns motion off", saves.setting("reduce_motion", "") == "on" and MenuTheme.reduce_motion
+		and MenuTheme.motion() == 0.0)
+	await _click(menu, "Setting_reduce_transparency_on")
+	check("Reduce transparency on is saved and makes the menu solid", saves.setting("reduce_transparency", "") == "on" and MenuTheme.solid
+		and MenuTheme.glass_color().a == 1.0)
+	var glass: ShaderMaterial = menu.screen.glass_mesh.material_override
+	check("the open menu screen switches to the solid shader", glass.shader == preload("res://scripts/ui/glass_panel_solid.gdshader"))
+	menu.queue_free()
+	MenuTheme.reduce_motion = false
+	MenuTheme.set_solid(false, self)
+	var again := await _menu()
+	check("a new start applies the saved choices", MenuTheme.reduce_motion and MenuTheme.solid)
+	again.show_page("settings")
+	await process_frame
+	await _click(again, "Setting_reduce_motion_off")
+	await _click(again, "Setting_reduce_transparency_off")
+	check("turned off again, the glass and motion are back", not MenuTheme.reduce_motion and not MenuTheme.solid
+		and saves.setting("reduce_transparency", "") == "off")
+	again.queue_free()
+
+
+## A page fades in and rises into place as it opens (about 180 ms), and with
+## Reduce motion on it's simply there.
+func _test_page_opens_with_motion() -> void:
+	MenuTheme.reduce_motion = false
+	var menu := await _menu()
+	menu.show_page("modes")
+	var frame := menu.screen.ui_root.find_child("Page_modes", false, false) as Control
+	check("an opening page starts faded and a little low", frame != null and frame.modulate.a < 0.5 and frame.offset_top > 0.0,
+		[frame.modulate.a, frame.offset_top] if frame else null)
+	var waited := 0.0
+	while waited < MenuTheme.MOTION + 0.15:
+		await process_frame
+		waited += menu.get_process_delta_time()
+	check("and settles in place, fully shown", is_equal_approx(frame.modulate.a, 1.0) and is_zero_approx(frame.offset_top)
+		and is_zero_approx(frame.offset_bottom), [frame.modulate.a, frame.offset_top])
+	MenuTheme.reduce_motion = true
+	menu.show_page("story")
+	var still := menu.screen.ui_root.find_child("Page_story", false, false) as Control
+	check("with Reduce motion on a page just appears", still != null and still.modulate.a == 1.0 and still.offset_top == 0.0)
+	MenuTheme.reduce_motion = false
+	menu.queue_free()
+
+
+## "Playing locally" is on the right of the header, as the style guide has
+## it, on every page with the rail, and not on Log in.
+func _test_playing_chip_in_header() -> void:
+	var menu := await _menu()
+	var wrong := []
+	for spec in [["modes", ""], ["free_play", "computer"], ["story", ""], ["roadmap", "irl"], ["settings", ""]]:
+		menu.show_page(spec[0], spec[1])
+		await process_frame
+		var chip := menu.screen.ui_root.find_child("PlayingChip", true, false) as Control
+		for label in menu.screen.ui_root.find_children("*", "Label", true, false):
+			if label.text == "Playing locally" and label.get_parent() != chip:
+				wrong.append("%s: a second chip" % spec[0])
+		if chip == null:
+			wrong.append("%s: no chip" % spec[0])
+		elif chip.get_global_rect().end.x < menu.screen.ui_root.size.x * 0.85:
+			wrong.append("%s: not on the right" % spec[0])
+		elif menu.screen.ui_root.find_child("Rail", true, false).is_ancestor_of(chip):
+			wrong.append("%s: in the rail" % spec[0])
+	check("every page with the rail shows Playing locally on the right of its header", wrong.is_empty(), wrong)
+	menu.show_page("login")
+	await process_frame
+	check("Log in doesn't (you haven't chosen yet)", menu.screen.ui_root.find_child("PlayingChip", true, false) == null)
 	menu.queue_free()
 
 

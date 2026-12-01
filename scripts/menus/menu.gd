@@ -35,6 +35,7 @@ func _ready() -> void:
 		$XROrigin3D.visible = false
 	pointer.use_vr(in_vr)
 	apply_pointer_hand()
+	apply_look()
 	var manager_for_story := _manager()
 	story = StoryMap.load_from(manager_for_story.registry if manager_for_story else null)
 	for problem in story.errors:
@@ -89,6 +90,7 @@ func show_page(name: String, arg := "") -> void:
 	else:
 		frame.add_child(content)
 	screen.ui_root.add_child(frame)
+	MenuTheme.page_enter(frame)
 
 
 ## Starts a mission from the menu. When it ends, the game comes back here and
@@ -202,6 +204,12 @@ const SETTINGS := [
 	{"key": "pointer_hand", "title": "Menu pointer", "default": "right",
 		"help": "The controller whose ray points at menus and panels in the headset.",
 		"options": [["right", "Right hand"], ["left", "Left hand"]]},
+	{"key": "reduce_motion", "title": "Reduce motion", "default": "off",
+		"help": "Pages open and buttons react without fading, sliding or growing.",
+		"options": [["off", "Off"], ["on", "On"]]},
+	{"key": "reduce_transparency", "title": "Reduce transparency", "default": "off",
+		"help": "Menu panels are solid instead of see-through glass.",
+		"options": [["off", "Off"], ["on", "On"]]},
 ]
 
 
@@ -227,7 +235,7 @@ func _settings_page() -> Control:
 			b.custom_minimum_size = Vector2(250, 80)
 			row.add_child(b)
 		column.add_child(row)
-	column.add_child(MenuTheme.label("These change how the game feels in the headset; on a laptop they make no difference.",
+	column.add_child(MenuTheme.label("Comfort and Menu pointer only change the game in the headset; the others work on a laptop too.",
 		MenuTheme.SIZE_SMALL, MenuTheme.MUTED))
 	return column
 
@@ -238,7 +246,17 @@ func choose_setting(key: String, value: String) -> void:
 	if saves:
 		saves.set_setting(key, value)
 	apply_pointer_hand()
+	apply_look()
 	show_page("settings")
+
+
+## Applies "Reduce motion" and "Reduce transparency" to the menu theme, which
+## every menu screen and panel builds from (MenuTheme.reduce_motion and the
+## solid fallback, MenuTheme.solid).
+func apply_look() -> void:
+	var saves := get_node_or_null("/root/SaveService")
+	MenuTheme.reduce_motion = saves != null and saves.setting("reduce_motion", "off") == "on"
+	MenuTheme.set_solid(saves != null and saves.setting("reduce_transparency", "off") == "on", get_tree())
 
 
 ## Points the menu with the controller the "pointer_hand" setting names.
@@ -281,8 +299,8 @@ func _free_play_page(category: String) -> Control:
 	return column
 
 
-## One task tile: image, title, chips (topic, difficulty), then ✔ and the best
-## score when it's done, or "Start ›". A clear layer on top ("Task_<id>")
+## One task tile: image, title, chips (topic, difficulty), the best score
+## when it's done, then ✔ Done and "Start ›". A clear layer on top ("Task_<id>")
 ## makes the whole tile one target, and the tile grows a little while it's
 ## pointed at.
 func _task_row(task: Dictionary, return_page: String) -> Control:
@@ -307,15 +325,20 @@ func _task_row(task: Dictionary, return_page: String) -> Control:
 	var push := Control.new()
 	push.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	inside.add_child(push)
-	var bottom := HBoxContainer.new()
-	bottom.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
+	# The best score has a line of its own, so the bottom row stays narrow
+	# enough for three finished tiles to sit side by side.
 	var saves := get_node_or_null("/root/SaveService")
 	var progress: Dictionary = saves.task_progress(task.full_id) if saves else {}
+	if not progress.is_empty():
+		var best := MenuTheme.label("Best score %d" % progress.best_score, MenuTheme.SIZE_SMALL, MenuTheme.MUTED)
+		best.name = "BestScore"
+		inside.add_child(best)
+	var bottom := HBoxContainer.new()
+	bottom.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
 	if not progress.is_empty():
 		var done := MenuTheme.tag("✔ Done", MenuTheme.DONE_SOFT, MenuTheme.DONE)
 		done.name = "DoneTag"
 		bottom.add_child(done)
-		bottom.add_child(_nowrap(MenuTheme.label("Best %d" % progress.best_score, MenuTheme.SIZE_SMALL, MenuTheme.MUTED)))
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(gap)
@@ -474,8 +497,9 @@ func _dress_room() -> void:
 	ring_mat.albedo_color = MenuTheme.ROOM_RING
 	ring_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
-## A page's header and body: Back on the left, the title in the middle, then
-## whatever the page adds below.
+## A page's header and body: Back on the left, the title in the middle,
+## "Playing locally" on the right (pages with the rail), then whatever the
+## page adds below.
 func _page_column(heading: String, back_to: String) -> VBoxContainer:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", MenuTheme.SPACE_LG)
@@ -490,16 +514,23 @@ func _page_column(heading: String, back_to: String) -> VBoxContainer:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(title)
-	# As wide as Back, so the title sits in the middle.
-	var balance := Control.new()
-	balance.custom_minimum_size = Vector2(HEADER_SIDE, 0)
-	top.add_child(balance)
+	# As wide as Back, so the title sits in the middle. On pages with the
+	# rail it holds how you're playing ("Playing locally"), on the right.
+	var side := HBoxContainer.new()
+	side.custom_minimum_size = Vector2(HEADER_SIDE, 0)
+	side.alignment = BoxContainer.ALIGNMENT_END
+	if RAIL_SECTION.has(page):
+		var chip := MenuTheme.tag("Playing locally")
+		chip.name = "PlayingChip"
+		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		side.add_child(chip)
+	top.add_child(side)
 	column.add_child(top)
 	return column
 
 
 ## How wide the header's Back button (and the space balancing it) is.
-const HEADER_SIDE := 170
+const HEADER_SIDE := 230
 
 ## Which rail item each page belongs to. Pages not listed (the welcome
 ## screen and Log in) have no rail.
@@ -509,8 +540,8 @@ const RAIL_SECTION := {
 }
 
 
-## The nav rail: the game's name, its main sections (the one you're in is
-## marked), and how you're playing at the bottom.
+## The nav rail: the game's name and its main sections (the one you're in is
+## marked). How you're playing is on the right of the page's header.
 func _rail(section: String) -> Control:
 	var rail := VBoxContainer.new()
 	rail.name = "Rail"
@@ -526,10 +557,6 @@ func _rail(section: String) -> Control:
 		var b := MenuTheme.nav_item("Nav_" + item[0], item[1], item[0] == section)
 		b.pressed.connect(item[2])
 		rail.add_child(b)
-	var push := Control.new()
-	push.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	rail.add_child(push)
-	rail.add_child(MenuTheme.tag("Playing locally"))
 	return rail
 
 
