@@ -11,12 +11,20 @@ The team builds the game **one person at a time**, in this order (the build orde
 | 2 | Chetan | Two game modes, with placeholder models: Story IRL Act 1 "Set up a pre-built PC" and Free Play "Build your own PC" | Done; merged into `main` |
 | 3 | Kashyap | One more mode: "Build a Network", played as Story IRL Act 4 "Small rigs" and listed in Free Play | Done; merged into `main` |
 | ~~4~~ | ~~Ryden~~ | Dropped by Aryan, Nov 24 | Removed |
-| 5 | Aaditya | Finish the game: Back to menu, tools, Act 2's two tasks, the multimeter, Open World v1, Act 4's two extras, Settings, a consistency pass and a full playthrough | This branch (`phase-5-finish`) |
-| 6 | Aryan | Detailed, dissectible 3D models | Next |
-| 7 | Chetan + one more Claude | Bug fixes | Waiting |
-| 8 | Aarav / Jake | Canva menu art: the images in `docs/IMAGES_NEEDED.md` | Waiting |
-| 9 | Team | VR test | Waiting |
-| 10 | Team | Flask saving (`OCSSaveBackend` plus real login) | Waiting |
+| 5 | Aaditya | Finish the game: Back to menu, tools, Act 2's two tasks, the multimeter, Open World v1, Act 4's two extras, Settings, a consistency pass and a full playthrough | Done; merged into `main` |
+| **6** | **Aaditya, then Kashyap** | **Menus that look like a shipped Quest app (#48): steps 1–6 by Aaditya, steps 7–11 by Kashyap** | **This branch (`phase-6-menus`)** |
+| 7 | Aaditya | The Cloud game mode and a better instruction panel (#39) | Next |
+| 8 | Aryan | Open World menus organized, and everything connects (#40) | Waiting |
+| 9 | Kashyap | Free Play progress kept apart from Story Mode, and Build your own PC budget challenges (#41) | Waiting for Phase 8 |
+| 10 | Aryan | A better environment, desk and room (#42) | Waiting |
+| 11 | Team | Play on your real desk (passthrough) or in the virtual room (#43) | Waiting |
+| 12 | Aryan | Detailed 3D models that come apart (#17) | Waiting |
+| 13 | See #18 | Menu images from renders of the 3D models (#18) | Waiting |
+| 14 | Chetan + one more Claude | Bug fixes across the game (#16) | Waiting |
+| 15 | Aryan + team | Test the whole game in VR (#19) | Waiting |
+| 16 | Team | Save course progress through the Flask backend, and real login (#20) | Waiting |
+
+The numbers from 6 on follow the GitHub issues, renumbered on Nov 29 and 30.
 
 **For Phase 2 and later:**
 - **The menus' look** is in `scripts/ui/menu_theme.gd`: every color and size is a constant there. Change the look there, not in a page. `tests/run_menu_tests.gd` checks that each kind of text still stands out from its background.
@@ -121,6 +129,30 @@ Where Phase 5 differs from its plan:
 - **A slot's tool step takes uses, not installs:** a tool never stays in a slot, so one screwdriver does every screw step. The wrist strap is the one tool that stays (on the wrist slot).
 - **When several slots share a spot** (the steps at the CPU), the slot that takes that kind of part explains a "Not yet", and a part's own slots (a server's port) never judge it.
 - **Commits:** one per step.
+
+## Phase 6 steps
+
+From `OCSVR_Phase6_Plan.md` in the team Drive and issue #48. The look is written down in `docs/MENU_STYLE.md`. Aaditya took the phase on Nov 30 and did steps 1 to 6; Kashyap did steps 7 to 11, plus fixes to Aaditya's steps (PR #50). New checks are in `tests/run_menu_tests.gd` unless another file is named.
+
+| # | Step | Checked by |
+|---|---|---|
+| 1 | `docs/MENU_STYLE.md`, plus "before" screenshots | n/a |
+| 2 | Theme tokens in `menu_theme.gd`, plus the solid fallback switch | Every kind of text has 4.5:1 contrast on what it sits on; the solid switch makes every screen opaque |
+| 3 | Glass panel surface in `menu_screen_3d.gd` | The glass and solid shaders; `tools/measure_menu_fps.gd` for the laptop fps |
+| 4 | Components: buttons, tiles, nav, chips, choices and progress, with hover, pressed, focus and disabled states | Each control's states |
+| 5 | Home and the mode picker, with the nav rail and one header on every page | Pages and their buttons |
+| 6 | Free Play tiles and the Story roadmap | Tiles, roadmap states; three finished tiles fit across the page |
+| 7 | Settings (fixes #44): Reduce motion and Reduce transparency; headset-only settings greyed out on a laptop; a "Saved" note on every press; Comfort applies in the menu room too. Open World's panel already uses the theme. | Each choice saves, shows chosen and applies; laptop greying; `tools/e2e_menu_flow.gd` |
+| 8 | Motion: hover growth and a page fade-in, both off with Reduce motion | Motion is instant with Reduce motion on |
+| 9 | In-mission panels in the theme's colors: the info panel's glass, rim and text, the success screen's "done" tone, the Back to menu plate | `tests/run_network_tests.gd`: a mission's panels, the success tone, the solid fallback, monitors keep their own look |
+| 10 | Finished-looking images: interim icons for the 16 tasks that had none, and a picture tile instead of "image: name" for any image not made yet; `docs/IMAGES_NEEDED.md` updated | Every Free Play task has its interim image; the placeholder has no debug text |
+| 11 | Polish, "after" screenshots, and Phase 6 in this file | n/a |
+
+Where Phase 6 differs from its plan:
+- **Headset-only settings** are greyed out on a laptop with a "Headset only" chip, not hidden, so a player knows they exist.
+- **The image placeholder** for an image that isn't made yet is a generic picture tile, not the image's name, so a new task's card still looks finished. Its node is still named `Placeholder_<name>`, and `docs/IMAGES_NEEDED.md` lists every name.
+- **Open World** needed no change: its panel was already built from the theme in Phase 5, so it took the new look on its own.
+- **Commits:** steps 1 to 6 are Aaditya's commits; steps 7 to 11 are one commit each, after PR #50's five fixes.
 
 ## Rules (from the build plan)
 
