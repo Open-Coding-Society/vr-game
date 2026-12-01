@@ -123,8 +123,17 @@ func _test_pointer_misses_off_screen() -> void:
 func _test_theme_placeholder_image() -> void:
 	var img := MenuTheme.image("not_a_real_image_name", Vector2(400, 300))
 	check("a missing image shows a named placeholder", img.name == "Placeholder_not_a_real_image_name"
-		and img.custom_minimum_size == Vector2(400, 300), img.name)
+		and img.custom_minimum_size == Vector2(400, 300) and img.get_meta("image_name", "") == "not_a_real_image_name", img.name)
+	var picture := img.get_child(0) as TextureRect if img.get_child_count() > 0 else null
+	check("and it looks finished: the interim picture tile, with no debug text", picture != null and picture.texture != null
+		and img.find_children("*", "Label", true, false).is_empty())
 	img.free()
+	var missing := []
+	var manager := root.get_node_or_null("TrainingManager")
+	for task in (manager.registry.missions_in("computer") if manager else []):
+		if not ResourceLoader.exists(MenuTheme.IMAGE_DIR + task.image + ".png"):
+			missing.append(task.image)
+	check("every Free Play task has its interim image", missing.is_empty(), missing)
 
 
 ## How far apart two colors are in brightness, from 1 (the same) to 21 (black
@@ -1062,8 +1071,8 @@ func _test_free_play_lists_build_network() -> void:
 	var missing: Array = BUILD_NETWORK.filter(func(id) -> bool: return menu.find_button("Task_" + id.replace(".", "_")) == null)
 	check("each of the seven has a card in Free Play", missing.is_empty(), missing)
 	var card: Node = menu.screen.ui_root.find_child("TaskCard_build_network_router", true, false)
-	check("its card shows its image, task_build_network_router (a placeholder for now)",
-		card != null and card.find_child("Placeholder_task_build_network_router", true, false) != null)
+	check("its card shows its image, task_build_network_router (an interim icon for now)",
+		card != null and card.find_child("Image_task_build_network_router", true, false) != null)
 	_opened.clear()
 	await _scroll_to(menu, "Task_build_network_redundancy")
 	await _click(menu, "Task_build_network_redundancy")
