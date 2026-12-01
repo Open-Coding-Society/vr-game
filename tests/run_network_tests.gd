@@ -64,7 +64,7 @@ func _tests() -> Array:
 		_test_goal_survives_any_single_cut, _test_goal_jobs_done, _test_registry_checks_goals,
 		_test_registry_optional_slots, _test_optional_slot_is_not_needed, _test_old_mission_finishes_the_old_way,
 		_test_goal_mission_ignores_full_slots, _test_cable_start_ports,
-		_test_build_network_is_in_the_registry, _test_network_scenes_load, _test_connect_two,
+		_test_build_network_is_in_the_registry, _test_network_scenes_load, _test_connect_two, _test_mission_panels_use_the_theme,
 		_test_connect_two_power_socket_is_a_mistake, _test_unplugging_in_a_mission, _test_switch_any_ports,
 		_test_router_starts_cabled, _test_router_wan_lan_swapped, _test_router_perfect_run,
 		_test_packet_is_cheap, _test_send_packets_scene, _test_packets_follow_the_path, _test_packets_reordered,
@@ -1335,3 +1335,31 @@ func _test_pi_cluster_even_run() -> void:
 	check("pi cluster: 3 tiles on each of the four Pis finishes it, with the even-spread bonus: 100",
 		manager.state == manager.State.SUCCESS and manager.score == 100, "%s %s" % [manager.state, manager.score])
 
+
+
+# --- Phase 6, step 9: the in-mission panels in the menus' look ----------------
+
+const MenuThemeScript := preload("res://scripts/ui/menu_theme.gd")
+
+
+func _test_mission_panels_use_the_theme() -> void:
+	var mission := await _mission(MISSIONS_1_3["build_network.connect_two"])
+	var panel: Node = mission.panel
+	var style: StyleBoxFlat = panel._style
+	check("mission panel: the menus' glass, with the thin light rim", style.bg_color == MenuThemeScript.glass_color()
+		and style.border_color == MenuThemeScript.RIM, [style.bg_color, style.border_color])
+	check("mission panel: the theme's text color", panel._title_label.get_theme_color("font_color") == MenuThemeScript.TEXT
+		and panel._body_label.get_theme_color("font_color") == MenuThemeScript.TEXT)
+	var plate := mission.get_node("Room").find_child("Plate", true, false) as MeshInstance3D
+	var label := mission.get_node("Room").find_child("Label", true, false) as Label3D
+	check("back button: a card from the theme, with its text color", plate != null and (plate.mesh as BoxMesh).material.albedo_color == MenuThemeScript.CARD
+		and label != null and label.modulate == MenuThemeScript.TEXT)
+	MenuThemeScript.set_solid(true, self)
+	check("mission panel: Reduce transparency makes it solid", style.bg_color == MenuThemeScript.PANEL and style.bg_color.a == 1.0)
+	MenuThemeScript.set_solid(false, self)
+	var screen: Node = mission.devices.pc_a.screen()
+	check("a PC's monitor keeps its own desktop blue, not the glass", screen._style.bg_color == screen.DESKTOP_COLOR, screen._style.bg_color)
+	await _plug(mission, "Cable/EndA", "PcA/Eth0")
+	await _plug(mission, "Cable/EndB", "PcB/Eth0")
+	check("success screen: the done tone, green title and rim", panel.tone == panel.TONE_DONE
+		and panel._title_label.get_theme_color("font_color") == MenuThemeScript.DONE and style.border_color == MenuThemeScript.DONE, panel.title)

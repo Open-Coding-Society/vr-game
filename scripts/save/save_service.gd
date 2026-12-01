@@ -15,7 +15,8 @@ extends Node
 ##   story         chapter ("irl" / "cloud" / "bridge") -> {current}: the task
 ##                 the roadmap is on. What's done comes from `tasks`.
 ##   open_world    {layout: [], unlocked_items: []} (phase 6)
-##   settings      {input, comfort}
+##   settings      {input, comfort, pointer_hand}, plus reduce_motion and
+##                 reduce_transparency ("on" or "off") once they are set
 
 const LocalSaveBackend := preload("res://scripts/save/local_save_backend.gd")
 const SCHEMA_VERSION := 1
