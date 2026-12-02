@@ -77,7 +77,7 @@ func _tests() -> Array:
 		_test_build_is_frozen_once_it_boots, _test_finished_mission_takes_no_more_parts,
 		_test_swap_empties_the_whole_chain, _test_cable_keeps_its_plugs_when_it_comes_back,
 		_test_mistyped_variant_is_a_mission_problem, _test_monitor_text_is_in_the_registry,
-		_test_build_near_misses_on_the_board]
+		_test_build_near_misses_on_the_board, _test_build_parts_land_on_the_board_model]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1392,11 +1392,65 @@ func _test_build_near_misses_on_the_board() -> void:
 	await _drag(mission, "Shelf/Mid/Cpu", off_the_socket)
 	check("a CPU let go on its part of the board, off the socket, still goes into the socket with no mistake",
 		_build_part(mission, "cpu", "mid").is_installed and socket.is_filled() and manager.mistakes == 0, manager.mistakes)
-	await _drag(mission, "Shelf/High/Cpu", slots.snap_transform().origin + Vector3(0.03, 0.0, 0.0))
+	# The far side of the memory slots from the socket (Phase 8: the slots are
+	# the board model's own, a few centimeters apart).
+	var away: Vector3 = (slots.snap_transform().origin - socket.snap_transform().origin)
+	away.y = 0.0
+	await _drag(mission, "Shelf/High/Cpu", slots.snap_transform().origin + away.normalized() * 0.03)
 	check("a CPU on the memory side of the board is told what that side is for",
 		manager.mistakes == 1 and "The AMD Ryzen 9 9950X doesn't go there. The long slots take memory (RAM)" in mission.panel.text(),
 		mission.panel.text())
 	var tray: SnapZone = mission.get_node("Case/BoardTray")
-	await _drag(mission, "Shelf/Mid/Ram", tray.global_position + Vector3(0.0, 0.0, 0.105))
+	# The board's front edge, clear of the real slots' catch boxes (Phase 8).
+	await _drag(mission, "Shelf/Mid/Ram", tray.global_position + Vector3(0.06, 0.0, 0.115))
 	check("a part on the board's name strip is told every part has its own place",
 		manager.mistakes == 2 and "This tray holds the motherboard. Every other part has its own place" in mission.panel.text(), mission.panel.text())
+
+
+## Phase 8: in Build your own PC, parts land on the board model's own slots
+## (its snap_* empties), at the board's scale, not where the old slots were.
+func _test_build_parts_land_on_the_board_model() -> void:
+	var mission := await _build_mission()
+	await _fit(mission, "board", "mid")
+	var board := _build_part(mission, "board", "mid")
+	var model: Node3D = board.get_node("OcsModel")
+	var scale: float = model.global_basis.get_scale().x
+	var worst := 0.0
+	var turned := true
+	var sized := true
+	for pair in [["cpu", "snap_cpu"], ["ram", "snap_ram_1"], ["gpu", "snap_pcie_x16_1"], ["storage", "snap_m2_1"]]:
+		await _fit(mission, pair[0], "mid")
+		var part := _build_part(mission, pair[0], "mid")
+		var empty := model.find_child(pair[1], true, false) as Node3D
+		if not part.is_installed or empty == null:
+			check("the %s goes onto the B650" % pair[0], false)
+			continue
+		worst = maxf(worst, part.global_position.distance_to(empty.global_position))
+		turned = turned and part.global_basis.orthonormalized().is_equal_approx(empty.global_basis.orthonormalized())
+		var look: Node3D = part.get_node("OcsModel")
+		sized = sized and is_equal_approx(look.global_basis.get_scale().x, scale) and look.position.is_zero_approx()
+	check("the CPU, RAM, graphics card and M.2 drive land on the board model's own empties", worst < 0.0005, worst)
+	check("turned as the empties say (the CPU's notches to the socket keys)", turned)
+	check("each shows its OCS model at the board's scale, standing on its slot", sized)
+	var socket := mission.get_node("Case/CpuSocket/CollisionShape3D") as CollisionShape3D
+	var memory := mission.get_node("Case/RamSlots/CollisionShape3D") as CollisionShape3D
+	var gap: Vector3 = (socket.global_position - memory.global_position).abs() - (socket.shape.size + memory.shape.size) / 2.0
+	check("the socket's and the memory slots' catch boxes don't overlap", gap.x > 0.0 or gap.z > 0.0, gap)
+	check("the old flat slot marks are hidden: the model shows the real slots", not mission.get_node("Case/CpuSocket/Mesh").visible)
+	# A SATA drive still goes in the bay, beside the board.
+	var bay: SnapZone = mission.get_node("Case/StorageBay")
+	var m2 := _build_part(mission, "storage", "mid")
+	await _fit(mission, "storage", "starter")
+	var sata := _build_part(mission, "storage", "starter")
+	check("a SATA drive swapped in goes to the drive bay, not the M.2 slot",
+		sata.is_installed and sata.global_position.distance_to(bay.global_transform * Vector3(0, 0.004, 0)) < 0.001, sata.global_position)
+	check("and the M.2 drive it replaced has its shelf look again", not m2.is_installed and not m2.get_node("OcsModel").position.is_zero_approx())
+	# A different board: the slots move onto its model, the parts go home.
+	await _fit(mission, "board", "starter")
+	var starter := _build_part(mission, "board", "starter")
+	var cpu := _build_part(mission, "cpu", "mid")
+	check("swapping the board sends the parts home in their shelf look", not cpu.is_installed and not cpu.get_node("OcsModel").position.is_zero_approx()
+		or not cpu.is_installed and cpu.get_node("OcsModel").get_meta("shelf_pose") == cpu.get_node("OcsModel").transform)
+	var starter_socket := starter.get_node("OcsModel").find_child("snap_cpu", true, false) as Node3D
+	check("and the CPU socket is now on the starter board's snap_cpu",
+		mission.get_node("Case/CpuSocket").snap_transform().origin.distance_to(starter_socket.global_position) < 0.0005)

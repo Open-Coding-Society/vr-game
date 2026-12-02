@@ -2,12 +2,170 @@ extends "res://scripts/missions/mission.gd"
 ## Build your own PC: the mission script plus the few things only this mission
 ## does. What fits where is still data: the slots' `compat` rules are in
 ## data/modules.json and the parts' specs in data/parts_catalog.json.
+##
+## Phase 8: parts land on the board's own slots. Once a motherboard is on the
+## tray, the CPU socket, the memory slots and the graphics card slot move onto
+## that board model's snap_* empties (models/ocs, e.g. snap_cpu), and an M.2
+## drive goes on its M.2 slot (a SATA drive still goes in the drive bay). A
+## part that snaps onto the board shows its OCS model at the board's own scale
+## and turn, standing exactly on the slot, and goes back to its shelf look
+## when it goes home.
 
 const Compatibility := preload("res://scripts/parts/compatibility.gd")
+
+## The slots that sit on the board, and the board model's empty each goes to
+## (the first that the board has).
+const ON_BOARD := {
+	"Case/CpuSocket": ["snap_cpu"],
+	"Case/RamSlots": ["snap_ram_1"],
+	"Case/GpuSlot": ["snap_pcie_x16_1"],
+}
+## The catch box over each slot on the board (meters): the socket, the
+## memory slots side by side (plus their spread), the PCIe slot, the M.2
+## card. Sized to the real slots so no two overlap.
+const CATCH := {
+	"Case/CpuSocket": Vector3(0.07, 0.12, 0.07),
+	"Case/RamSlots": Vector3(0.02, 0.12, 0.11),
+	"Case/GpuSlot": Vector3(0.2, 0.12, 0.04),
+	"M2Catch": Vector3(0.07, 0.12, 0.04),
+}
+## A catch box's middle sits this far above its slot, so a part held just
+## over the board is caught.
+const CATCH_RISE := 0.05
+## How far along the M.2 card its middle is from the socket (model meters).
+const M2_HALF := 0.04
+## Where an M.2 drive goes on the board; the storage slot catches it there too.
+const M2_SNAPS := ["snap_m2_1", "snap_m2"]
+const STORAGE := "Case/StorageBay"
+const TRAY := "Case/BoardTray"
+
+## Each on-board slot's place before any board came (zone -> transform).
+var _slot_home := {}
+## The board model's M.2 slot (world), or null with no board on the tray.
+var _m2_at = null
+var _bay_point := Transform3D()
+## The scale of the board model on the tray.
+var _board_scale := 1.0
 
 
 ## The build that started the PC, kept for the results card.
 var _booted: Array = []
+
+
+func _ready() -> void:
+	super._ready()
+	if config.is_empty():
+		return
+	for path in ON_BOARD:
+		var zone := get_node_or_null(path) as Node3D
+		if zone:
+			_slot_home[zone] = zone.transform
+	var bay := get_node_or_null(STORAGE) as Node3D
+	if bay and bay.has_node("SnapPoint"):
+		_bay_point = bay.get_node("SnapPoint").transform
+	var tray := get_node_or_null(TRAY)
+	if tray:
+		tray.snapped.connect(func(_z, board) -> void: fit_slots_to(board))
+	for part in parts:
+		part.installed.connect(_seat_on_board)
+		part.removed.connect(_back_to_shelf_look)
+		part.dropped.connect(_aim_storage)
+
+
+## Moves the on-board slots onto `board`'s model: each slot's SnapPoint on
+## the model's empty, the slot itself (its catch box, mark and label) with it.
+func fit_slots_to(board: Node3D) -> void:
+	var model := board.get_node_or_null("OcsModel") as Node3D
+	if model == null:
+		return
+	_board_scale = model.global_basis.get_scale().x
+	for path in ON_BOARD:
+		var zone := get_node_or_null(path) as Node3D
+		var empty := _first_empty(model, ON_BOARD[path])
+		if zone == null or empty == null:
+			continue
+		var point := zone.get_node("SnapPoint") as Node3D
+		zone.transform = _slot_home[zone]
+		zone.global_position = empty.global_position - zone.global_basis * point.position
+		point.global_transform = Transform3D(empty.global_basis.orthonormalized(), empty.global_position)
+		var middle := empty.global_position
+		var size: Vector3 = CATCH[path]
+		if path == "Case/RamSlots":
+			# Across every memory slot the board has.
+			var slots := model.find_children("snap_ram_*", "Node3D", true, false)
+			var spread := 0.0
+			middle = Vector3.ZERO
+			for slot in slots:
+				middle += slot.global_position / slots.size()
+				spread = maxf(spread, slot.global_position.distance_to(empty.global_position))
+			size.x += spread
+		_set_catch(zone.get_node("CollisionShape3D"), middle, size)
+		var mark := zone.get_node_or_null("Mesh") as Node3D
+		if mark:
+			# The board model shows the real slot now.
+			mark.visible = false
+	var m2 := _first_empty(model, M2_SNAPS)
+	_m2_at = Transform3D(m2.global_basis.orthonormalized(), m2.global_position) if m2 else null
+	var bay := get_node_or_null(STORAGE) as Area3D
+	if bay:
+		var catch := bay.get_node_or_null("M2Catch") as CollisionShape3D
+		if catch == null and _m2_at != null:
+			catch = CollisionShape3D.new()
+			catch.name = "M2Catch"
+			bay.add_child(catch)
+		if catch:
+			catch.disabled = _m2_at == null
+			if _m2_at != null:
+				_set_catch(catch, _m2_at.origin + _m2_at.basis.x * M2_HALF * _board_scale, CATCH["M2Catch"])
+
+
+## Gives a slot's catch box its own size and puts its middle over `middle`.
+## (A copy of the shape: the scene's shape is shared by every copy of it.)
+func _set_catch(shape: CollisionShape3D, middle: Vector3, size: Vector3) -> void:
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	shape.global_transform = Transform3D(Basis(), middle + Vector3(0, CATCH_RISE, 0))
+
+
+## A drive is let go: an M.2 drive takes the board's M.2 slot, a SATA drive
+## the bay. Runs before the slot judges it.
+func _aim_storage(part: GrabbablePart) -> void:
+	var bay := get_node_or_null(STORAGE) as Node3D
+	if bay == null or part.part_type != &"storage":
+		return
+	var point := bay.get_node("SnapPoint") as Node3D
+	if _m2_at != null and part.spec.get("bus", "") == "m2":
+		point.global_transform = _m2_at
+	else:
+		point.transform = _bay_point
+
+
+## A part snapped onto the board: its OCS model at the board's scale, with no
+## turn of its own, so it stands exactly on the slot.
+func _seat_on_board(part: GrabbablePart, zone: Node3D) -> void:
+	var on_board: bool = ON_BOARD.has(String(get_path_to(zone))) or (String(get_path_to(zone)) == STORAGE and part.spec.get("bus", "") == "m2" and _m2_at != null)
+	var model := part.get_node_or_null("OcsModel") as Node3D
+	if not on_board or model == null:
+		return
+	if not model.has_meta("shelf_pose"):
+		model.set_meta("shelf_pose", model.transform)
+	model.transform = Transform3D(Basis().scaled(Vector3.ONE * _board_scale), Vector3.ZERO)
+
+
+## A part left its slot (sent home): its shelf look again.
+func _back_to_shelf_look(part: GrabbablePart, _zone) -> void:
+	var model := part.get_node_or_null("OcsModel") as Node3D
+	if model and model.has_meta("shelf_pose"):
+		model.transform = model.get_meta("shelf_pose")
+
+
+func _first_empty(model: Node, names: Array) -> Node3D:
+	for n in names:
+		var found := model.find_child(n, true, false) as Node3D
+		if found:
+			return found
+	return null
 
 
 ## The specs of the parts now in the case, in checklist order.
