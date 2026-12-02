@@ -12,6 +12,7 @@ const MenuPointer := preload("res://scripts/input/menu_pointer.gd")
 const StoryMap := preload("res://scripts/menus/story_map.gd")
 const StoryPath := preload("res://scripts/ui/story_path.gd")
 const Room := preload("res://scripts/room.gd")
+const Passthrough := preload("res://scripts/passthrough.gd")
 
 ## The page on screen ("home", "login", "modes", "coming_soon", ...).
 var page := ""
@@ -39,6 +40,7 @@ func _ready() -> void:
 	apply_pointer_hand()
 	apply_look()
 	apply_comfort()
+	apply_background()
 	var manager_for_story := _manager()
 	story = StoryMap.load_from(manager_for_story.registry if manager_for_story else null)
 	for problem in story.errors:
@@ -207,6 +209,9 @@ const SETTINGS := [
 	{"key": "pointer_hand", "title": "Menu pointer", "default": "right", "headset_only": true,
 		"help": "The controller whose ray points at menus and panels in the headset.",
 		"options": [["right", "Right hand"], ["left", "Left hand"]]},
+	{"key": "background", "title": "Background", "default": "real", "headset_only": true,
+		"help": "Real room shows where you are through the headset's cameras, with the game over it.",
+		"options": [["real", "Real room"], ["virtual", "Virtual room"]]},
 	{"key": "reduce_motion", "title": "Reduce motion", "default": "off",
 		"help": "Pages open and buttons react without fading, sliding or growing.",
 		"options": [["off", "Off"], ["on", "On"]]},
@@ -272,6 +277,7 @@ func choose_setting(key: String, value: String) -> void:
 	apply_pointer_hand()
 	apply_look()
 	apply_comfort()
+	apply_background()
 	for s in SETTINGS:
 		if s.key == key:
 			for option in s.options:
@@ -286,6 +292,18 @@ func apply_comfort() -> void:
 	var saves := get_node_or_null("/root/SaveService")
 	var seated: bool = saves != null and saves.setting("comfort", "standing") == "seated"
 	$XROrigin3D.position.y = Room.SEATED_LOWER if seated else 0.0
+
+
+## Applies Background: the real room through the headset's cameras, or the
+## virtual menu room (scripts/passthrough.gd). On a laptop it's always the
+## virtual room.
+func apply_background() -> void:
+	Passthrough.use_real_room(in_vr and Passthrough.wanted(get_tree()), get_viewport(), $WorldEnvironment, virtual_room())
+
+
+## The menu room's floor and ring, which hide over the real room.
+func virtual_room() -> Array:
+	return [$Floor, $StandRing]
 
 
 ## Applies "Reduce motion" and "Reduce transparency" to the menu theme, which
