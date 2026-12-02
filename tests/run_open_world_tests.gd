@@ -43,7 +43,11 @@ func _run() -> void:
 			_test_snapped_parts_move_with_their_board, _test_parts_pull_out_again, _test_boards_and_psus_snap_into_cases,
 			_test_drop_through_the_mouse_snaps, _test_power_cables, _test_data_cables, _test_power_on_boots,
 			_test_power_on_says_whats_missing, _test_network_links_and_ping, _test_connections_are_saved_and_loaded,
-			_test_v1_layout_still_loads_with_v2_fields, _test_undo_lets_go_of_what_was_in_it]:
+			_test_v1_layout_still_loads_with_v2_fields, _test_undo_lets_go_of_what_was_in_it,
+			# Phase 8: from the critique pass
+			_test_broken_entries_dont_wipe_the_desk, _test_ram_into_a_board_in_the_case_with_the_mouse,
+			_test_the_whole_desk_can_be_reached, _test_a_card_the_psu_has_no_cable_for, _test_more_connections_saved,
+			_test_the_cooler_keeps_the_cpu_in]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -768,3 +772,109 @@ func _test_undo_lets_go_of_what_was_in_it() -> void:
 		and ram.get_parent() == world.items_node and absf(ram.global_position.y - 0.9) < 0.001)
 	check("and a cable plugged into it comes out, still a cable", is_instance_valid(cable) and not cable.get_meta("ends")[1].is_installed
 		and cable.get_meta("ends")[1].get_parent() == cable)
+
+
+# ---------------------------------------------------------------- Phase 8: critique fixes
+
+func _test_broken_entries_dont_wipe_the_desk() -> void:
+	saves.profile.open_world.layout = ["oops", 7,
+		{"item": "cpu_mid", "uid": "i1", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0.9, 0.2]},
+		{"item": "board_mid", "uid": "i2", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, -0.1, 0.9, 0.0]},
+		{"item": "cable_24pin", "uid": "i3", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 0.9, 0.25], "ends": "broken"},
+		{"item": "ram_mid", "uid": "i4", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, 0.9, 0.2], "in": {"uid": "i2", "port": "ram_1"}},
+	]
+	var world := await _world()
+	check("entries that aren't objects, or a cable whose ends aren't a list, are skipped, not the whole desk",
+		world.items().size() == 4 and world.item("i4").is_installed, world.items().size())
+
+
+func _test_ram_into_a_board_in_the_case_with_the_mouse() -> void:
+	var world := await _world()
+	var case = world.place("case", Transform3D(Basis(), Vector3(0.1, 0.9, -0.05)))
+	var board = world.place("board_mid", Transform3D(Basis(), Vector3(-0.3, 0.9, 0.2)))
+	var ram = world.place("ram_mid", Transform3D(Basis(), Vector3(0.1, 0.9, 0.25)))
+	await _settle()
+	world.try_install(board, _port(case, "board_1"))
+	await _settle()
+	var grabber = world.get_node("Room/MouseGrabber")
+	var camera: Camera3D = world.get_node("Room/Camera3D")
+	var slot := _port(board, "ram_2")
+	check("RAM on the desk can be picked up", grabber.try_grab_at(camera.unproject_position(ram.get_node("CollisionShape3D").global_position)) == ram)
+	grabber.carry_to(camera.unproject_position(slot.snap_transform().origin))
+	await _settle()
+	grabber.release()
+	await _settle()
+	check("aimed at a memory slot of a board standing in the case, it snaps into a memory slot",
+		ram.is_installed and ram.installed_zone.get_meta("port_id") == "ram", ram.global_position)
+
+
+func _test_the_whole_desk_can_be_reached() -> void:
+	var world := await _world()
+	var grabber = world.get_node("Room/MouseGrabber")
+	var camera: Camera3D = world.get_node("Room/Camera3D")
+	var missed := []
+	for at in [Vector3(0.45, 0.9, 0.25), Vector3(0.45, 0.9, 0.0), Vector3(0.0, 0.9, -0.25), Vector3(-0.45, 0.9, -0.2), Vector3(0.3, 0.9, -0.25)]:
+		var cpu = world.place("cpu_mid", Transform3D(Basis(), at))
+		await _settle()
+		var got = grabber.try_grab_at(camera.unproject_position(cpu.get_node("CollisionShape3D").global_position))
+		if got != cpu:
+			missed.append(at)
+		if got:
+			grabber.cancel()
+		world.remove_item(cpu)
+		await _settle()
+	check("no panel covers the desk: a part anywhere on it can be picked up", missed.is_empty(), missed)
+
+
+func _test_a_card_the_psu_has_no_cable_for() -> void:
+	var world := await _world()
+	await _build(world, {"gpu": "gpu_high", "psu": "psu_mid"}, ["gpu_power"])
+	check("an RTX 5090 on a power supply with no 12V-2x6 socket says that, not \"plug it in\"",
+		world.last_power.get("failed") == "gpu_power" and "needs a 12V-2x6 cable, and this power supply doesn't have one" in world.last_power.says,
+		world.last_power.get("says"))
+
+
+func _test_more_connections_saved() -> void:
+	var world := await _world()
+	var case = world.place("case", Transform3D(Basis(), Vector3(0.1, 0.9, -0.05)))
+	var b := await _build(world, {"board": "board_high", "cpu": "cpu_high", "ram": "ram_high", "gpu": "gpu_high", "psu": "psu_high"}, ["storage"])
+	var cooler = world.place("cooler_high", Transform3D(Basis(), Vector3(0.2, 0.9, 0.2)))
+	var drive = world.place("storage_starter", Transform3D(Basis(), Vector3(0.2, 0.9, 0.2)))
+	var data = world.place("cable_sata_data", Transform3D(Basis(), Vector3(0, 0.9, 0.25)))
+	var power = world.place("cable_sata_power", Transform3D(Basis(), Vector3(0, 0.9, 0.25)))
+	await _settle()
+	world.try_install(cooler, _port(b.board, "cooler_1"))
+	world.try_install(b.psu, _port(case, "psu_1"))
+	world.try_install(drive, _port(case, "drive_1"))
+	world.try_install(data.get_meta("ends")[0], _port(drive, "sata_1"))
+	world.try_install(data.get_meta("ends")[1], _port(b.board, "sata_2"))
+	world.try_install(power.get_meta("ends")[0], _port(b.psu, "sata_power_1"))
+	world.try_install(power.get_meta("ends")[1], _port(drive, "sata_power_1"))
+	world._changed()
+	check("a high-end build with a SATA boot drive in the case's bay boots", world.last_power.get("ok") == true, world.last_power.get("says"))
+	var uids := {"cooler": cooler.get_meta("uid"), "psu": b.psu.get_meta("uid"), "drive": drive.get_meta("uid"),
+		"data": data.get_meta("uid"), "power": power.get_meta("uid"), "big": b.gpu_power.get_meta("uid")}
+	world.save_layout()
+	saves.load_profile()
+	var again := await _world()
+	check("coming back, the cooler is on the CPU again (it waits for the CPU)", again.item(uids.cooler).is_installed)
+	check("the power supply is in the case's bay", again.item(uids.psu).is_installed)
+	check("the SATA drive is in the drive bay", again.item(uids.drive).is_installed)
+	check("the SATA data and power cables are plugged in at both ends", again.item(uids.data).is_plugged() and again.item(uids.power).is_plugged())
+	check("the 12V-2x6 cable too", again.item(uids.big).is_plugged())
+	check("and it boots again", again.last_power.get("ok") == true, again.last_power.get("says"))
+
+
+func _test_the_cooler_keeps_the_cpu_in() -> void:
+	var world := await _world()
+	var board = world.place("board_mid", Transform3D(Basis(), Vector3(-0.1, 0.9, 0)))
+	var cpu = world.place("cpu_mid", Transform3D(Basis(), Vector3(0.2, 0.9, 0.2)))
+	var cooler = world.place("cooler_mid", Transform3D(Basis(), Vector3(0.2, 0.9, 0.2)))
+	await _settle()
+	world.try_install(cpu, _port(board, "cpu_1"))
+	world.try_install(cooler, _port(board, "cooler_1"))
+	world._changed()
+	check("with the cooler on, the CPU can't be pulled out from under it", not cpu.can_grab())
+	cooler.grab()
+	world._changed()
+	check("take the cooler off and it can", cpu.can_grab())
