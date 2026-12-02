@@ -1,6 +1,21 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/grabbable_part.gd" id="1_grabbable_part"]
+[ext_resource type="PackedScene" path="res://models/ocs/cpu_starter/cpu_starter.glb" id="ocs_cpu_starter"]
+[ext_resource type="PackedScene" path="res://models/ocs/ram_starter/ram_starter.glb" id="ocs_ram_starter"]
+[ext_resource type="PackedScene" path="res://models/ocs/storage_starter/storage_starter.glb" id="ocs_storage_starter"]
+[ext_resource type="PackedScene" path="res://models/ocs/gpu_starter/gpu_starter.glb" id="ocs_gpu_starter"]
+[ext_resource type="PackedScene" path="res://models/ocs/psu_starter/psu_starter.glb" id="ocs_psu_starter"]
+[ext_resource type="PackedScene" path="res://models/ocs/cpu_mid/cpu_mid.glb" id="ocs_cpu_mid"]
+[ext_resource type="PackedScene" path="res://models/ocs/ram_mid/ram_mid.glb" id="ocs_ram_mid"]
+[ext_resource type="PackedScene" path="res://models/ocs/storage_mid/storage_mid.glb" id="ocs_storage_mid"]
+[ext_resource type="PackedScene" path="res://models/ocs/gpu_mid/gpu_mid.glb" id="ocs_gpu_mid"]
+[ext_resource type="PackedScene" path="res://models/ocs/psu_mid/psu_mid.glb" id="ocs_psu_mid"]
+[ext_resource type="PackedScene" path="res://models/ocs/cpu_high/cpu_high.glb" id="ocs_cpu_high"]
+[ext_resource type="PackedScene" path="res://models/ocs/ram_high/ram_high.glb" id="ocs_ram_high"]
+[ext_resource type="PackedScene" path="res://models/ocs/storage_high/storage_high.glb" id="ocs_storage_high"]
+[ext_resource type="PackedScene" path="res://models/ocs/gpu_high/gpu_high.glb" id="ocs_gpu_high"]
+[ext_resource type="PackedScene" path="res://models/ocs/psu_high/psu_high.glb" id="ocs_psu_high"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_1"]
 albedo_color = Color(0.85, 0.82, 0.76, 1)
@@ -76,6 +91,7 @@ script = ExtResource("1_grabbable_part")
 variant = "cpu_high"
 
 [node name="Mesh" type="MeshInstance3D" parent="High/Cpu"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.003, 0)
 mesh = SubResource("Mesh_4")
 
@@ -97,6 +113,7 @@ script = ExtResource("1_grabbable_part")
 variant = "ram_high"
 
 [node name="Mesh" type="Node3D" parent="High/Ram"]
+visible = false
 
 [node name="StickA" type="MeshInstance3D" parent="High/Ram/Mesh"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, -0.01)
@@ -124,6 +141,7 @@ script = ExtResource("1_grabbable_part")
 variant = "storage_high"
 
 [node name="Mesh" type="MeshInstance3D" parent="High/Storage"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.002, 0)
 mesh = SubResource("Mesh_8")
 
@@ -145,6 +163,7 @@ script = ExtResource("1_grabbable_part")
 variant = "gpu_high"
 
 [node name="Mesh" type="MeshInstance3D" parent="High/Gpu"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
 mesh = SubResource("Mesh_10")
 
@@ -166,6 +185,7 @@ script = ExtResource("1_grabbable_part")
 variant = "psu_high"
 
 [node name="Mesh" type="MeshInstance3D" parent="High/Psu"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
 mesh = SubResource("Mesh_12")
 
@@ -202,6 +222,7 @@ script = ExtResource("1_grabbable_part")
 variant = "cpu_mid"
 
 [node name="Mesh" type="MeshInstance3D" parent="Mid/Cpu"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.003, 0)
 mesh = SubResource("Mesh_4")
 
@@ -223,6 +244,7 @@ script = ExtResource("1_grabbable_part")
 variant = "ram_mid"
 
 [node name="Mesh" type="Node3D" parent="Mid/Ram"]
+visible = false
 
 [node name="StickA" type="MeshInstance3D" parent="Mid/Ram/Mesh"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, -0.01)
@@ -250,6 +272,7 @@ script = ExtResource("1_grabbable_part")
 variant = "storage_mid"
 
 [node name="Mesh" type="MeshInstance3D" parent="Mid/Storage"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.002, 0)
 mesh = SubResource("Mesh_8")
 
@@ -271,6 +294,7 @@ script = ExtResource("1_grabbable_part")
 variant = "gpu_mid"
 
 [node name="Mesh" type="MeshInstance3D" parent="Mid/Gpu"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
 mesh = SubResource("Mesh_10")
 
@@ -292,6 +316,7 @@ script = ExtResource("1_grabbable_part")
 variant = "psu_mid"
 
 [node name="Mesh" type="MeshInstance3D" parent="Mid/Psu"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
 mesh = SubResource("Mesh_12")
 
@@ -328,6 +353,7 @@ script = ExtResource("1_grabbable_part")
 variant = "cpu_starter"
 
 [node name="Mesh" type="MeshInstance3D" parent="Starter/Cpu"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.003, 0)
 mesh = SubResource("Mesh_4")
 
@@ -349,6 +375,7 @@ script = ExtResource("1_grabbable_part")
 variant = "ram_starter"
 
 [node name="Mesh" type="Node3D" parent="Starter/Ram"]
+visible = false
 
 [node name="StickA" type="MeshInstance3D" parent="Starter/Ram/Mesh"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, -0.01)
@@ -376,6 +403,7 @@ script = ExtResource("1_grabbable_part")
 variant = "storage_starter"
 
 [node name="Mesh" type="MeshInstance3D" parent="Starter/Storage"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.004, 0)
 mesh = SubResource("Mesh_14")
 
@@ -397,6 +425,7 @@ script = ExtResource("1_grabbable_part")
 variant = "gpu_starter"
 
 [node name="Mesh" type="MeshInstance3D" parent="Starter/Gpu"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
 mesh = SubResource("Mesh_10")
 
@@ -418,6 +447,7 @@ script = ExtResource("1_grabbable_part")
 variant = "psu_starter"
 
 [node name="Mesh" type="MeshInstance3D" parent="Starter/Psu"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
 mesh = SubResource("Mesh_12")
 
@@ -432,3 +462,48 @@ font_size = 40
 outline_size = 10
 autowrap_mode = 3
 width = 330
+
+[node name="OcsModel" parent="Starter/Cpu" instance=ExtResource("ocs_cpu_starter")]
+transform = Transform3D(1.0666666, 0, 0, 0, 1.0666666, 0, 0, 0, 1.0666666, 0, 0, 0)
+
+[node name="OcsModel" parent="Starter/Ram" instance=ExtResource("ocs_ram_starter")]
+transform = Transform3D(0.98518515, 0, 0, 0, 0.98518515, 0, 0, 0, 0.98518515, 0, 0, 2.3283064e-10)
+
+[node name="OcsModel" parent="Starter/Storage" instance=ExtResource("ocs_storage_starter")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.05, 0, 0)
+
+[node name="OcsModel" parent="Starter/Gpu" instance=ExtResource("ocs_gpu_starter")]
+transform = Transform3D(0.37691045, 0, 0, 0, -1.647528e-08, -0.37691045, 0, 0.37691045, -1.647528e-08, 0.062128037, 0.016207151, -0.03994123)
+
+[node name="OcsModel" parent="Starter/Psu" instance=ExtResource("ocs_psu_starter")]
+transform = Transform3D(-2.9140924e-08, 0, 0.6666666, 0, 0.6666666, 0, -0.6666666, 0, -2.9140924e-08, 0.053600002, 0, 0)
+
+[node name="OcsModel" parent="Mid/Cpu" instance=ExtResource("ocs_cpu_mid")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+
+[node name="OcsModel" parent="Mid/Ram" instance=ExtResource("ocs_ram_mid")]
+transform = Transform3D(0.99737537, 0, 0, 0, 0.99737537, 0, 0, 0, 0.99737537, 0, 0, 0)
+
+[node name="OcsModel" parent="Mid/Storage" instance=ExtResource("ocs_storage_mid")]
+transform = Transform3D(0.9999999, 0, 0, 0, 0.9999999, 0, 0, 0, 0.9999999, -0.04, 2e-05, 0)
+
+[node name="OcsModel" parent="Mid/Gpu" instance=ExtResource("ocs_gpu_mid")]
+transform = Transform3D(0.78125, 0, 0, 0, -3.4149522e-08, -0.78125, 0, 0.78125, -3.4149522e-08, 0.0036992282, 0.0029687542, -0.04375)
+
+[node name="OcsModel" parent="Mid/Psu" instance=ExtResource("ocs_psu_mid")]
+transform = Transform3D(-2.9140924e-08, 0, 0.6666666, 0, 0.6666666, 0, -0.6666666, 0, -2.9140924e-08, 0.0542, 0, 0)
+
+[node name="OcsModel" parent="High/Cpu" instance=ExtResource("ocs_cpu_high")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+
+[node name="OcsModel" parent="High/Ram" instance=ExtResource("ocs_ram_high")]
+transform = Transform3D(0.99737537, 0, 0, 0, 0.99737537, 0, 0, 0, 0.99737537, 0, 0, 0)
+
+[node name="OcsModel" parent="High/Storage" instance=ExtResource("ocs_storage_high")]
+transform = Transform3D(0.9166666, 0, 0, 0, 0.9166666, 0, 0, 0, 0.9166666, -0.03666667, 0.00055, 0)
+
+[node name="OcsModel" parent="High/Gpu" instance=ExtResource("ocs_gpu_high")]
+transform = Transform3D(0.634055, 0, 0, 0, -2.7715425e-08, -0.634055, 0, 0.634055, -2.7715425e-08, 0.03629013, 0.0025362244, -0.04089655)
+
+[node name="OcsModel" parent="High/Psu" instance=ExtResource("ocs_psu_high")]
+transform = Transform3D(-2.9140924e-08, 0, 0.6666666, 0, 0.6666666, 0, -0.6666666, 0, -2.9140924e-08, 0.06593334, 0, 0)

@@ -12,6 +12,7 @@
 [ext_resource type="Script" path="res://scripts/parts/link_light.gd" id="10_link_light"]
 [ext_resource type="Script" path="res://scripts/parts/monitor_screen.gd" id="11_monitor_screen"]
 [ext_resource type="Script" path="res://scripts/ui/info_panel.gd" id="12_info_panel"]
+[ext_resource type="PackedScene" path="res://models/ocs/power_strip/power_strip.glb" id="ocs_power_strip"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_1"]
 albedo_color = Color(0.2, 0.22, 0.26, 1)
@@ -123,14 +124,17 @@ mesh = SubResource("Mesh_2")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.16, 0.9, 0.28)
 
 [node name="Strip" type="MeshInstance3D" parent="Wall"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 mesh = SubResource("Mesh_4")
 
 [node name="Socket1" type="MeshInstance3D" parent="Wall"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.03, 0.031, 0)
 mesh = SubResource("Mesh_6")
 
 [node name="Socket2" type="MeshInstance3D" parent="Wall"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.03, 0.031, 0)
 mesh = SubResource("Mesh_6")
 
@@ -218,3 +222,6 @@ end_a_position = Vector3(-0.06, 0.9, 0.1)
 [node name="InfoPanel" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.9063, 0.4226, 0, -0.4226, 0.9063, -0.02, 1.12, -0.32)
 script = ExtResource("12_info_panel")
+
+[node name="OcsModel" parent="Wall" instance=ExtResource("ocs_power_strip")]
+transform = Transform3D(0.4245283, 0, 0, 0, 0.4245283, 0, 0, 0, 0.4245283, 0.028443396, 0, 0)
