@@ -19,6 +19,7 @@ This is generic: no NVIDIA logos or text. The X front design is a simplified, or
 - **Power:**
   - One **12V-2x6 (16-pin)** socket: a 2 × 6 grid of power cavities at 3.0 mm pitch plus a 4-pin sense block. It looks clearly different from the 8-pin.
   - The socket is recessed in a slot in the top rail and tilted 30° toward the tail. The direction and angle are not verified, because reviews only say "recessed and angled".
+  - Power it with `cable_12v2x6` from `psu_high`'s `snap_12v2x6` (psu_high has a 12V-2x6 header since Dec 2).
   - Empty **`snap_power`** at the mating face, at glTF (−68.95, 125.8, −14.0) mm. Its local +Y points out of the socket, tilted 30° toward the tail (−X); the cable plugs in along −Y.
 - **Nodes:** `gpu_high` (root), with each child a separate dissectible piece:
   - `_pcb`
@@ -28,6 +29,7 @@ This is generic: no NVIDIA logos or text. The X front design is a simplified, or
   - `_bracket`, `_ports` (DP, DP, HDMI, DP)
   - `_power_socket`
   - `snap_power`
+- **Dec 2:** the parts' internal +24.55 mm node offset is now baked into the meshes, so every mesh node sits at the root with no translation. Nothing moved: the key notch is still 59.05 mm from the bracket and lines up with the slot key on all three boards (fit-tested again on board_starter / mid / high and, for gpu_starter, on `pcie_riser`).
 - **Tris:** 9,428.
 - **Collision:** a box `gpu_high-col` is kept in the `.blend` only. It spans X −214.95 to +100.45 mm, Y −8.0 to 137 mm, and glTF Z −36.8 to +4.0 mm.
 - **Material:** one material (`gpu_high`), PBR, ORM packed, single-sided, opaque.

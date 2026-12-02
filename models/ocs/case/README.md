@@ -19,8 +19,8 @@
     - Remove covers 2 and 3 for the 2-slot `gpu_high`, which sits in the board's `snap_pcie_x16_1`.
   - **PSU:** fan-down in the bottom rear under the shroud. Put the PSU root on `snap_psu`; it is rotated for fan-down.
   - **Fans:** 3 x 120 mm front (a 360 radiator fits at `snap_rad_front`) and 1 x 120 mm rear. There are 2 x 140 mm top mounts.
-  - **Drives:** a 2-sled cage under the shroud front.
-  - **Front I/O:** on the top front. Power button, 2 x USB-A, USB-C and audio.
+  - **Drives:** a 2-sled cage under the shroud front. Its +X wall is an open frame (Dec 2), so an `hdd` with `cable_sata_data` and `cable_sata_power` plugged in fits in either bay; fit-tested with no overlap.
+  - **Front I/O:** on the top front. Power button, 2 x USB-A, USB-C and audio. The USB ports are decoration only (no cavity); nothing plugs into them in the game.
 - **Pieces:**
   - `case_chassis`
   - `case_front`: mesh front panel. The holes are left to texture or Godot.

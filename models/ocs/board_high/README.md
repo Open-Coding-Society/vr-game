@@ -41,6 +41,7 @@ The proportions and layout follow the MSI MPG X870E CARBON WIFI. It is generic: 
   | Empty | Position (mm) | Seats |
   |---|---|---|
   | `snap_cpu` | (−11.5, 3.38, 63.8) | AM5 seating plane. Rotated 180° about Y, so the notches of `cpu_mid` / `cpu_high` meet the socket keys. |
+  | `snap_f_panel` | (−109.25, 10.3, −147.0) | F_PANEL front-panel header (2 × 5, 2.54 mm, pin 10 missing as the key), the plug seat on the pin tips. Put `cable_front_panel`'s `snap_end_b` here with no rotation; its blocked cavity lines up with the missing pin. Fit-tested Dec 2: no overlap. |
   | `snap_ram_1` … `_4` | (−68.0 / −76.7 / −85.4 / −94.1, 3.6, 62.0) | DIMM floor, stick along glTF Z. DDR5 key at the `ram_mid` / `ram_high` notch. |
   | `snap_pcie_x16_1` / `_2` / `_3` | (34.0, 4.6, −30.2 / −111.48 / −131.8) | Finger-span center at the slot floor; bracket toward +X (PCIe CEM Fig. 63). |
   | `snap_m2_1` / `snap_m2_1_screw` | (−46.0, 3.1, −4.8) / (34.0, 3.1, −4.8) | Card bottom at the socket; the card runs toward +X (no rotation). The screw snap is the 2280 standoff top. |
@@ -60,7 +61,8 @@ The proportions and layout follow the MSI MPG X870E CARBON WIFI. It is generic: 
   - `gpu_high` in x16_1, `gpu_mid` in x16_2, `gpu_starter` in x16_3.
   - `storage_mid` in all four M.2 slots, with the covers on.
   - The only contact is the CPU IHS touching the ILM load plate, which is intended.
-- **Tris:** 14,132.
+- **F_PANEL (Dec 2):** the front-panel header is now a real 2 × 5 pin header (black 2.5 mm base, 9 gold 0.64 mm pins up to 8.5 mm; pin 10 is the key) instead of a solid block, with `snap_f_panel` on it.
+- **Tris:** 14,240.
 - **Collision:** a box `board_high-col` is kept in the `.blend` only. It spans X −122.6 to +124.5 mm, Y 0 to 44 mm, Z ±152.5 mm (glTF).
 - **Material:** one material (`board_high`), PBR, ORM packed, single-sided, opaque.
 - **Downsizing:** textures are 2048², which only the boards are allowed. For a Quest frame-rate fallback, downscale the three PNGs to 1024² (e.g. Godot import "Size Limit" 1024); the UVs need no change.
