@@ -1,0 +1,282 @@
+extends RefCounted
+## Makes Open World's items from data/parts_catalog.json (Phase 8).
+##
+## An item is a GrabbablePart. Its look is the OCS model at real scale
+## (models/ocs/<model>/<model>.glb), or a Phase 3 device scene for a network
+## device. Its ports are SnapZones made at the model's own snap_* empties, as
+## the item's port set says: a motherboard's CPU socket at snap_cpu, its
+## memory slots at snap_ram_1..4, a power supply's 24-pin socket at
+## snap_24pin. So a part that snaps in lands exactly where the model's slot is.
+##
+## The zones are the missions' SnapZone, with the missions' compatibility
+## rules (`compat`): a zone on a board has the board as its `host`, so a CPU
+## dropped in its socket is checked against that board, and a wrong one is
+## turned away with the same sentence as in Build your own PC.
+##
+## A cable is the missions' cable.gd (scenes/parts/cable.tscn): two plugs,
+## each a GrabbablePart of its plug type ("atx24", "ethernet"...), with the
+## OCS cable model's end pieces as their look.
+
+const GrabbablePart := preload("res://scripts/grabbable_part.gd")
+const SnapZone := preload("res://scripts/snap_zone.gd")
+const NetworkDevice := preload("res://scripts/network/network_device.gd")
+const CableScene := preload("res://scenes/parts/cable.tscn")
+
+const MODEL_PATH := "res://models/ocs/%s/%s.glb"
+## A port's catch box when its data gives no size (meters).
+const PORT_SIZE := Vector3(0.04, 0.04, 0.04)
+## A device's port also catches a plug this far around it.
+const DEVICE_PORT_SIZE := Vector3(0.03, 0.03, 0.03)
+## Where a new cable's two plugs start, either side of where it's spawned.
+const CABLE_SPREAD := 0.07
+
+
+## Makes the item `id` (named `uid` in the layout). Returns a GrabbablePart,
+## a cable (Node3D with cable.gd) for a cable item, or null for an unknown id.
+static func make(catalog, id: String, uid: String) -> Node3D:
+	var entry: Dictionary = catalog.item(id)
+	if entry.is_empty():
+		return null
+	var node: Node3D = _cable(catalog, entry) if entry.get("type") == "cable" else _part(catalog, entry)
+	if node:
+		node.name = uid
+		node.set_meta("item", id)
+		node.set_meta("uid", uid)
+	return node
+
+
+static func _part(catalog, entry: Dictionary) -> GrabbablePart:
+	var look: Node3D
+	if entry.get("type") == "device":
+		look = _device(entry)
+	else:
+		var model: String = entry.get("model", entry.id)
+		var path := MODEL_PATH % [model, model]
+		if not ResourceLoader.exists(path):
+			push_error("Open World: %s has no model at %s" % [entry.id, path])
+			return null
+		look = load(path).instantiate()
+	var part := RigidBody3D.new()
+	part.set_script(GrabbablePart)
+	part.part_type = StringName("device" if entry.get("type") == "device" else str(entry.get("type")))
+	part.display_name = entry.name
+	part.free_placement = true
+	part.spec = catalog.spec(entry.id)
+	var mesh := Node3D.new()
+	mesh.name = "Mesh"
+	if entry.has("turn"):
+		mesh.rotation_degrees = Vector3(0, float(entry.turn), 0)
+	mesh.add_child(look)
+	part.add_child(mesh)
+	if entry.has("see_through"):
+		_see_through(look, entry.see_through)
+	if entry.has("ports"):
+		_add_ports(part, look, catalog.port_sets[entry.ports])
+	if look is NetworkDevice:
+		_live_ports(part, look, entry.get("port_snaps", {}))
+	return part
+
+
+## Glass pieces (the case's side panel) drawn see-through: their own
+## material, with alpha. The model's atlas is opaque (the case notes).
+static func _see_through(look: Node, glass: Dictionary) -> void:
+	for piece_name in glass.get("nodes", []):
+		var piece := look.find_child(piece_name, true, false) as MeshInstance3D
+		if piece == null or piece.mesh == null:
+			continue
+		for i in piece.mesh.get_surface_count():
+			var m := piece.get_active_material(i)
+			if m is BaseMaterial3D:
+				var clear := m.duplicate() as BaseMaterial3D
+				clear.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				clear.albedo_color.a = float(glass.get("alpha", 0.3))
+				piece.set_surface_override_material(i, clear)
+
+
+## A network device's scene, quiet but for its network ports.
+static func _device(entry: Dictionary) -> Node3D:
+	var device: Node3D = load(entry.scene).instantiate()
+	device.display_name = entry.name
+	return device
+
+
+## The ports of a port set, one SnapZone per snap_* empty that matches.
+## Each is named after its port id and number ("ram_1", "ram_2"...).
+static func _add_ports(part: GrabbablePart, look: Node3D, ports: Array) -> void:
+	var made := {}
+	for port in ports:
+		var n := 0
+		for pattern in port.snaps:
+			for snap in _snaps(look, pattern):
+				n += 1
+				var zone := _zone(port, "%s_%d" % [port.id, n])
+				zone.host = part
+				zone.transform = _pose(relative(snap, part), port)
+				# snap_for: another empty for some items (the starter board
+				# stands on its own posts in the case).
+				var others := {}
+				for item_id in port.get("snap_for", {}):
+					var other := look.find_child(port.snap_for[item_id], true, false) as Node3D
+					if other:
+						others[item_id] = zone.transform.affine_inverse() * _pose(relative(other, part), port)
+				zone.set_meta("snap_for", others)
+				part.add_child(zone)
+				made[port.id] = made.get(port.id, []) + [zone]
+	for port in ports:
+		if port.has("requires"):
+			for zone in made.get(port.id, []):
+				for needed in made.get(port.requires, []):
+					zone.prerequisites.append(needed)
+
+
+## A network device's ports: live SnapZones for Ethernet plugs, moved onto
+## the OCS model's jacks (port_snaps), its other zones and bodies off.
+static func _live_ports(part: GrabbablePart, device: Node3D, port_snaps: Dictionary) -> void:
+	_quiet(device)
+	var model := device.get_node_or_null("OcsModel") as Node3D
+	for zone in device.ports():
+		zone.monitoring = true
+		zone.monitorable = true
+		zone.collision_layer = 1
+		zone.collision_mask = 1
+		zone.accepts = &"ethernet"
+		zone.removable = true
+		zone.hint = "Network ports take an Ethernet cable."
+		zone.set_meta("port_id", "eth")
+		var snap := model.find_child(port_snaps.get(String(zone.name), "-"), true, false) as Node3D if model else null
+		if snap:
+			var at := relative(device, part).affine_inverse() * relative(snap, part)
+			zone.transform = Transform3D(at.basis.orthonormalized(), at.origin)
+			for child in zone.get_children():
+				if child is CollisionShape3D:
+					var box := BoxShape3D.new()
+					box.size = DEVICE_PORT_SIZE
+					child.shape = box
+					child.position = Vector3.ZERO
+				elif child.name in ["Socket", "SnapPoint"]:
+					if child is Node3D:
+						child.transform = Transform3D()
+					if child.name == "Socket":
+						child.visible = false
+		for tag in ["Tag"]:
+			var label := zone.get_node_or_null(tag) as Node3D
+			if label:
+				label.visible = false
+	for label_name in ["Label", "Model"]:
+		var label := device.get_node_or_null(label_name) as Node3D
+		if label:
+			label.visible = false
+
+
+## Bodies and areas off: the part around the device is what the hand grabs.
+## Network ports are switched back on after (_live_ports).
+static func _quiet(node: Node) -> void:
+	if node is CollisionObject3D:
+		node.collision_layer = 0
+		node.collision_mask = 0
+	if node is Area3D:
+		node.monitoring = false
+		node.monitorable = false
+	for child in node.get_children():
+		_quiet(child)
+
+
+static func _zone(port: Dictionary, zone_name: String) -> SnapZone:
+	var zone := Area3D.new()
+	zone.set_script(SnapZone)
+	zone.name = zone_name
+	zone.accepts = StringName(port.accepts)
+	zone.display_name = port.name
+	zone.hint = port.get("hint", "")
+	zone.compat = StringName(port.get("compat", ""))
+	zone.removable = true
+	zone.set_meta("port_id", port.id)
+	var shape := CollisionShape3D.new()
+	shape.name = "CollisionShape3D"
+	var box := BoxShape3D.new()
+	var size = port.get("size", [])
+	box.size = Vector3(size[0], size[1], size[2]) if typeof(size) == TYPE_ARRAY and size.size() == 3 else PORT_SIZE
+	shape.shape = box
+	zone.add_child(shape)
+	var point := Marker3D.new()
+	point.name = "SnapPoint"
+	zone.add_child(point)
+	return zone
+
+
+## A port's pose: the empty's, unscaled, then its offset (along the empty's
+## own axes) and turn.
+static func _pose(at: Transform3D, port: Dictionary) -> Transform3D:
+	var t := Transform3D(at.basis.orthonormalized(), at.origin)
+	var offset = port.get("offset", [])
+	if typeof(offset) == TYPE_ARRAY and offset.size() == 3:
+		t = t * Transform3D(Basis(), Vector3(offset[0], offset[1], offset[2]))
+	var turn = port.get("turn", [])
+	if typeof(turn) == TYPE_ARRAY and turn.size() == 3:
+		t = t * Transform3D(Basis.from_euler(Vector3(deg_to_rad(turn[0]), deg_to_rad(turn[1]), deg_to_rad(turn[2]))), Vector3.ZERO)
+	return t
+
+
+## The model's snap_* empties matching a pattern ("snap_ram_?"), by name.
+static func _snaps(look: Node, pattern: String) -> Array:
+	var found := look.find_children(pattern, "Node3D", true, false)
+	found.sort_custom(func(a, b) -> bool: return String(a.name).naturalnocasecmp_to(String(b.name)) < 0)
+	return found
+
+
+## `node`'s transform relative to its ancestor `top`, worked out from the
+## local transforms, so it works before the item is in the scene.
+static func relative(node: Node, top: Node) -> Transform3D:
+	var t := Transform3D()
+	var at := node
+	while at != null and at != top:
+		if at is Node3D:
+			t = (at as Node3D).transform * t
+		at = at.get_parent()
+	return t
+
+
+## A cable: cable.gd's two plugs, each with its plug type and the OCS end
+## piece as its look, and a wire in the cable's colour.
+static func _cable(catalog, entry: Dictionary) -> Node3D:
+	var cable: Node3D = CableScene.instantiate()
+	cable.end_a_position = Vector3(-CABLE_SPREAD, 0, 0)
+	cable.end_b_position = Vector3(CABLE_SPREAD, 0, 0)
+	var spec: Dictionary = entry.cable
+	cable.set_meta("ends", [cable.get_node("EndA"), cable.get_node("EndB")])
+	var model: String = entry.get("model", entry.id)
+	var path := MODEL_PATH % [model, model]
+	var look: Node3D = load(path).instantiate() if ResourceLoader.exists(path) else null
+	for i in 2:
+		var end_name: String = ["EndA", "EndB"][i]
+		var letter: String = ["a", "b"][i]
+		var end: GrabbablePart = cable.get_node(end_name)
+		end.part_type = StringName(spec.ends[i])
+		end.display_name = spec.get("plug", entry.name)
+		end.free_placement = true
+		end.set_meta("end", i)
+		end.set_meta("cable", cable)
+		end.get_node("Name").visible = false
+		var piece := look.find_child("%s_end_%s" % [model, letter], true, false) as Node3D if look else null
+		var snap := look.find_child("snap_end_" + letter, true, false) as Node3D if look else null
+		if piece and snap:
+			end.get_node("Mesh").visible = false
+			var copy := piece.duplicate() as Node3D
+			for child in copy.get_children():
+				copy.remove_child(child)
+				child.free()
+			copy.name = "Plug"
+			copy.transform = relative(snap, look).affine_inverse() * relative(piece, look)
+			end.add_child(copy)
+	if look:
+		look.free()
+	var wire: MeshInstance3D = cable.get_node("Wire")
+	var tube := (wire.mesh as CylinderMesh).duplicate() as CylinderMesh
+	tube.top_radius = float(spec.get("radius", 0.004))
+	tube.bottom_radius = tube.top_radius
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color.html(str(spec.get("color", "#1C1E22")))
+	paint.roughness = 0.8
+	tube.material = paint
+	wire.mesh = tube
+	return cable
