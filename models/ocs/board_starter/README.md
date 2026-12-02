@@ -33,6 +33,7 @@ This is generic: no ASRock or Intel logos or text. The silkscreen is outlines pl
   | Empty | Position (mm) | Seats |
   |---|---|---|
   | `snap_cpu` | (−1.6, 4.2, 84.9) | Socket seating plane. Rotated 180° about Y (glTF), so `cpu_starter`'s notches meet the socket keys. |
+  | `snap_f_panel` | (88.0, 10.3, −147.0) | F_PANEL front-panel header (2 × 5, 2.54 mm, pin 10 missing as the key), the plug seat on the pin tips. Put `cable_front_panel`'s `snap_end_b` here with no rotation; its blocked cavity lines up with the missing pin. Fit-tested Dec 2: no overlap. |
   | `snap_ram_1` | (−61.0, 3.6, 75.7) | DIMM floor for the RAM origin. Rotated about Y (glTF) so the stick length runs along the slot (glTF Z). DDR4 key at the `ram_starter` notch. |
   | `snap_ram_2` | (−72.8, 3.6, 75.7) | Same as `snap_ram_1`. |
   | `snap_pcie_x16_1` | (16.0, 4.6, −30.3) | Finger-span center at the slot floor; bracket toward +X. A GPU's bracket inner face lands 1 mm past the rear edge (PCIe CEM Fig. 63). |
@@ -48,7 +49,8 @@ This is generic: no ASRock or Intel logos or text. The silkscreen is outlines pl
 
 - **Test-fitted (no intersections):** `ram_starter` × 2, `cpu_starter`, `gpu_starter` and `storage_high`.
   - The GPU's cooler covers PCIE3_1, PCIE3 and part of PCIE4_1 from above. That's the same tight spacing as the real board.
-- **Tris:** 10,728.
+- **F_PANEL (Dec 2):** the front-panel header is now a real 2 × 5 pin header (black 2.5 mm base, 9 gold 0.64 mm pins up to 8.5 mm; pin 10 is the key) instead of a solid block, with `snap_f_panel` on it.
+- **Tris:** 11,124.
 - **Fixes (2026-11-24):**
   - **Handedness.** The first upload was the mirror image of the real board: I/O on the right when the CPU end is up. The whole model was mirrored across glTF Z with `tools/mirror_y.py`, so every snap's glTF Z changed sign; the table above has the new values. The GPUs were mirrored with it, so they still fit and the cooler hangs away from the CPU.
   - **PCIe housings** are 0.9 mm lower (top at 11.95 mm). The GPUs' PCB shoulders sit 7.5 mm above the finger bottom and used to clip the slot ends.

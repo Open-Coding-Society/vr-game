@@ -34,6 +34,7 @@ The proportions and layout follow the MSI MAG B650 TOMAHAWK WIFI. It is generic:
   | Empty | Position (mm) | Seats |
   |---|---|---|
   | `snap_cpu` | (−4.1, 3.38, 61.6) | AM5 seating plane, the CPU land face. Rotated 180° about Y, so the notches of `cpu_mid` / `cpu_high` meet the socket keys. |
+  | `snap_f_panel` | (−110.0, 10.3, −147.0) | F_PANEL front-panel header (2 × 5, 2.54 mm, pin 10 missing as the key), the plug seat on the pin tips. Put `cable_front_panel`'s `snap_end_b` here with no rotation; its blocked cavity lines up with the missing pin. Fit-tested Dec 2: no overlap. |
   | `snap_ram_1` … `_4` | (−62.3 / −71.8 / −81.3 / −90.8, 3.6, 60.4) | DIMM floor, stick along glTF Z. DDR5 key at the `ram_mid` / `ram_high` notch. |
   | `snap_pcie_x16_1` | (34.0, 4.6, −32.0) | Finger-span center at the slot floor; bracket toward +X. Same convention as `board_starter` (PCIe CEM Fig. 63). |
   | `snap_pcie_x16_2` | (34.0, 4.6, −92.96) | The x4 slot, 3 slots below. |
@@ -53,7 +54,8 @@ The proportions and layout follow the MSI MAG B650 TOMAHAWK WIFI. It is generic:
   - `gpu_starter`, `gpu_mid` and `gpu_high` in x16_1; `gpu_mid` and `gpu_high` in x16_2.
   - `storage_mid` in both M.2 slots, with the board heatsinks on.
   - The only contact is the CPU IHS touching the ILM load plate, which is intended.
-- **Tris:** 12,268.
+- **F_PANEL (Dec 2):** the front-panel header is now a real 2 × 5 pin header (black 2.5 mm base, 9 gold 0.64 mm pins up to 8.5 mm; pin 10 is the key) instead of a solid block, with `snap_f_panel` on it.
+- **Tris:** 12,376.
 - **Collision:** a box `board_mid-col` is kept in the `.blend` only. It spans X −122.6 to +124.5 mm, Y 0 to 42 mm, Z −153.1 to +152.5 mm (glTF).
 - **Material:** one material (`board_mid`), PBR, ORM packed, single-sided, opaque.
 - **Downsizing:** textures are 2048², which only the boards are allowed. If the Quest frame rate needs it, make a 1024² version by downscaling the three PNGs (e.g. Godot import "Size Limit" 1024); the UVs need no change.

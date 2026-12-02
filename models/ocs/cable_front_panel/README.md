@@ -18,12 +18,12 @@
 
 | End | Target | Position | Rotation |
 |---|---|---|---|
-| `snap_end_b` | `board_starter` F_PANEL header top | (88, 10.3, −147) | none (long axis along board X) |
-| `snap_end_b` | `board_mid` | (−110, 10.3, −147) | none |
-| `snap_end_b` | `board_high` | (−109.25, 10.3, −147) | none |
+| `snap_end_b` | `board_starter` `snap_f_panel` | (88, 10.3, −147) | none (long axis along board X) |
+| `snap_end_b` | `board_mid` `snap_f_panel` | (−110, 10.3, −147) | none |
+| `snap_end_b` | `board_high` `snap_f_panel` | (−109.25, 10.3, −147) | none |
 | `snap_end_a` | `case` / `pc_tower` | `snap_fp_header` + (−5, 0, 0) | none |
 
-  - The boards' headers are solid 8.5 mm blocks, so the plug sits on top of them, 0.2 mm above.
+  - Since Dec 2 the boards have real 2 × 5 pin headers with `snap_f_panel`. The plug sits on the pin tips, 0.2 mm above, and its blocked cavity (pin 10) is over the header's missing pin.
   - At `snap_fp_header` itself the grommet would cut into the motherboard tray wall, so it goes 5 mm toward the board side.
-- **Fit test (Dec 1):** clean (no contact) at all four positions above.
+- **Fit test (Dec 1, re-checked Dec 2 on the new headers):** clean (no contact) at all four positions above.
 - **Tris:** 2,444

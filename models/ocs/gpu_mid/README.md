@@ -24,6 +24,7 @@ The proportions follow the MSI RTX 4060 Ti VENTUS 2X BLACK. It is generic: no MS
   - `_bracket`, `_ports` (DP, DP, HDMI, DP)
   - `_power_socket`
   - `snap_power`
+- **Dec 2:** the parts' internal +24.55 mm node offset is now baked into the meshes, so every mesh node sits at the root with no translation. Nothing moved: the key notch is still 59.05 mm from the bracket and lines up with the slot key on all three boards (fit-tested again on board_starter / mid / high and, for gpu_starter, on `pcie_riser`).
 - **Tris:** 8,392.
 - **Collision:** a box `gpu_mid-col` is kept in the `.blend` only. It spans X −109.95 to +100.45 mm, Y −8.0 to 120 mm, and glTF Z −38.2 to +3.8 mm.
 - **Material:** one material (`gpu_mid`), PBR, ORM packed, single-sided, opaque.

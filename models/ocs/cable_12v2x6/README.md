@@ -6,8 +6,8 @@
   - `cable_12v2x6_basecolor.png`, `cable_12v2x6_normal.png`, `cable_12v2x6_orm.png` (1024², ORM = occlusion / roughness / metallic)
   - previews
   - `src_scripts/`. Shared: `tools/build_cable.py` (the `v12x6` plug type), `tools/cable_mats.py`.
-- **Use:** parts list section 7. It powers `gpu_high` (RTX 5090), and `psu_high` if it's an ATX 3.1 unit. Both ends have the same 16-pin plug, like a native ATX 3.1 PSU cable.
-  - Open question for Aryan: `psu_high` (HCP-1300) has no 12V-2x6 socket.
+- **Use:** parts list section 7. It runs from `psu_high`'s `snap_12v2x6` to `gpu_high`'s `snap_power`. Both ends have the same 16-pin plug, like a native ATX 3.1 PSU cable.
+  - `psu_high` got its 12V-2x6 header on Dec 2 (the game treats the high tier as ATX 3.1). Fit-tested there too: no overlap.
 - **Scale:** real world, 1 unit = 1 m, glTF +Y up.
 - **Plug:** built to mate with `gpu_high`'s 12V-2x6 header.
   - Black nylon housing 20.8 x 7.8 x 14 mm over the 2 x 6 power pins (3.0 mm pitch), with 12 recessed terminal windows on top.
