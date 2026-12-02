@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://scripts/ui/info_panel.gd" id="4_s1ucx"]
 [ext_resource type="PackedScene" path="res://scenes/tools/tool_rack.tscn" id="5_wk3jf"]
 [ext_resource type="Script" path="res://scripts/snap_zone.gd" id="6_12hc6"]
+[ext_resource type="Script" path="res://scripts/tools/wrist_zone.gd" id="6_wrist"]
 [ext_resource type="PackedScene" path="res://models/board/board_visual.tscn" id="7_vtord"]
 [ext_resource type="Script" path="res://scripts/model_visual.gd" id="8_m8bjf"]
 [ext_resource type="Script" path="res://scripts/grabbable_part.gd" id="9_uhke8"]
@@ -207,7 +208,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.33, 0.9, 0.2)
 
 [node name="Wrist" type="Area3D" parent="." unique_id=803110646]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.06, 0.9, 0.25)
-script = ExtResource("6_12hc6")
+script = ExtResource("6_wrist")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Wrist" unique_id=2143654189]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)

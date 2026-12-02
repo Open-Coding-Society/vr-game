@@ -52,6 +52,11 @@ func _on_released(action: String, hand: XRController3D) -> void:
 		release()
 
 
+## The hand carrying `held` (null when nothing is held).
+func hand_holding() -> XRController3D:
+	return _holding_hand
+
+
 ## Picks up the part nearest the hand, if one is within grab_radius. Returns it, or null.
 func try_grab_with(hand: XRController3D) -> GrabbablePart:
 	if held or hand == null:
