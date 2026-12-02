@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/tools/tool.gd" id="1_brnpu"]
+[ext_resource type="PackedScene" path="res://models/ocs/tool_multimeter/tool_multimeter.glb" id="2_k863q"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_k863q"]
 size = Vector3(0.08, 0.035, 0.14)
@@ -41,6 +42,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0175, 0)
 shape = SubResource("BoxShape3D_k863q")
 
 [node name="Mesh" type="Node3D" parent="." unique_id=151570058]
+visible = false
 
 [node name="Body" type="MeshInstance3D" parent="Mesh" unique_id=2009172182]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
@@ -70,3 +72,6 @@ modulate = Color(0.1, 0.12, 0.1, 1)
 text = "--.- V"
 font_size = 40
 outline_size = 0
+
+[node name="OcsModel" type="Node3D" parent="." unique_id=1599898717 instance=ExtResource("2_k863q")]
+transform = Transform3D(0.42845958, 0, 0, 0, 0.42845958, 0, 0, 0, 0.42845958, -0.019932764, 9.10307e-05, 0.00024936348)

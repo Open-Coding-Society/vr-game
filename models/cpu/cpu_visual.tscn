@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/model_visual.gd" id="1_hh1k7"]
 [ext_resource type="PackedScene" path="res://models/cpu/cpu.glb" id="2_xq4hu"]
+[ext_resource type="PackedScene" path="res://models/ocs/cpu_mid/cpu_mid.glb" id="3_xq4hu"]
 
 [node name="CpuVisual" type="Node3D" unique_id=1098958048]
 script = ExtResource("1_hh1k7")
@@ -9,3 +10,7 @@ hide_nodes = PackedStringArray()
 
 [node name="Sketchfab_Scene" type="Node3D" parent="." unique_id=250382306 instance=ExtResource("2_xq4hu")]
 transform = Transform3D(0.01185776, 0, 0, 0, 0.01185776, 0, 0, 0, 0.01185776, -0.0001532156, 0.003036464, 0.00040777586)
+visible = false
+
+[node name="OcsModel" type="Node3D" parent="." unique_id=1351478158 instance=ExtResource("3_xq4hu")]
+transform = Transform3D(0.93750006, 0, 0, 0, 0.93750006, 0, 0, 0, 0.93750006, 0, 0, 0)

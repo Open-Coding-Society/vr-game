@@ -23,6 +23,13 @@ const PacketScene := preload("res://scenes/network/packet.tscn")
 signal packet_arrived(from_id: String, to_id: String, index: int)
 ## Every packet of a message arrived, and it was put back together.
 signal message_delivered(from_id: String, to_id: String, packets: int, text: String)
+## A packet reached a device on its way (a router it passes through, or the
+## device it was sent to). The Cloud's "Follow a packet" ticks these off.
+signal packet_hopped(from_id: String, to_id: String, index: int, at_id: String)
+
+## What a packet looks like: scenes/network/packet.tscn unless a mission sets
+## its own (the Cloud's packet token). A "Label" child shows its number.
+@export var packet_scene: PackedScene
 
 ## How fast a packet moves along a cable (meters per second).
 @export var speed := 0.3
@@ -138,7 +145,7 @@ func _queue(packet: Dictionary) -> void:
 
 
 func _launch(packet: Dictionary) -> void:
-	var node: Node3D = PacketScene.instantiate()
+	var node: Node3D = (packet_scene if packet_scene else PacketScene).instantiate()
 	add_child(node)
 	var tag := node.get_node_or_null("Label") as Label3D
 	if tag:
@@ -187,6 +194,12 @@ func _move(p: Dictionary, delta: float) -> void:
 	var from := _port_position(link.a)
 	var to := _port_position(link.b)
 	var length := maxf(from.distance_to(to), 0.001)
+	if packet_scene and length > 0.01:
+		# A packet token rides nose first (+X) along the link it's on.
+		var dir := (to - from).normalized()
+		var side := dir.cross(Vector3.UP)
+		if side.length() > 0.01:
+			p.node.global_basis = Basis(dir, side.normalized().cross(dir), side.normalized())
 	p.dist += speed * delta
 	if p.dist < length:
 		p.node.global_position = from.lerp(to, p.dist / length)
@@ -197,6 +210,7 @@ func _move(p: Dictionary, delta: float) -> void:
 	p.at = p.path[p.hop]
 	p.link = {}
 	p.dist = 0.0
+	packet_hopped.emit(p.from, p.to, p.index, p.at)
 	if p.at == p.to:
 		_arrive(p)
 	elif graph.devices.get(p.at) in NetworkGraph.FORWARDS:

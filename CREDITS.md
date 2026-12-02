@@ -25,5 +25,10 @@ The RAM model shows the Crucial logo and the graphics card shows Nvidia's; both 
 
 | Use | Asset | Author | Source |
 |---|---|---|---|
-| Desk | "Metal Office Desk" | Ulan Cabanilla, Poly Haven | https://polyhaven.com/a/metal_office_desk |
 | Room lighting (HDRI) | "Poly Haven Studio" | Poly Haven | https://polyhaven.com/a/poly_haven_studio |
+
+## Made by the OCS VR team
+
+| Use | Asset | Author | Source |
+|---|---|---|---|
+| Desk (the adjustable ESD workbench) | `models/ocs/desk` | the OCS VR team | made for this project in Blender; see `models/ocs/README.md` |

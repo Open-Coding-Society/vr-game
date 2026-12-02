@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://scripts/network/network_device.gd" id="1_device"]
 [ext_resource type="Script" path="res://scripts/snap_zone.gd" id="2_zone"]
 [ext_resource type="Script" path="res://scripts/parts/link_light.gd" id="3_light"]
+[ext_resource type="PackedScene" path="res://models/ocs/net_router/net_router.glb" id="4_olmbl"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_1"]
 albedo_color = Color(0.184, 0.506, 0.969, 1)
@@ -49,117 +50,120 @@ size = Vector3(0.012, 0.002, 0.012)
 [sub_resource type="BoxMesh" id="Mesh_13"]
 size = Vector3(0.006, 0.003, 0.006)
 
-[node name="Router" type="StaticBody3D"]
+[node name="Router" type="StaticBody3D" unique_id=1027583139]
 script = ExtResource("1_device")
 kind = "router"
 display_name = "Router"
 
-[node name="Box" type="MeshInstance3D" parent="."]
+[node name="Box" type="MeshInstance3D" parent="." unique_id=1868108385]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
+visible = false
 mesh = SubResource("Mesh_2")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1622336922]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 shape = SubResource("Shape_3")
 
-[node name="Wan" type="Area3D" parent="."]
+[node name="Wan" type="Area3D" parent="." unique_id=1474127405]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.035, 0, 0.02)
 script = ExtResource("2_zone")
 accepts = &"ethernet"
 display_name = "Wan"
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Wan"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Wan" unique_id=1283162717]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
 shape = SubResource("Shape_4")
 
-[node name="SnapPoint" type="Marker3D" parent="Wan"]
+[node name="SnapPoint" type="Marker3D" parent="Wan" unique_id=410246]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
 
-[node name="Socket" type="MeshInstance3D" parent="Wan"]
+[node name="Socket" type="MeshInstance3D" parent="Wan" unique_id=862552851]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.031, 0)
 mesh = SubResource("Mesh_6")
 
-[node name="Light" type="MeshInstance3D" parent="Wan"]
+[node name="Light" type="MeshInstance3D" parent="Wan" unique_id=523153451]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0315, -0.012)
 mesh = SubResource("Mesh_7")
 script = ExtResource("3_light")
 
-[node name="Tag" type="Label3D" parent="Wan"]
+[node name="Tag" type="Label3D" parent="Wan" unique_id=1753541801]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.032, 0.016)
 pixel_size = 0.0003
 text = "WAN"
 font_size = 28
 outline_size = 8
 
-[node name="Lan1" type="Area3D" parent="."]
+[node name="Lan1" type="Area3D" parent="." unique_id=774788497]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.02)
 script = ExtResource("2_zone")
 accepts = &"ethernet"
 display_name = "Lan1"
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Lan1"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Lan1" unique_id=1393192758]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
 shape = SubResource("Shape_8")
 
-[node name="SnapPoint" type="Marker3D" parent="Lan1"]
+[node name="SnapPoint" type="Marker3D" parent="Lan1" unique_id=277107161]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
 
-[node name="Socket" type="MeshInstance3D" parent="Lan1"]
+[node name="Socket" type="MeshInstance3D" parent="Lan1" unique_id=942318635]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.031, 0)
 mesh = SubResource("Mesh_9")
 
-[node name="Light" type="MeshInstance3D" parent="Lan1"]
+[node name="Light" type="MeshInstance3D" parent="Lan1" unique_id=1186936681]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0315, -0.012)
 mesh = SubResource("Mesh_10")
 script = ExtResource("3_light")
 
-[node name="Tag" type="Label3D" parent="Lan1"]
+[node name="Tag" type="Label3D" parent="Lan1" unique_id=2051825953]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.032, 0.016)
 pixel_size = 0.0003
 text = "LAN 1"
 font_size = 28
 outline_size = 8
 
-[node name="Lan2" type="Area3D" parent="."]
+[node name="Lan2" type="Area3D" parent="." unique_id=566342301]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.035, 0, 0.02)
 script = ExtResource("2_zone")
 accepts = &"ethernet"
 display_name = "Lan2"
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Lan2"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Lan2" unique_id=1980243122]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
 shape = SubResource("Shape_11")
 
-[node name="SnapPoint" type="Marker3D" parent="Lan2"]
+[node name="SnapPoint" type="Marker3D" parent="Lan2" unique_id=368363078]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
 
-[node name="Socket" type="MeshInstance3D" parent="Lan2"]
+[node name="Socket" type="MeshInstance3D" parent="Lan2" unique_id=292107097]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.031, 0)
 mesh = SubResource("Mesh_12")
 
-[node name="Light" type="MeshInstance3D" parent="Lan2"]
+[node name="Light" type="MeshInstance3D" parent="Lan2" unique_id=1741683273]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0315, -0.012)
 mesh = SubResource("Mesh_13")
 script = ExtResource("3_light")
 
-[node name="Tag" type="Label3D" parent="Lan2"]
+[node name="Tag" type="Label3D" parent="Lan2" unique_id=255544749]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.032, 0.016)
 pixel_size = 0.0003
 text = "LAN 2"
 font_size = 28
 outline_size = 8
 
-[node name="Model" type="Label3D" parent="."]
+[node name="Model" type="Label3D" parent="." unique_id=752844044]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.031, -0.025)
 pixel_size = 0.0003
 text = "GL.iNet"
-font_size = 32
 outline_size = 8
 
-[node name="Label" type="Label3D" parent="."]
+[node name="Label" type="Label3D" parent="." unique_id=174513261]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0)
-billboard = 1
 pixel_size = 0.0004
+billboard = 1
 text = "Router"
 font_size = 44
 outline_size = 8
+
+[node name="OcsModel" type="Node3D" parent="." unique_id=1010886037 instance=ExtResource("4_olmbl")]
+transform = Transform3D(0.14964992, 0, 0, 0, 0.14964992, 0, 0, 0, 0.14964992, -5.6117773e-05, 0, 0.0021220688)

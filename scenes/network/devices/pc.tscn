@@ -4,6 +4,7 @@
 [ext_resource type="Script" path="res://scripts/snap_zone.gd" id="2_zone"]
 [ext_resource type="Script" path="res://scripts/parts/link_light.gd" id="3_light"]
 [ext_resource type="Script" path="res://scripts/parts/monitor_screen.gd" id="4_screen"]
+[ext_resource type="PackedScene" path="res://models/ocs/pc_tower/pc_tower.glb" id="5_luogc"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_1"]
 albedo_color = Color(0.604, 0.643, 0.698, 1)
@@ -46,7 +47,7 @@ material = SubResource("Mat_10")
 size = Vector3(0.03, 0.05, 0.03)
 
 [sub_resource type="StandardMaterial3D" id="Mat_12"]
-albedo_color = Color(0.165, 0.180, 0.208, 1)
+albedo_color = Color(0.165, 0.18, 0.208, 1)
 roughness = 0.8
 
 [sub_resource type="BoxMesh" id="Mesh_13"]
@@ -56,99 +57,102 @@ size = Vector3(0.17, 0.11, 0.012)
 [sub_resource type="BoxShape3D" id="Shape_14"]
 size = Vector3(0.17, 0.12, 0.02)
 
-[node name="PC" type="StaticBody3D"]
+[node name="PC" type="StaticBody3D" unique_id=14766874]
 script = ExtResource("1_device")
-kind = "pc"
 display_name = "PC"
 
-[node name="Tower" type="MeshInstance3D" parent="."]
+[node name="Tower" type="MeshInstance3D" parent="." unique_id=1528903444]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.06, 0.1, 0)
+visible = false
 mesh = SubResource("Mesh_2")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=900482604]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.06, 0.1, 0)
 shape = SubResource("Shape_3")
 
-[node name="Eth0" type="Area3D" parent="."]
+[node name="Eth0" type="Area3D" parent="." unique_id=682657689]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.075, 0, 0.06)
 script = ExtResource("2_zone")
 accepts = &"ethernet"
 display_name = "Eth0"
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Eth0"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Eth0" unique_id=263181379]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.16, 0)
 shape = SubResource("Shape_4")
 
-[node name="SnapPoint" type="Marker3D" parent="Eth0"]
+[node name="SnapPoint" type="Marker3D" parent="Eth0" unique_id=2026442785]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
 
-[node name="Socket" type="MeshInstance3D" parent="Eth0"]
+[node name="Socket" type="MeshInstance3D" parent="Eth0" unique_id=1692302288]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.201, 0)
 mesh = SubResource("Mesh_6")
 
-[node name="Light" type="MeshInstance3D" parent="Eth0"]
+[node name="Light" type="MeshInstance3D" parent="Eth0" unique_id=693209911]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2015, -0.012)
 mesh = SubResource("Mesh_7")
 script = ExtResource("3_light")
 
-[node name="Tag" type="Label3D" parent="Eth0"]
+[node name="Tag" type="Label3D" parent="Eth0" unique_id=526431835]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.202, 0.016)
 pixel_size = 0.0003
 text = "LAN"
 font_size = 28
 outline_size = 8
 
-[node name="Power" type="Area3D" parent="."]
+[node name="Power" type="Area3D" parent="." unique_id=1394271457]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.045, 0, 0.06)
 script = ExtResource("2_zone")
 accepts = &"power"
 display_name = "Power"
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Power"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Power" unique_id=1667095376]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.16, 0)
 shape = SubResource("Shape_8")
 
-[node name="SnapPoint" type="Marker3D" parent="Power"]
+[node name="SnapPoint" type="Marker3D" parent="Power" unique_id=1323194286]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
 
-[node name="Socket" type="MeshInstance3D" parent="Power"]
+[node name="Socket" type="MeshInstance3D" parent="Power" unique_id=381000995]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.201, 0)
 mesh = SubResource("Mesh_9")
 
-[node name="Tag" type="Label3D" parent="Power"]
+[node name="Tag" type="Label3D" parent="Power" unique_id=1702499270]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.202, 0.016)
 pixel_size = 0.0003
 text = "Power"
 font_size = 28
 outline_size = 8
 
-[node name="Monitor" type="Node3D" parent="."]
+[node name="Monitor" type="Node3D" parent="." unique_id=1703779287]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.08, 0, -0.03)
 
-[node name="Stand" type="MeshInstance3D" parent="Monitor"]
+[node name="Stand" type="MeshInstance3D" parent="Monitor" unique_id=1190740522]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.025, 0)
 mesh = SubResource("Mesh_11")
 
-[node name="Bezel" type="MeshInstance3D" parent="Monitor"]
+[node name="Bezel" type="MeshInstance3D" parent="Monitor" unique_id=242522878]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.115, 0)
 mesh = SubResource("Mesh_13")
 
-[node name="MonitorScreen" type="Node3D" parent="Monitor"]
+[node name="MonitorScreen" type="Node3D" parent="Monitor" unique_id=461007139]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.115, 0.0065)
 script = ExtResource("4_screen")
+line_seconds = 0.0
 size = Vector2(0.16, 0.1)
 pixels_per_meter = 4000
 body_size = 48
-line_seconds = 0.0
 
-[node name="MonitorShape" type="CollisionShape3D" parent="."]
+[node name="MonitorShape" type="CollisionShape3D" parent="." unique_id=1396674121]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.08, 0.1, -0.03)
 shape = SubResource("Shape_14")
 
-[node name="Label" type="Label3D" parent="."]
+[node name="Label" type="Label3D" parent="." unique_id=948751692]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.06, 0.25, 0)
-billboard = 1
 pixel_size = 0.0004
+billboard = 1
 text = "PC"
 font_size = 48
 outline_size = 8
+
+[node name="OcsModel" type="Node3D" parent="." unique_id=1434027367 instance=ExtResource("5_luogc")]
+transform = Transform3D(0.33826637, 0, 0, 0, 0.33826637, 0, 0, 0, 0.33826637, -0.05957716, 0, -0.00050739944)

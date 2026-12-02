@@ -24,6 +24,10 @@ const TABLE_TOP := 0.9
 ## reach. The laptop's camera doesn't change.
 const SEATED_LOWER := 0.2
 
+## Settings, Desk height: how high the desk is above the headset player's
+## real floor (meters) when nothing is chosen. 90 cm is where it has always been.
+const DEFAULT_DESK_HEIGHT := 0.9
+
 ## Where the camera looks: the middle of the work area on the table.
 @export var focus := Vector3(0, TABLE_TOP, -0.1)
 
@@ -82,9 +86,39 @@ func virtual_room() -> Array:
 		.filter(func(n: Node) -> bool: return n != null)
 
 
-## Applies the Comfort setting (SaveService): seated raises the player's
-## origin by SEATED_LOWER, which brings the desk down to them in the headset.
+## Applies the Comfort and Desk height settings (SaveService).
+##
+## Desk height `h` (headset only): the worktop stays at TABLE_TOP, where every
+## mission puts its parts, and the floor, walls, desk legs and player move to
+## TABLE_TOP - h instead. The desk's top slides to meet it, so the desk is `h`
+## above the player's real floor. Seated then raises the player's origin by
+## SEATED_LOWER, which brings the desk down to them. On a laptop nothing moves.
 func apply_comfort() -> void:
 	var saves := get_node_or_null("/root/SaveService")
 	var comfort: String = saves.setting("comfort", "standing") if saves else "standing"
-	xr_origin.position.y = SEATED_LOWER if comfort == "seated" else 0.0
+	var h := desk_height()
+	var floor_y := TABLE_TOP - h
+	if _room_heights.is_empty():
+		for node in virtual_room():
+			_room_heights[node] = node.position.y
+	for node in _room_heights:
+		node.position.y = _room_heights[node] + floor_y
+	var desk := get_node_or_null("Desk") as Node3D
+	if desk:
+		desk.position.y = floor_y
+		if "height" in desk:
+			desk.height = h
+	xr_origin.position.y = floor_y + (SEATED_LOWER if comfort == "seated" else 0.0)
+
+
+## The Desk height setting in meters: the worktop above the player's real
+## floor. Always DEFAULT_DESK_HEIGHT on a laptop (the view doesn't change).
+func desk_height() -> float:
+	var saves := get_node_or_null("/root/SaveService")
+	if not in_vr or saves == null:
+		return DEFAULT_DESK_HEIGHT
+	return clampf(float(saves.setting("desk_height", str(roundi(DEFAULT_DESK_HEIGHT * 100)))) / 100.0, 0.72, 1.1)
+
+
+## The walls' and floor's own heights, before Desk height moves them.
+var _room_heights := {}

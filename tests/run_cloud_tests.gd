@@ -1,0 +1,350 @@
+extends SceneTree
+## Checks for Phase 7, the Cloud (Story Cloud Acts 1 and 2, and Free Play's
+## Cloud tab): the Cloud space, its pieces, the registry's Cloud fields, and
+## each of the five tasks played start to finish. Run from the project folder:
+##
+##   godot --headless --script res://tests/run_cloud_tests.gd
+##
+## Exit code 0 means every check passed. Like the other suites, the task
+## tests load the real scenes, move parts with the mouse grabber through the
+## laptop camera and step the packets by hand.
+
+const ModuleRegistry := preload("res://scripts/module_registry.gd")
+const TrainingManagerScript := preload("res://scripts/training_manager.gd")
+const GrabbablePart := preload("res://scripts/grabbable_part.gd")
+const CloudStyle := preload("res://scripts/cloud/cloud_style.gd")
+const StoryMap := preload("res://scripts/menus/story_map.gd")
+
+const FOLLOW := "res://scenes/cloud/follow_a_packet.tscn"
+const DNS := "res://scenes/cloud/addresses_dns.tscn"
+const ROUTING := "res://scenes/cloud/routing.tscn"
+const REBUILD := "res://scenes/cloud/rebuild_route.tscn"
+const SPLIT := "res://scenes/cloud/split_job.tscn"
+const TASKS := {
+	"cloud_internet.follow_a_packet": FOLLOW, "cloud_internet.addresses_dns": DNS,
+	"cloud_internet.routing": ROUTING, "cloud_parallel.rebuild_route": REBUILD,
+	"cloud_parallel.split_job": SPLIT,
+}
+
+## Nodes under the root that stay between tests.
+const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService"]
+
+var _failures: Array[String] = []
+var manager: Node
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var saves := root.get_node_or_null("SaveService")
+	if saves:
+		saves.use_backend(preload("res://scripts/save/local_save_backend.gd").new("user://test_ocsvr_save.json"))
+	manager = root.get_node_or_null("TrainingManager")
+	if manager == null:
+		manager = TrainingManagerScript.new()
+		manager.name = "TrainingManager"
+		root.add_child(manager)
+	manager.scene_opener = func(_path: String) -> void: pass
+	for test in _tests():
+		manager.use_registry(ModuleRegistry.load_from())
+		manager.now_ms = Time.get_ticks_msec
+		manager.auto_advance = false
+		await test.call()
+	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
+	quit(0 if _failures.is_empty() else 1)
+
+
+func _tests() -> Array:
+	return [_test_registry_has_the_cloud, _test_registry_checks_cloud_fields, _test_story_wires_the_tasks,
+		_test_scenes_load, _test_cloud_space,
+		_test_follow_a_packet, _test_follow_wrong_drop_is_a_mistake,
+		_test_dns_send_too_early, _test_dns_perfect_run,
+		_test_routing_broken_ports_take_nothing, _test_routing_perfect_run,
+		_test_rebuild_one_link_is_not_enough, _test_rebuild_perfect_run,
+		_test_split_job_needs_a_link, _test_split_job_even_run]
+
+
+func check(label: String, ok: bool, detail = "") -> void:
+	var why := str(detail)
+	print(("PASS  " if ok else "FAIL  ") + label + ("" if ok or why == "" else "   [%s]" % why))
+	if not ok:
+		_failures.append(label)
+
+
+# --- Helpers -----------------------------------------------------------------
+
+## Clears the last test's nodes, then adds `node` under the root.
+func _fresh(node: Node) -> Node:
+	for child in root.get_children():
+		if not child.name in AUTOLOADS:
+			child.queue_free()
+	await process_frame
+	root.add_child(node)
+	await _settle()
+	return node
+
+
+func _settle(frames := 3) -> void:
+	for i in frames:
+		await physics_frame
+
+
+func _mission(path: String) -> Node3D:
+	return await _fresh(load(path).instantiate())
+
+
+## The middle of a slot's drop area.
+func _over(mission: Node3D, slot_path: String) -> Vector3:
+	return (mission.get_node(slot_path).get_node("CollisionShape3D") as Node3D).global_position
+
+
+## As the mouse does it: press on the part through the camera, carry it over
+## `to`, let go.
+func _drag(mission: Node3D, part_path: String, to: Vector3) -> void:
+	var part: GrabbablePart = mission.get_node(part_path)
+	var grabber = mission.get_node("Room/MouseGrabber")
+	var camera: Camera3D = mission.get_node("Room/Camera3D")
+	var middle: Vector3 = (part.get_node("CollisionShape3D") as Node3D).global_position
+	if grabber.try_grab_at(camera.unproject_position(middle)) != part:
+		check("pressing on %s through the camera picks it up" % part_path, false)
+		return
+	grabber.carry_to(camera.unproject_position(Vector3(to.x, grabber.carry_height, to.z)))
+	await _settle()
+	grabber.release()
+	await _settle()
+
+
+func _plug(mission: Node3D, part_path: String, slot_path: String) -> void:
+	await _drag(mission, part_path, _over(mission, slot_path))
+
+
+## Steps the packets by hand until `done` (or `seconds` of game time pass).
+func _run_flow(flow: Node, done: Callable, seconds := 40.0, dt := 0.05) -> void:
+	var t := 0.0
+	while t < seconds and not done.call():
+		flow.step(dt)
+		t += dt
+
+
+func _panel_text(mission: Node3D) -> String:
+	return "\n".join(mission.panel.lines)
+
+
+# --- The registry and Story --------------------------------------------------
+
+func _test_registry_has_the_cloud() -> void:
+	var r = ModuleRegistry.load_from()
+	check("registry: data/modules.json loads cleanly", r.errors.is_empty(), r.errors)
+	var cloud: Array = r.modules.filter(func(m) -> bool: return m.category == "cloud")
+	check("registry: two Cloud modules, The Internet and Parallel Computing",
+		cloud.map(func(m) -> String: return m.title) == ["The Internet", "Parallel Computing"], cloud)
+	for id in TASKS:
+		var m: Dictionary = r.mission(id)
+		check("registry: %s has its scene, a goal and an image" % id, m.get("scene") == TASKS[id] and m.has("goal")
+			and m.get("image") == "task_" + id.replace(".", "_").replace("_internet_", "_").replace("_parallel_", "_"), m.get("image"))
+
+
+## A registry made from data/modules.json with one Cloud task changed.
+func _registry_with(change: Callable) -> Array:
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/modules.json"))
+	for module in data.modules:
+		for m in module.missions:
+			if m.id == "addresses_dns":
+				change.call(m)
+	var r = ModuleRegistry.new()
+	r.read(data)
+	return r.errors
+
+
+func _test_registry_checks_cloud_fields() -> void:
+	var bad_dns := _registry_with(func(m) -> void: m.dns["ocs.cloud"] = "10.9.9.9")
+	check("registry: a DNS answer no device has is caught", bad_dns.any(func(e) -> bool: return e.contains(".dns:")), bad_dns)
+	var bad_host := _registry_with(func(m) -> void: m.parts.Packet.host = "nowhere.cloud")
+	check("registry: a packet host that DNS doesn't know is caught", bad_host.size() == 1 and "host" in bad_host[0], bad_host)
+	var bad_goal := _registry_with(func(m) -> void: m.goal = {"followed": {"from": "laptop"}})
+	check("registry: a followed goal needs from and to", bad_goal.size() == 1 and "followed" in bad_goal[0], bad_goal)
+	var bad_broken := _registry_with(func(m) -> void: m.broken = [["router_a"]])
+	check("registry: broken must be port pairs", bad_broken.size() == 1 and "broken" in bad_broken[0], bad_broken)
+
+
+func _test_story_wires_the_tasks() -> void:
+	var map = StoryMap.load_from(manager.registry)
+	check("story: data/story.json loads cleanly", map.errors.is_empty(), map.errors)
+	var s: Dictionary = map.states("cloud", func(_id: String) -> bool: return false)
+	check("story: Cloud Act 1 starts with Follow a packet", s.get("cloud_internet.follow_a_packet") == StoryMap.NEXT, s)
+	check("story: the other four Cloud tasks are playable, locked until then",
+		["cloud_internet.addresses_dns", "cloud_internet.routing", "cloud_parallel.rebuild_route", "cloud_parallel.split_job"]
+			.all(func(id) -> bool: return s.get(id) == StoryMap.LOCKED), s)
+	check("story: Cloud progress counts the five", map.progress("cloud", func(_id: String) -> bool: return false) == [0, 5])
+
+
+# --- The scenes and the space -------------------------------------------------
+
+func _test_scenes_load() -> void:
+	for id in TASKS:
+		var mission := await _mission(TASKS[id])
+		check("%s: loads with no problems" % id, mission.problems.is_empty(), mission.problems)
+		check("%s: it's the mission the manager runs" % id, manager.mission.get("full_id") == id, manager.mission.get("full_id"))
+
+
+func _test_cloud_space() -> void:
+	var mission := await _mission(FOLLOW)
+	var room: Node3D = mission.get_node("Room")
+	check("space: the workshop's walls, floor and desk are hidden",
+		["BackWall", "Floor", "Desk"].all(func(n) -> bool: return not room.get_node(n).visible))
+	var space: Node3D = mission.get_node("CloudSpace")
+	check("space: it has the grid floor, the platform and towers in the distance",
+		space.has_node("GridFloor") and space.has_node("Platform") and space.get_node("Scenery").get_child_count() >= 8)
+	var env: Environment = (room.get_node("WorldEnvironment") as WorldEnvironment).environment
+	check("space: the sky is the Cloud's", env.sky != null and (env.sky.sky_material as ProceduralSkyMaterial).sky_top_color == CloudStyle.SKY_TOP)
+	check("space: the scenery casts no shadows (cheap on the Quest)", not (room.get_node("Sun") as DirectionalLight3D).shadow_enabled)
+	var server: Node3D = mission.get_node("Server")
+	var tops: Array = [server.get_node("Label").global_position.y]
+	check("space: a tower is under 30 cm tall, in reach on the platform", tops[0] < 0.9 + 0.3, tops)
+
+
+# --- Act 1, task 1: Follow a packet --------------------------------------------
+
+func _test_follow_a_packet() -> void:
+	var mission := await _mission(FOLLOW)
+	var flow: Node = mission.flow
+	check("follow: the route is laptop, A, B, C, server", mission.followed_route() == ["laptop", "router_a", "router_b", "router_c", "server"],
+		mission.followed_route())
+	check("follow: the packet shows who it's for", mission.get_node("Packet/Address").text == "To: Server")
+	await _plug(mission, "Packet", "Laptop/Outbox")
+	check("follow: dropped in the Outbox, it's sent: the tray is empty again", not mission.get_node("Packet").visible)
+	check("follow: and one packet is on its way", flow.live.size() + flow.queued.size() == 1)
+	check("follow: the checklist ticks sending it", _panel_text(mission).contains("[x] Send the packet from Your laptop"), mission.panel.lines)
+	await _run_flow(flow, func() -> bool: return mission.hops_seen.has("router_b"))
+	check("follow: the hops are ticked as it gets there", mission.hops_seen.slice(0, 3) == ["laptop", "router_a", "router_b"]
+		and not mission.hops_seen.has("server") and manager.state == manager.State.ACTIVE, mission.hops_seen)
+	check("follow: the packet on the links is the Cloud's token", flow.live.size() == 1 and flow.live[0].node.has_node("Mesh/Model"))
+	await _run_flow(flow, func() -> bool: return manager.state == manager.State.SUCCESS)
+	check("follow: it arrives at the server, and that finishes the task", manager.state == manager.State.SUCCESS and manager.score == 100,
+		[manager.state, manager.score])
+
+
+func _test_follow_wrong_drop_is_a_mistake() -> void:
+	var mission := await _mission(FOLLOW)
+	await _drag(mission, "Packet", _over(mission, "RouterA/Port3"))
+	check("follow: a packet dropped on a link port is turned away", mission.get_node("Packet").visible
+		and not mission.get_node("Packet").is_installed)
+	check("follow: that's one mistake", manager.mistakes == 1, manager.mistakes)
+
+
+# --- Act 1, task 2: IP addresses and DNS ----------------------------------------
+
+func _test_dns_send_too_early() -> void:
+	var mission := await _mission(DNS)
+	check("dns: each server shows its IP address", mission.get_node("Server2/Address").text == "10.0.0.2"
+		and mission.get_node("Server1/Address").text == "10.0.0.1")
+	check("dns: the packet says it's for ocs.cloud, a name", mission.get_node("Packet/Address").text == "To: ocs.cloud")
+	await _plug(mission, "Packet", "Laptop/Outbox")
+	check("dns: sent before the lookup, it's too early", not mission.get_node("Packet").is_installed and manager.mistakes == 1,
+		manager.mistakes)
+	check("dns: and the panel says to ask DNS first", _panel_text(mission).contains("Look the name up at the DNS server first"), mission.panel.lines)
+
+
+func _test_dns_perfect_run() -> void:
+	var mission := await _mission(DNS)
+	var flow: Node = mission.flow
+	await _plug(mission, "Packet", "Dns/Lookup")
+	var packet: Node = mission.get_node("Packet")
+	check("dns: looked up, the packet now carries the address", packet.get_node("Address").text.begins_with("To: 10.0.0.2"),
+		packet.get_node("Address").text)
+	check("dns: it's still free to pick up (the tray only passes it on)", not packet.is_installed and packet.can_grab())
+	check("dns: the panel says what DNS answered", _panel_text(mission).contains("ocs.cloud is at 10.0.0.2"), mission.panel.lines)
+	await _plug(mission, "Packet", "Laptop/Outbox")
+	check("dns: then sent, it goes to Server 10.0.0.2", flow.live.size() + flow.queued.size() == 1 and mission.destination_of(packet) == "server_2")
+	await _run_flow(flow, func() -> bool: return manager.state == manager.State.SUCCESS)
+	check("dns: it's delivered, and that finishes the task with no mistakes", manager.state == manager.State.SUCCESS
+		and manager.score == 100 and flow.arrived_count("laptop", "server_2") == 1, [manager.state, manager.score])
+	check("dns: nothing went to the other servers", flow.arrived_count("laptop", "server_1") == 0 and flow.arrived_count("laptop", "server_3") == 0)
+
+
+# --- Act 1, task 3: Route around a broken path ----------------------------------
+
+func _test_routing_broken_ports_take_nothing() -> void:
+	var mission := await _mission(ROUTING)
+	check("routing: no path to the server at the start", mission.graph.path("laptop", "server").is_empty())
+	var light: MeshInstance3D = mission.devices.router_b.port_light(mission.get_node("RouterB/Port1"))
+	check("routing: the broken link's ports show red", light.shown_color() == light.cut_color)
+	await _plug(mission, "SpareLink/EndA", "RouterB/Port1")
+	check("routing: the broken link's port takes no new link", not mission.get_node("SpareLink/EndA").is_installed)
+	check("routing: and says to find another way round", _panel_text(mission).contains("Find another way round"), mission.panel.lines)
+
+
+func _test_routing_perfect_run() -> void:
+	var mission := await _mission(ROUTING)
+	var flow: Node = mission.flow
+	await _run_flow(flow, func() -> bool: return false, 4.0)
+	check("routing: while it's broken, nothing gets through", flow.arrived_count("laptop", "server") == 0 and mission.rerouted_arrived == 0)
+	await _plug(mission, "SpareLink/EndA", "RouterB/Port3")
+	await _plug(mission, "SpareLink/EndB", "RouterC/Port2")
+	check("routing: the spare link through Router C makes a path", mission.graph.path("laptop", "server")
+		== ["laptop", "router_a", "router_b", "router_c", "server"], mission.graph.path("laptop", "server"))
+	await _run_flow(flow, func() -> bool: return manager.state == manager.State.SUCCESS, 60.0)
+	check("routing: three packets get through, and that finishes the task", manager.state == manager.State.SUCCESS
+		and mission.rerouted_arrived >= 3 and manager.score == 100, [manager.state, mission.rerouted_arrived, manager.score])
+	check("routing: the stream stops when it's done", flow.streams.is_empty())
+
+
+# --- Act 2, task 1: Rebuild a route when a link fails ----------------------------
+
+func _test_rebuild_one_link_is_not_enough() -> void:
+	var mission := await _mission(REBUILD)
+	mission.cut_step_s = 0.0
+	check("rebuild: packets reach the server along one path", not mission.graph.path("laptop", "server").is_empty())
+	await _plug(mission, "SpareA/EndA", "RouterA/Port3")
+	await _plug(mission, "SpareA/EndB", "RouterC/Port2")
+	check("rebuild: a link to Router C alone isn't a second path", manager.state == manager.State.ACTIVE)
+
+
+func _test_rebuild_perfect_run() -> void:
+	var mission := await _mission(REBUILD)
+	mission.cut_step_s = 0.0
+	await _plug(mission, "SpareA/EndA", "RouterA/Port3")
+	await _plug(mission, "SpareA/EndB", "RouterC/Port2")
+	await _plug(mission, "SpareB/EndA", "RouterC/Port1")
+	await _plug(mission, "SpareB/EndB", "Server/Port3")
+	for i in 30:
+		if manager.state == manager.State.SUCCESS:
+			break
+		await process_frame
+	check("rebuild: with a second path through Router C, any one link can fail", manager.state == manager.State.SUCCESS
+		and manager.score == 100, [manager.state, mission.cut_report])
+
+
+# --- Act 2, task 2: Split a job across servers -----------------------------------
+
+func _test_split_job_needs_a_link() -> void:
+	var mission := await _mission(SPLIT)
+	check("split: four servers with job trays on top", mission.job_zones.size() == 4)
+	check("split: three are linked to the router, Server 4 isn't", mission._on_network("server_1") and mission._on_network("server_3")
+		and not mission._on_network("server_4"))
+	await _drag(mission, "Jobs/Job1", _over(mission, "Server4/Job"))
+	check("split: Server 4 turns work away until it's linked", not mission.get_node("Jobs/Job1").is_installed and manager.mistakes == 0)
+	await _plug(mission, "SpareLink/EndA", "Router/Port3")
+	await _plug(mission, "SpareLink/EndB", "Server4/Port1")
+	await _drag(mission, "Jobs/Job1", _over(mission, "Server4/Job"))
+	check("split: linked, it takes work", mission.get_node("Jobs/Job1").is_installed and mission.job_counts.server_4 == 1, mission.job_counts)
+
+
+func _test_split_job_even_run() -> void:
+	var mission := await _mission(SPLIT)
+	for i in 12:
+		await _drag(mission, "Jobs/Job%d" % (i + 1), _over(mission, "Server%d/Job" % (i % 3 + 1)))
+	check("split: 12 jobs across three servers finishes the task", manager.state == manager.State.SUCCESS, mission.job_counts)
+	check("split: with Server 4 left idle, no bonus: 90", manager.score == 90, manager.score)
+	var job: Node3D = mission.get_node("Jobs/Job10")
+	check("split: the jobs stack up on top of the server", job.global_position.y > mission.get_node("Jobs/Job1").global_position.y + 0.05,
+		[job.global_position.y, mission.get_node("Jobs/Job1").global_position.y])
+	mission = await _mission(SPLIT)
+	await _plug(mission, "SpareLink/EndA", "Router/Port3")
+	await _plug(mission, "SpareLink/EndB", "Server4/Port1")
+	for i in 12:
+		await _drag(mission, "Jobs/Job%d" % (i + 1), _over(mission, "Server%d/Job" % (i % 4 + 1)))
+	check("split: linking Server 4 and spreading 3 each earns the bonus: 100", manager.state == manager.State.SUCCESS
+		and manager.score == 100, [manager.score, mission.job_counts])

@@ -23,7 +23,9 @@ const ON_COMPLETE := ["boot"]
 ## What a network mission's "goal" can ask for (scripts/missions/
 ## network_mission.gd has one small check for each). A mission with a goal
 ## finishes when the goal is met, not when its slots are full.
-const GOAL_KINDS := ["connected", "reach", "delivered", "cut_then_restore", "survives_any_single_cut", "jobs_done"]
+## "followed" and "rerouted" are the Cloud's (scripts/missions/cloud_mission.gd).
+const GOAL_KINDS := ["connected", "reach", "delivered", "cut_then_restore", "survives_any_single_cut", "jobs_done",
+	"followed", "rerouted"]
 
 ## The text every mission shares (Phase 5's consistency pass): what the panel
 ## says when a part goes in, when it's turned away, and on the success panel.
@@ -200,6 +202,7 @@ func _read_mission(module_id: String, module_title: String, m, category := "comp
 	_read_on_complete(full_id, m)
 	_read_monitor(full_id, m)
 	_read_goal(full_id, m)
+	_read_cloud(full_id, m)
 	# Phase 5: touching a "sensitive" part without the wrist strap on costs a
 	# mistake, so the mission needs somewhere to wear the strap.
 	if m.has("needs_strap") and typeof(m.needs_strap) != TYPE_BOOL:
@@ -276,6 +279,11 @@ func _read_goal(full_id: String, m: Dictionary) -> void:
 			ok = _is_text_list(value) and value.size() == 2 and value.all(func(p) -> bool: return p.contains(":"))
 		"jobs_done":
 			ok = _is_whole(value, 1, 100) and _is_whole(goal.get("min_machines", 1), 1, 100)
+		"followed":
+			ok = typeof(value) == TYPE_DICTIONARY and _is_text(value.get("from")) and _is_text(value.get("to"))
+		"rerouted":
+			ok = typeof(value) == TYPE_DICTIONARY and _is_text(value.get("from")) and _is_text(value.get("to")) \
+				and _is_whole(value.get("packets", 1), 1, 20)
 	if not ok:
 		errors.append("%s.goal.%s: %s" % [full_id, kind, GOAL_SHAPES[kind]])
 
@@ -288,7 +296,44 @@ const GOAL_SHAPES := {
 	"delivered": "must be {from, to, packets (1-20)}",
 	"cut_then_restore": "must be the two ports the cable joins, e.g. [\"switch:port3\", \"server:eth0\"]",
 	"jobs_done": "must be a whole number, with \"min_machines\" a whole number too",
+	"followed": "must be {from, to}: the devices the packet you follow goes between",
+	"rerouted": "must be {from, to, packets (1-20)}: the stream that must get through",
 }
+
+
+## The Cloud's optional mission fields (scripts/missions/cloud_mission.gd):
+## "addresses" (device id -> IP address), "dns" (name -> IP address, one the
+## addresses give), "broken" (pairs of ports whose link is broken), a slot's
+## "lookup" (a DNS server's tray) and a part's "host" (a name DNS looks up).
+func _read_cloud(full_id: String, m: Dictionary) -> void:
+	var addresses = m.get("addresses", {})
+	if typeof(addresses) != TYPE_DICTIONARY or not addresses.values().all(_is_text):
+		errors.append("%s.addresses: must map device ids to IP addresses" % full_id)
+		addresses = {}
+	var dns = m.get("dns", {})
+	if typeof(dns) != TYPE_DICTIONARY or not dns.values().all(func(ip) -> bool: return ip in addresses.values()):
+		errors.append("%s.dns: must map names to IP addresses that \"addresses\" gives a device" % full_id)
+		dns = {}
+	var broken = m.get("broken", [])
+	if typeof(broken) != TYPE_ARRAY or not broken.all(_is_port_pair):
+		errors.append('%s.broken: must be a list of port pairs, e.g. [["router_b:port1", "router_d:port2"]]' % full_id)
+	var parts = m.get("parts", {})
+	var hosts := []
+	if typeof(parts) == TYPE_DICTIONARY:
+		for path in parts:
+			var part = parts[path]
+			if typeof(part) == TYPE_DICTIONARY and part.has("host"):
+				if not dns.has(part.host):
+					errors.append('%s: part "%s" host "%s" isn\'t a name in "dns"' % [full_id, path, part.host])
+				hosts.append(part.host)
+	var slots = m.get("slots", {})
+	if typeof(slots) == TYPE_DICTIONARY:
+		for path in slots:
+			var slot = slots[path]
+			if typeof(slot) == TYPE_DICTIONARY and slot.has("lookup") and typeof(slot.lookup) != TYPE_BOOL:
+				errors.append('%s: slot "%s" lookup must be true or false' % [full_id, path])
+			elif typeof(slot) == TYPE_DICTIONARY and slot.get("lookup", false) and hosts.is_empty():
+				errors.append('%s: slot "%s" is a DNS lookup, but no part has a "host" to look up' % [full_id, path])
 
 
 ## Optional mission field "monitor": text for the scene's monitor screen.
@@ -456,6 +501,11 @@ static func _is_id(value) -> bool:
 
 static func _is_text(value) -> bool:
 	return typeof(value) == TYPE_STRING and value != ""
+
+
+## Two port ids ("device:port"): the two ends of one link.
+static func _is_port_pair(value) -> bool:
+	return _is_text_list(value) and value.size() == 2 and value.all(func(p) -> bool: return p.contains(":"))
 
 
 static func _is_text_list(value) -> bool:

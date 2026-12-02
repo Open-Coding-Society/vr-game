@@ -379,6 +379,11 @@ func _show_checklist(feedback: String) -> void:
 ## The checklist's lines: one per slot that must be filled. A mission with a
 ## goal of its own lists what the goal needs instead.
 func _status_lines() -> PackedStringArray:
+	return _slot_lines()
+
+
+## One line per slot that must be filled, ticked once it is.
+func _slot_lines() -> PackedStringArray:
 	var out := PackedStringArray()
 	for zone in goals:
 		var line := ("[x] " if zone.is_filled() else "[  ] ") + zone.display_name

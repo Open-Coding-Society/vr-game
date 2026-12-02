@@ -10,7 +10,7 @@ const MODELS := ["board", "cpu", "ram", "ssd_m2", "ssd_sata", "gpu", "psu", "mon
 
 func _ready() -> void:
 	var paths := MODELS.map(func(n): return ("res://models/%s/%s_visual.tscn" if fitted else "res://models/%s/%s.glb") % [n, n])
-	paths.append("res://models/desk/desk_visual.tscn" if fitted else "res://models/desk/metal_office_desk_1k.gltf")
+	paths.append("res://models/desk/desk_visual.tscn" if fitted else "res://models/ocs/desk/desk.glb")
 	for i in paths.size():
 		var holder := Node3D.new()
 		add_child(holder)

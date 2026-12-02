@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/cloud/cloud_space.gd" id="1_im26t"]
+
+[node name="CloudSpace" type="Node3D" unique_id=1918569981]
+script = ExtResource("1_im26t")

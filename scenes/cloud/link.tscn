@@ -1,0 +1,85 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/parts/cable.gd" id="1_hgh6y"]
+[ext_resource type="Script" path="res://scripts/grabbable_part.gd" id="2_nvali"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_i0t4r"]
+shading_mode = 0
+albedo_color = Color(0.33333334, 0.83137256, 0.93333334, 1)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_m113x"]
+material = SubResource("StandardMaterial3D_i0t4r")
+top_radius = 0.016
+bottom_radius = 0.016
+height = 0.024
+radial_segments = 16
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_06xan"]
+size = Vector3(0.045, 0.045, 0.045)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_gqqxr"]
+shading_mode = 0
+albedo_color = Color(0.33333334, 0.83137256, 0.93333334, 1)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_guiqg"]
+material = SubResource("StandardMaterial3D_gqqxr")
+top_radius = 0.016
+bottom_radius = 0.016
+height = 0.024
+radial_segments = 16
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_nflyd"]
+size = Vector3(0.045, 0.045, 0.045)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wjxcc"]
+shading_mode = 0
+albedo_color = Color(0.28333336, 0.7066667, 0.79333335, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_2x0c0"]
+material = SubResource("StandardMaterial3D_wjxcc")
+size = Vector3(0.024, 1, 0.01)
+
+[node name="CloudLink" type="Node3D" unique_id=1497713113]
+script = ExtResource("1_hgh6y")
+wire_lift = 0.0
+
+[node name="EndA" type="RigidBody3D" parent="." unique_id=906958612]
+script = ExtResource("2_nvali")
+part_type = &"link"
+display_name = "link end"
+
+[node name="Mesh" type="MeshInstance3D" parent="EndA" unique_id=24196559]
+transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0, 0, 0)
+mesh = SubResource("CylinderMesh_m113x")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="EndA" unique_id=1323610602]
+shape = SubResource("BoxShape3D_06xan")
+
+[node name="Name" type="Label3D" parent="EndA" unique_id=1206448453]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
+pixel_size = 0.0004
+billboard = 1
+font_size = 44
+outline_size = 8
+
+[node name="EndB" type="RigidBody3D" parent="." unique_id=1793916286]
+script = ExtResource("2_nvali")
+part_type = &"link"
+display_name = "link end"
+
+[node name="Mesh" type="MeshInstance3D" parent="EndB" unique_id=1771248438]
+transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0, 0, 0)
+mesh = SubResource("CylinderMesh_guiqg")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="EndB" unique_id=1328099601]
+shape = SubResource("BoxShape3D_nflyd")
+
+[node name="Name" type="Label3D" parent="EndB" unique_id=1390605022]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
+pixel_size = 0.0004
+billboard = 1
+font_size = 44
+outline_size = 8
+
+[node name="Wire" type="MeshInstance3D" parent="." unique_id=681233492]
+mesh = SubResource("BoxMesh_2x0c0")

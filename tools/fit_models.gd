@@ -21,7 +21,6 @@ const FITS := {
 	"monitor": {"rot": Vector3.ZERO, "size": 0.54, "anchor": "bottom"},
 	"keyboard": {"rot": Vector3.ZERO, "size": 0.32, "anchor": "bottom"},
 	"power_cable": {"rot": Vector3.ZERO, "size": 0.16, "anchor": "bottom"},
-	"desk": {"rot": Vector3.ZERO, "size": Vector3(0.6, 1.142857, 0.739020), "anchor": "bottom", "path": "res://models/desk/metal_office_desk_1k.gltf"},
 }
 
 

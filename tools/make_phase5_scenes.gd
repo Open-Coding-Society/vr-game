@@ -12,6 +12,7 @@ extends SceneTree
 ## writes are the ones in git.
 
 const SnapZone := preload("res://scripts/snap_zone.gd")
+const WristZone := preload("res://scripts/tools/wrist_zone.gd")
 const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const Tool := preload("res://scripts/tools/tool.gd")
 const Mission := preload("res://scripts/missions/mission.gd")
@@ -155,7 +156,9 @@ func _tool_rack() -> Array:
 func _swap_ssd() -> Array:
 	var root := _mission("SwapSsd", "build_computer.swap_ssd", 34)
 	_place_rack(root)
-	_zone(root, "Wrist", Vector3(-0.06, TABLE_TOP, 0.25), Vector3(0.1, 0.12, 0.1), Vector2(0.09, 0.09), "Your wrist")
+	# Your wrist: the pad on the desk on a laptop, your real wrist in the
+	# headset (scripts/tools/wrist_zone.gd).
+	_zone(root, "Wrist", Vector3(-0.06, TABLE_TOP, 0.25), Vector3(0.1, 0.12, 0.1), Vector2(0.09, 0.09), "Your wrist").set_script(WristZone)
 
 	# The case: a tray with walls (a low lip at the front, so the laptop camera
 	# sees in), the motherboard inside, and a drive bay in the free strip

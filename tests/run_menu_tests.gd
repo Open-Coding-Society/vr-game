@@ -29,6 +29,8 @@ func _run() -> void:
 		manager.auto_advance = false
 	var saves := root.get_node_or_null("SaveService")
 	if saves:
+		# Start from an empty test save, so one run's results don't change the next.
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_ocsvr_save.json"))
 		saves.use_backend(preload("res://scripts/save/local_save_backend.gd").new("user://test_ocsvr_save.json"))
 	for test in _tests():
 		await test.call()
@@ -50,9 +52,9 @@ func _tests() -> Array:
 		_test_theme_placeholder_image, _test_theme_text_is_readable, _test_theme_switches, _test_glass_panel,
 		_test_components_have_every_state, _test_hover_lifts, _test_pages_use_the_theme, _test_tag_keeps_its_size,
 		_test_ray_transform, _test_home_page, _test_login_placeholder,
-		_test_mode_picker, _test_free_play_lists_tasks, _test_free_play_lists_the_new_modes, _test_free_play_cloud_empty,
+		_test_mode_picker, _test_free_play_lists_tasks, _test_free_play_lists_the_new_modes, _test_free_play_cloud_tasks,
 		_test_free_play_starts_task, _test_done_task_shows_best, _test_finished_tiles_fit, _test_settings_reduce_motion_and_transparency, _test_page_opens_with_motion, _test_playing_chip_in_header, _test_mission_returns_to_menu,
-		_test_settings_page, _test_settings_on_a_laptop, _test_background_menu, _test_background_room, _test_settings_say_saved, _test_settings_comfort_in_the_menu, _test_settings_comfort_lowers_the_desk, _test_settings_pointer_hand,
+		_test_settings_page, _test_settings_on_a_laptop, _test_background_menu, _test_background_room, _test_settings_say_saved, _test_settings_comfort_in_the_menu, _test_settings_comfort_lowers_the_desk, _test_settings_desk_height, _test_settings_pointer_hand,
 		_test_back_to_menu_leaves_early, _test_back_to_menu_without_the_menu, _test_back_button_in_every_mission,
 		_test_menu_reopens_return_page, _test_story_map_states, _test_story_act_1_unlocks_in_order,
 		_test_story_act_2_plays_the_new_tasks, _test_free_play_lists_act_2, _test_story_act_3_starts_with_build_your_own, _test_story_act_4_unlocks_in_order,
@@ -452,12 +454,15 @@ func _test_free_play_lists_the_new_modes() -> void:
 	menu.queue_free()
 
 
-func _test_free_play_cloud_empty() -> void:
+func _test_free_play_cloud_tasks() -> void:
 	var menu := await _menu()
 	menu.show_page("free_play", "computer")
 	await process_frame
 	await _click(menu, "TabCloud")
-	check("the Cloud tab says it has no tasks yet", menu.screen.ui_root.find_child("EmptyList", true, false) != null)
+	var cards := ["follow_a_packet", "addresses_dns", "routing"].map(func(id) -> Button: return menu.find_button("Task_cloud_internet_" + id)) \
+		+ ["rebuild_route", "split_job"].map(func(id) -> Button: return menu.find_button("Task_cloud_parallel_" + id))
+	check("the Cloud tab lists the five Cloud tasks", menu.screen.ui_root.find_child("TaskList", true, false) != null
+		and cards.all(func(card) -> bool: return card != null), cards)
 	await _click(menu, "TabComputer")
 	check("the Computer tab lists tasks again", menu.screen.ui_root.find_child("TaskList", true, false) != null)
 	menu.queue_free()
@@ -635,16 +640,81 @@ func _test_settings_page() -> void:
 ## On a laptop the headset-only settings (Comfort, Menu pointer) are greyed
 ## out with a "Headset only" chip instead of looking dead (#44); the ones that
 ## work on a laptop stay live.
+## Desk height (To_Aaditya_24): in the headset the worktop never moves from
+## Room.TABLE_TOP, where the parts are; the floor, walls, desk legs and player
+## move to TABLE_TOP - h, so the desk is h above the real floor.
+func _test_settings_desk_height() -> void:
+	var saves := root.get_node("SaveService")
+	var manager := root.get_node("TrainingManager")
+	saves.set_setting("comfort", "standing")
+	for cm in ["80", "90", "100", "110"]:
+		saves.set_setting("desk_height", cm)
+		var mission: Node3D = load("res://scenes/workbench.tscn").instantiate()
+		root.add_child(mission)
+		await process_frame
+		var room: Node3D = mission.get_node("Room")
+		room.in_vr = true
+		room.apply_comfort()
+		var h := float(cm) / 100.0
+		var floor_y: float = room.TABLE_TOP - h
+		var desk: Node3D = room.get_node("Desk")
+		var worktop: float = desk.top().global_position.y + desk.MODEL_TOP + desk.MAT + desk.GAP
+		check("desk %s cm: the worktop stays at the table top" % cm, is_equal_approx(worktop, room.TABLE_TOP), worktop)
+		check("desk %s cm: the floor, the desk's legs and the player go to %.2f" % [cm, floor_y],
+			is_equal_approx(room.get_node("Floor").position.y, floor_y) and is_equal_approx(desk.position.y, floor_y)
+			and is_equal_approx(room.xr_origin.position.y, floor_y), [room.get_node("Floor").position.y, desk.position.y, room.xr_origin.position.y])
+		check("desk %s cm: the walls move with the floor" % cm, is_equal_approx(room.get_node("BackWall").position.y, 1.4 + floor_y))
+		check("desk %s cm: the table the parts rest on doesn't move" % cm, is_equal_approx(room.get_node("Table").position.y, 0.875))
+		mission.queue_free()
+		await process_frame
+	# Seated still brings the desk 20 cm lower on top of the desk height.
+	saves.set_setting("desk_height", "100")
+	saves.set_setting("comfort", "seated")
+	var seated: Node3D = load("res://scenes/workbench.tscn").instantiate()
+	root.add_child(seated)
+	await process_frame
+	var seated_room: Node3D = seated.get_node("Room")
+	seated_room.in_vr = true
+	seated_room.apply_comfort()
+	check("seated at 100 cm, the player's origin is 20 cm above the moved floor", is_equal_approx(seated_room.xr_origin.position.y, -0.1 + 0.2), seated_room.xr_origin.position.y)
+	seated.queue_free()
+	await process_frame
+	# On a laptop the setting does nothing: the room is where it always was.
+	saves.set_setting("comfort", "standing")
+	var laptop: Node3D = load("res://scenes/workbench.tscn").instantiate()
+	root.add_child(laptop)
+	await process_frame
+	var laptop_room: Node3D = laptop.get_node("Room")
+	check("on a laptop the floor and origin stay at 0", is_equal_approx(laptop_room.get_node("Floor").position.y, 0.0)
+		and is_equal_approx(laptop_room.xr_origin.position.y, 0.0))
+	check("and the desk's top still meets the table", is_equal_approx(laptop_room.get_node("Desk").top().global_position.y + 0.743, laptop_room.TABLE_TOP))
+	laptop.queue_free()
+	manager.leave()
+	await process_frame
+	# It's chosen and saved from Settings, in the headset.
+	var menu := await _menu()
+	menu.in_vr = true
+	menu.show_page("settings")
+	await process_frame
+	check("Settings has Desk height at 80, 90, 100 and 110 cm",
+		["80", "90", "100", "110"].all(func(cm) -> bool: return menu.find_button("Setting_desk_height_" + cm) != null))
+	await _click(menu, "Setting_desk_height_110")
+	check("choosing 110 cm saves it", saves.setting("desk_height", "") == "110", saves.setting("desk_height", ""))
+	saves.set_setting("desk_height", "90")
+	menu.queue_free()
+	await process_frame
+
+
 func _test_settings_on_a_laptop() -> void:
 	var menu := await _menu()
 	check("the tests run as a laptop", not menu.in_vr)
 	menu.show_page("settings")
 	await process_frame
 	var asleep := ["Setting_comfort_standing", "Setting_comfort_seated", "Setting_pointer_hand_right", "Setting_pointer_hand_left",
-		"Setting_background_real", "Setting_background_virtual"]
-	check("on a laptop, Comfort, Menu pointer and Background can't be pressed", asleep.all(func(n) -> bool: return menu.find_button(n).disabled))
+		"Setting_background_real", "Setting_background_virtual", "Setting_desk_height_80", "Setting_desk_height_110"]
+	check("on a laptop, Comfort, Desk height, Menu pointer and Background can't be pressed", asleep.all(func(n) -> bool: return menu.find_button(n).disabled))
 	var chips: Array = menu.screen.ui_root.find_children("HeadsetOnly", "", true, false)
-	check("and each says Headset only", chips.size() == 3
+	check("and each says Headset only", chips.size() == 4
 		and menu.screen.ui_root.find_child("SettingRow_comfort", true, false).find_child("HeadsetOnly", true, false) != null)
 	var live := ["Setting_reduce_motion_off", "Setting_reduce_motion_on", "Setting_reduce_transparency_off", "Setting_reduce_transparency_on"]
 	check("the settings that work on a laptop stay live", live.all(func(n) -> bool: return not menu.find_button(n).disabled))
@@ -946,7 +1016,9 @@ func _test_story_map_states() -> void:
 	check("with nothing done, the first playable task is next", s["setup_pc.unbox"] == StoryMap.NEXT, s)
 	check("later playable tasks are locked", s["setup_pc.connect_peripherals"] == StoryMap.LOCKED
 		and s["build_computer.install_ram"] == StoryMap.LOCKED)
-	check("tasks without a mission are planned", map.states("cloud", is_done)["cloud.internet.follow_a_packet"] == StoryMap.PLANNED)
+	var cloud: Dictionary = map.states("cloud", is_done)
+	check("tasks without a mission are planned", cloud["cloud.data.binary"] == StoryMap.PLANNED, cloud)
+	check("Cloud's first task (Phase 7) is playable and next", cloud["cloud_internet.follow_a_packet"] == StoryMap.NEXT, cloud)
 	done["setup_pc.unbox"] = true
 	s = map.states("irl", is_done)
 	check("finishing it makes the next one playable", s["setup_pc.unbox"] == StoryMap.DONE
@@ -1112,8 +1184,10 @@ func _test_roadmap_cloud_planned() -> void:
 	menu.show_page("roadmap", "cloud")
 	await process_frame
 	var node: Node = menu.screen.ui_root.find_child("Node_cloud_internet_follow_a_packet", true, false)
-	check("Cloud's tasks are all planned for now", node != null and node.get_meta("state") == StoryMap.PLANNED)
-	check("a planned task can't be played", menu.find_button("Play_cloud_internet_follow_a_packet") == null)
+	check("Cloud's first task is next on its roadmap", node != null and node.get_meta("state") == StoryMap.NEXT)
+	var planned: Node = menu.screen.ui_root.find_child("Node_cloud_data_binary", true, false)
+	check("tasks after Act 2 are still planned", planned != null and planned.get_meta("state") == StoryMap.PLANNED)
+	check("a planned task can't be played", menu.find_button("Play_cloud_data_binary") == null)
 	menu.queue_free()
 
 

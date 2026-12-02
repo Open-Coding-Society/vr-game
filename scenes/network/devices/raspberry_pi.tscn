@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://scripts/network/network_device.gd" id="1_device"]
 [ext_resource type="Script" path="res://scripts/snap_zone.gd" id="2_zone"]
 [ext_resource type="Script" path="res://scripts/parts/link_light.gd" id="3_light"]
+[ext_resource type="PackedScene" path="res://models/ocs/raspberry_pi/raspberry_pi.glb" id="4_4pvq5"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_1"]
 albedo_color = Color(0.78, 0.16, 0.22, 1)
@@ -32,73 +33,76 @@ size = Vector3(0.006, 0.003, 0.006)
 [sub_resource type="BoxShape3D" id="Shape_8"]
 size = Vector3(0.14, 0.12, 0.09)
 
-[node name="RaspberryPi" type="StaticBody3D"]
+[node name="RaspberryPi" type="StaticBody3D" unique_id=2055169888]
 script = ExtResource("1_device")
-kind = "pc"
 display_name = "Raspberry Pi"
 
-[node name="Box" type="MeshInstance3D" parent="."]
+[node name="Box" type="MeshInstance3D" parent="." unique_id=375884131]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
+visible = false
 mesh = SubResource("Mesh_2")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1274043471]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 shape = SubResource("Shape_3")
 
-[node name="Eth0" type="Area3D" parent="."]
+[node name="Eth0" type="Area3D" parent="." unique_id=1016739547]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.062, 0, 0.075)
 script = ExtResource("2_zone")
 accepts = &"ethernet"
 display_name = "Eth0"
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Eth0"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Eth0" unique_id=1649996446]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
 shape = SubResource("Shape_4")
 
-[node name="SnapPoint" type="Marker3D" parent="Eth0"]
+[node name="SnapPoint" type="Marker3D" parent="Eth0" unique_id=1773341142]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
 
-[node name="Socket" type="MeshInstance3D" parent="Eth0"]
+[node name="Socket" type="MeshInstance3D" parent="Eth0" unique_id=1947822631]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.031, 0)
 mesh = SubResource("Mesh_6")
 
-[node name="Light" type="MeshInstance3D" parent="Eth0"]
+[node name="Light" type="MeshInstance3D" parent="Eth0" unique_id=175574926]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0315, -0.012)
 mesh = SubResource("Mesh_7")
 script = ExtResource("3_light")
 
-[node name="Tag" type="Label3D" parent="Eth0"]
+[node name="Tag" type="Label3D" parent="Eth0" unique_id=1026343253]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.032, 0.016)
 pixel_size = 0.0003
 text = "LAN"
 font_size = 28
 outline_size = 8
 
-[node name="Job" type="Area3D" parent="."]
+[node name="Job" type="Area3D" parent="." unique_id=2054627254]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.015, 0, -0.012)
 script = ExtResource("2_zone")
 accepts = &"job"
 display_name = "Job"
 stack_spacing = 0.035
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Job"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Job" unique_id=1156601151]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
 shape = SubResource("Shape_8")
 
-[node name="SnapPoint" type="Marker3D" parent="Job"]
+[node name="SnapPoint" type="Marker3D" parent="Job" unique_id=1311535246]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.053, 0.03, 0)
 
-[node name="Tag" type="Label3D" parent="Job"]
+[node name="Tag" type="Label3D" parent="Job" unique_id=1295388796]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.031, 0.035)
 pixel_size = 0.0003
 text = "Job"
 font_size = 28
 outline_size = 8
 
-[node name="Label" type="Label3D" parent="."]
+[node name="Label" type="Label3D" parent="." unique_id=1511814512]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.09, 0)
-billboard = 1
 pixel_size = 0.0004
+billboard = 1
 text = "Raspberry Pi"
 font_size = 44
 outline_size = 8
+
+[node name="OcsModel" type="Node3D" parent="." unique_id=1976929857 instance=ExtResource("4_4pvq5")]
+transform = Transform3D(1.7699114, 0, 0, 0, 1.7699114, 0, 0, 0, 1.7699114, -0.07557522, 0.0026548672, 0.048477877)

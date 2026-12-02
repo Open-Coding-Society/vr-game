@@ -2674,6 +2674,1304 @@
           }
         }
       ]
+    },
+    {
+      "id": "cloud_internet",
+      "title": "The Internet",
+      "category": "cloud",
+      "missions": [
+        {
+          "id": "follow_a_packet",
+          "title": "Follow a packet",
+          "description": "Send one packet from your laptop and watch it hop router by router to the server.",
+          "topic": "How the internet works",
+          "difficulty": "Beginner",
+          "image": "task_cloud_follow_a_packet",
+          "scene": "res://scenes/cloud/follow_a_packet.tscn",
+          "intro": [
+            "You're inside the cloud. Your laptop is on the left, a server on the right, and routers in between.",
+            "Put the packet in your laptop's Outbox, then watch it hop from router to router."
+          ],
+          "success": [
+            "The packet went hop by hop: each router passed it one step closer to the server.",
+            "Everything you send online travels like this: many short hops, not one long wire."
+          ],
+          "scoring": {
+            "full": 100,
+            "per_mistake": 10
+          },
+          "goal": {
+            "followed": {
+              "from": "laptop",
+              "to": "server"
+            }
+          },
+          "parts": {
+            "Packet": {
+              "type": "packet",
+              "name": "packet",
+              "to": "server",
+              "packets": 1,
+              "text": "Hello, server!"
+            },
+            "Link1/EndA": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link1/EndB": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link2/EndA": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link2/EndB": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link3/EndA": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link3/EndB": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link4/EndA": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link4/EndB": {
+              "type": "link",
+              "name": "link end"
+            }
+          },
+          "slots": {
+            "Laptop/Outbox": {
+              "accepts": "packet",
+              "name": "Outbox",
+              "hint": "A packet leaves from your laptop's Outbox.",
+              "role": "Sent! Now watch where it goes."
+            },
+            "Laptop/Port1": {
+              "accepts": "link",
+              "name": "Your laptop port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterA/Port1": {
+              "accepts": "link",
+              "name": "Router A port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterA/Port2": {
+              "accepts": "link",
+              "name": "Router A port 2",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterA/Port3": {
+              "accepts": "link",
+              "name": "Router A port 3",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterA/Port4": {
+              "accepts": "link",
+              "name": "Router A port 4",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterB/Port1": {
+              "accepts": "link",
+              "name": "Router B port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterB/Port2": {
+              "accepts": "link",
+              "name": "Router B port 2",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterB/Port3": {
+              "accepts": "link",
+              "name": "Router B port 3",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterB/Port4": {
+              "accepts": "link",
+              "name": "Router B port 4",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterC/Port1": {
+              "accepts": "link",
+              "name": "Router C port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterC/Port2": {
+              "accepts": "link",
+              "name": "Router C port 2",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterC/Port3": {
+              "accepts": "link",
+              "name": "Router C port 3",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterC/Port4": {
+              "accepts": "link",
+              "name": "Router C port 4",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server/Port1": {
+              "accepts": "link",
+              "name": "Server port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server/Port2": {
+              "accepts": "link",
+              "name": "Server port 2",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server/Port3": {
+              "accepts": "link",
+              "name": "Server port 3",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server/Port4": {
+              "accepts": "link",
+              "name": "Server port 4",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            }
+          }
+        },
+        {
+          "id": "addresses_dns",
+          "title": "IP addresses and DNS",
+          "description": "Look up a name at the DNS server to get its IP address, then send the packet there.",
+          "topic": "How the internet works",
+          "difficulty": "Beginner",
+          "image": "task_cloud_addresses_dns",
+          "scene": "res://scenes/cloud/addresses_dns.tscn",
+          "intro": [
+            "Your packet is for ocs.cloud, but the routers only understand IP addresses, the numbers over each server.",
+            "Ask the DNS server first: put the packet in its Look up tray. Then send it from your Outbox."
+          ],
+          "success": [
+            "DNS turned the name ocs.cloud into the address 10.0.0.2, and the routers took the packet there.",
+            "Every time you type a website's name, DNS looks up its address first."
+          ],
+          "scoring": {
+            "full": 100,
+            "per_mistake": 10
+          },
+          "goal": {
+            "delivered": {
+              "from": "laptop",
+              "to": "server_2",
+              "packets": 1
+            }
+          },
+          "addresses": {
+            "dns": "10.0.0.53",
+            "server_1": "10.0.0.1",
+            "server_2": "10.0.0.2",
+            "server_3": "10.0.0.3"
+          },
+          "dns": {
+            "ocs.cloud": "10.0.0.2"
+          },
+          "parts": {
+            "Packet": {
+              "type": "packet",
+              "name": "packet",
+              "host": "ocs.cloud"
+            },
+            "Link1/EndA": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link1/EndB": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link2/EndA": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link2/EndB": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link3/EndA": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link3/EndB": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link4/EndA": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link4/EndB": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link5/EndA": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link5/EndB": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link6/EndA": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link6/EndB": {
+              "type": "link",
+              "name": "link end"
+            }
+          },
+          "slots": {
+            "Dns/Lookup": {
+              "accepts": "packet",
+              "name": "DNS Look up tray",
+              "pass_through": true,
+              "lookup": true,
+              "hint": "Ask DNS first: the DNS server turns a name into an IP address.",
+              "role": "DNS looked the name up."
+            },
+            "Laptop/Outbox": {
+              "accepts": "packet",
+              "name": "Outbox",
+              "hint": "The routers need an IP address, not a name. Look the name up at the DNS server first.",
+              "role": "Sent! Now watch where it goes.",
+              "requires": [
+                "Dns/Lookup"
+              ]
+            },
+            "Laptop/Port1": {
+              "accepts": "link",
+              "name": "Your laptop port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Dns/Port1": {
+              "accepts": "link",
+              "name": "DNS server port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Dns/Port2": {
+              "accepts": "link",
+              "name": "DNS server port 2",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Dns/Port3": {
+              "accepts": "link",
+              "name": "DNS server port 3",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Dns/Port4": {
+              "accepts": "link",
+              "name": "DNS server port 4",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterA/Port1": {
+              "accepts": "link",
+              "name": "Router A port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterA/Port2": {
+              "accepts": "link",
+              "name": "Router A port 2",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterA/Port3": {
+              "accepts": "link",
+              "name": "Router A port 3",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterA/Port4": {
+              "accepts": "link",
+              "name": "Router A port 4",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterB/Port1": {
+              "accepts": "link",
+              "name": "Router B port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterB/Port2": {
+              "accepts": "link",
+              "name": "Router B port 2",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterB/Port3": {
+              "accepts": "link",
+              "name": "Router B port 3",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterB/Port4": {
+              "accepts": "link",
+              "name": "Router B port 4",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server1/Port1": {
+              "accepts": "link",
+              "name": "Server 10.0.0.1 port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server1/Port2": {
+              "accepts": "link",
+              "name": "Server 10.0.0.1 port 2",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server1/Port3": {
+              "accepts": "link",
+              "name": "Server 10.0.0.1 port 3",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server1/Port4": {
+              "accepts": "link",
+              "name": "Server 10.0.0.1 port 4",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server2/Port1": {
+              "accepts": "link",
+              "name": "Server 10.0.0.2 port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server2/Port2": {
+              "accepts": "link",
+              "name": "Server 10.0.0.2 port 2",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server2/Port3": {
+              "accepts": "link",
+              "name": "Server 10.0.0.2 port 3",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server2/Port4": {
+              "accepts": "link",
+              "name": "Server 10.0.0.2 port 4",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server3/Port1": {
+              "accepts": "link",
+              "name": "Server 10.0.0.3 port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server3/Port2": {
+              "accepts": "link",
+              "name": "Server 10.0.0.3 port 2",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server3/Port3": {
+              "accepts": "link",
+              "name": "Server 10.0.0.3 port 3",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server3/Port4": {
+              "accepts": "link",
+              "name": "Server 10.0.0.3 port 4",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            }
+          }
+        },
+        {
+          "id": "routing",
+          "title": "Route around a broken path",
+          "description": "A link on the way to the server is broken. Add a link through another router so packets get round it.",
+          "topic": "Routing",
+          "difficulty": "Intermediate",
+          "image": "task_cloud_routing",
+          "scene": "res://scenes/cloud/routing.tscn",
+          "intro": [
+            "Packets are trying to get from your laptop to the server, but the link from Router B to Router D is broken.",
+            "Plug the spare link in so there's another way round, through Router C."
+          ],
+          "success": [
+            "The routers found the new path through Router C, and the packets got through.",
+            "The internet has many paths, so when one link breaks, routers send packets another way."
+          ],
+          "scoring": {
+            "full": 100,
+            "per_mistake": 10
+          },
+          "goal": {
+            "rerouted": {
+              "from": "laptop",
+              "to": "server",
+              "packets": 3
+            }
+          },
+          "stream": {
+            "from": "laptop",
+            "to": "server"
+          },
+          "broken": [
+            [
+              "router_b:port1",
+              "router_d:port2"
+            ]
+          ],
+          "parts": {
+            "Link1/EndA": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link1/EndB": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link2/EndA": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link2/EndB": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link3/EndA": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link3/EndB": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link4/EndA": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link4/EndB": {
+              "type": "link",
+              "name": "link end"
+            },
+            "SpareLink/EndA": {
+              "type": "link",
+              "name": "link end"
+            },
+            "SpareLink/EndB": {
+              "type": "link",
+              "name": "link end"
+            }
+          },
+          "slots": {
+            "Laptop/Port1": {
+              "accepts": "link",
+              "name": "Your laptop port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterA/Port1": {
+              "accepts": "link",
+              "name": "Router A port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterA/Port2": {
+              "accepts": "link",
+              "name": "Router A port 2",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterA/Port3": {
+              "accepts": "link",
+              "name": "Router A port 3",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterA/Port4": {
+              "accepts": "link",
+              "name": "Router A port 4",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterB/Port1": {
+              "working": true,
+              "name": "Router B port 1 (broken link)",
+              "hint": "That link is broken. Find another way round: join a spare link through Router C."
+            },
+            "RouterB/Port2": {
+              "accepts": "link",
+              "name": "Router B port 2",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterB/Port3": {
+              "accepts": "link",
+              "name": "Router B port 3",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterB/Port4": {
+              "accepts": "link",
+              "name": "Router B port 4",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterC/Port1": {
+              "accepts": "link",
+              "name": "Router C port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterC/Port2": {
+              "accepts": "link",
+              "name": "Router C port 2",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterC/Port3": {
+              "accepts": "link",
+              "name": "Router C port 3",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterC/Port4": {
+              "accepts": "link",
+              "name": "Router C port 4",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterD/Port1": {
+              "accepts": "link",
+              "name": "Router D port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterD/Port2": {
+              "working": true,
+              "name": "Router D port 2 (broken link)",
+              "hint": "That link is broken. Find another way round: join a spare link through Router C."
+            },
+            "RouterD/Port3": {
+              "accepts": "link",
+              "name": "Router D port 3",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterD/Port4": {
+              "accepts": "link",
+              "name": "Router D port 4",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server/Port1": {
+              "accepts": "link",
+              "name": "Server port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server/Port2": {
+              "accepts": "link",
+              "name": "Server port 2",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server/Port3": {
+              "accepts": "link",
+              "name": "Server port 3",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server/Port4": {
+              "accepts": "link",
+              "name": "Server port 4",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "cloud_parallel",
+      "title": "Parallel Computing",
+      "category": "cloud",
+      "missions": [
+        {
+          "id": "rebuild_route",
+          "title": "Rebuild a route when a link fails",
+          "description": "There's only one path to the server. Add backup links so any one link can fail and packets still get through.",
+          "topic": "Fault tolerance",
+          "difficulty": "Intermediate",
+          "image": "task_cloud_rebuild_route",
+          "scene": "res://scenes/cloud/rebuild_route.tscn",
+          "intro": [
+            "Packets reach the server along one path: Router A, then Router B.",
+            "If any one link failed, everything would stop. Use the two spare links to add a second path, through Router C."
+          ],
+          "success": [
+            "Now any one link can fail and the routers rebuild the route the other way.",
+            "This is fault tolerance: more than one path, so one failure doesn't stop everything."
+          ],
+          "scoring": {
+            "full": 100,
+            "per_mistake": 10
+          },
+          "goal": {
+            "survives_any_single_cut": [
+              "laptop",
+              "server"
+            ]
+          },
+          "stream": {
+            "from": "laptop",
+            "to": "server"
+          },
+          "parts": {
+            "Link1/EndA": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link1/EndB": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link2/EndA": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link2/EndB": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link3/EndA": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link3/EndB": {
+              "type": "link",
+              "name": "link end"
+            },
+            "SpareA/EndA": {
+              "type": "link",
+              "name": "link end"
+            },
+            "SpareA/EndB": {
+              "type": "link",
+              "name": "link end"
+            },
+            "SpareB/EndA": {
+              "type": "link",
+              "name": "link end"
+            },
+            "SpareB/EndB": {
+              "type": "link",
+              "name": "link end"
+            }
+          },
+          "slots": {
+            "Laptop/Port1": {
+              "accepts": "link",
+              "name": "Your laptop port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterA/Port1": {
+              "accepts": "link",
+              "name": "Router A port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterA/Port2": {
+              "accepts": "link",
+              "name": "Router A port 2",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterA/Port3": {
+              "accepts": "link",
+              "name": "Router A port 3",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterA/Port4": {
+              "accepts": "link",
+              "name": "Router A port 4",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterB/Port1": {
+              "accepts": "link",
+              "name": "Router B port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterB/Port2": {
+              "accepts": "link",
+              "name": "Router B port 2",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterB/Port3": {
+              "accepts": "link",
+              "name": "Router B port 3",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterB/Port4": {
+              "accepts": "link",
+              "name": "Router B port 4",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterC/Port1": {
+              "accepts": "link",
+              "name": "Router C port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterC/Port2": {
+              "accepts": "link",
+              "name": "Router C port 2",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterC/Port3": {
+              "accepts": "link",
+              "name": "Router C port 3",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "RouterC/Port4": {
+              "accepts": "link",
+              "name": "Router C port 4",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server/Port1": {
+              "accepts": "link",
+              "name": "Server port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server/Port2": {
+              "accepts": "link",
+              "name": "Server port 2",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server/Port3": {
+              "accepts": "link",
+              "name": "Server port 3",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server/Port4": {
+              "accepts": "link",
+              "name": "Server port 4",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            }
+          }
+        },
+        {
+          "id": "split_job",
+          "title": "Split a job across servers",
+          "description": "Hand 12 jobs out to the servers and compare one server's time with all of them working at once.",
+          "topic": "Parallel computing",
+          "difficulty": "Advanced",
+          "image": "task_cloud_split_job",
+          "scene": "res://scenes/cloud/split_job.tscn",
+          "intro": [
+            "One big job, split into 12 blocks. One server alone would take 12 seconds.",
+            "Put the blocks on top of the servers. Use at least 3: a server only gets work if it has its own link to the router."
+          ],
+          "success": [
+            "The job is done, split across the servers.",
+            "Parallel computing splits a job so many computers work at once. It's faster, but sending the work out takes time too."
+          ],
+          "scoring": {
+            "full": 90,
+            "per_mistake": 10,
+            "balanced_bonus": 10
+          },
+          "goal": {
+            "jobs_done": 12,
+            "min_machines": 3
+          },
+          "parts": {
+            "Jobs/Job1": {
+              "type": "job",
+              "name": "job block"
+            },
+            "Jobs/Job2": {
+              "type": "job",
+              "name": "job block"
+            },
+            "Jobs/Job3": {
+              "type": "job",
+              "name": "job block"
+            },
+            "Jobs/Job4": {
+              "type": "job",
+              "name": "job block"
+            },
+            "Jobs/Job5": {
+              "type": "job",
+              "name": "job block"
+            },
+            "Jobs/Job6": {
+              "type": "job",
+              "name": "job block"
+            },
+            "Jobs/Job7": {
+              "type": "job",
+              "name": "job block"
+            },
+            "Jobs/Job8": {
+              "type": "job",
+              "name": "job block"
+            },
+            "Jobs/Job9": {
+              "type": "job",
+              "name": "job block"
+            },
+            "Jobs/Job10": {
+              "type": "job",
+              "name": "job block"
+            },
+            "Jobs/Job11": {
+              "type": "job",
+              "name": "job block"
+            },
+            "Jobs/Job12": {
+              "type": "job",
+              "name": "job block"
+            },
+            "Link1/EndA": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link1/EndB": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link2/EndA": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link2/EndB": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link3/EndA": {
+              "type": "link",
+              "name": "link end"
+            },
+            "Link3/EndB": {
+              "type": "link",
+              "name": "link end"
+            },
+            "SpareLink/EndA": {
+              "type": "link",
+              "name": "link end"
+            },
+            "SpareLink/EndB": {
+              "type": "link",
+              "name": "link end"
+            }
+          },
+          "slots": {
+            "Router/Port1": {
+              "accepts": "link",
+              "name": "Router port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Router/Port2": {
+              "accepts": "link",
+              "name": "Router port 2",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Router/Port3": {
+              "accepts": "link",
+              "name": "Router port 3",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Router/Port4": {
+              "accepts": "link",
+              "name": "Router port 4",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server1/Port1": {
+              "accepts": "link",
+              "name": "Server 1 port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server1/Port2": {
+              "accepts": "link",
+              "name": "Server 1 port 2",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server1/Port3": {
+              "accepts": "link",
+              "name": "Server 1 port 3",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server1/Port4": {
+              "accepts": "link",
+              "name": "Server 1 port 4",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server2/Port1": {
+              "accepts": "link",
+              "name": "Server 2 port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server2/Port2": {
+              "accepts": "link",
+              "name": "Server 2 port 2",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server2/Port3": {
+              "accepts": "link",
+              "name": "Server 2 port 3",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server2/Port4": {
+              "accepts": "link",
+              "name": "Server 2 port 4",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server3/Port1": {
+              "accepts": "link",
+              "name": "Server 3 port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server3/Port2": {
+              "accepts": "link",
+              "name": "Server 3 port 2",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server3/Port3": {
+              "accepts": "link",
+              "name": "Server 3 port 3",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server3/Port4": {
+              "accepts": "link",
+              "name": "Server 3 port 4",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server4/Port1": {
+              "accepts": "link",
+              "name": "Server 4 port 1",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server4/Port2": {
+              "accepts": "link",
+              "name": "Server 4 port 2",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server4/Port3": {
+              "accepts": "link",
+              "name": "Server 4 port 3",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server4/Port4": {
+              "accepts": "link",
+              "name": "Server 4 port 4",
+              "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
+              "role": "Linked! Packets can now hop between these two.",
+              "optional": true,
+              "removable": true
+            },
+            "Server1/Job": {
+              "accepts": "job",
+              "name": "Server 1's job tray",
+              "hint": "Job blocks go on top of a server. Splitting a job across servers lets them all work at once.",
+              "role": "Server 1 works on its jobs at the same time as the others.",
+              "capacity": 4,
+              "optional": true,
+              "removable": true
+            },
+            "Server2/Job": {
+              "accepts": "job",
+              "name": "Server 2's job tray",
+              "hint": "Job blocks go on top of a server. Splitting a job across servers lets them all work at once.",
+              "role": "Server 2 works on its jobs at the same time as the others.",
+              "capacity": 4,
+              "optional": true,
+              "removable": true
+            },
+            "Server3/Job": {
+              "accepts": "job",
+              "name": "Server 3's job tray",
+              "hint": "Job blocks go on top of a server. Splitting a job across servers lets them all work at once.",
+              "role": "Server 3 works on its jobs at the same time as the others.",
+              "capacity": 4,
+              "optional": true,
+              "removable": true
+            },
+            "Server4/Job": {
+              "accepts": "job",
+              "name": "Server 4's job tray",
+              "hint": "Job blocks go on top of a server. Splitting a job across servers lets them all work at once.",
+              "role": "Server 4 works on its jobs at the same time as the others.",
+              "capacity": 4,
+              "optional": true,
+              "removable": true
+            }
+          }
+        }
+      ]
     }
   ]
 }

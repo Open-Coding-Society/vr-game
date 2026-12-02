@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/tools/tool.gd" id="1_gqxev"]
+[ext_resource type="PackedScene" path="res://models/ocs/tool_cloth/tool_cloth.glb" id="2_xqj75"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_xqj75"]
 size = Vector3(0.1, 0.02, 0.1)
@@ -22,6 +23,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0)
 shape = SubResource("BoxShape3D_xqj75")
 
 [node name="Mesh" type="Node3D" parent="." unique_id=1876277281]
+visible = false
 
 [node name="Sheet" type="MeshInstance3D" parent="Mesh" unique_id=1065635747]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.003, 0)
@@ -35,3 +37,6 @@ no_depth_test = true
 text = "Cloth"
 font_size = 40
 outline_size = 10
+
+[node name="OcsModel" type="Node3D" parent="." unique_id=1998996645 instance=ExtResource("2_xqj75")]
+transform = Transform3D(0.65366775, 0, 0, 0, 0.65366775, 0, 0, 0, 0.65366775, 0, 0, 4.6640635e-06)

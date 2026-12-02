@@ -1,0 +1,130 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/missions/cloud_mission.gd" id="1_loh8a"]
+[ext_resource type="PackedScene" path="res://scenes/room.tscn" id="2_4t6pi"]
+[ext_resource type="Script" path="res://scripts/room.gd" id="3_quq68"]
+[ext_resource type="PackedScene" path="res://scenes/cloud/cloud_world.tscn" id="4_4smx1"]
+[ext_resource type="Script" path="res://scripts/cloud/cloud_space.gd" id="5_v7orl"]
+[ext_resource type="Script" path="res://scripts/ui/info_panel.gd" id="6_3kyrf"]
+[ext_resource type="PackedScene" path="res://scenes/cloud/laptop.tscn" id="7_h8hhm"]
+[ext_resource type="Script" path="res://scripts/network/network_device.gd" id="8_40g4r"]
+[ext_resource type="PackedScene" path="res://scenes/cloud/tower.tscn" id="9_7x3ov"]
+[ext_resource type="PackedScene" path="res://scenes/cloud/data_store.tscn" id="10_v3q1g"]
+[ext_resource type="PackedScene" path="res://scenes/cloud/link.tscn" id="11_g648o"]
+[ext_resource type="Script" path="res://scripts/parts/cable.gd" id="12_xcuch"]
+[ext_resource type="PackedScene" path="res://models/cloud/cloud_link_broken.glb" id="13_dtveo"]
+[ext_resource type="Script" path="res://scripts/network/packet_flow.gd" id="14_4qth2"]
+[ext_resource type="PackedScene" path="res://scenes/cloud/packet.tscn" id="15_5l4ki"]
+
+[node name="Routing" type="Node3D" unique_id=946200729]
+script = ExtResource("1_loh8a")
+mission_id = "cloud_internet.routing"
+
+[node name="Room" type="Node3D" parent="." unique_id=666865835 instance=ExtResource("2_4t6pi")]
+script = ExtResource("3_quq68")
+focus = Vector3(0, 0.98, -0.2)
+
+[node name="CloudSpace" type="Node3D" parent="." unique_id=1918569981 instance=ExtResource("4_4smx1")]
+script = ExtResource("5_v7orl")
+
+[node name="InfoPanel" type="Node3D" parent="." unique_id=784490741]
+transform = Transform3D(1, 0, 0, 0, 0.9396926, 0.34202012, 0, -0.34202012, 0.9396926, 0, 1.25, -0.5)
+script = ExtResource("6_3kyrf")
+size = Vector2(0.62, 0.34)
+
+[node name="Laptop" type="StaticBody3D" parent="." unique_id=1622155370 instance=ExtResource("7_h8hhm")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.62, 0.9, -0.03)
+script = ExtResource("8_40g4r")
+device_id = "laptop"
+display_name = "Your laptop"
+
+[node name="RouterA" type="StaticBody3D" parent="." unique_id=531165016 instance=ExtResource("9_7x3ov")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.32, 0.9, -0.03)
+script = ExtResource("8_40g4r")
+device_id = "router_a"
+kind = "router"
+display_name = "Router A"
+
+[node name="RouterB" type="StaticBody3D" parent="." unique_id=609600390 instance=ExtResource("9_7x3ov")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.02, 0.9, -0.09)
+script = ExtResource("8_40g4r")
+device_id = "router_b"
+kind = "router"
+display_name = "Router B"
+
+[node name="RouterD" type="StaticBody3D" parent="." unique_id=592562255 instance=ExtResource("9_7x3ov")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.312, 0.9, -0.21)
+script = ExtResource("8_40g4r")
+device_id = "router_d"
+kind = "router"
+display_name = "Router D"
+
+[node name="RouterC" type="StaticBody3D" parent="." unique_id=407919679 instance=ExtResource("9_7x3ov")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, 0.9, 0.15)
+script = ExtResource("8_40g4r")
+device_id = "router_c"
+kind = "router"
+display_name = "Router C"
+
+[node name="Server" type="StaticBody3D" parent="." unique_id=737324820 instance=ExtResource("10_v3q1g")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.62, 0.9, -0.05)
+script = ExtResource("8_40g4r")
+device_id = "server"
+kind = "server"
+display_name = "Server"
+
+[node name="Link1" type="Node3D" parent="." unique_id=1497713113 instance=ExtResource("11_g648o")]
+script = ExtResource("12_xcuch")
+end_a_position = Vector3(-0.527, 0.91999996, -0.03)
+end_b_position = Vector3(-0.3629, 1.017, -0.03)
+start_ports = Array[NodePath]([NodePath("../Laptop/Port1"), NodePath("../RouterA/Port2")])
+wire_lift = 0.0
+
+[node name="Link2" type="Node3D" parent="." unique_id=1939047466 instance=ExtResource("11_g648o")]
+script = ExtResource("12_xcuch")
+end_a_position = Vector3(-0.2771, 1.017, -0.03)
+end_b_position = Vector3(-0.0629, 1.017, -0.09)
+start_ports = Array[NodePath]([NodePath("../RouterA/Port1"), NodePath("../RouterB/Port2")])
+wire_lift = 0.0
+
+[node name="Link3" type="Node3D" parent="." unique_id=146413879 instance=ExtResource("11_g648o")]
+script = ExtResource("12_xcuch")
+end_a_position = Vector3(0.3549, 1.017, -0.21)
+end_b_position = Vector3(0.62, 1.017, -0.0929)
+start_ports = Array[NodePath]([NodePath("../RouterD/Port1"), NodePath("../Server/Port4")])
+wire_lift = 0.0
+
+[node name="Link4" type="Node3D" parent="." unique_id=340243401 instance=ExtResource("11_g648o")]
+script = ExtResource("12_xcuch")
+end_a_position = Vector3(0.3429, 1.017, 0.15)
+end_b_position = Vector3(0.62, 1.017, -0.007100001)
+start_ports = Array[NodePath]([NodePath("../RouterC/Port1"), NodePath("../Server/Port3")])
+wire_lift = 0.0
+
+[node name="BrokenLink" type="Node3D" parent="." unique_id=415228315]
+transform = Transform3D(0.94045335, 0, 0.33992285, 0, 1, 0, -0.33992285, 0, 0.94045335, 0.020345446, 1.017, -0.1045827)
+
+[node name="Model" type="Node3D" parent="BrokenLink" unique_id=1101871845 instance=ExtResource("13_dtveo")]
+transform = Transform3D(0.2672212, 0, 0, 0, 0.13, 0, 0, 0, 0.13, 0, 0, 0)
+
+[node name="Sign" type="Label3D" parent="BrokenLink" unique_id=997005634]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1336106, 0.05, 0)
+pixel_size = 0.0004
+billboard = 1
+modulate = Color(0.8980392, 0.38431373, 0.41568628, 1)
+text = "Broken link"
+font_size = 40
+outline_size = 8
+
+[node name="SpareLink" type="Node3D" parent="." unique_id=1441370755 instance=ExtResource("11_g648o")]
+script = ExtResource("12_xcuch")
+end_a_position = Vector3(-0.2, 0.91599995, 0.21)
+end_b_position = Vector3(-0.06, 0.91599995, 0.21)
+wire_lift = 0.0
+
+[node name="PacketFlow" type="Node3D" parent="." unique_id=250379259]
+script = ExtResource("14_4qth2")
+packet_scene = ExtResource("15_5l4ki")
+speed = 0.2
+stream_every_s = 1.2
+lift = 0.012

@@ -13,7 +13,7 @@ func _run() -> void:
 	await process_frame
 	for name in MODELS:
 		await _measure("res://models/%s/%s.glb" % [name, name], name)
-	await _measure("res://models/desk/metal_office_desk_1k.gltf", "desk")
+	await _measure("res://models/ocs/desk/desk.glb", "desk")
 	quit()
 
 

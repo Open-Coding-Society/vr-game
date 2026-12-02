@@ -15,6 +15,8 @@ const CoolerPaste := preload("res://scenes/build_computer/cooler_paste.tscn")
 const Tool := preload("res://scripts/tools/tool.gd")
 const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const SnapZone := preload("res://scripts/snap_zone.gd")
+const WristZone := preload("res://scripts/tools/wrist_zone.gd")
+const VRGrabber := preload("res://scripts/input/vr_grabber.gd")
 const ModuleRegistry := preload("res://scripts/module_registry.gd")
 const TrainingManagerScript := preload("res://scripts/training_manager.gd")
 
@@ -52,7 +54,7 @@ func _tests() -> Array:
 	return [_test_tool_describes_itself, _test_tool_step_takes_its_tool, _test_tool_step_counts_uses,
 		_test_bare_hands_on_a_tool_step, _test_dropped_tool_floats_home, _test_registry_tool_steps,
 		_test_registry_needs_strap,
-		_test_rack_has_one_of_each, _test_rack_tools_go_home, _test_strap_is_worn,
+		_test_rack_has_one_of_each, _test_rack_tools_go_home, _test_strap_is_worn, _test_strap_on_your_wrist_in_vr,
 		_test_swap_ssd_loads, _test_swap_ssd_perfect_run, _test_swap_ssd_strap_first,
 		_test_swap_ssd_order_and_bare_hands,
 		_test_cooler_loads, _test_cooler_perfect_run, _test_cooler_order]
@@ -360,6 +362,56 @@ func _test_strap_is_worn() -> void:
 	check("the strap dropped on the wrist is worn: it stays there", strap.is_installed and wrist.is_filled()
 		and strap.global_position.distance_to(wrist.global_position) < 0.01, strap.global_position)
 
+
+
+## In the headset the strap goes on your real wrist: carried in the right
+## hand and let go at the left wrist, it's worn there and moves with the arm.
+func _test_strap_on_your_wrist_in_vr() -> void:
+	var bench := Node3D.new()
+	bench.name = "Bench"
+	var rack := ToolRack.instantiate()
+	bench.add_child(rack)
+	var left := XRController3D.new()
+	left.name = "LeftHand"
+	left.position = Vector3(-0.2, 1.0, 0.3)
+	var right := XRController3D.new()
+	right.name = "RightHand"
+	right.position = Vector3(0.2, 1.0, 0.3)
+	bench.add_child(left)
+	bench.add_child(right)
+	var grabber := Node.new()
+	grabber.set_script(VRGrabber)
+	grabber.left_hand = left
+	grabber.right_hand = right
+	bench.add_child(grabber)
+	var wrist := _zone(bench, "Wrist", Vector3(0.4, 0, 0.3), "wrist_strap")
+	wrist.set_script(WristZone)
+	wrist.accepts = &"wrist_strap"
+	await _fresh(bench)
+	wrist.follow_hands([left, right], grabber)
+	var strap = rack.get_node("WristStrap")
+	strap.return_delay_s = 0.0
+	strap.return_time_s = 0.0
+	strap.grab()
+	grabber.held = strap
+	grabber._holding_hand = right
+	grabber._offset = Vector3.ZERO
+	await _settle()
+	check("holding the strap in the right hand, the place to wear it is the left wrist",
+		wrist.wrist_hand() == left and wrist.global_position.distance_to(wrist.wrist_point(left)) < 0.1, wrist.global_position)
+	# The right hand carries it over to the left wrist.
+	right.global_position = wrist.wrist_point(left)
+	await _settle()
+	grabber.release()
+	await _settle()
+	check("let go at the left wrist, the strap is worn there", strap.is_installed and wrist.is_filled()
+		and strap.global_position.distance_to(wrist.wrist_point(left)) < 0.01, strap.global_position)
+	left.position += Vector3(0.1, 0.2, -0.1)
+	await _settle()
+	check("it moves with the arm", strap.global_position.distance_to(wrist.wrist_point(left)) < 0.01
+		and wrist.worn_on == left, strap.global_position)
+	check("the ring showing where it goes is gone once it's on", not wrist.get_node("Guide").visible)
+	check("on the laptop the strap still goes on the desk pad", WristZone.new().hands.is_empty())
 
 # ---- Step 4: Act 2, Swap in an SSD ----
 

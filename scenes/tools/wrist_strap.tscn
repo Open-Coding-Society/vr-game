@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/tools/tool.gd" id="1_k3q3m"]
+[ext_resource type="PackedScene" path="res://models/ocs/tool_wrist_strap/tool_wrist_strap.glb" id="2_gbt7b"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_gbt7b"]
 size = Vector3(0.09, 0.03, 0.09)
@@ -31,6 +32,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 shape = SubResource("BoxShape3D_gbt7b")
 
 [node name="Mesh" type="Node3D" parent="." unique_id=1945610389]
+visible = false
 
 [node name="Band" type="MeshInstance3D" parent="Mesh" unique_id=1974296529]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.004, 0)
@@ -48,3 +50,6 @@ no_depth_test = true
 text = "Wrist strap"
 font_size = 40
 outline_size = 10
+
+[node name="OcsModel" type="Node3D" parent="." unique_id=528111637 instance=ExtResource("2_gbt7b")]
+transform = Transform3D(0.33486816, 0, 0, 0, 0.33486816, 0, 0, 0, 0.33486816, -0.025619086, 0.004185852, 0)
