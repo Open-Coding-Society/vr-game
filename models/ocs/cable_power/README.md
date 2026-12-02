@@ -1,0 +1,32 @@
+# cable_power: AC power cord (NEMA 5-15P to IEC C13)
+
+- **Files:**
+  - `cable_power.glb` (visual only)
+  - `cable_power.blend` (source)
+  - `cable_power_basecolor.png`, `cable_power_normal.png`, `cable_power_orm.png` (1024², ORM = occlusion / roughness / metallic)
+  - previews
+  - `src_scripts/`. Shared: `tools/build_cable.py` (`nema515p` and `c13` types), `tools/cable_mats.py`.
+- **Use:** the parts list's wall power cable. Act 1 "Plug in power last", and the Open World power-on. It replaces the old basic model.
+- **Scale:** real world, 1 unit = 1 m, glTF +Y up.
+- **Ends:**
+  - `end_a`: NEMA 5-15P wall plug.
+    - Nickel blades: hot 6.1 x 1.4 mm, neutral 7.7 x 1.4 mm, 12.7 mm apart, 15.9 mm long.
+    - D-shaped ground pin, 18.8 mm long.
+    - Black moulded body, 32 x 26 x 22 mm, with a strain relief.
+  - `end_b`: IEC C13 connector.
+    - Nose 23.2 x 14.2 mm, with the chamfered corners on the earth side. Three contact sockets.
+    - Black body, 30 x 22 mm.
+  - Jacket: black, 7 mm.
+- **Pieces and snaps:** same layout as the other cables.
+  - `cable_power_end_a`, `cable_power_end_b`, `cable_power_wire`.
+  - `snap_end_a` / `snap_end_b`: each plug's origin, which is the receptacle or inlet face when fully inserted. Local +Y (glTF) is the way the cable leaves.
+    - On `end_a`, local −Z (glTF) is toward the ground pin.
+    - On `end_b`, local −Z (glTF) is the chamfered earth side.
+  - `snap_wire_a` / `snap_wire_b`: where the jacket leaves each body.
+- **Mating** (fit-tested Dec 1):
+  - `end_a` on `power_strip` `snap_outlet_1..6`: no overlap. The strip's receptacle cavities were deepened to 20 mm for this.
+  - `end_b` on `pc_tower` `snap_power_in` (C14): no overlap.
+  - `end_b` on `psu_starter` / `psu_mid` / `psu_high` `snap_ac`: those inlets are 2 mm visual recesses, mounted upright with the chamfers toward −X. Snap `end_b` there rotated +90° about its local Y (glTF). The nose then sits hidden inside the PSU housing, so give it no collision there.
+  - A monitor can use the same cord if it gets a C14 inlet snap.
+- **Default pose:** plugs upright, 400 mm apart. Real cords are about 1.8 m; the game redraws the wire.
+- **Tris:** 2,544
