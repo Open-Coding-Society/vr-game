@@ -62,7 +62,7 @@
     "board_am5": [
       {"id": "cpu", "snaps": ["snap_cpu"], "accepts": "cpu", "compat": "cpu_socket", "name": "CPU socket", "hint": "The square socket takes the CPU (the processor).", "size": [0.07, 0.12, 0.07]},
       {"id": "cooler", "snaps": ["snap_cpu"], "accepts": "cooler", "requires": "cpu", "offset": [0, 0.0062, 0], "name": "cooler mount", "hint": "The cooler sits on top of the CPU, so the CPU goes in first.", "size": [0.1, 0.14, 0.1]},
-      {"id": "ram", "snaps": ["snap_ram_?"], "accepts": "ram", "compat": "ram_type", "name": "memory slot", "hint": "The long thin slots beside the socket take memory (RAM).", "size": [0.012, 0.12, 0.14]},
+      {"id": "ram", "snaps": ["snap_ram_?"], "accepts": "ram", "compat": "ram_type", "name": "memory slot", "hint": "The long thin slots beside the socket take memory (RAM).", "size": [0.06, 0.16, 0.06]},
       {"id": "gpu", "snaps": ["snap_pcie_x16_?"], "accepts": "gpu", "name": "PCIe x16 slot", "hint": "The long PCIe slot takes the graphics card.", "size": [0.1, 0.12, 0.03]},
       {"id": "m2", "snaps": ["snap_m2_?"], "accepts": "storage", "compat": "m2_slot", "name": "M.2 slot", "hint": "The M.2 slot takes a flat NVMe drive.", "size": [0.06, 0.1, 0.03]},
       {"id": "atx24", "snaps": ["snap_24pin"], "accepts": "atx24", "name": "24-pin power socket", "hint": "This big socket takes the 24-pin cable from the power supply.", "size": [0.03, 0.03, 0.06]},
@@ -72,7 +72,7 @@
     "board_starter": [
       {"id": "cpu", "snaps": ["snap_cpu"], "accepts": "cpu", "compat": "cpu_socket", "name": "CPU socket", "hint": "The square socket takes the CPU (the processor).", "size": [0.07, 0.12, 0.07]},
       {"id": "cooler", "snaps": ["snap_cpu"], "accepts": "cooler", "requires": "cpu", "offset": [0, 0.0044, 0], "name": "cooler mount", "hint": "The cooler sits on top of the CPU, so the CPU goes in first.", "size": [0.1, 0.14, 0.1]},
-      {"id": "ram", "snaps": ["snap_ram_?"], "accepts": "ram", "compat": "ram_type", "name": "memory slot", "hint": "The long thin slots beside the socket take memory (RAM).", "size": [0.012, 0.12, 0.14]},
+      {"id": "ram", "snaps": ["snap_ram_?"], "accepts": "ram", "compat": "ram_type", "name": "memory slot", "hint": "The long thin slots beside the socket take memory (RAM).", "size": [0.06, 0.16, 0.06]},
       {"id": "gpu", "snaps": ["snap_pcie_x16_?"], "accepts": "gpu", "name": "PCIe x16 slot", "hint": "The long PCIe slot takes the graphics card.", "size": [0.1, 0.12, 0.03]},
       {"id": "m2", "snaps": ["snap_m2"], "accepts": "storage", "compat": "m2_slot", "name": "M.2 slot", "hint": "The M.2 slot takes a flat NVMe drive.", "size": [0.06, 0.1, 0.03]},
       {"id": "atx24", "snaps": ["snap_24pin"], "accepts": "atx24", "name": "24-pin power socket", "hint": "This big socket takes the 24-pin cable from the power supply.", "size": [0.03, 0.03, 0.06]},

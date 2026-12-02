@@ -40,6 +40,8 @@ const DESK_HALF := Vector2(0.57, 0.32)
 ## spot is taken.
 const SPAWN_AT := Vector3(-0.05, TABLE_TOP, 0.05)
 const SPAWN_STEP := 0.13
+## How many ping lines the tools panel's status shows.
+const NETWORK_LINES := 4
 ## How long a note about a part that didn't fit stays up (seconds).
 const NOTE_SECONDS := 4.0
 ## The wrist menu on the off hand: its size (meters) and pose on the hand.
@@ -88,9 +90,11 @@ func _ready() -> void:
 	pointer.use_vr(room.in_vr)
 	room.mouse_grabber.carry_on_surfaces = true
 	room.grabber.part_dropped.connect(_on_part_dropped)
+	room.grabber.part_grabbed.connect(_on_part_grabbed)
 	room.back_button.pressed.connect(leave)
 	room.back_button.position = $BackButtonSpot.position
 	menus = WorldMenus.new(catalog, func(id: String) -> void: spawn(id))
+	_draw_only_when_seen(monitor)
 	menus.build_spawn(screen.ui_root)
 	menus.build_tools(tools_screen.ui_root, {
 		"undo": undo_spawn, "clear": clear_desk, "save": save_now, "power": power_on_all,
@@ -238,8 +242,24 @@ func _on_part_dropped(part) -> void:
 			_changed()
 			return
 		_note(_why_not(part, zone), part.global_position)
+		# Turned away: back where it was picked up from, as in the missions,
+		# not left inside whatever it was dropped on.
+		var picked = part.get_meta("picked_from", null)
+		if picked != null:
+			part.move_home(picked)
+			_changed()
+			return
 	_set_down(part)
 	_changed()
+
+
+## Where a part was picked up from (on the desk), to send it back there if a
+## port turns it away.
+func _on_part_grabbed(part) -> void:
+	if part.has_meta("picked_from"):
+		part.remove_meta("picked_from")
+	if items_node.is_ancestor_of(part) and not part.is_installed and absf(part.global_position.y - TABLE_TOP) < 0.001:
+		part.set_meta("picked_from", part.global_transform)
 
 
 ## Snaps `part` into `zone` if the zone takes it (its type, rules and room).
@@ -391,14 +411,28 @@ func check_network() -> PackedStringArray:
 				lines.append("%s to %s: reply, via %s" % [_name_of(list[i]), _name_of(list[j]), " › ".join(path)])
 	if list.size() < 2:
 		lines.append("Spawn two network devices and join them with an Ethernet cable.")
-	_say("\n".join(lines))
+	# The status line has room for a few: replies first, then the rest counted.
+	var shown := Array(lines)
+	shown.sort_custom(func(a, b) -> bool: return "reply," in a and not "reply," in b)
+	var more := shown.size() - NETWORK_LINES
+	_say("\n".join(shown.slice(0, NETWORK_LINES)) + ("\n…and %d more" % more if more > 0 else ""))
 	return lines
+
+
+## A screen that's off most of the time (the desk monitor, a PC's screen)
+## only redraws while it shows, to keep the Quest at 72 fps.
+func _draw_only_when_seen(panel: Node) -> void:
+	for v in panel.find_children("*", "SubViewport", true, false):
+		v.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 
 
 ## A device item is numbered by kind ("PC 2"), so pings can tell them apart.
 func _number_device(part: GrabbablePart) -> void:
 	if part.part_type != &"device":
 		return
+	var shown = device_of(part).screen() if device_of(part) else null
+	if shown:
+		_draw_only_when_seen(shown)
 	var same := devices().filter(func(d) -> bool: return d.get_meta("item") == part.get_meta("item"))
 	part.display_name = "%s %d" % [catalog.item(part.get_meta("item")).name, same.size()]
 	var nd := device_of(part)
@@ -413,6 +447,13 @@ func _changed() -> void:
 	if not is_inside_tree():
 		return
 	_update_network()
+	# A CPU under its cooler stays put until the cooler comes off.
+	for board in items().filter(func(n) -> bool: return n is GrabbablePart and n.part_type == &"motherboard"):
+		var cooled := not WorldPower.installed(board, "cooler").is_empty()
+		for zone in WorldPower.ports(board, "cpu"):
+			zone.locked = cooled
+	if hovered and is_instance_valid(hovered):
+		hover_label.text = describe(hovered)
 	var now := psus_with_mains()
 	for psu in powered.keys():
 		if not is_instance_valid(psu) or not psu in now:
@@ -484,7 +525,8 @@ func save_now() -> void:
 func load_layout() -> void:
 	if saves == null:
 		return
-	var entries: Array = saves.load_world_layout()
+	var loaded = saves.load_world_layout()
+	var entries: Array = loaded.filter(func(e) -> bool: return typeof(e) == TYPE_DICTIONARY) if typeof(loaded) == TYPE_ARRAY else []
 	for entry in entries:
 		var uid := str(entry.get("uid", ""))
 		if uid.begins_with("i") and uid.substr(1).is_valid_int():
@@ -506,7 +548,9 @@ func load_layout() -> void:
 	for pair in made:
 		var n: Node3D = pair[0]
 		if n.has_meta("ends"):
-			var ends: Array = pair[1].get("ends", [])
+			var ends = pair[1].get("ends", [])
+			if typeof(ends) != TYPE_ARRAY:
+				continue
 			for i in mini(ends.size(), 2):
 				if typeof(ends[i]) != TYPE_DICTIONARY:
 					continue

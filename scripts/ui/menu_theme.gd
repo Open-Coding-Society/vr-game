@@ -142,7 +142,7 @@ const WORLD_RAIL_WIDTH := 270
 const WORLD_COLUMNS := 3
 const WORLD_TILE_IMAGE := 96
 const WORLD_TILE_HEIGHT := 214
-const WORLD_TOOL_COLUMNS := 3
+const WORLD_TOOL_COLUMNS := 2
 const WRIST_COLUMNS := 2
 const WRIST_BUTTON_HEIGHT := 60
 ## Open World's labels in the room: the name over a pointed-at part and a

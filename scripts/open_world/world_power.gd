@@ -96,6 +96,11 @@ static func check(psu: Node, checks: Array) -> Dictionary:
 				ok = not gpus.is_empty()
 			"gpu_power":
 				ok = gpus.any(func(gpu) -> bool: return cabled(gpu, "power", psu))
+				# A card this power supply has no cable for: say that, not "plug
+				# it in" (the missions' gpu_plug rule).
+				var no_cable := Compatibility.check("gpu_plug", gpus[0].spec, [psu.spec]) if not ok and not gpus.is_empty() else ""
+				if no_cable != "":
+					return {"ok": false, "failed": "gpu_power", "says": no_cable, "board": board}
 			"storage":
 				ok = has_boot_drive(board, psu)
 			"parts_work":
