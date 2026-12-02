@@ -15,90 +15,90 @@
 [ext_resource type="Script" path="res://scripts/network/packet_flow.gd" id="13_siwlp"]
 [ext_resource type="PackedScene" path="res://scenes/cloud/packet.tscn" id="14_5rcun"]
 
-[node name="RebuildRoute" type="Node3D" unique_id=149733638]
+[node name="RebuildRoute" type="Node3D" unique_id=1181981555]
 script = ExtResource("1_6suhi")
 mission_id = "cloud_parallel.rebuild_route"
 
-[node name="Room" type="Node3D" parent="." unique_id=1664809132 instance=ExtResource("2_hkrwm")]
+[node name="Room" type="Node3D" parent="." unique_id=19337356 instance=ExtResource("2_hkrwm")]
 script = ExtResource("3_a45u0")
 focus = Vector3(0, 0.98, -0.2)
 
-[node name="CloudSpace" type="Node3D" parent="." unique_id=110096068 instance=ExtResource("4_hk8ii")]
+[node name="CloudSpace" type="Node3D" parent="." unique_id=1918569981 instance=ExtResource("4_hk8ii")]
 script = ExtResource("5_mmuuq")
 
-[node name="InfoPanel" type="Node3D" parent="." unique_id=58890751]
+[node name="InfoPanel" type="Node3D" parent="." unique_id=1433850789]
 transform = Transform3D(1, 0, 0, 0, 0.9396926, 0.34202012, 0, -0.34202012, 0.9396926, 0, 1.25, -0.5)
 script = ExtResource("6_1jair")
 size = Vector2(0.62, 0.34)
 
-[node name="Laptop" type="StaticBody3D" parent="." unique_id=1262294081 instance=ExtResource("7_m1bro")]
+[node name="Laptop" type="StaticBody3D" parent="." unique_id=1622155370 instance=ExtResource("7_m1bro")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.62, 0.9, -0.03)
 script = ExtResource("8_6cbrl")
 device_id = "laptop"
 display_name = "Your laptop"
 
-[node name="RouterA" type="StaticBody3D" parent="." unique_id=868356817 instance=ExtResource("9_cr3vw")]
+[node name="RouterA" type="StaticBody3D" parent="." unique_id=531165016 instance=ExtResource("9_cr3vw")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 0.9, -0.03)
 script = ExtResource("8_6cbrl")
 device_id = "router_a"
 kind = "router"
 display_name = "Router A"
 
-[node name="RouterB" type="StaticBody3D" parent="." unique_id=1454229354 instance=ExtResource("9_cr3vw")]
+[node name="RouterB" type="StaticBody3D" parent="." unique_id=1827934469 instance=ExtResource("9_cr3vw")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.05, 0.9, -0.13)
 script = ExtResource("8_6cbrl")
 device_id = "router_b"
 kind = "router"
 display_name = "Router B"
 
-[node name="RouterC" type="StaticBody3D" parent="." unique_id=2116432761 instance=ExtResource("9_cr3vw")]
+[node name="RouterC" type="StaticBody3D" parent="." unique_id=87241982 instance=ExtResource("9_cr3vw")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.12, 0.9, 0.15)
 script = ExtResource("8_6cbrl")
 device_id = "router_c"
 kind = "router"
 display_name = "Router C"
 
-[node name="Server" type="StaticBody3D" parent="." unique_id=1800309142 instance=ExtResource("10_gmt3h")]
+[node name="Server" type="StaticBody3D" parent="." unique_id=737324820 instance=ExtResource("10_gmt3h")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0.9, -0.03)
 script = ExtResource("8_6cbrl")
 device_id = "server"
 kind = "server"
 display_name = "Server"
 
-[node name="Link1" type="Node3D" parent="." unique_id=1325004374 instance=ExtResource("11_mlrjf")]
+[node name="Link1" type="Node3D" parent="." unique_id=1497713113 instance=ExtResource("11_mlrjf")]
 script = ExtResource("12_3psbb")
 end_a_position = Vector3(-0.527, 0.91999996, -0.03)
 end_b_position = Vector3(-0.3429, 1.017, -0.03)
 start_ports = Array[NodePath]([NodePath("../Laptop/Port1"), NodePath("../RouterA/Port2")])
 wire_lift = 0.0
 
-[node name="Link2" type="Node3D" parent="." unique_id=2030377460 instance=ExtResource("11_mlrjf")]
+[node name="Link2" type="Node3D" parent="." unique_id=373188329 instance=ExtResource("11_mlrjf")]
 script = ExtResource("12_3psbb")
 end_a_position = Vector3(-0.25710002, 1.017, -0.03)
 end_b_position = Vector3(0.007100001, 1.017, -0.13)
 start_ports = Array[NodePath]([NodePath("../RouterA/Port1"), NodePath("../RouterB/Port2")])
 wire_lift = 0.0
 
-[node name="Link3" type="Node3D" parent="." unique_id=435886774 instance=ExtResource("11_mlrjf")]
+[node name="Link3" type="Node3D" parent="." unique_id=1779516380 instance=ExtResource("11_mlrjf")]
 script = ExtResource("12_3psbb")
 end_a_position = Vector3(0.0929, 1.017, -0.13)
 end_b_position = Vector3(0.4571, 1.017, -0.03)
 start_ports = Array[NodePath]([NodePath("../RouterB/Port1"), NodePath("../Server/Port2")])
 wire_lift = 0.0
 
-[node name="SpareA" type="Node3D" parent="." unique_id=1212644835 instance=ExtResource("11_mlrjf")]
+[node name="SpareA" type="Node3D" parent="." unique_id=483808889 instance=ExtResource("11_mlrjf")]
 script = ExtResource("12_3psbb")
 end_a_position = Vector3(-0.3, 0.91599995, 0.23)
 end_b_position = Vector3(-0.18, 0.91599995, 0.23)
 wire_lift = 0.0
 
-[node name="SpareB" type="Node3D" parent="." unique_id=2043575301 instance=ExtResource("11_mlrjf")]
+[node name="SpareB" type="Node3D" parent="." unique_id=880847233 instance=ExtResource("11_mlrjf")]
 script = ExtResource("12_3psbb")
 end_a_position = Vector3(0.36, 0.91599995, 0.23)
 end_b_position = Vector3(0.48, 0.91599995, 0.23)
 wire_lift = 0.0
 
-[node name="PacketFlow" type="Node3D" parent="." unique_id=2041838984]
+[node name="PacketFlow" type="Node3D" parent="." unique_id=1404805213]
 script = ExtResource("13_siwlp")
 packet_scene = ExtResource("14_5rcun")
 speed = 0.22

@@ -32,128 +32,128 @@ size = Vector3(0.1, 0.004, 0.06)
 [sub_resource type="BoxShape3D" id="BoxShape3D_4eeps"]
 size = Vector3(0.06, 0.05, 0.05)
 
-[node name="FollowAPacket" type="Node3D" unique_id=1233737383]
+[node name="FollowAPacket" type="Node3D" unique_id=1276604296]
 script = ExtResource("1_mtpkg")
 mission_id = "cloud_internet.follow_a_packet"
 
-[node name="Room" type="Node3D" parent="." unique_id=1337555589 instance=ExtResource("2_olsxx")]
+[node name="Room" type="Node3D" parent="." unique_id=263359756 instance=ExtResource("2_olsxx")]
 script = ExtResource("3_72r5f")
 focus = Vector3(0, 0.98, -0.2)
 
-[node name="CloudSpace" type="Node3D" parent="." unique_id=110096068 instance=ExtResource("4_la8jj")]
+[node name="CloudSpace" type="Node3D" parent="." unique_id=1918569981 instance=ExtResource("4_la8jj")]
 script = ExtResource("5_ue7f6")
 
-[node name="InfoPanel" type="Node3D" parent="." unique_id=150852597]
+[node name="InfoPanel" type="Node3D" parent="." unique_id=914743792]
 transform = Transform3D(1, 0, 0, 0, 0.9396926, 0.34202012, 0, -0.34202012, 0.9396926, 0, 1.25, -0.5)
 script = ExtResource("6_4w4jn")
 size = Vector2(0.62, 0.34)
 
-[node name="Laptop" type="StaticBody3D" parent="." unique_id=1262294081 instance=ExtResource("7_1enwh")]
+[node name="Laptop" type="StaticBody3D" parent="." unique_id=1622155370 instance=ExtResource("7_1enwh")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 0.9, -0.05)
 script = ExtResource("8_d684i")
 device_id = "laptop"
 display_name = "Your laptop"
 
-[node name="Outbox" type="Area3D" parent="Laptop" unique_id=1057725242]
+[node name="Outbox" type="Area3D" parent="Laptop" unique_id=1233062231]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.11)
 script = ExtResource("9_gs8du")
 accepts = &"packet"
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Laptop/Outbox" unique_id=569452233]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Laptop/Outbox" unique_id=1371769174]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
 shape = SubResource("BoxShape3D_ubsc8")
 
-[node name="SnapPoint" type="Marker3D" parent="Laptop/Outbox" unique_id=923485885]
+[node name="SnapPoint" type="Marker3D" parent="Laptop/Outbox" unique_id=882507646]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.003, 0)
 
-[node name="Tray" type="MeshInstance3D" parent="Laptop/Outbox" unique_id=823149588]
+[node name="Tray" type="MeshInstance3D" parent="Laptop/Outbox" unique_id=1238422908]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.002, 0)
 mesh = SubResource("BoxMesh_mdjck")
 
-[node name="Tag" type="Label3D" parent="Laptop/Outbox" unique_id=475416440]
+[node name="Tag" type="Label3D" parent="Laptop/Outbox" unique_id=1337205849]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.005, 0.038)
 pixel_size = 0.0004
 text = "Outbox"
 font_size = 36
 outline_size = 8
 
-[node name="RouterA" type="StaticBody3D" parent="." unique_id=868356817 instance=ExtResource("10_11aro")]
+[node name="RouterA" type="StaticBody3D" parent="." unique_id=531165016 instance=ExtResource("10_11aro")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 0.9, 0.05)
 script = ExtResource("8_d684i")
 device_id = "router_a"
 kind = "router"
 display_name = "Router A"
 
-[node name="RouterB" type="StaticBody3D" parent="." unique_id=1698961008 instance=ExtResource("10_11aro")]
+[node name="RouterB" type="StaticBody3D" parent="." unique_id=1703470557 instance=ExtResource("10_11aro")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, -0.11)
 script = ExtResource("8_d684i")
 device_id = "router_b"
 kind = "router"
 display_name = "Router B"
 
-[node name="RouterC" type="StaticBody3D" parent="." unique_id=768027796 instance=ExtResource("10_11aro")]
+[node name="RouterC" type="StaticBody3D" parent="." unique_id=1780361582 instance=ExtResource("10_11aro")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, 0.9, 0.05)
 script = ExtResource("8_d684i")
 device_id = "router_c"
 kind = "router"
 display_name = "Router C"
 
-[node name="Server" type="StaticBody3D" parent="." unique_id=1800309142 instance=ExtResource("11_j18kj")]
+[node name="Server" type="StaticBody3D" parent="." unique_id=737324820 instance=ExtResource("11_j18kj")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 0.9, -0.11)
 script = ExtResource("8_d684i")
 device_id = "server"
 kind = "server"
 display_name = "Server"
 
-[node name="Link1" type="Node3D" parent="." unique_id=1325004374 instance=ExtResource("12_sme83")]
+[node name="Link1" type="Node3D" parent="." unique_id=1497713113 instance=ExtResource("12_sme83")]
 script = ExtResource("13_moaai")
 end_a_position = Vector3(-0.507, 0.91999996, -0.05)
 end_b_position = Vector3(-0.3429, 1.017, 0.05)
 start_ports = Array[NodePath]([NodePath("../Laptop/Port1"), NodePath("../RouterA/Port2")])
 wire_lift = 0.0
 
-[node name="Link2" type="Node3D" parent="." unique_id=2011848519 instance=ExtResource("12_sme83")]
+[node name="Link2" type="Node3D" parent="." unique_id=88182680 instance=ExtResource("12_sme83")]
 script = ExtResource("13_moaai")
 end_a_position = Vector3(-0.25710002, 1.017, 0.05)
 end_b_position = Vector3(-0.0429, 1.017, -0.11)
 start_ports = Array[NodePath]([NodePath("../RouterA/Port1"), NodePath("../RouterB/Port2")])
 wire_lift = 0.0
 
-[node name="Link3" type="Node3D" parent="." unique_id=6998435 instance=ExtResource("12_sme83")]
+[node name="Link3" type="Node3D" parent="." unique_id=108309276 instance=ExtResource("12_sme83")]
 script = ExtResource("13_moaai")
 end_a_position = Vector3(0.0429, 1.017, -0.11)
 end_b_position = Vector3(0.25710002, 1.017, 0.05)
 start_ports = Array[NodePath]([NodePath("../RouterB/Port1"), NodePath("../RouterC/Port2")])
 wire_lift = 0.0
 
-[node name="Link4" type="Node3D" parent="." unique_id=1009274117 instance=ExtResource("12_sme83")]
+[node name="Link4" type="Node3D" parent="." unique_id=280571769 instance=ExtResource("12_sme83")]
 script = ExtResource("13_moaai")
 end_a_position = Vector3(0.3429, 1.017, 0.05)
 end_b_position = Vector3(0.5571, 1.017, -0.11)
 start_ports = Array[NodePath]([NodePath("../RouterC/Port1"), NodePath("../Server/Port2")])
 wire_lift = 0.0
 
-[node name="Packet" type="RigidBody3D" parent="." unique_id=2033033566]
+[node name="Packet" type="RigidBody3D" parent="." unique_id=902829221]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.42, 0.9, 0.17)
 script = ExtResource("14_ygwwo")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Packet" unique_id=306517838]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Packet" unique_id=414980290]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.025, 0)
 shape = SubResource("BoxShape3D_4eeps")
 
-[node name="Mesh" type="Node3D" parent="Packet" unique_id=1079059315]
+[node name="Mesh" type="Node3D" parent="Packet" unique_id=694396760]
 
 [node name="Model" type="Node3D" parent="Packet/Mesh" unique_id=1130651109 instance=ExtResource("15_tw6x0")]
 transform = Transform3D(0.3, 0, 0, 0, 0.3, 0, 0, 0, 0.3, 0, 0, 0)
 
-[node name="Name" type="Label3D" parent="Packet" unique_id=1612999991]
+[node name="Name" type="Label3D" parent="Packet" unique_id=2110297539]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
 pixel_size = 0.0004
 billboard = 1
 font_size = 40
 outline_size = 8
 
-[node name="Address" type="Label3D" parent="Packet" unique_id=1352422619]
+[node name="Address" type="Label3D" parent="Packet" unique_id=1038494128]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.068, 0)
 pixel_size = 0.0004
 billboard = 1
@@ -161,7 +161,7 @@ modulate = Color(0.33333334, 0.83137256, 0.93333334, 1)
 font_size = 36
 outline_size = 8
 
-[node name="PacketFlow" type="Node3D" parent="." unique_id=955474169]
+[node name="PacketFlow" type="Node3D" parent="." unique_id=879416698]
 script = ExtResource("16_u6wp3")
 packet_scene = ExtResource("17_m43n8")
 speed = 0.12

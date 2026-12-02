@@ -17,16 +17,16 @@
 [ext_resource type="PackedScene" path="res://scenes/cloud/packet.tscn" id="15_s2jb8"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_ac3y2"]
-size = Vector3(0.1, 0.16, 0.1)
+size = Vector3(0.1, 0.3979, 0.1)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_2ce8s"]
-size = Vector3(0.1, 0.16, 0.1)
+size = Vector3(0.1, 0.3979, 0.1)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_rlexh"]
-size = Vector3(0.1, 0.16, 0.1)
+size = Vector3(0.1, 0.3979, 0.1)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_jnqo0"]
-size = Vector3(0.1, 0.16, 0.1)
+size = Vector3(0.1, 0.3979, 0.1)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_3u3ru"]
 size = Vector3(0.03, 0.03, 0.03)
@@ -176,406 +176,406 @@ albedo_color = Color(0.33333334, 0.83137256, 0.93333334, 1)
 material = SubResource("StandardMaterial3D_dwsfr")
 size = Vector3(1, 0.006, 0.025)
 
-[node name="SplitJob" type="Node3D" unique_id=1712575190]
+[node name="SplitJob" type="Node3D" unique_id=579431982]
 script = ExtResource("1_mq30m")
 job_host = "router"
 mission_id = "cloud_parallel.split_job"
 
-[node name="Room" type="Node3D" parent="." unique_id=1277152672 instance=ExtResource("2_slkey")]
+[node name="Room" type="Node3D" parent="." unique_id=1016338238 instance=ExtResource("2_slkey")]
 script = ExtResource("3_53cop")
 focus = Vector3(0, 0.98, -0.2)
 
-[node name="CloudSpace" type="Node3D" parent="." unique_id=110096068 instance=ExtResource("4_wb8a6")]
+[node name="CloudSpace" type="Node3D" parent="." unique_id=1918569981 instance=ExtResource("4_wb8a6")]
 script = ExtResource("5_2h5a2")
 
-[node name="InfoPanel" type="Node3D" parent="." unique_id=1297733791]
+[node name="InfoPanel" type="Node3D" parent="." unique_id=419459826]
 transform = Transform3D(1, 0, 0, 0, 0.9396926, 0.34202012, 0, -0.34202012, 0.9396926, 0, 1.25, -0.5)
 script = ExtResource("6_bp7c3")
 size = Vector2(0.62, 0.34)
 
-[node name="Router" type="StaticBody3D" parent="." unique_id=868356817 instance=ExtResource("7_yswy3")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.45, 0.9, -0.15)
+[node name="Router" type="StaticBody3D" parent="." unique_id=531165016 instance=ExtResource("7_yswy3")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, -0.08)
 script = ExtResource("8_reeev")
 device_id = "router"
 kind = "router"
 display_name = "Router"
 
-[node name="Server1" type="StaticBody3D" parent="." unique_id=506033153 instance=ExtResource("7_yswy3")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.15, 0.9, -0.21)
+[node name="Server1" type="StaticBody3D" parent="." unique_id=913039218 instance=ExtResource("7_yswy3")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.32, 0.9, -0.12)
 script = ExtResource("8_reeev")
 device_id = "server_1"
 kind = "server"
 display_name = "Server 1"
 
-[node name="Job" type="Area3D" parent="Server1" unique_id=1146567118]
+[node name="Job" type="Area3D" parent="Server1" unique_id=1826090621]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2379, 0)
 script = ExtResource("9_2q4a5")
 stack_spacing = 0.034
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Server1/Job" unique_id=1858615962]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0)
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Server1/Job" unique_id=1544412239]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.03895, 0)
 shape = SubResource("BoxShape3D_ac3y2")
 
-[node name="SnapPoint" type="Marker3D" parent="Server1/Job" unique_id=1698394745]
+[node name="SnapPoint" type="Marker3D" parent="Server1/Job" unique_id=228642199]
 transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0, 0.002, 0)
 
-[node name="Server2" type="StaticBody3D" parent="." unique_id=1482931795 instance=ExtResource("7_yswy3")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.12, 0.9, -0.11)
+[node name="Server2" type="StaticBody3D" parent="." unique_id=466073353 instance=ExtResource("7_yswy3")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.18, 0.9, -0.34)
 script = ExtResource("8_reeev")
 device_id = "server_2"
 kind = "server"
 display_name = "Server 2"
 
-[node name="Job" type="Area3D" parent="Server2" unique_id=1097295175]
+[node name="Job" type="Area3D" parent="Server2" unique_id=1858824465]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2379, 0)
 script = ExtResource("9_2q4a5")
 stack_spacing = 0.034
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Server2/Job" unique_id=447358743]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0)
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Server2/Job" unique_id=185592169]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.03895, 0)
 shape = SubResource("BoxShape3D_2ce8s")
 
-[node name="SnapPoint" type="Marker3D" parent="Server2/Job" unique_id=272852079]
+[node name="SnapPoint" type="Marker3D" parent="Server2/Job" unique_id=1711835009]
 transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0, 0.002, 0)
 
-[node name="Server3" type="StaticBody3D" parent="." unique_id=2049447368 instance=ExtResource("7_yswy3")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.38, 0.9, -0.03)
+[node name="Server3" type="StaticBody3D" parent="." unique_id=604166287 instance=ExtResource("7_yswy3")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.36, 0.9, 0)
 script = ExtResource("8_reeev")
 device_id = "server_3"
 kind = "server"
 display_name = "Server 3"
 
-[node name="Job" type="Area3D" parent="Server3" unique_id=282822101]
+[node name="Job" type="Area3D" parent="Server3" unique_id=32154306]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2379, 0)
 script = ExtResource("9_2q4a5")
 stack_spacing = 0.034
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Server3/Job" unique_id=882705281]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0)
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Server3/Job" unique_id=595330048]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.03895, 0)
 shape = SubResource("BoxShape3D_rlexh")
 
-[node name="SnapPoint" type="Marker3D" parent="Server3/Job" unique_id=688217787]
+[node name="SnapPoint" type="Marker3D" parent="Server3/Job" unique_id=1252190765]
 transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0, 0.002, 0)
 
-[node name="Server4" type="StaticBody3D" parent="." unique_id=1242336205 instance=ExtResource("7_yswy3")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.2, 0.9, 0.11)
+[node name="Server4" type="StaticBody3D" parent="." unique_id=1889647342 instance=ExtResource("7_yswy3")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.24, 0.9, 0.14)
 script = ExtResource("8_reeev")
 device_id = "server_4"
 kind = "server"
 display_name = "Server 4"
 
-[node name="Job" type="Area3D" parent="Server4" unique_id=1301064288]
+[node name="Job" type="Area3D" parent="Server4" unique_id=1570409079]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2379, 0)
 script = ExtResource("9_2q4a5")
 stack_spacing = 0.034
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Server4/Job" unique_id=2064806222]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0)
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Server4/Job" unique_id=1488900691]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.03895, 0)
 shape = SubResource("BoxShape3D_jnqo0")
 
-[node name="SnapPoint" type="Marker3D" parent="Server4/Job" unique_id=1815361110]
+[node name="SnapPoint" type="Marker3D" parent="Server4/Job" unique_id=1923080670]
 transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0, 0.002, 0)
 
-[node name="Link1" type="Node3D" parent="." unique_id=1325004374 instance=ExtResource("10_hydwd")]
+[node name="Link1" type="Node3D" parent="." unique_id=1497713113 instance=ExtResource("10_hydwd")]
 script = ExtResource("11_6ibhe")
-end_a_position = Vector3(-0.4071, 1.017, -0.15)
-end_b_position = Vector3(-0.1929, 1.017, -0.21)
-start_ports = Array[NodePath]([NodePath("../Router/Port1"), NodePath("../Server1/Port2")])
+end_a_position = Vector3(-0.0429, 1.017, -0.08)
+end_b_position = Vector3(-0.2771, 1.017, -0.12)
+start_ports = Array[NodePath]([NodePath("../Router/Port2"), NodePath("../Server1/Port1")])
 wire_lift = 0.0
 
-[node name="Link2" type="Node3D" parent="." unique_id=1209293673 instance=ExtResource("10_hydwd")]
+[node name="Link2" type="Node3D" parent="." unique_id=2018406496 instance=ExtResource("10_hydwd")]
 script = ExtResource("11_6ibhe")
-end_a_position = Vector3(-0.45, 1.017, -0.1929)
-end_b_position = Vector3(0.12, 1.017, -0.1529)
-start_ports = Array[NodePath]([NodePath("../Router/Port4"), NodePath("../Server2/Port4")])
+end_a_position = Vector3(0, 1.017, -0.122899994)
+end_b_position = Vector3(0.18, 1.017, -0.2971)
+start_ports = Array[NodePath]([NodePath("../Router/Port4"), NodePath("../Server2/Port3")])
 wire_lift = 0.0
 
-[node name="Link3" type="Node3D" parent="." unique_id=902907723 instance=ExtResource("10_hydwd")]
+[node name="Link3" type="Node3D" parent="." unique_id=1820540939 instance=ExtResource("10_hydwd")]
 script = ExtResource("11_6ibhe")
-end_a_position = Vector3(0.1629, 1.017, -0.11)
-end_b_position = Vector3(0.3371, 1.017, -0.03)
-start_ports = Array[NodePath]([NodePath("../Server2/Port1"), NodePath("../Server3/Port2")])
+end_a_position = Vector3(0.0429, 1.017, -0.08)
+end_b_position = Vector3(0.31710002, 1.017, 0)
+start_ports = Array[NodePath]([NodePath("../Router/Port1"), NodePath("../Server3/Port2")])
 wire_lift = 0.0
 
-[node name="SpareLink" type="Node3D" parent="." unique_id=1536757097 instance=ExtResource("10_hydwd")]
+[node name="SpareLink" type="Node3D" parent="." unique_id=1956444306 instance=ExtResource("10_hydwd")]
 script = ExtResource("11_6ibhe")
-end_a_position = Vector3(-0.5, 0.91599995, 0.19)
-end_b_position = Vector3(-0.38, 0.91599995, 0.19)
+end_a_position = Vector3(-0.5, 0.91599995, 0.24)
+end_b_position = Vector3(-0.38, 0.91599995, 0.24)
 wire_lift = 0.0
 
-[node name="Jobs" type="Node3D" parent="." unique_id=390448761]
+[node name="Jobs" type="Node3D" parent="." unique_id=935036645]
 
-[node name="Job1" type="RigidBody3D" parent="Jobs" unique_id=1805880910]
+[node name="Job1" type="RigidBody3D" parent="Jobs" unique_id=318128947]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0.9, 0.18)
 script = ExtResource("12_gc4k2")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job1" unique_id=10356020]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job1" unique_id=1129366934]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 shape = SubResource("BoxShape3D_3u3ru")
 
-[node name="Mesh" type="Node3D" parent="Jobs/Job1" unique_id=2055711222]
+[node name="Mesh" type="Node3D" parent="Jobs/Job1" unique_id=1573040197]
 
-[node name="Block" type="MeshInstance3D" parent="Jobs/Job1/Mesh" unique_id=1214003092]
+[node name="Block" type="MeshInstance3D" parent="Jobs/Job1/Mesh" unique_id=217949047]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
 mesh = SubResource("BoxMesh_eywww")
 
-[node name="Number" type="Label3D" parent="Jobs/Job1" unique_id=1580970471]
+[node name="Number" type="Label3D" parent="Jobs/Job1" unique_id=1541732652]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.0295, 0)
 pixel_size = 0.0003
 text = "1"
 font_size = 44
 outline_size = 8
 
-[node name="Job2" type="RigidBody3D" parent="Jobs" unique_id=1245437090]
+[node name="Job2" type="RigidBody3D" parent="Jobs" unique_id=729363978]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 0.9, 0.18)
 script = ExtResource("12_gc4k2")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job2" unique_id=622925886]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job2" unique_id=1997883386]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 shape = SubResource("BoxShape3D_5cyfx")
 
-[node name="Mesh" type="Node3D" parent="Jobs/Job2" unique_id=732053377]
+[node name="Mesh" type="Node3D" parent="Jobs/Job2" unique_id=372446371]
 
-[node name="Block" type="MeshInstance3D" parent="Jobs/Job2/Mesh" unique_id=847330128]
+[node name="Block" type="MeshInstance3D" parent="Jobs/Job2/Mesh" unique_id=884598106]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
 mesh = SubResource("BoxMesh_nm5wr")
 
-[node name="Number" type="Label3D" parent="Jobs/Job2" unique_id=1395192263]
+[node name="Number" type="Label3D" parent="Jobs/Job2" unique_id=375803450]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.0295, 0)
 pixel_size = 0.0003
 text = "2"
 font_size = 44
 outline_size = 8
 
-[node name="Job3" type="RigidBody3D" parent="Jobs" unique_id=66628149]
+[node name="Job3" type="RigidBody3D" parent="Jobs" unique_id=357524650]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, 0.9, 0.18)
 script = ExtResource("12_gc4k2")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job3" unique_id=286765466]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job3" unique_id=318293384]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 shape = SubResource("BoxShape3D_h8otm")
 
-[node name="Mesh" type="Node3D" parent="Jobs/Job3" unique_id=209912735]
+[node name="Mesh" type="Node3D" parent="Jobs/Job3" unique_id=1158495407]
 
-[node name="Block" type="MeshInstance3D" parent="Jobs/Job3/Mesh" unique_id=1774527755]
+[node name="Block" type="MeshInstance3D" parent="Jobs/Job3/Mesh" unique_id=1493745705]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
 mesh = SubResource("BoxMesh_fccho")
 
-[node name="Number" type="Label3D" parent="Jobs/Job3" unique_id=545101816]
+[node name="Number" type="Label3D" parent="Jobs/Job3" unique_id=54461465]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.0295, 0)
 pixel_size = 0.0003
 text = "3"
 font_size = 44
 outline_size = 8
 
-[node name="Job4" type="RigidBody3D" parent="Jobs" unique_id=830129092]
+[node name="Job4" type="RigidBody3D" parent="Jobs" unique_id=1881868246]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.25, 0.9, 0.18)
 script = ExtResource("12_gc4k2")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job4" unique_id=1149089623]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job4" unique_id=1903410167]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 shape = SubResource("BoxShape3D_kfhnx")
 
-[node name="Mesh" type="Node3D" parent="Jobs/Job4" unique_id=1170255818]
+[node name="Mesh" type="Node3D" parent="Jobs/Job4" unique_id=1229540172]
 
-[node name="Block" type="MeshInstance3D" parent="Jobs/Job4/Mesh" unique_id=844456210]
+[node name="Block" type="MeshInstance3D" parent="Jobs/Job4/Mesh" unique_id=1056180276]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
 mesh = SubResource("BoxMesh_xa33f")
 
-[node name="Number" type="Label3D" parent="Jobs/Job4" unique_id=836360216]
+[node name="Number" type="Label3D" parent="Jobs/Job4" unique_id=616384430]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.0295, 0)
 pixel_size = 0.0003
 text = "4"
 font_size = 44
 outline_size = 8
 
-[node name="Job5" type="RigidBody3D" parent="Jobs" unique_id=442037739]
+[node name="Job5" type="RigidBody3D" parent="Jobs" unique_id=1680851153]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, 0.9, 0.18)
 script = ExtResource("12_gc4k2")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job5" unique_id=916453890]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job5" unique_id=1166015984]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 shape = SubResource("BoxShape3D_sucml")
 
-[node name="Mesh" type="Node3D" parent="Jobs/Job5" unique_id=703169062]
+[node name="Mesh" type="Node3D" parent="Jobs/Job5" unique_id=300938709]
 
-[node name="Block" type="MeshInstance3D" parent="Jobs/Job5/Mesh" unique_id=1652503405]
+[node name="Block" type="MeshInstance3D" parent="Jobs/Job5/Mesh" unique_id=1709522606]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
 mesh = SubResource("BoxMesh_fpq31")
 
-[node name="Number" type="Label3D" parent="Jobs/Job5" unique_id=1049072671]
+[node name="Number" type="Label3D" parent="Jobs/Job5" unique_id=577562798]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.0295, 0)
 pixel_size = 0.0003
 text = "5"
 font_size = 44
 outline_size = 8
 
-[node name="Job6" type="RigidBody3D" parent="Jobs" unique_id=1694040533]
+[node name="Job6" type="RigidBody3D" parent="Jobs" unique_id=1830808699]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35, 0.9, 0.18)
 script = ExtResource("12_gc4k2")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job6" unique_id=640765219]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job6" unique_id=1076516513]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 shape = SubResource("BoxShape3D_7q1kh")
 
-[node name="Mesh" type="Node3D" parent="Jobs/Job6" unique_id=687595220]
+[node name="Mesh" type="Node3D" parent="Jobs/Job6" unique_id=5255618]
 
-[node name="Block" type="MeshInstance3D" parent="Jobs/Job6/Mesh" unique_id=1122373963]
+[node name="Block" type="MeshInstance3D" parent="Jobs/Job6/Mesh" unique_id=1379114490]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
 mesh = SubResource("BoxMesh_72h2i")
 
-[node name="Number" type="Label3D" parent="Jobs/Job6" unique_id=280703401]
+[node name="Number" type="Label3D" parent="Jobs/Job6" unique_id=497286619]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.0295, 0)
 pixel_size = 0.0003
 text = "6"
 font_size = 44
 outline_size = 8
 
-[node name="Job7" type="RigidBody3D" parent="Jobs" unique_id=1937529110]
+[node name="Job7" type="RigidBody3D" parent="Jobs" unique_id=907646888]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0.9, 0.24)
 script = ExtResource("12_gc4k2")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job7" unique_id=420890473]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job7" unique_id=1823641351]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 shape = SubResource("BoxShape3D_bxykd")
 
-[node name="Mesh" type="Node3D" parent="Jobs/Job7" unique_id=1559966972]
+[node name="Mesh" type="Node3D" parent="Jobs/Job7" unique_id=160661549]
 
-[node name="Block" type="MeshInstance3D" parent="Jobs/Job7/Mesh" unique_id=636246253]
+[node name="Block" type="MeshInstance3D" parent="Jobs/Job7/Mesh" unique_id=1786421631]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
 mesh = SubResource("BoxMesh_2sm4h")
 
-[node name="Number" type="Label3D" parent="Jobs/Job7" unique_id=823446922]
+[node name="Number" type="Label3D" parent="Jobs/Job7" unique_id=1276245951]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.0295, 0)
 pixel_size = 0.0003
 text = "7"
 font_size = 44
 outline_size = 8
 
-[node name="Job8" type="RigidBody3D" parent="Jobs" unique_id=580344147]
+[node name="Job8" type="RigidBody3D" parent="Jobs" unique_id=1092611614]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 0.9, 0.24)
 script = ExtResource("12_gc4k2")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job8" unique_id=1502513673]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job8" unique_id=1799405998]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 shape = SubResource("BoxShape3D_qfyyc")
 
-[node name="Mesh" type="Node3D" parent="Jobs/Job8" unique_id=1601987374]
+[node name="Mesh" type="Node3D" parent="Jobs/Job8" unique_id=1995374703]
 
-[node name="Block" type="MeshInstance3D" parent="Jobs/Job8/Mesh" unique_id=175481410]
+[node name="Block" type="MeshInstance3D" parent="Jobs/Job8/Mesh" unique_id=1208124144]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
 mesh = SubResource("BoxMesh_4cbaj")
 
-[node name="Number" type="Label3D" parent="Jobs/Job8" unique_id=1864463574]
+[node name="Number" type="Label3D" parent="Jobs/Job8" unique_id=100974540]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.0295, 0)
 pixel_size = 0.0003
 text = "8"
 font_size = 44
 outline_size = 8
 
-[node name="Job9" type="RigidBody3D" parent="Jobs" unique_id=1791319510]
+[node name="Job9" type="RigidBody3D" parent="Jobs" unique_id=1398135860]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, 0.9, 0.24)
 script = ExtResource("12_gc4k2")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job9" unique_id=1943343909]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job9" unique_id=1570176275]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 shape = SubResource("BoxShape3D_2ev7n")
 
-[node name="Mesh" type="Node3D" parent="Jobs/Job9" unique_id=145037634]
+[node name="Mesh" type="Node3D" parent="Jobs/Job9" unique_id=817518931]
 
-[node name="Block" type="MeshInstance3D" parent="Jobs/Job9/Mesh" unique_id=1348471337]
+[node name="Block" type="MeshInstance3D" parent="Jobs/Job9/Mesh" unique_id=1256047908]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
 mesh = SubResource("BoxMesh_4lvxw")
 
-[node name="Number" type="Label3D" parent="Jobs/Job9" unique_id=843611178]
+[node name="Number" type="Label3D" parent="Jobs/Job9" unique_id=847116691]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.0295, 0)
 pixel_size = 0.0003
 text = "9"
 font_size = 44
 outline_size = 8
 
-[node name="Job10" type="RigidBody3D" parent="Jobs" unique_id=1082025785]
+[node name="Job10" type="RigidBody3D" parent="Jobs" unique_id=456466475]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.25, 0.9, 0.24)
 script = ExtResource("12_gc4k2")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job10" unique_id=870225282]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job10" unique_id=1938924671]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 shape = SubResource("BoxShape3D_2dd3y")
 
-[node name="Mesh" type="Node3D" parent="Jobs/Job10" unique_id=909491704]
+[node name="Mesh" type="Node3D" parent="Jobs/Job10" unique_id=1226640559]
 
-[node name="Block" type="MeshInstance3D" parent="Jobs/Job10/Mesh" unique_id=1189617925]
+[node name="Block" type="MeshInstance3D" parent="Jobs/Job10/Mesh" unique_id=2024665026]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
 mesh = SubResource("BoxMesh_wb5fs")
 
-[node name="Number" type="Label3D" parent="Jobs/Job10" unique_id=300880048]
+[node name="Number" type="Label3D" parent="Jobs/Job10" unique_id=386984678]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.0295, 0)
 pixel_size = 0.0003
 text = "10"
 font_size = 44
 outline_size = 8
 
-[node name="Job11" type="RigidBody3D" parent="Jobs" unique_id=911588922]
+[node name="Job11" type="RigidBody3D" parent="Jobs" unique_id=2087192597]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, 0.9, 0.24)
 script = ExtResource("12_gc4k2")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job11" unique_id=947298866]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job11" unique_id=335998875]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 shape = SubResource("BoxShape3D_5pywr")
 
-[node name="Mesh" type="Node3D" parent="Jobs/Job11" unique_id=1502915621]
+[node name="Mesh" type="Node3D" parent="Jobs/Job11" unique_id=688716297]
 
-[node name="Block" type="MeshInstance3D" parent="Jobs/Job11/Mesh" unique_id=762908867]
+[node name="Block" type="MeshInstance3D" parent="Jobs/Job11/Mesh" unique_id=1359986778]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
 mesh = SubResource("BoxMesh_v726a")
 
-[node name="Number" type="Label3D" parent="Jobs/Job11" unique_id=1456508419]
+[node name="Number" type="Label3D" parent="Jobs/Job11" unique_id=579379013]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.0295, 0)
 pixel_size = 0.0003
 text = "11"
 font_size = 44
 outline_size = 8
 
-[node name="Job12" type="RigidBody3D" parent="Jobs" unique_id=140992457]
+[node name="Job12" type="RigidBody3D" parent="Jobs" unique_id=23439896]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35, 0.9, 0.24)
 script = ExtResource("12_gc4k2")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job12" unique_id=1464947730]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job12" unique_id=311939531]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 shape = SubResource("BoxShape3D_aceia")
 
-[node name="Mesh" type="Node3D" parent="Jobs/Job12" unique_id=380530422]
+[node name="Mesh" type="Node3D" parent="Jobs/Job12" unique_id=394672853]
 
-[node name="Block" type="MeshInstance3D" parent="Jobs/Job12/Mesh" unique_id=1455703857]
+[node name="Block" type="MeshInstance3D" parent="Jobs/Job12/Mesh" unique_id=1915445784]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
 mesh = SubResource("BoxMesh_b7jyg")
 
-[node name="Number" type="Label3D" parent="Jobs/Job12" unique_id=925083957]
+[node name="Number" type="Label3D" parent="Jobs/Job12" unique_id=1162161936]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.0295, 0)
 pixel_size = 0.0003
 text = "12"
 font_size = 44
 outline_size = 8
 
-[node name="JobBoard" type="Node3D" parent="." unique_id=1346616537]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.32, 0.9, -0.43)
+[node name="JobBoard" type="Node3D" parent="." unique_id=799333571]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.52, 0.9, -0.3)
 script = ExtResource("13_4wmae")
 bar_m_per_s = 0.018
 
-[node name="TimeBar" type="Node3D" parent="JobBoard" unique_id=485472170]
+[node name="TimeBar" type="Node3D" parent="JobBoard" unique_id=1737362676]
 transform = Transform3D(1, 0, 0, 0, 0.9659258, 0.25881904, 0, -0.25881904, 0.9659258, 0.18, 0.2, -0.02)
 script = ExtResource("6_bp7c3")
 size = Vector2(0.36, 0.17)
 body_size = 34
 
-[node name="SequentialBar" type="Node3D" parent="JobBoard" unique_id=1240637630]
+[node name="SequentialBar" type="Node3D" parent="JobBoard" unique_id=109006125]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.006, 0)
 
-[node name="Mesh" type="MeshInstance3D" parent="JobBoard/SequentialBar" unique_id=1841720864]
+[node name="Mesh" type="MeshInstance3D" parent="JobBoard/SequentialBar" unique_id=1399937805]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0, 0)
 mesh = SubResource("BoxMesh_hk2mi")
 
-[node name="SeqLabel" type="Label3D" parent="JobBoard" unique_id=870247114]
+[node name="SeqLabel" type="Label3D" parent="JobBoard" unique_id=1126049236]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, -0.005, 0.013, 0)
 pixel_size = 0.0005
 text = "One server"
@@ -583,14 +583,14 @@ font_size = 44
 outline_size = 8
 horizontal_alignment = 2
 
-[node name="ParallelBar" type="Node3D" parent="JobBoard" unique_id=905058256]
+[node name="ParallelBar" type="Node3D" parent="JobBoard" unique_id=1317416221]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.006, 0.04)
 
-[node name="Mesh" type="MeshInstance3D" parent="JobBoard/ParallelBar" unique_id=519444328]
+[node name="Mesh" type="MeshInstance3D" parent="JobBoard/ParallelBar" unique_id=14147141]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0, 0)
 mesh = SubResource("BoxMesh_lgoor")
 
-[node name="ParLabel" type="Label3D" parent="JobBoard" unique_id=1348190289]
+[node name="ParLabel" type="Label3D" parent="JobBoard" unique_id=977010905]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, -0.005, 0.013, 0.04)
 pixel_size = 0.0005
 text = "Split"
@@ -598,7 +598,7 @@ font_size = 44
 outline_size = 8
 horizontal_alignment = 2
 
-[node name="PacketFlow" type="Node3D" parent="." unique_id=445816045]
+[node name="PacketFlow" type="Node3D" parent="." unique_id=247100227]
 script = ExtResource("14_u6dpx")
 packet_scene = ExtResource("15_s2jb8")
 lift = 0.012

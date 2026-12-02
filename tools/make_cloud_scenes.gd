@@ -110,9 +110,12 @@ func _tower(node_name: String, model: PackedScene, height: float, kind: String, 
 	address.modulate = CloudStyle.CYAN
 	for port_name in PORTS:
 		var out: Vector3 = PORTS[port_name]
-		var port := _zone(device, port_name, out * PORT_OUT + Vector3(0, PORT_H, 0), Vector3(0.05, 0.05, 0.05), out * 0.004)
+		# The drop area is a thin column from the platform up to the port, so a
+		# link end carried low (the laptop's mouse carries parts just above
+		# the platform) still lands in it. It snaps up to the port itself.
+		var port := _zone(device, port_name, out * PORT_OUT + Vector3(0, PORT_H, 0), Vector3(0.035, PORT_H + 0.03, 0.035), out * 0.004)
 		port.accepts = &"link"
-		port.get_node("CollisionShape3D").position = Vector3.ZERO
+		port.get_node("CollisionShape3D").position = Vector3(0, (0.03 - PORT_H) / 2.0, 0)
 		var light := _box(port, "Light", Vector3(0.012, 0.008, 0.012), Vector3(0, 0.022, 0), CloudStyle.SLATE)
 		light.set_script(LinkLight)
 	return device
@@ -294,21 +297,27 @@ func _rebuild_route() -> Array:
 func _split_job() -> Array:
 	var root := _mission("SplitJob", "cloud_parallel.split_job")
 	root.job_host = "router"
-	_place(root, "Router", "tower", "router", "Router", Vector3(-0.45, TOP, -0.15))
-	var servers := [["Server1", "server_1", "Server 1", Vector3(-0.15, TOP, -0.21)],
-		["Server2", "server_2", "Server 2", Vector3(0.12, TOP, -0.11)],
-		["Server3", "server_3", "Server 3", Vector3(0.38, TOP, -0.03)],
-		["Server4", "server_4", "Server 4", Vector3(-0.2, TOP, 0.11)]]
+	# The router in the middle, a server on each side of it. Servers don't
+	# pass packets on, so each one needs its own link to the router.
+	_place(root, "Router", "tower", "router", "Router", Vector3(0.0, TOP, -0.08))
+	var servers := [["Server1", "server_1", "Server 1", Vector3(-0.32, TOP, -0.12)],
+		["Server2", "server_2", "Server 2", Vector3(0.18, TOP, -0.34)],
+		["Server3", "server_3", "Server 3", Vector3(0.36, TOP, 0.0)],
+		["Server4", "server_4", "Server 4", Vector3(-0.24, TOP, 0.14)]]
 	for s in servers:
 		var device := _place(root, s[0], "tower", s[1], s[2], s[3])
 		device.kind = "server"
-		var job := _zone(device, "Job", Vector3(0, 1.83 * S, 0), Vector3(0.1, 0.16, 0.1), Vector3(0, 0.002, 0))
+		# Jobs stack on the tower's top; the drop area reaches down to the
+		# platform, so a job carried low over the tower still lands.
+		var top := 1.83 * S
+		var job := _zone(device, "Job", Vector3(0, top, 0), Vector3(0.1, top + 0.16, 0.1), Vector3(0, 0.002, 0))
+		job.get_node("CollisionShape3D").position = Vector3(0, (0.16 - top) / 2.0, 0)
 		job.get_node("SnapPoint").rotation_degrees = Vector3(0, 0, 90)
 		job.stack_spacing = 0.034
-	_link_between(root, "Link1", "Router/Port1", "Server1/Port2")
-	_link_between(root, "Link2", "Router/Port4", "Server2/Port4")
-	_link_between(root, "Link3", "Server2/Port1", "Server3/Port2")
-	_spare_link(root, "SpareLink", Vector3(-0.5, TOP, 0.19), Vector3(-0.38, TOP, 0.19))
+	_link_between(root, "Link1", "Router/Port2", "Server1/Port1")
+	_link_between(root, "Link2", "Router/Port4", "Server2/Port3")
+	_link_between(root, "Link3", "Router/Port1", "Server3/Port2")
+	_spare_link(root, "SpareLink", Vector3(-0.5, TOP, 0.24), Vector3(-0.38, TOP, 0.24))
 	var jobs := Node3D.new()
 	jobs.name = "Jobs"
 	root.add_child(jobs)
@@ -322,7 +331,7 @@ func _split_job() -> Array:
 	var board := Node3D.new()
 	board.set_script(JobBoard)
 	board.name = "JobBoard"
-	board.position = Vector3(0.32, TOP, -0.43)
+	board.position = Vector3(0.52, TOP, -0.3)
 	board.bar_m_per_s = 0.018
 	root.add_child(board)
 	var time_panel := Node3D.new()

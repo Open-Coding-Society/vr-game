@@ -2,14 +2,14 @@
 
 [ext_resource type="PackedScene" path="res://models/cloud/cloud_packet.glb" id="1_adb7i"]
 
-[node name="CloudPacket" type="Node3D" unique_id=1373008457]
+[node name="CloudPacket" type="Node3D" unique_id=1569335886]
 
-[node name="Mesh" type="Node3D" parent="." unique_id=2035775915]
+[node name="Mesh" type="Node3D" parent="." unique_id=981007490]
 
 [node name="Model" type="Node3D" parent="Mesh" unique_id=1130651109 instance=ExtResource("1_adb7i")]
 transform = Transform3D(0.3, 0, 0, 0, 0.3, 0, 0, 0, 0.3, 0, -0.02, 0)
 
-[node name="Label" type="Label3D" parent="." unique_id=1365687396]
+[node name="Label" type="Label3D" parent="." unique_id=714519235]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
 pixel_size = 0.0003
 billboard = 1

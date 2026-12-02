@@ -3675,7 +3675,7 @@
           "scene": "res://scenes/cloud/split_job.tscn",
           "intro": [
             "One big job, split into 12 blocks. One server alone would take 12 seconds.",
-            "Put the blocks on top of the servers. Use at least 3: a server only gets work if it's linked to the router."
+            "Put the blocks on top of the servers. Use at least 3: a server only gets work if it has its own link to the router."
           ],
           "success": [
             "The job is done, split across the servers.",
