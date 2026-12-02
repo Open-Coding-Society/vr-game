@@ -1,0 +1,24 @@
+# cable_hdmi: HDMI cable (Type A plug both ends)
+
+- **Files:**
+  - `cable_hdmi.glb` (visual only)
+  - `cable_hdmi.blend` (source)
+  - `cable_hdmi_basecolor.png`, `cable_hdmi_normal.png`, `cable_hdmi_orm.png` (1024², ORM = occlusion / roughness / metallic)
+  - previews
+  - `src_scripts/`. Shared: `tools/build_cable.py` (the `hdmi` plug type), `tools/cable_mats.py`.
+- **Use:** parts list section 7 display cable. Act 1 "Connect the monitor, keyboard and mouse", and the first boot of Build your own PC.
+- **Scale:** real world, 1 unit = 1 m, glTF +Y up.
+- **Plugs:** HDMI Type A per the HDMI 1.4 spec.
+  - The nickel shell is 13.9 x 4.45 mm, with its two lower corners chamfered. The narrow side is the plug's local +Z in glTF, which is Blender local +Y.
+  - It has a black contact carrier with a 1.2 mm slot for the receptacle tongue.
+  - It inserts 8.8 mm, slightly shorter than about 9.5 mm, so it fits the 9 mm-deep HDMI port on `mac_mini`.
+  - Black moulded body 21 x 11 mm, about 36 mm long. Black 7 mm round jacket.
+- **Pieces and snaps:** same layout as the other cables.
+  - `cable_hdmi_end_a`, `cable_hdmi_end_b`, `cable_hdmi_wire`.
+  - `snap_end_a` / `snap_end_b`: the plug origin, which is the receptacle face plane when fully inserted. Local +Y (glTF) points out, the way the cable leaves.
+  - `snap_wire_a` / `snap_wire_b`: where the jacket leaves each plug, 35.5 mm out.
+- **Mating:**
+  - `mac_mini`'s `snap_hdmi` uses this frame. Put `snap_end_a` or `snap_end_b` on it; there's no overlap (fit-tested Dec 1).
+  - The GPU HDMI ports are 3 mm visual recesses, so snap the plug face onto the port mouth there.
+- **Default pose:** plugs upright, 400 mm apart. Real cables are 1–2 m; the game redraws the wire.
+- **Tris:** 2,604 (plugs 328 each, wire 1,948).

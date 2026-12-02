@@ -1,0 +1,22 @@
+# cable_usb_device: keyboard / mouse USB cable
+
+- **Files:**
+  - `cable_usb_device.glb` (visual only)
+  - `cable_usb_device.blend` (source)
+  - `cable_usb_device_basecolor.png`, `cable_usb_device_normal.png`, `cable_usb_device_orm.png` (1024², ORM = occlusion / roughness / metallic)
+  - previews
+  - `src_scripts/`. Shared: `tools/build_cable.py` (`usba` plug, new `stub` grommet), `tools/cable_mats.py` (new optional `END_LAYERS_B` for a different second end).
+- **Use:** parts list section 7, USB cable (keyboard and mouse). Act 1 "Connect the monitor, keyboard and mouse". The plug is its own piece with a snap, as the list asks.
+- **Scale:** real world, 1 unit = 1 m, glTF +Y up.
+- **Ends:**
+  - `end_a`: USB-A plug. Nickel shell 12.0 x 4.5 mm, 11.5 mm inserted, with a black moulded body. This is the same plug geometry as `cable_usb3`.
+  - `end_b`: black rubber strain-relief grommet. A 6 mm collar sits 3 mm into the device's cable hole, with a 8.4 mm flange and a tapered relief.
+  - Jacket: black, 3.5 mm.
+- **Pieces and snaps:** same layout as the other cables.
+  - `cable_usb_device_end_a`, `cable_usb_device_end_b`, `cable_usb_device_wire`.
+  - `snap_end_a`: the plug origin, which is the USB receptacle face when inserted. Use it on the PC / Mac mini USB snaps; for example `mac_mini`'s `snap_usb_1..4`.
+  - `snap_end_b`: the grommet origin, which is the device's cable-hole face. Put it on `mouse`'s `snap_cable`, or a keyboard's.
+  - `snap_wire_a` / `snap_wire_b`: where the jacket leaves each end.
+  - All end snaps have local +Y (glTF) as the way the cable leaves.
+- **Default pose:** 300 mm span. Real cables are about 1.8 m; the game redraws the wire.
+- **Tris:** 2,568
