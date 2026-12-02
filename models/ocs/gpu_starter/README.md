@@ -1,0 +1,43 @@
+# gpu_starter: EVGA GTX 1070 HYBRID-style graphics card (Starter tier, like the 8 cards in the classroom rig)
+
+This is generic: no EVGA or NVIDIA logos or text.
+
+- **Files:**
+  - `gpu_starter.glb` (visual only)
+  - `gpu_starter.blend` (source)
+  - `gpu_starter_basecolor.png`, `gpu_starter_normal.png`, `gpu_starter_orm.png` (1024²)
+  - previews
+  - `src_scripts/build_geo.py` and `src_scripts/build_mats.py` (shared bake tools are in `tools/`)
+- **Scale:** real world, 1 unit = 1 m.
+  - Card: 266.7 mm long, 111.15 mm tall from the finger bottom (PCIe full height), dual-slot.
+  - Bracket: 38.74 × 120.02 mm.
+  - Radiator: 120 × 154 × 27 mm core, plus a 25 mm fan.
+- **Origin / snap point:** the PCIe x16 edge connector. That's the bottom of the gold fingers, the center of the finger span (85.2 mm tab), and the PCB mid-plane. Installed pose: card upright, +Y up in glTF. The I/O bracket is at +X; the cooler faces −Z in glTF (+Y in Blender).
+- **PCIe position (verified):** the key notch is 59.05 mm from the inside of the I/O bracket (PCIe CEM R4.0, Figure 63), with the 11.65 mm short finger section on the bracket side. The bracket inner face is at glTF X = +89.05 mm; the fingers span ±42.6 mm around the origin. Fixed on 2026-11-24 (it was 34.5 mm before).
+  - The key notch is 11.65 mm from the bracket-side end of the fingers.
+- **Handedness fix (2026-11-24):** this model was mirrored across glTF Z (`tools/mirror_y.py`) together with the boards. Before the fix, the boards and GPUs were mirror images of real hardware: the cooler pointed at glTF +Z, toward the CPU on a real-layout board. Now the cooler faces glTF −Z, so on the boards it hangs toward the bottom edge, away from the CPU, as in a real PC. The `.blend` and `.glb` are mirrored. `src_scripts/build_geo.py` builds the pre-mirror version and then calls `mirror_y()`.
+- **Power:**
+  - One **8-pin PCIe** socket on the top edge, near the tail end.
+  - Empty **`snap_power`** at the socket top, at glTF (−145.65, 118.15, −5.8) mm. Its local +Y (glTF) points out of the socket, so the cable plugs in along −Y.
+- **Nodes:** `gpu_starter` (root), with each child a separate dissectible piece:
+  - `_pcb` (with capacitors), `_backplate`
+  - `_shroud`, `_fan` (blower for the VRM)
+  - `_bracket`, `_ports` (DP, DP, HDMI, DP; DVI-D with a white dust cap, as in the classroom)
+  - `_power_socket`
+  - `_tubes`, `_radiator`, `_radiator_fan`
+  - `snap_power`
+- **Tris:** 7,944.
+- **Collision:** a box `gpu_starter-col` is kept in the `.blend` only. It's two boxes:
+  - Card: X −177.65 to +100.45 mm, Y 0 to 118.2 mm, glTF Z −38.0 to +5.0 mm.
+  - Radiator: a separate box around the radiator and its fan.
+- **Material:** one material (`gpu_starter`), PBR, ORM packed, single-sided, opaque.
+  - Black shroud with a dark grey brushed panel and thin LED grille strips.
+  - Black bracket.
+  - Braided tubes.
+- **References:**
+  - Classroom rig photos (refs/).
+  - GPU-Monkey and BuildCores (267 mm, 2-slot).
+  - EVGA and TechSpot (120 mm radiator).
+  - Overclockers (about 13 in tubes on the 1080 Hybrid).
+  - PCIe full-height dimensions (111.15 mm card, 120.02 mm bracket).
+- **Credits:** all geometry and textures are original and procedural. No third-party assets, logos or trademarks.

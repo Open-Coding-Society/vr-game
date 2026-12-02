@@ -11,6 +11,7 @@ extends Node3D
 const MouseGrabber := preload("res://scripts/input/mouse_grabber.gd")
 const VRGrabber := preload("res://scripts/input/vr_grabber.gd")
 const BackButton := preload("res://scripts/ui/back_button.gd")
+const Passthrough := preload("res://scripts/passthrough.gd")
 
 ## Standing eye height for the laptop camera (meters). VR rule 2; replace with
 ## the comfortable height measured in step 0.
@@ -61,8 +62,24 @@ func _ready() -> void:
 		vr_grabber.set_physics_process(false)
 		grabber = mouse_grabber
 	apply_comfort()
+	apply_background()
 	back_button.setup(camera, [$XROrigin3D/LeftHand, $XROrigin3D/RightHand] if in_vr else [])
 	back_button.face(camera.global_position)
+
+
+## Applies the Background setting (scripts/passthrough.gd): in the headset,
+## the real room through its cameras with the walls and floor hidden, and the
+## desk and table kept. On a laptop it's always the virtual room.
+func apply_background() -> void:
+	Passthrough.use_real_room(in_vr and Passthrough.wanted(get_tree()), get_viewport(),
+		get_node_or_null("WorldEnvironment") as WorldEnvironment, virtual_room())
+
+
+## The virtual room's walls and floor, which hide over the real room. Scenes
+## built on room.gd keep them all today; any that's missing is skipped.
+func virtual_room() -> Array:
+	return ["BackWall", "LeftWall", "RightWall", "Floor"].map(func(n: String) -> Node: return get_node_or_null(n)) \
+		.filter(func(n: Node) -> bool: return n != null)
 
 
 ## Applies the Comfort setting (SaveService): seated raises the player's

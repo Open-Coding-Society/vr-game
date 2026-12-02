@@ -154,6 +154,18 @@ Where Phase 6 differs from its plan:
 - **Open World** needed no change: its panel was already built from the theme in Phase 5, so it took the new look on its own.
 - **Commits:** steps 1 to 6 are Aaditya's commits; steps 7 to 11 are one commit each, after PR #50's five fixes.
 
+## Story path map (between Phases 6 and 7)
+
+Aryan's change before Phase 7 starts: Story Mode's roadmap is a winding path of round steps instead of a grid of cards. Banners open each act, and a star closes it. The look is in `docs/MENU_STYLE.md` under "Story path". The step names the tests use didn't change (`Node_<id>` with its state, and `Play_<id>` only on done and next steps). `tests/run_menu_tests.gd` checks that the path winds, stays on the page and goes down in order; that every act has its banner and star; that a star lights when its act is done; that the page opens scrolled so the next step is in the middle; and that the step's Start pill plays it too (`Start_<id>`). A step only takes the pointer inside its circle.
+## See-through background (between Phases 6 and 7)
+
+Aryan asked for the headset to show the real room behind the game, as the Qikr heart lesson does. It's an early part of Phase 11 (#43).
+- **Settings > Background** (headset only): Real room (the default) or Virtual room. It's saved through `SaveService` as `background`.
+- **`scripts/passthrough.gd`** turns on OpenXR alpha blend only when the headset supports it. It then clears the background, keeping the room's light as it was (sky light still lights things when the sky isn't drawn). It hides the virtual room: the walls and floor in a mission, and the floor and ring in the menu. The desk and table stay.
+- **Laptop and unsupported headsets:** a laptop always keeps the virtual room, and so does a headset that can't blend.
+- **Setup:** `openxr/extensions/meta/passthrough` is on in `project.godot`, and `meta_xr_features/passthrough=2` is set in the Quest export preset.
+- **Tests:** `tests/run_menu_tests.gd` checks each room's list of virtual-room nodes, that a laptop or a headset that can't blend keeps the virtual room through the real `apply_background()`, and the scene side (clear background, walls hidden, desk kept, light unchanged, and all of it coming back). It hasn't been tried on a Quest yet: check the panels' glass over the real room, and that the table lines up with the real floor.
+
 ## Rules (from the build plan)
 
 - **Every screen is a 3D panel.** Normal screen UI doesn't show in the headset.

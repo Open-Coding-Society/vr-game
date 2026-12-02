@@ -40,6 +40,7 @@ We take the *feel* of the Quest home menus, not their assets. No Meta or Oculus 
 | Accent | `ACCENT`, `ACCENT_HOVER`, `ACCENT_PRESSED` | `#7FB2FF`, `#9AC3FF`, `#6399EA` |
 | Main button | `PRIMARY`, `PRIMARY_HOVER`, `PRIMARY_PRESSED`, `ON_PRIMARY` | `#F3F5F8`, `#FFFFFF`, `#DCE1E8`, text `#121722` |
 | Done | `DONE` | `#6FD39A` |
+| Story path | `DONE_DEEP`, `ACCENT_DEEP`, `PATH_SHADOW`, `PATH_HALO`, `PATH_AHEAD`; `PATH_STEP`, `PATH_STEP_NEXT`, `PATH_ROW`, `PATH_SWAY`, `PATH_LABEL_WIDTH`, `PATH_TRAIL_WIDTH`, `PATH_LIP` | lips `#3F9E69` and `#4F7FC4`, black at 35% under a locked step, accent at 30% round the next step, white at 26% for the trail ahead; steps 100 px (the next one 120), a row every 148 px, a swing of 150 px each way |
 | Room | `ROOM_BG`, `ROOM_FLOOR`, `ROOM_RING` | `#0E1420`, `#1A2232`, accent at 35% |
 | Type | `SIZE_DISPLAY`, `SIZE_TITLE`, `SIZE_HEADING`, `SIZE_BODY`, `SIZE_SMALL`, `SIZE_CAPTION` | 88, 60, 44, 32, 26, 22 px (the menu screen is 1000 px per meter) |
 | Spacing | `SPACE_XS` … `SPACE_XL` | 8, 12, 20, 32, 48 px |
@@ -59,6 +60,7 @@ Every text color has at least 4.5:1 contrast on what it sits on; `tests/run_menu
 | Choice (Settings) | `choice()` | a row of pills; the chosen one is the main kind |
 | Progress bar | `progress()` | none |
 | Page header | built in `menu.gd` from the helpers above | |
+| Story path step | `scripts/ui/story_path.gd` | done (green, check), next (bigger, accent, play mark, halo and a Start pill), locked (dark, lock), planned (dashed ring); done and next grow on hover |
 
 ## Speed on the Quest
 
@@ -88,3 +90,15 @@ The same pages with the Phase 6 look (`docs/phase6/after/`, made with `tools/scr
 | ![Home](phase6/after/home.png) | ![Mode picker](phase6/after/modes.png) |
 | ![Free Play](phase6/after/free_play_computer.png) | ![Story Mode](phase6/after/story.png) |
 | ![Story: IRL](phase6/after/roadmap_irl.png) | ![Settings](phase6/after/settings.png) |
+
+## Story path
+
+Story Mode's roadmap is one winding path down the page, act by act (`scripts/ui/story_path.gd`), in place of Phase 6's grid of cards:
+- Each act opens with a banner: ACT N over its name, and how much of it is done, Done, or Coming soon.
+- Each task is a round step. The trail swings left and right of the middle; it's green behind you, the accent into the next step, and dashed ahead.
+- Each act ends with a star, lit once every playable task in it is done.
+- The page opens scrolled to the next step. Every mark is drawn in code; no outside images.
+
+| | |
+|---|---|
+| ![Story: IRL path](story_path/roadmap_irl.png) | ![Story: Cloud path](story_path/roadmap_cloud.png) |

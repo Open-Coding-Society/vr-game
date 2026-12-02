@@ -71,6 +71,15 @@ const ON_PRIMARY := Color("#121722")
 const DONE := Color("#6FD39A")
 const DONE_SOFT := Color(0.435, 0.827, 0.604, 0.16)
 
+## The Story path's own shades: a step's lip under the done and next colors,
+## the shadow under a locked step, the glow round the next step, and the
+## trail still ahead (faint, so the done part reads as the way you came).
+const DONE_DEEP := Color("#3F9E69")
+const ACCENT_DEEP := Color("#4F7FC4")
+const PATH_SHADOW := Color(0, 0, 0, 0.35)
+const PATH_HALO := Color(0.498, 0.698, 1.0, 0.3)
+const PATH_AHEAD := Color(1, 1, 1, 0.26)
+
 ## The menu room behind the panels: a deep navy lobby, lighter overhead, a
 ## soft floor and a faint accent ring.
 const ROOM_BG := Color("#0E1420")
@@ -112,9 +121,18 @@ const TASK_COLUMNS := 3
 const TASK_IMAGE_HEIGHT := 170
 ## Room for two lines of body text.
 const TWO_LINES_BODY := 2 * SIZE_BODY + SPACE_SM
-const ROADMAP_COLUMNS := 4
-## The least height of a roadmap step: its number and two lines of title.
-const ROADMAP_NODE_HEIGHT := 150
+## The Story path (scripts/ui/story_path.gd): round steps on one winding
+## trail. A step's size (the next one is bigger), the room each step's row
+## takes, how far the trail swings left and right of the middle, how wide a
+## step's title may run, the trail's width, and the darker lip under a step
+## that makes it read as a button you can press.
+const PATH_STEP := 100
+const PATH_STEP_NEXT := 120
+const PATH_ROW := 148
+const PATH_SWAY := 150
+const PATH_LABEL_WIDTH := 360
+const PATH_TRAIL_WIDTH := 10.0
+const PATH_LIP := 7.0
 ## How tall a mode or chapter tile's image is.
 const CARD_IMAGE_HEIGHT := 330
 

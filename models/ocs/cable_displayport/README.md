@@ -1,0 +1,21 @@
+# cable_displayport: DisplayPort cable (full-size DP plug both ends)
+
+- **Files:**
+  - `cable_displayport.glb` (visual only)
+  - `cable_displayport.blend` (source)
+  - `cable_displayport_basecolor.png`, `cable_displayport_normal.png`, `cable_displayport_orm.png` (1024², ORM = occlusion / roughness / metallic)
+  - previews
+  - `src_scripts/`. Shared: `tools/build_cable.py` (the `dp` plug type), `tools/cable_mats.py`.
+- **Use:** parts list section 7 display cable, for the GPU-to-monitor connection. The GPUs have 3 x DP and 1 x HDMI.
+- **Scale:** real world, 1 unit = 1 m, glTF +Y up.
+- **Plugs:** full-size DisplayPort per VESA DP 1.2.
+  - The nickel shell is 16.1 x 4.76 mm, with one chamfered corner on the plug's local +Z (glTF) side.
+  - Two ramped latch hooks sit on the opposite face, and a black contact carrier has a slot for the receptacle tongue. The plug inserts 9.5 mm.
+  - Black moulded body 22 x 11 mm, about 38 mm long, with the gripped latch release button on the hook side. Black 7 mm round jacket.
+- **Pieces and snaps:** same layout as the other cables.
+  - `cable_displayport_end_a`, `cable_displayport_end_b`, `cable_displayport_wire`.
+  - `snap_end_a` / `snap_end_b`: the plug origin, which is the receptacle face plane when fully inserted. Local +Y (glTF) points out, the way the cable leaves.
+  - `snap_wire_a` / `snap_wire_b`: where the jacket leaves each plug, 37.5 mm out.
+- **Mating:** the GPU DP ports are 3 mm visual recesses, so snap the plug face onto the port mouth there. Put the chamfered side toward the chamfered corner of the port opening.
+- **Default pose:** plugs upright, 400 mm apart. Real cables are 1–2 m; the game redraws the wire.
+- **Tris:** 2,796 (plugs 424 each, wire 1,948).

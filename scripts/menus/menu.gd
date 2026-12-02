@@ -10,7 +10,9 @@ const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
 const MenuScreen3D := preload("res://scripts/ui/menu_screen_3d.gd")
 const MenuPointer := preload("res://scripts/input/menu_pointer.gd")
 const StoryMap := preload("res://scripts/menus/story_map.gd")
+const StoryPath := preload("res://scripts/ui/story_path.gd")
 const Room := preload("res://scripts/room.gd")
+const Passthrough := preload("res://scripts/passthrough.gd")
 
 ## The page on screen ("home", "login", "modes", "coming_soon", ...).
 var page := ""
@@ -38,6 +40,7 @@ func _ready() -> void:
 	apply_pointer_hand()
 	apply_look()
 	apply_comfort()
+	apply_background()
 	var manager_for_story := _manager()
 	story = StoryMap.load_from(manager_for_story.registry if manager_for_story else null)
 	for problem in story.errors:
@@ -206,6 +209,9 @@ const SETTINGS := [
 	{"key": "pointer_hand", "title": "Menu pointer", "default": "right", "headset_only": true,
 		"help": "The controller whose ray points at menus and panels in the headset.",
 		"options": [["right", "Right hand"], ["left", "Left hand"]]},
+	{"key": "background", "title": "Background", "default": "real", "headset_only": true,
+		"help": "Real room shows where you are through the headset's cameras, with the game over it.",
+		"options": [["real", "Real room"], ["virtual", "Virtual room"]]},
 	{"key": "reduce_motion", "title": "Reduce motion", "default": "off",
 		"help": "Pages open and buttons react without fading, sliding or growing.",
 		"options": [["off", "Off"], ["on", "On"]]},
@@ -271,6 +277,7 @@ func choose_setting(key: String, value: String) -> void:
 	apply_pointer_hand()
 	apply_look()
 	apply_comfort()
+	apply_background()
 	for s in SETTINGS:
 		if s.key == key:
 			for option in s.options:
@@ -285,6 +292,18 @@ func apply_comfort() -> void:
 	var saves := get_node_or_null("/root/SaveService")
 	var seated: bool = saves != null and saves.setting("comfort", "standing") == "seated"
 	$XROrigin3D.position.y = Room.SEATED_LOWER if seated else 0.0
+
+
+## Applies Background: the real room through the headset's cameras, or the
+## virtual menu room (scripts/passthrough.gd). On a laptop it's always the
+## virtual room.
+func apply_background() -> void:
+	Passthrough.use_real_room(in_vr and Passthrough.wanted(get_tree()), get_viewport(), $WorldEnvironment, virtual_room())
+
+
+## The menu room's floor and ring, which hide over the real room.
+func virtual_room() -> Array:
+	return [$Floor, $StandRing]
 
 
 ## Applies "Reduce motion" and "Reduce transparency" to the menu theme, which
@@ -420,90 +439,40 @@ func _story_page() -> Control:
 	return column
 
 
-## A chapter's roadmap: each act and its tasks, in order, colored by state.
+## A chapter's roadmap: one winding path of round steps, act by act
+## (scripts/ui/story_path.gd). Done and next steps can be played; the page
+## opens scrolled to the next step.
 func _roadmap_page(chapter_id: String) -> Control:
 	var c: Dictionary = story.chapter(chapter_id)
 	var column := _page_column("Story: " + str(c.get("title", chapter_id)), "story")
 	column.add_child(MenuTheme.label(str(c.get("subtitle", "")), MenuTheme.SIZE_BODY, MenuTheme.MUTED))
-	var states: Dictionary = story.states(chapter_id, _is_done)
 	var scroll := MenuTheme.scroll()
 	scroll.name = "Roadmap"
-	var acts := VBoxContainer.new()
-	acts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	acts.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
-	var number := 0
-	for act in c.get("acts", []):
-		if number > 0:
-			acts.add_child(_spacer(MenuTheme.SPACE_MD))
-		acts.add_child(MenuTheme.label(act.title, MenuTheme.SIZE_BODY, MenuTheme.MUTED))
-		# A grid, so the steps share the screen's width evenly and a short last
-		# row still lines up under the one above.
-		var steps := GridContainer.new()
-		steps.columns = MenuTheme.ROADMAP_COLUMNS
-		steps.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		steps.add_theme_constant_override("h_separation", MenuTheme.SPACE_MD)
-		steps.add_theme_constant_override("v_separation", MenuTheme.SPACE_MD)
-		for task in act.tasks:
-			number += 1
-			steps.add_child(_roadmap_node(chapter_id, task, states[task.id], number))
-		acts.add_child(steps)
-	scroll.add_child(acts)
+	var path: Control = StoryPath.new()
+	path.name = "Path"
+	path.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	path.build(c, story.states(chapter_id, _is_done))
+	path.step_pressed.connect(func(task: Dictionary) -> void:
+		var saves := get_node_or_null("/root/SaveService")
+		if saves:
+			saves.set_story_current(chapter_id, task.id)
+		launch_task(task.mission, "roadmap:" + chapter_id, "Story Mode"))
+	path.laid_out.connect(func() -> void: _scroll_to_middle(scroll, path.next_step), CONNECT_ONE_SHOT)
+	scroll.add_child(path)
 	column.add_child(scroll)
 	return column
 
 
-## One step on the roadmap. The next step is the accent one; done steps have
-## a green check; locked and planned steps are dimmed. Done and next steps can
-## be played. Its state is in the "state" meta (for tests).
-func _roadmap_node(chapter_id: String, task: Dictionary, state: String, number: int) -> Control:
-	var fill := MenuTheme.SURFACE
-	var border := MenuTheme.BORDER
-	var text_color := MenuTheme.TEXT
-	var tag: Control
-	match state:
-		StoryMap.DONE:
-			tag = MenuTheme.tag("✔ Done", MenuTheme.DONE_SOFT, MenuTheme.DONE)
-		StoryMap.NEXT:
-			fill = MenuTheme.ACCENT_SOFT
-			border = MenuTheme.ACCENT
-			tag = MenuTheme.link("Play")
-		StoryMap.LOCKED:
-			fill = MenuTheme.LOCKED_SURFACE
-			text_color = MenuTheme.MUTED
-			tag = MenuTheme.tag("Locked")
-		_:
-			fill = MenuTheme.LOCKED_SURFACE
-			border = MenuTheme.CLEAR
-			text_color = MenuTheme.MUTED
-			tag = MenuTheme.tag("Planned")
-	var node := PanelContainer.new()
-	node.name = "Node_" + task.id.replace(".", "_")
-	node.set_meta("state", state)
-	node.custom_minimum_size = Vector2(0, MenuTheme.ROADMAP_NODE_HEIGHT)
-	node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	node.add_theme_stylebox_override("panel", MenuTheme.box(fill, border, MenuTheme.RADIUS, MenuTheme.SPACE_MD))
-	var inside := VBoxContainer.new()
-	inside.add_theme_constant_override("separation", MenuTheme.SPACE_XS)
-	var top := HBoxContainer.new()
-	top.add_child(_nowrap(MenuTheme.label(str(number), MenuTheme.SIZE_SMALL, MenuTheme.FAINT)))
-	var push := Control.new()
-	push.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(push)
-	top.add_child(tag)
-	inside.add_child(top)
-	inside.add_child(MenuTheme.label(task.title, MenuTheme.SIZE_LABEL, text_color))
-	_ignore_mouse(inside)
-	node.add_child(inside)
-	if state == StoryMap.DONE or state == StoryMap.NEXT:
-		var layer := MenuTheme.click_layer("Play_" + task.id.replace(".", "_"))
-		layer.pressed.connect(func():
-			var saves := get_node_or_null("/root/SaveService")
-			if saves:
-				saves.set_story_current(chapter_id, task.id)
-			launch_task(task.mission, "roadmap:" + chapter_id, "Story Mode"))
-		MenuTheme.lift_on_hover(node, layer)
-		node.add_child(layer)
-	return node
+## Scrolls so `target` sits in the middle of `scroll` (once the scroll knows
+## its content's new height).
+func _scroll_to_middle(scroll: ScrollContainer, target: Control) -> void:
+	if target == null:
+		return
+	await get_tree().process_frame
+	if not is_instance_valid(scroll) or not is_instance_valid(target):
+		return
+	var middle := target.position.y + target.size.y / 2.0
+	scroll.scroll_vertical = int(maxf(0.0, middle - scroll.size.y / 2.0))
 
 
 func _is_done(task_id: String) -> bool:

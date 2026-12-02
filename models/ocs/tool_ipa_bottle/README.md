@@ -1,0 +1,23 @@
+# tool_ipa_bottle: isopropyl alcohol bottle (16 fl oz)
+
+- **Files:**
+  - `tool_ipa_bottle.glb` (visual only)
+  - `tool_ipa_bottle.blend` (source)
+  - `tool_ipa_bottle_basecolor.png`, `tool_ipa_bottle_normal.png`, `tool_ipa_bottle_orm.png` (1024², ORM = occlusion / roughness / metallic)
+  - previews
+  - `src_scripts/`. Shared: `tools/geo_helpers.py`, `tools/simple_mats.py`.
+- **Use:** parts list section 7, "Isopropyl bottle". Act 2 "Reseat the cooler": wet the cloth, then wipe off the old paste.
+- **Build:** a generic 99 % IPA bottle, 16 fl oz (473 ml), in white HDPE.
+  - 68 mm across, 192 mm tall with the flip-top cap closed.
+  - One plain blue label band, with no text or logos. The game can add a "99% IPA" label decal if needed.
+- **Scale:** real world, 1 unit = 1 m, glTF +Y up.
+- **Origin:** the centre of the bottom.
+- **Pieces:**
+  - `tool_ipa_bottle_bottle`
+  - `tool_ipa_bottle_cap`: the cap base and spout.
+  - `tool_ipa_bottle_lid`: the flip lid, with a thumb tab at the front.
+- **Snap empties** (glTF mm):
+  - `snap_grip` (0, 80, 0): bottle middle, the grab point.
+  - `snap_spout` (0, 183, 0): spout tip. Local +Y is the pour direction; tip the bottle so it points at the cloth.
+  - `snap_lid_hinge` (0, 176.2, −17): lid hinge at the back. Rotate the lid about local X (about 110°) to open it.
+- **Tris:** 1,216

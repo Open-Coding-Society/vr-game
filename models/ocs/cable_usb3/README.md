@@ -1,0 +1,23 @@
+# cable_usb3: blue USB 3.0 A-to-A cable from a PCIe riser kit
+
+- **Files:**
+  - `cable_usb3.glb` (visual only)
+  - `cable_usb3.blend` (source)
+  - `cable_usb3_basecolor.png`, `cable_usb3_normal.png`, `cable_usb3_orm.png` (1024², ORM = occlusion / roughness / metallic)
+  - previews
+  - `src_scripts/`. Shared: `tools/build_cable.py` (new `usba` plug type), `tools/cable_mats.py`.
+- **What it is:** the cable that links `pcie_riser`'s x1 adapter card to its riser board. It carries the x1 PCIe lane over USB 3 wiring, so it is not a USB device cable. The real one is 60 cm; the game redraws the wire.
+- **Scale:** real world, 1 unit = 1 m, glTF +Y up.
+  - Standard-A plugs per the USB 3.2 spec: shell 12.0 x 4.5 mm, 11.5 mm inserted.
+  - Moulded body 16 x 8 mm, about 37 mm long overall. Blue jacket 5 mm.
+- **Plug detail:**
+  - Nickel shell with the two latch windows.
+  - Blue USB 3 insert in the shell's +Y half.
+  - 4 USB 2 pads (2.5 mm pitch) and 5 SuperSpeed contacts on the insert's −Y face.
+- **Pieces and snaps:** same layout as the other cables.
+  - `cable_usb3_end_a`, `cable_usb3_end_b`, `cable_usb3_wire`.
+  - `snap_end_a` / `snap_end_b`: the plug origin, which is the receptacle face plane when fully inserted. Local +Y (glTF) is the way the cable leaves; the insert is on the plug's local +Z (glTF), which is Blender local +Y.
+  - `snap_wire_a` / `snap_wire_b`: where the jacket leaves each plug, along the wire.
+- **Mating:** `pcie_riser`'s `snap_usb_board` and `snap_usb_adapter` use the same frame. Put the cable's `snap_end_a` / `snap_end_b` exactly on them; either end fits either port.
+- **Default pose:** plugs upright, 300 mm apart.
+- **Tris:** 2,748 (plugs 400 each, wire 1,948).

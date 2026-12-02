@@ -1,0 +1,23 @@
+# cable_12v2x6: 12V-2x6 (16-pin) GPU power cable
+
+- **Files:**
+  - `cable_12v2x6.glb` (visual only)
+  - `cable_12v2x6.blend` (source)
+  - `cable_12v2x6_basecolor.png`, `cable_12v2x6_normal.png`, `cable_12v2x6_orm.png` (1024², ORM = occlusion / roughness / metallic)
+  - previews
+  - `src_scripts/`. Shared: `tools/build_cable.py` (the `v12x6` plug type), `tools/cable_mats.py`.
+- **Use:** parts list section 7. It powers `gpu_high` (RTX 5090), and `psu_high` if it's an ATX 3.1 unit. Both ends have the same 16-pin plug, like a native ATX 3.1 PSU cable.
+  - Open question for Aryan: `psu_high` (HCP-1300) has no 12V-2x6 socket.
+- **Scale:** real world, 1 unit = 1 m, glTF +Y up.
+- **Plug:** built to mate with `gpu_high`'s 12V-2x6 header.
+  - Black nylon housing 20.8 x 7.8 x 14 mm over the 2 x 6 power pins (3.0 mm pitch), with 12 recessed terminal windows on top.
+  - A sense-pin hood on the side opposite the latch.
+  - A latch arm with a press tab on the 12 V row side. In `gpu_high`'s exported mesh the latch catch is solid down to the header base, so the arm rests on the catch face; the tab sticks out only 0.5 mm to clear the shroud opening.
+  - Wires: 12 x 16 AWG (2.0 mm) black, in two rows. The thin sense wires aren't modelled.
+- **Pieces and snaps:** same layout as the other cables.
+  - `cable_12v2x6_end_a`, `cable_12v2x6_end_b`, `cable_12v2x6_wire`.
+  - `snap_end_a` / `snap_end_b`: the plug origin, which is the header's mating face. Local +Y (glTF) is the way the wires leave; local −Z (glTF) is the 12 V row / latch side.
+  - `snap_wire_a` / `snap_wire_b`: where the wires leave the plug.
+- **Mating:** put `snap_end_a` or `snap_end_b` on `gpu_high`'s `snap_power`. The connector is tilted 30° toward the tail, and the snap carries that tilt. Fit-tested Dec 1: no overlap with the socket or the shroud.
+- **Default pose:** plugs upright, 300 mm apart.
+- **Tris:** 3,248 (plugs 312 each, wire 2,624).
