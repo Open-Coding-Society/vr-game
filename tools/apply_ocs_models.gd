@@ -43,7 +43,30 @@ const SKINS := [
 	{"scene": "res://scenes/tools/screwdriver.tscn", "model": "tool_screwdriver", "hide": ["Mesh"]},
 	{"scene": "res://scenes/tools/thermal_paste.tscn", "model": "tool_paste_syringe", "hide": ["Mesh"]},
 	{"scene": "res://scenes/tools/wrist_strap.tscn", "model": "tool_wrist_strap", "hide": ["Mesh"]},
+	# Props built into a mission ("node" is where the model goes; "hide" is
+	# looked up under it).
+	{"scene": "res://scenes/setup_pc/power_on.tscn", "node": "Wall", "model": "power_strip", "hide": ["Strip", "Socket1", "Socket2"]},
+	{"scene": "res://scenes/setup_pc/go_online.tscn", "node": "Wall", "model": "power_strip", "hide": ["Strip", "Socket1", "Socket2"]},
+	{"scene": "res://scenes/build_computer/cooler_paste.tscn", "node": "Cooler/Mesh", "model": "cooler_starter", "hide": ["Heatsink", "Fan", "Hub"], "turn": Vector3.ZERO},
+	{"scene": "res://scenes/build_pc/build_your_own.tscn", "node": "Boards/Starter", "model": "board_starter", "hide": ["Mesh", "Detail"]},
+	{"scene": "res://scenes/build_pc/build_your_own.tscn", "node": "Boards/Mid", "model": "board_mid", "hide": ["Mesh", "Detail"]},
+	{"scene": "res://scenes/build_pc/build_your_own.tscn", "node": "Boards/High", "model": "board_high", "hide": ["Mesh", "Detail"]},
 ]
+
+## The parts shelf in Build your own: the parts in each of its three tiers
+## (each tier's "Board" is the shelf's plank, not a motherboard).
+const SHELF_TIERS := {"Starter": "starter", "Mid": "mid", "High": "high"}
+const SHELF_PARTS := {"Cpu": "cpu", "Ram": "ram", "Storage": "storage", "Gpu": "gpu", "Psu": "psu"}
+
+
+static func _all_skins() -> Array:
+	var skins := SKINS.duplicate()
+	for tier in SHELF_TIERS:
+		var level: String = SHELF_TIERS[tier]
+		for part in SHELF_PARTS:
+			skins.append({"scene": "res://scenes/build_pc/parts_shelf.tscn", "node": "%s/%s" % [tier, part],
+				"model": "%s_%s" % [SHELF_PARTS[part], level], "hide": ["Mesh"]})
+	return skins
 
 ## The turns tried when a skin doesn't give one: each axis of the model laid
 ## along each axis of the old space (yaw kept facing the player first).
@@ -55,24 +78,108 @@ const TURNS := [
 
 func _initialize() -> void:
 	var only := OS.get_cmdline_user_args()
-	for skin in SKINS:
+	# Skins of one scene are applied together and the scene is saved once.
+	var by_scene := {}
+	for skin in _all_skins():
 		if only.is_empty() or skin.model in only or str(skin.scene).get_file().get_basename() in only:
-			_apply(skin)
+			if not by_scene.has(skin.scene):
+				by_scene[skin.scene] = []
+			by_scene[skin.scene].append(skin)
+	for scene in by_scene:
+		var root: Node3D = (load(scene) as PackedScene).instantiate()
+		var placed := []
+		for skin in by_scene[scene]:
+			var done = _apply(skin, root)
+			if done != null:
+				placed.append(done)
+		var err := OK
+		if by_scene[scene][0].has("node"):
+			# A mission scene: only the new lines are written into its file, so
+			# nothing else in it (overrides of the room, cables...) changes.
+			err = _patch(scene, placed)
+		else:
+			var out := PackedScene.new()
+			err = out.pack(root)
+			if err == OK:
+				err = ResourceSaver.save(out, scene)
+		print("%s  %s" % [scene.get_file(), "saved" if err == OK else "ERROR %d" % err])
+		root.free()
 	quit()
 
 
-func _apply(skin: Dictionary) -> void:
-	var packed: PackedScene = load(skin.scene)
-	var root: Node3D = packed.instantiate()
-	var old := root.get_node_or_null("OcsModel")
+## Writes `placed` (from _apply) into the scene's text: the model as a new node
+## under its holder, and "visible = false" on each old mesh.
+func _patch(scene: String, placed: Array) -> int:
+	var lines := FileAccess.get_file_as_string(scene).split("\n")
+	var out: PackedStringArray = []
+	# Drop OcsModel nodes and ocs ext_resources an earlier run added.
+	var skipping := false
+	for line in lines:
+		if line.begins_with("["):
+			skipping = line.begins_with("[node name=\"OcsModel\"")
+			if line.begins_with("[ext_resource") and line.contains("id=\"ocs_"):
+				continue
+		if not skipping:
+			out.append(line)
+	while out.size() > 0 and out[out.size() - 1].strip_edges() == "":
+		out.remove_at(out.size() - 1)
+	# The model files, after the last ext_resource.
+	var last_ext := 0
+	for i in out.size():
+		if out[i].begins_with("[ext_resource"):
+			last_ext = i
+	var models := {}
+	for p in placed:
+		models[p.model] = true
+	var at := last_ext + 1
+	for model in models:
+		out.insert(at, "[ext_resource type=\"PackedScene\" path=\"res://models/ocs/%s/%s.glb\" id=\"ocs_%s\"]" % [model, model, model])
+		at += 1
+	# Hide the old meshes.
+	for p in placed:
+		for h in p.hidden:
+			var head := "[node name=\"%s\" " % h.name
+			var parent := "parent=\"%s\"" % h.parent
+			var found := false
+			for i in out.size():
+				if out[i].begins_with(head) and out[i].contains(parent):
+					found = true
+					var j := i + 1
+					while j < out.size() and not out[j].begins_with("[") and out[j].strip_edges() != "":
+						if out[j].begins_with("visible = "):
+							out.remove_at(j)
+							continue
+						j += 1
+					out.insert(i + 1, "visible = false")
+					break
+			if not found:
+				push_error("%s: no node %s under %s in the file" % [scene, h.name, h.parent])
+				return ERR_DOES_NOT_EXIST
+	# The models.
+	for p in placed:
+		out.append("")
+		out.append("[node name=\"OcsModel\" parent=\"%s\" instance=ExtResource(\"ocs_%s\")]" % [p.holder, p.model])
+		out.append("transform = " + var_to_str(p.transform))
+	out.append("")
+	var f := FileAccess.open(scene, FileAccess.WRITE)
+	if f == null:
+		return FileAccess.get_open_error()
+	f.store_string("\n".join(out))
+	return OK
+
+
+## Puts the model in `root` and returns what was placed, or null.
+func _apply(skin: Dictionary, root: Node3D):
+	var holder: Node3D = root.get_node(skin.get("node", ".")) as Node3D
+	var old := holder.get_node_or_null("OcsModel")
 	if old:
-		root.remove_child(old)
+		holder.remove_child(old)
 		old.free()
 	var hidden: Array[Node3D] = []
 	for node_name in skin.hide:
-		var node := root.find_child(node_name, false, false) as Node3D
+		var node := holder.find_child(node_name, false, false) as Node3D
 		if node == null:
-			node = root.find_child(node_name, true, false) as Node3D
+			node = holder.find_child(node_name, true, false) as Node3D
 		if node == null:
 			push_error("%s: no node %s to hide" % [skin.scene, node_name])
 			continue
@@ -81,13 +188,12 @@ func _apply(skin: Dictionary) -> void:
 	var space := AABB()
 	var first := true
 	for node in hidden:
-		for box in _boxes(node, root):
+		for box in _boxes(node, holder):
 			space = box if first else space.merge(box)
 			first = false
 	if first:
 		push_error("%s: nothing to measure" % skin.scene)
-		root.free()
-		return
+		return null
 	var model: Node3D = load("res://models/ocs/%s/%s.glb" % [skin.model, skin.model]).instantiate()
 	model.name = "OcsModel"
 	var turn: Vector3 = skin.get("turn", _best_turn(model, space.size))
@@ -100,16 +206,15 @@ func _apply(skin: Dictionary) -> void:
 	var at := Vector3(space.get_center().x - fitted.get_center().x, space.position.y - fitted.position.y,
 		space.get_center().z - fitted.get_center().z)
 	model.transform = Transform3D(basis, at)
-	root.add_child(model)
+	holder.add_child(model)
 	model.owner = root
 	for node in hidden:
 		node.visible = false
-	var out := PackedScene.new()
-	var err := out.pack(root)
-	if err == OK:
-		err = ResourceSaver.save(out, skin.scene)
-	print("%s <- %s  turn %s  scale %.3f  space %s  %s" % [skin.scene.get_file(), skin.model, turn, fit, space.size, "saved" if err == OK else "ERROR %d" % err])
-	root.free()
+	print("%s %s <- %s  turn %s  scale %.3f  space %s" % [skin.scene.get_file(), skin.get("node", ""), skin.model, turn, fit, space.size])
+	var gone := []
+	for node in hidden:
+		gone.append({"name": node.name, "parent": str(root.get_path_to(node.get_parent()))})
+	return {"holder": str(root.get_path_to(holder)), "model": skin.model, "transform": model.transform, "hidden": gone}
 
 
 ## The turn of `model` whose bounding box is the most like `size` in shape
