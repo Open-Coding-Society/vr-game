@@ -7,6 +7,7 @@ extends SceneTree
 
 const MenuScreen3D := preload("res://scripts/ui/menu_screen_3d.gd")
 const MenuPointer := preload("res://scripts/input/menu_pointer.gd")
+const Passthrough := preload("res://scripts/passthrough.gd")
 const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
 const MenuScene := preload("res://scenes/menus/menu.tscn")
 const StoryMap := preload("res://scripts/menus/story_map.gd")
@@ -51,7 +52,7 @@ func _tests() -> Array:
 		_test_ray_transform, _test_home_page, _test_login_placeholder,
 		_test_mode_picker, _test_free_play_lists_tasks, _test_free_play_lists_the_new_modes, _test_free_play_cloud_empty,
 		_test_free_play_starts_task, _test_done_task_shows_best, _test_finished_tiles_fit, _test_settings_reduce_motion_and_transparency, _test_page_opens_with_motion, _test_playing_chip_in_header, _test_mission_returns_to_menu,
-		_test_settings_page, _test_settings_on_a_laptop, _test_settings_say_saved, _test_settings_comfort_in_the_menu, _test_settings_comfort_lowers_the_desk, _test_settings_pointer_hand,
+		_test_settings_page, _test_settings_on_a_laptop, _test_background_menu, _test_background_room, _test_settings_say_saved, _test_settings_comfort_in_the_menu, _test_settings_comfort_lowers_the_desk, _test_settings_pointer_hand,
 		_test_back_to_menu_leaves_early, _test_back_to_menu_without_the_menu, _test_back_button_in_every_mission,
 		_test_menu_reopens_return_page, _test_story_map_states, _test_story_act_1_unlocks_in_order,
 		_test_story_act_2_plays_the_new_tasks, _test_free_play_lists_act_2, _test_story_act_3_starts_with_build_your_own, _test_story_act_4_unlocks_in_order,
@@ -639,10 +640,11 @@ func _test_settings_on_a_laptop() -> void:
 	check("the tests run as a laptop", not menu.in_vr)
 	menu.show_page("settings")
 	await process_frame
-	var asleep := ["Setting_comfort_standing", "Setting_comfort_seated", "Setting_pointer_hand_right", "Setting_pointer_hand_left"]
-	check("on a laptop, Comfort and Menu pointer can't be pressed", asleep.all(func(n) -> bool: return menu.find_button(n).disabled))
+	var asleep := ["Setting_comfort_standing", "Setting_comfort_seated", "Setting_pointer_hand_right", "Setting_pointer_hand_left",
+		"Setting_background_real", "Setting_background_virtual"]
+	check("on a laptop, Comfort, Menu pointer and Background can't be pressed", asleep.all(func(n) -> bool: return menu.find_button(n).disabled))
 	var chips: Array = menu.screen.ui_root.find_children("HeadsetOnly", "", true, false)
-	check("and each says Headset only", chips.size() == 2
+	check("and each says Headset only", chips.size() == 3
 		and menu.screen.ui_root.find_child("SettingRow_comfort", true, false).find_child("HeadsetOnly", true, false) != null)
 	var live := ["Setting_reduce_motion_off", "Setting_reduce_motion_on", "Setting_reduce_transparency_off", "Setting_reduce_transparency_on"]
 	check("the settings that work on a laptop stay live", live.all(func(n) -> bool: return not menu.find_button(n).disabled))
@@ -652,6 +654,63 @@ func _test_settings_on_a_laptop() -> void:
 	check("in the headset all of them are live, with no chip", asleep.all(func(n) -> bool: return not menu.find_button(n).disabled)
 		and menu.screen.ui_root.find_child("HeadsetOnly", true, false) == null)
 	menu.queue_free()
+
+
+## Background (passthrough): the real room by default in the headset. On a
+## laptop the menu room always stays. The scene side (clear background, fixed
+## light, floor and ring hidden) works without a headset, and goes back.
+func _test_background_menu() -> void:
+	root.transparent_bg = false
+	var saves := root.get_node("SaveService")
+	saves.set_setting("background", "real")
+	var menu := await _menu()
+	var world: WorldEnvironment = menu.get_node("WorldEnvironment")
+	check("Background defaults to the real room", Passthrough.wanted(self))
+	check("the menu's virtual room is its floor and ring", menu.virtual_room() == [menu.get_node("Floor"), menu.get_node("StandRing")])
+	check("a laptop keeps the virtual menu room", world.environment.background_mode == Environment.BG_COLOR
+		and world.environment.background_color.a == 1.0 and menu.get_node("Floor").visible and not root.transparent_bg)
+	# As in a headset that can't blend: Real room is chosen but nothing changes.
+	menu.in_vr = true
+	menu.choose_setting("background", "real")
+	await process_frame
+	check("a headset that can't blend keeps the virtual room", menu.get_node("Floor").visible and not root.transparent_bg)
+	menu.in_vr = false
+	Passthrough.dress(true, root, world, menu.virtual_room())
+	check("the real room: a clear background", root.transparent_bg and world.environment.background_color.a == 0.0)
+	check("with the floor and ring hidden", not menu.get_node("Floor").visible and not menu.get_node("StandRing").visible)
+	Passthrough.dress(false, root, world, menu.virtual_room())
+	check("the virtual room comes back as it was", not root.transparent_bg and world.environment.background_color.a == 1.0
+		and menu.get_node("Floor").visible and menu.get_node("StandRing").visible)
+	saves.set_setting("background", "virtual")
+	check("choosing Virtual room is saved", not Passthrough.wanted(self))
+	saves.set_setting("background", "real")
+	menu.queue_free()
+
+
+## In a mission's room the real room hides the walls and floor, and keeps the
+## desk and table; its sky light becomes a fixed light so nothing goes dark.
+func _test_background_room() -> void:
+	root.transparent_bg = false
+	var room: Node3D = load("res://scenes/room.tscn").instantiate()
+	root.add_child(room)
+	await process_frame
+	var world: WorldEnvironment = room.get_node("WorldEnvironment")
+	var walls: Array = room.virtual_room()
+	check("the room's virtual room is its three walls and floor", walls.size() == 4
+		and ["BackWall", "LeftWall", "RightWall", "Floor"].all(func(n: String) -> bool: return room.get_node(n) in walls))
+	check("on a laptop the room keeps its walls", walls.all(func(n) -> bool: return n.visible) and not root.transparent_bg)
+	room.in_vr = true
+	room.apply_background()
+	check("a headset that can't blend keeps the walls too", walls.all(func(n) -> bool: return n.visible) and not root.transparent_bg)
+	var sky_light: int = world.environment.ambient_light_source
+	Passthrough.dress(true, root, world, walls)
+	check("the real room hides the walls and floor", walls.all(func(n) -> bool: return not n.visible))
+	check("and keeps the desk and table", room.get_node("Desk").visible and room.get_node("Table").visible)
+	check("the sky still lights the room's things, not drawn", world.environment.ambient_light_source == sky_light
+		and world.environment.background_color.a == 0.0)
+	Passthrough.dress(false, root, world, walls)
+	check("and the virtual room comes back", walls.all(func(n) -> bool: return n.visible) and not root.transparent_bg)
+	room.queue_free()
 
 
 ## Every press says it was saved (#44), once.
