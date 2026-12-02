@@ -206,6 +206,9 @@ const SETTINGS := [
 	{"key": "comfort", "title": "Comfort", "default": "standing", "headset_only": true,
 		"help": "Seated lowers the desk by 20 cm in the headset, so everything is in reach sitting down.",
 		"options": [["standing", "Standing"], ["seated", "Seated"]]},
+	{"key": "desk_height", "title": "Desk height", "default": "90", "headset_only": true,
+		"help": "The desk's height above your real floor.",
+		"options": [["80", "80 cm"], ["90", "90 cm"], ["100", "100 cm"], ["110", "110 cm"]]},
 	{"key": "pointer_hand", "title": "Menu pointer", "default": "right", "headset_only": true,
 		"help": "The controller whose ray points at menus and panels in the headset.",
 		"options": [["right", "Right hand"], ["left", "Left hand"]]},
@@ -225,6 +228,8 @@ const SETTINGS := [
 ## filled). Choices are saved through SaveService straight away.
 func _settings_page() -> Control:
 	var column := _page_column("Settings", "modes")
+	# Six rows: tighter than other pages so the last one stays on the panel.
+	column.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
 	var saves := get_node_or_null("/root/SaveService")
 	for s in SETTINGS:
 		# A headset-only setting can't do anything on a laptop (#44): it's
@@ -251,7 +256,7 @@ func _settings_page() -> Control:
 		for option in s.options:
 			var look: Button = MenuTheme.primary_button(option[1]) if option[0] == chosen else MenuTheme.secondary_button(option[1])
 			var b := _button("Setting_%s_%s" % [s.key, option[0]], look, choose_setting.bind(s.key, option[0]))
-			b.custom_minimum_size = Vector2(250, 80)
+			b.custom_minimum_size = Vector2(250 if s.options.size() <= 2 else 130, 80)
 			b.disabled = asleep
 			row.add_child(b)
 		column.add_child(row)
