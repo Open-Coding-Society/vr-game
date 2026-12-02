@@ -10,6 +10,11 @@ extends "res://scripts/model_visual.gd"
 
 ## The worktop's height in the model as exported (meters).
 const MODEL_TOP := 0.74
+## The anti-static mat lies this far above the worktop (meters). The top is
+## slid down by it and a millimetre more, so the mat sits just under `height`,
+## where parts rest: nothing sinks into it or flickers against it.
+const MAT := 0.002
+const GAP := 0.001
 ## How far the legs go (meters): the worktop from 72 to 110 cm.
 const MIN_TOP := 0.72
 const MAX_TOP := 1.1
@@ -23,6 +28,10 @@ const MAX_TOP := 1.1
 
 func _ready() -> void:
 	super._ready()
+	# The monitor riser would stand in the middle of the missions' parts.
+	for riser in find_children("*riser*", "", true, false):
+		if riser is Node3D:
+			riser.visible = false
 	_slide_top()
 
 
@@ -34,4 +43,4 @@ func top() -> Node3D:
 func _slide_top() -> void:
 	var moving := top()
 	if moving:
-		moving.position.y = height - MODEL_TOP
+		moving.position.y = height - MODEL_TOP - MAT - GAP

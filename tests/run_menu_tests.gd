@@ -658,7 +658,7 @@ func _test_settings_desk_height() -> void:
 		var h := float(cm) / 100.0
 		var floor_y: float = room.TABLE_TOP - h
 		var desk: Node3D = room.get_node("Desk")
-		var worktop: float = desk.top().global_position.y + desk.MODEL_TOP
+		var worktop: float = desk.top().global_position.y + desk.MODEL_TOP + desk.MAT + desk.GAP
 		check("desk %s cm: the worktop stays at the table top" % cm, is_equal_approx(worktop, room.TABLE_TOP), worktop)
 		check("desk %s cm: the floor, the desk's legs and the player go to %.2f" % [cm, floor_y],
 			is_equal_approx(room.get_node("Floor").position.y, floor_y) and is_equal_approx(desk.position.y, floor_y)
@@ -687,7 +687,7 @@ func _test_settings_desk_height() -> void:
 	var laptop_room: Node3D = laptop.get_node("Room")
 	check("on a laptop the floor and origin stay at 0", is_equal_approx(laptop_room.get_node("Floor").position.y, 0.0)
 		and is_equal_approx(laptop_room.xr_origin.position.y, 0.0))
-	check("and the desk's top still meets the table", is_equal_approx(laptop_room.get_node("Desk").top().global_position.y + 0.74, laptop_room.TABLE_TOP))
+	check("and the desk's top still meets the table", is_equal_approx(laptop_room.get_node("Desk").top().global_position.y + 0.743, laptop_room.TABLE_TOP))
 	laptop.queue_free()
 	manager.leave()
 	await process_frame
