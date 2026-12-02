@@ -46,3 +46,7 @@ Every image below has a file name. Save the finished image as **`ui/images/<name
 Every image above has its interim icon now (Phase 6 added them for the five Phase 2 tasks, the nine Build a Network tasks and Phase 5's two Act 2 tasks), so every card looks finished until the Canva art replaces it.
 
 **Later:** every new task gets a `task_<mission id>.png` (460 × 300), or the name in its `"image"` field in `data/modules.json`. Add its icon to `tools/make_menu_images.gd` for an interim image. Until a file is there, the menu shows a generic picture tile (`ui/images/placeholder.png`) so the card still looks finished; the tile's node is named `Placeholder_<name>`, so a test can still spot it.
+
+## Open World tiles (Phase 8)
+
+Every item in Open World's spawn menu has a tile picture, `ui/images/part_<id>.png` (384 × 128), one per item in `data/parts_catalog.json` (45 now). They're made from the OCS models' own renders (`models/ocs/<model>/<model>_thumbnail.png`) by `tools/make_part_images.gd`, which scales each render down and widens it with the render's own grey, so nothing is cropped. Run it again when a model or its render changes. Phase 13's renders can replace these files with the same names.

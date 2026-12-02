@@ -166,6 +166,29 @@ Aryan asked for the headset to show the real room behind the game, as the Qikr h
 - **Setup:** `openxr/extensions/meta/passthrough` is on in `project.godot`, and `meta_xr_features/passthrough=2` is set in the Quest export preset.
 - **Tests:** `tests/run_menu_tests.gd` checks each room's list of virtual-room nodes, that a laptop or a headset that can't blend keeps the virtual room through the real `apply_background()`, and the scene side (clear background, walls hidden, desk kept, light unchanged, and all of it coming back). It hasn't been tried on a Quest yet: check the panels' glass over the real room, and that the table lines up with the real floor.
 
+## Phase 8 steps
+
+From `OCSVR_Phase8_Plan.md` in the team Drive and issue #40: Open World made a real sandbox, with organized menus and everything connecting. Aryan's phase. New checks are in `tests/run_open_world_tests.gd` unless another file is named. Screenshots are in `docs/open_world/` (`tools/screenshot_open_world.gd` makes them).
+
+| # | Step | Checked by |
+|---|---|---|
+| 1 | **Data:** `data/parts_catalog.json` gets the spawn menu's `categories`, a `category` on every part, the `world_items` (coolers, the case, the power strip, 8 cables, 7 network devices, 7 tools), the `port_sets` (where things snap and plug in), and `power_on` (boot lines and the checks in order). `parts_catalog.gd` reads and checks them. | The catalog loads cleanly; the plan's categories in order; a part in an unknown category is reported |
+| 2 | **Shared scripts, optional only:** `SnapZone.host` (a zone on a part checks its rule against that part, e.g. a CPU against its board), two storage rules in `compatibility.gd` (`m2_slot`, `drive_bay`), and `carry_on_surfaces` on the mouse grabber (a held part rides on what the mouse points at, so a laptop reaches a board standing in a case). All off in the missions. | All 9 suites still pass |
+| 3 | **Items from the OCS models** (`scripts/open_world/world_item.gd`): each item is its OCS model at real scale, with a SnapZone at each `snap_*` empty its port set names. A network device is its Phase 3 scene, with its ports moved onto the model's jacks. | Every port sits on its model's empty; a snapped CPU lands on `snap_cpu`, turned as it says; a cooler sits 6.2 mm up on the CPU |
+| 4 | **Power on** (`scripts/open_world/world_power.gd`): a power supply whose cord goes into the power strip switches on the board its 24-pin cable goes to. The checks run in the data's order (24-pin, CPU, CPU 8-pin, RAM, graphics card, its power, a boot drive, then `compatibility.gd`'s power rule). The first missing one shows on the desk monitor as a symptom and the part, as in Diagnose a failure. | A full build boots; each missing part says so; a power supply too small says so; adding the part while it's plugged in starts it |
+| 5 | **Menus** (`scripts/open_world/world_menus.gd`, the look in `menu_theme.gd`): the spawn panel has a category rail and tiles with the part's render, name and tier. The desk tools panel has Undo last spawn, Clear the desk, Save now, Power on, Check network, Back to menu, and a status line. A wrist menu sits on the off hand in the headset. | Tabs, tiles, every tile's render, each tools button, the wrist menu's categories and spawning, the theme scan in `run_menu_tests.gd` |
+| 6 | **Everything connects** (`scripts/open_world/open_world.gd`): parts snap in and move with what they're in, pull out again, and a wrong part is turned away with the missions' sentence. Cables (`cable.gd`) plug into ports. Network devices joined by Ethernet light their ports, and Check network pings between them (`NetworkGraph`). Pointing at an item shows its name and what it connects to. | Each kind of connection, wrong parts, pulling out, the mouse path, lights, pings, labels |
+| 7 | **Saving:** layout entries get optional `uid`, `in` {uid, port} and, for a cable, `ends` [{transform, in}], so a build comes back as it was left and a v1 layout still loads | Connections saved and loaded (a board in a case, a CPU in the board, cables, the network); a v1 layout; a missing host |
+| 8 | **Tile pictures** from the models' own renders (`tools/make_part_images.gd` makes `ui/images/part_<id>.png`), tests, screenshots and these docs | `run_open_world_tests.gd`, `tools/e2e_menu_flow.gd` |
+
+Where Phase 8 differs from its plan:
+- **Pictures:** the tiles use the OCS models' renders, scaled down into `ui/images/part_<id>.png`, not placeholders (Aryan asked for them). Phase 13 can replace the files with the same names.
+- **Power on** happens when a power supply's cord goes into the power strip, as in Act 1 (the wall comes last). The Power on button tries again. The build shows on the desk's monitor; no display cable is needed yet.
+- **A board doesn't have to be in a case** to boot (a bench build works, as in real life). Coolers snap onto the CPU but aren't needed to start.
+- **Built PCs aren't on the network:** the boards' models have no LAN snap point yet, so the network is the Phase 3 devices (PC, Mac mini, Pi, switch, router, server, wall jack).
+- **Tools** in the Tools category are props to place; the tool rack's tools are still the missions' tools.
+- **Commits:** one per step.
+
 ## Rules (from the build plan)
 
 - **Every screen is a 3D panel.** Normal screen UI doesn't show in the headset.
