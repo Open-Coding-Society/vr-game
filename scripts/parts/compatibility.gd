@@ -11,10 +11,10 @@ extends RefCounted
 const PartsCatalog := preload("res://scripts/parts/parts_catalog.gd")
 
 ## Rules for a part going into its slot: these are about what physically fits.
-const ON_DROP := ["cpu_socket", "ram_type", "storage_slot"]
+const ON_DROP := ["cpu_socket", "ram_type", "storage_slot", "m2_slot", "drive_bay"]
 ## Rules for switching the PC on. "power" runs both, in this order.
 const ON_POWER := ["gpu_plug", "enough_power"]
-const RULES := ["cpu_socket", "ram_type", "storage_slot", "gpu_plug", "enough_power", "power"]
+const RULES := ["cpu_socket", "ram_type", "storage_slot", "m2_slot", "drive_bay", "gpu_plug", "enough_power", "power"]
 ## What each rule needs to do its job, so the registry can tell when a rule is
 ## on the wrong slot: the type of part it judges ("" for any, e.g. the finger
 ## on the power button), and the types it compares against, which must be in
@@ -23,6 +23,8 @@ const NEEDS := {
 	"cpu_socket": {"part": "cpu", "others": ["motherboard"]},
 	"ram_type": {"part": "ram", "others": ["motherboard"]},
 	"storage_slot": {"part": "storage", "others": ["motherboard"]},
+	"m2_slot": {"part": "storage", "others": []},
+	"drive_bay": {"part": "storage", "others": []},
 	"gpu_plug": {"part": "", "others": ["gpu", "psu"]},
 	"enough_power": {"part": "", "others": ["cpu", "gpu", "psu"]},
 	"power": {"part": "", "others": ["cpu", "gpu", "psu"]},
@@ -52,6 +54,10 @@ static func check(rule: String, part: Dictionary, others: Array) -> String:
 			return ram_type(_pick(part, others, "ram"), of_type(others, "motherboard"))
 		"storage_slot":
 			return storage_slot(_pick(part, others, "storage"), of_type(others, "motherboard"))
+		"m2_slot":
+			return m2_slot(_pick(part, others, "storage"))
+		"drive_bay":
+			return drive_bay(_pick(part, others, "storage"))
 		"gpu_plug":
 			return gpu_plug(_pick(part, others, "gpu"), _pick(part, others, "psu"))
 		"enough_power":
@@ -85,6 +91,20 @@ static func storage_slot(storage: Dictionary, board: Dictionary) -> String:
 	if storage.is_empty() or board.is_empty() or storage.bus == "sata" or board.get("m2", false):
 		return ""
 	return "This board has no M.2 slot for that drive."
+
+
+## An M.2 slot (Open World's boards) takes only an M.2 drive.
+static func m2_slot(storage: Dictionary) -> String:
+	if storage.is_empty() or storage.bus == "m2":
+		return ""
+	return "That's a SATA drive: it goes in a drive bay, with a SATA cable to the board."
+
+
+## A case's drive bay (Open World) takes only a SATA drive.
+static func drive_bay(storage: Dictionary) -> String:
+	if storage.is_empty() or storage.bus == "sata":
+		return ""
+	return "That's an M.2 drive: it goes flat in the motherboard's M.2 slot, not in a drive bay."
 
 
 ## The power supply must have the cable the graphics card's power socket takes.

@@ -23,6 +23,9 @@ extends Area3D
 ##   the right type is also checked against the parts in this zone's
 ##   prerequisites; if the rule fails it's turned away (`rejected`) and
 ##   `last_problem` says why.
+## - `host`: the part this zone is on, for a zone that moves with its part
+##   (Open World's motherboard sockets). Its specs are checked by `compat`
+##   as well, as if it were in a prerequisite zone. Null in the missions.
 ## - `removable`: an installed part can be grabbed and pulled out again (a
 ##   network cable). The zone is empty again and says so (`removed`); pulling a
 ##   part out is never a mistake.
@@ -97,6 +100,8 @@ signal probed(zone, part)
 
 ## See above: may the zone take this part now? "" for yes, else why not.
 var gate: Callable
+## See above: the part this zone is on (Open World), or null.
+var host: GrabbablePart = null
 
 ## Set by the mission once it is over: the zone takes, swaps and turns away
 ## nothing more, so what is in it stays as it was when the mission ended.
@@ -197,6 +202,8 @@ func compat_problem(part: GrabbablePart) -> String:
 	if compat == &"":
 		return ""
 	var others := []
+	if host and not host.spec.is_empty():
+		others.append(host.spec)
 	for zone in prerequisites:
 		for other in zone.installed_parts:
 			if not other.spec.is_empty():
