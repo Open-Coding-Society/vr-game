@@ -58,7 +58,7 @@ func _tests() -> Array:
 		_test_free_play_lists_build_network, _test_roadmap_plays_act_4,
 		_test_story_map_bad_mission,
 		_test_story_chapters, _test_roadmap_plays_next, _test_roadmap_cloud_planned,
-		_test_roadmap_rows_fill_the_screen]
+		_test_roadmap_is_a_winding_path, _test_roadmap_goal_lights_up, _test_roadmap_scrolls_to_the_next_step]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -218,7 +218,7 @@ func _test_glass_panel() -> void:
 func _test_pages_use_the_theme() -> void:
 	var found := []
 	var font_size := RegEx.create_from_string("font_size\"?, *[0-9]")
-	for path in ["res://scripts/menus/menu.gd", "res://scripts/menus/story_map.gd"]:
+	for path in ["res://scripts/menus/menu.gd", "res://scripts/menus/story_map.gd", "res://scripts/ui/story_path.gd"]:
 		var lines := FileAccess.get_file_as_string(path).split("\n")
 		for i in lines.size():
 			var line: String = lines[i]
@@ -1059,26 +1059,118 @@ func _test_roadmap_cloud_planned() -> void:
 
 
 
-## Each act's steps share the screen's width evenly, so a row has no gap at its
-## end and a title has room to wrap between words.
-func _test_roadmap_rows_fill_the_screen() -> void:
+## The roadmap is one winding path: the steps swing left and right of the
+## middle and stay inside the page, each act has its banner and ends with a
+## star, and the page opens with the next step in view.
+func _test_roadmap_is_a_winding_path() -> void:
+	var saves := root.get_node("SaveService")
+	saves.load_profile()
+	saves.profile.tasks.clear()
+	saves.record_task_result("setup_pc.unbox", 100, 30, 1)
+	var menu := await _menu()
+	menu.show_page("roadmap", "irl")
+	for i in 4:
+		await process_frame
+	var roadmap := menu.screen.ui_root.find_child("Roadmap", true, false) as ScrollContainer
+	var path := menu.screen.ui_root.find_child("Path", true, false) as Control
+	check("the roadmap is a path in a scroll area", roadmap != null and path != null)
+	if roadmap == null or path == null:
+		menu.queue_free()
+		return
+	var steps := []
+	for child in path.get_children():
+		if str(child.name).begins_with("Node_"):
+			steps.append(child)
+	var xs := {}
+	var inside := true
+	var going_down := true
+	for i in steps.size():
+		var step: Control = steps[i]
+		xs[int(step.position.x + step.size.x / 2.0)] = true
+		if step.position.x < 0.0 or step.position.x + step.size.x > path.size.x:
+			inside = false
+		if i > 0 and step.position.y <= (steps[i - 1] as Control).position.y:
+			going_down = false
+	check("every task is a step on the path", steps.size() == menu.story.chapter("irl").acts.reduce(
+		func(n, act) -> int: return n + act.tasks.size(), 0), steps.size())
+	check("the path winds: its steps sit at several places across", xs.size() >= 3, xs.keys())
+	check("every step stays inside the page", inside)
+	check("the steps go down the page in order", going_down)
+	var acts: int = menu.story.chapter("irl").acts.size()
+	var banners := 0
+	var goals := 0
+	for n in range(1, acts + 1):
+		if path.find_child("Act_%d" % n, false, false):
+			banners += 1
+		if path.find_child("Goal_%d" % n, false, false):
+			goals += 1
+	check("every act has its banner and its star", banners == acts and goals == acts, "%d banners, %d stars of %d" % [banners, goals, acts])
+	check("an act's star isn't reached while its tasks aren't done", path.find_child("Goal_1", false, false).get_meta("reached") == false)
+	var next := path.find_child("Node_setup_pc_connect_peripherals", false, false) as Control
+	var done := path.find_child("Node_setup_pc_unbox", false, false) as Control
+	check("the next step is bigger than a done one", next != null and done != null and next.size.x > done.size.x)
+	saves.profile.tasks.clear()
+	menu.queue_free()
+
+
+## With Acts 1 to 3 done, the next step is far down the path: the page opens
+## scrolled so it sits in the middle, and its Start pill plays it like the
+## step itself.
+func _test_roadmap_scrolls_to_the_next_step() -> void:
+	_opened.clear()
+	var manager := root.get_node("TrainingManager")
+	var saves := root.get_node("SaveService")
+	saves.load_profile()
+	saves.profile.tasks.clear()
+	var map = StoryMap.load_from(manager.registry)
+	for a in 3:
+		for task in map.chapter("irl").acts[a].tasks:
+			if task.mission != "":
+				saves.record_task_result(task.mission, 100, 30, 1)
+	var menu := await _menu()
+	menu.show_page("roadmap", "irl")
+	for i in 4:
+		await process_frame
+	var roadmap := menu.screen.ui_root.find_child("Roadmap", true, false) as ScrollContainer
+	var next := menu.screen.ui_root.find_child("Node_build_network_connect_two", true, false) as Control
+	check("Act 4's first task is next", next != null and next.get_meta("state") == StoryMap.NEXT)
+	if roadmap == null or next == null:
+		saves.profile.tasks.clear()
+		menu.queue_free()
+		return
+	var middle := next.position.y + next.size.y / 2.0 - roadmap.scroll_vertical
+	check("the page opens scrolled down the path", roadmap.scroll_vertical > 0, roadmap.scroll_vertical)
+	check("with the next step in the middle of the view", absf(middle - roadmap.size.y / 2.0) <= MenuTheme.PATH_ROW / 2.0,
+		"step at %s, view %s" % [middle, roadmap.size.y])
+	check("Acts 1 to 3 have their stars", [1, 2, 3].all(func(n) -> bool:
+		return menu.screen.ui_root.find_child("Goal_%d" % n, true, false).get_meta("reached") == true))
+	var play: Button = menu.find_button("Play_build_network_connect_two")
+	check("the step only takes the pointer inside its circle", play != null
+		and play._has_point(play.size / 2.0) and not play._has_point(Vector2(2, 2)))
+	await _click(menu, "Start_build_network_connect_two")
+	check("the Start pill plays the next step", _opened.size() == 1 and manager.return_page == "roadmap:irl", _opened)
+	manager.return_scene = ""
+	manager.return_page = ""
+	manager.return_label = ""
+	saves.profile.tasks.clear()
+	menu.queue_free()
+
+
+## Finishing every task of an act lights its star.
+func _test_roadmap_goal_lights_up() -> void:
+	var saves := root.get_node("SaveService")
+	saves.load_profile()
+	saves.profile.tasks.clear()
+	var map = StoryMap.load_from(root.get_node("TrainingManager").registry)
+	for task in map.chapter("irl").acts[0].tasks:
+		saves.record_task_result(task.mission, 100, 30, 1)
 	var menu := await _menu()
 	menu.show_page("roadmap", "irl")
 	await process_frame
 	await process_frame
-	var first := menu.screen.ui_root.find_child("Node_setup_pc_unbox", true, false) as Control
-	var last := menu.screen.ui_root.find_child("Node_setup_pc_go_online", true, false) as Control
-	var roadmap := menu.screen.ui_root.find_child("Roadmap", true, false) as Control
-	check("the roadmap's first act is on the page", first != null and last != null and roadmap != null)
-	if first == null or last == null or roadmap == null:
-		menu.queue_free()
-		return
-	var row: Control = first.get_parent()
-	check("the four steps of an act are the same width", is_equal_approx(first.size.x, last.size.x), "%s and %s" % [first.size.x, last.size.x])
-	check("the row of steps is as wide as the roadmap's list", is_equal_approx(row.size.x, row.get_parent().size.x) and row.size.x > roadmap.size.x * 0.9,
-		"row %s, list %s, roadmap %s" % [row.size.x, row.get_parent().size.x, roadmap.size.x])
-	check("the last step ends where the row ends", is_equal_approx(last.position.x + last.size.x, row.size.x),
-		"%s of %s" % [last.position.x + last.size.x, row.size.x])
+	var goal: Node = menu.screen.ui_root.find_child("Goal_1", true, false)
+	check("Act 1's star is reached once its tasks are done", goal != null and goal.get_meta("reached") == true)
+	saves.profile.tasks.clear()
 	menu.queue_free()
 
 
