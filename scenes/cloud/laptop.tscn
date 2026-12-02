@@ -1,0 +1,91 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/network/network_device.gd" id="1_e5ym0"]
+[ext_resource type="Script" path="res://scripts/snap_zone.gd" id="2_q27ll"]
+[ext_resource type="Script" path="res://scripts/parts/link_light.gd" id="3_jdc50"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_4r0jn"]
+albedo_color = Color(0.105882354, 0.16470589, 0.2901961, 1)
+roughness = 0.75
+
+[sub_resource type="BoxMesh" id="BoxMesh_tg5oj"]
+material = SubResource("StandardMaterial3D_4r0jn")
+size = Vector3(0.17, 0.012, 0.12)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2j5y3"]
+albedo_color = Color(0.2901961, 0.3529412, 0.45490196, 1)
+roughness = 0.75
+
+[sub_resource type="BoxMesh" id="BoxMesh_bb2j6"]
+material = SubResource("StandardMaterial3D_2j5y3")
+size = Vector3(0.17, 0.11, 0.008)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_si1eo"]
+albedo_color = Color(0.15, 0.37411764, 0.42, 1)
+roughness = 0.75
+emission_enabled = true
+emission = Color(0.13333333, 0.332549, 0.3733333, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_4ov1s"]
+material = SubResource("StandardMaterial3D_si1eo")
+size = Vector3(0.15, 0.09, 0.002)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_xjhak"]
+size = Vector3(0.17, 0.12, 0.12)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_smaia"]
+size = Vector3(0.05, 0.05, 0.05)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7a256"]
+albedo_color = Color(0.2901961, 0.3529412, 0.45490196, 1)
+roughness = 0.75
+
+[sub_resource type="BoxMesh" id="BoxMesh_q7bd2"]
+material = SubResource("StandardMaterial3D_7a256")
+size = Vector3(0.012, 0.008, 0.012)
+
+[node name="Laptop" type="StaticBody3D" unique_id=1262294081]
+script = ExtResource("1_e5ym0")
+display_name = "Your laptop"
+
+[node name="Mesh" type="Node3D" parent="." unique_id=1703801225]
+
+[node name="Base" type="MeshInstance3D" parent="Mesh" unique_id=571137276]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.006, 0)
+mesh = SubResource("BoxMesh_tg5oj")
+
+[node name="Screen" type="MeshInstance3D" parent="Mesh" unique_id=1246469257]
+transform = Transform3D(1, 0, 0, 0, 0.9781476, 0.2079117, 0, -0.2079117, 0.9781476, 0, 0.065, -0.058)
+mesh = SubResource("BoxMesh_bb2j6")
+
+[node name="Glow" type="MeshInstance3D" parent="Mesh/Screen" unique_id=69968809]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.005)
+mesh = SubResource("BoxMesh_4ov1s")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=117402470]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
+shape = SubResource("BoxShape3D_xjhak")
+
+[node name="Label" type="Label3D" parent="." unique_id=150195085]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.17, 0)
+pixel_size = 0.0004
+billboard = 1
+text = "Your laptop"
+font_size = 44
+outline_size = 8
+
+[node name="Port1" type="Area3D" parent="." unique_id=505622571]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.093, 0.02, 0)
+script = ExtResource("2_q27ll")
+accepts = &"link"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Port1" unique_id=1081703301]
+shape = SubResource("BoxShape3D_smaia")
+
+[node name="SnapPoint" type="Marker3D" parent="Port1" unique_id=309793244]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.004, 0, 0)
+
+[node name="Light" type="MeshInstance3D" parent="Port1" unique_id=14901192]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+mesh = SubResource("BoxMesh_q7bd2")
+script = ExtResource("3_jdc50")

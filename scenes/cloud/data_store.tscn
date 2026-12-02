@@ -1,0 +1,147 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/network/network_device.gd" id="1_ejb1r"]
+[ext_resource type="PackedScene" path="res://models/cloud/cloud_data_store.glb" id="2_eff0b"]
+[ext_resource type="Script" path="res://scripts/snap_zone.gd" id="3_34rby"]
+[ext_resource type="Script" path="res://scripts/parts/link_light.gd" id="4_6q4o5"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_0xj1y"]
+size = Vector3(0.14, 0.1911, 0.14)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_q0ai5"]
+size = Vector3(0.05, 0.05, 0.05)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sqpll"]
+albedo_color = Color(0.2901961, 0.3529412, 0.45490196, 1)
+roughness = 0.75
+
+[sub_resource type="BoxMesh" id="BoxMesh_o0i4x"]
+material = SubResource("StandardMaterial3D_sqpll")
+size = Vector3(0.012, 0.008, 0.012)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_opaki"]
+size = Vector3(0.05, 0.05, 0.05)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7nvqc"]
+albedo_color = Color(0.2901961, 0.3529412, 0.45490196, 1)
+roughness = 0.75
+
+[sub_resource type="BoxMesh" id="BoxMesh_v1prc"]
+material = SubResource("StandardMaterial3D_7nvqc")
+size = Vector3(0.012, 0.008, 0.012)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_3kbwp"]
+size = Vector3(0.05, 0.05, 0.05)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_u4r2d"]
+albedo_color = Color(0.2901961, 0.3529412, 0.45490196, 1)
+roughness = 0.75
+
+[sub_resource type="BoxMesh" id="BoxMesh_hxbxx"]
+material = SubResource("StandardMaterial3D_u4r2d")
+size = Vector3(0.012, 0.008, 0.012)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_36ey6"]
+size = Vector3(0.05, 0.05, 0.05)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_xrjf7"]
+albedo_color = Color(0.2901961, 0.3529412, 0.45490196, 1)
+roughness = 0.75
+
+[sub_resource type="BoxMesh" id="BoxMesh_gyycx"]
+material = SubResource("StandardMaterial3D_xrjf7")
+size = Vector3(0.012, 0.008, 0.012)
+
+[node name="DataStore" type="StaticBody3D" unique_id=1800309142]
+script = ExtResource("1_ejb1r")
+kind = "server"
+display_name = "Server"
+
+[node name="Mesh" type="Node3D" parent="." unique_id=1866841264]
+
+[node name="Model" type="Node3D" parent="Mesh" unique_id=242223242 instance=ExtResource("2_eff0b")]
+transform = Transform3D(0.13, 0, 0, 0, 0.13, 0, 0, 0, 0.13, 0, 0, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1832342715]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.09555, 0)
+shape = SubResource("BoxShape3D_0xj1y")
+
+[node name="Label" type="Label3D" parent="." unique_id=582432234]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2461, 0)
+pixel_size = 0.0004
+billboard = 1
+text = "Server"
+font_size = 44
+outline_size = 8
+
+[node name="Address" type="Label3D" parent="." unique_id=622943011]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2161, 0)
+pixel_size = 0.0004
+billboard = 1
+modulate = Color(0.33333334, 0.83137256, 0.93333334, 1)
+font_size = 36
+outline_size = 8
+
+[node name="Port1" type="Area3D" parent="." unique_id=625323390]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0429, 0.117, 0)
+script = ExtResource("3_34rby")
+accepts = &"link"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Port1" unique_id=1457726908]
+shape = SubResource("BoxShape3D_q0ai5")
+
+[node name="SnapPoint" type="Marker3D" parent="Port1" unique_id=139036121]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.004, 0, 0)
+
+[node name="Light" type="MeshInstance3D" parent="Port1" unique_id=1857773813]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+mesh = SubResource("BoxMesh_o0i4x")
+script = ExtResource("4_6q4o5")
+
+[node name="Port2" type="Area3D" parent="." unique_id=1537901541]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0429, 0.117, 0)
+script = ExtResource("3_34rby")
+accepts = &"link"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Port2" unique_id=1406617521]
+shape = SubResource("BoxShape3D_opaki")
+
+[node name="SnapPoint" type="Marker3D" parent="Port2" unique_id=2094941064]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.004, 0, 0)
+
+[node name="Light" type="MeshInstance3D" parent="Port2" unique_id=1066041580]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+mesh = SubResource("BoxMesh_v1prc")
+script = ExtResource("4_6q4o5")
+
+[node name="Port3" type="Area3D" parent="." unique_id=786276340]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.117, 0.0429)
+script = ExtResource("3_34rby")
+accepts = &"link"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Port3" unique_id=1026744819]
+shape = SubResource("BoxShape3D_3kbwp")
+
+[node name="SnapPoint" type="Marker3D" parent="Port3" unique_id=160746016]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.004)
+
+[node name="Light" type="MeshInstance3D" parent="Port3" unique_id=439648004]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+mesh = SubResource("BoxMesh_hxbxx")
+script = ExtResource("4_6q4o5")
+
+[node name="Port4" type="Area3D" parent="." unique_id=1604792469]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.117, -0.0429)
+script = ExtResource("3_34rby")
+accepts = &"link"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Port4" unique_id=1464883567]
+shape = SubResource("BoxShape3D_36ey6")
+
+[node name="SnapPoint" type="Marker3D" parent="Port4" unique_id=922264416]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.004)
+
+[node name="Light" type="MeshInstance3D" parent="Port4" unique_id=1741357744]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+mesh = SubResource("BoxMesh_gyycx")
+script = ExtResource("4_6q4o5")

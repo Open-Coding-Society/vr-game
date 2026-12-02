@@ -58,16 +58,16 @@
         {
           "title": "Act 1: How the Internet works",
           "tasks": [
-            {"id": "cloud.internet.follow_a_packet", "title": "Follow a packet"},
-            {"id": "cloud.internet.addresses_dns", "title": "IP addresses and DNS"},
-            {"id": "cloud.internet.routing", "title": "Route around a broken path"}
+            {"id": "cloud.internet.follow_a_packet", "mission": "cloud_internet.follow_a_packet", "title": "Follow a packet"},
+            {"id": "cloud.internet.addresses_dns", "mission": "cloud_internet.addresses_dns", "title": "IP addresses and DNS"},
+            {"id": "cloud.internet.routing", "mission": "cloud_internet.routing", "title": "Route around a broken path"}
           ]
         },
         {
           "title": "Act 2: Fault tolerance and parallel work",
           "tasks": [
-            {"id": "cloud.parallel.rebuild_route", "title": "Rebuild a route when a link fails"},
-            {"id": "cloud.parallel.split_job", "title": "Split a job across servers"}
+            {"id": "cloud.parallel.rebuild_route", "mission": "cloud_parallel.rebuild_route", "title": "Rebuild a route when a link fails"},
+            {"id": "cloud.parallel.split_job", "mission": "cloud_parallel.split_job", "title": "Split a job across servers"}
           ]
         },
         {

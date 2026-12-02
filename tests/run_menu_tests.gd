@@ -49,7 +49,7 @@ func _tests() -> Array:
 		_test_theme_placeholder_image, _test_theme_text_is_readable, _test_theme_switches, _test_glass_panel,
 		_test_components_have_every_state, _test_hover_lifts, _test_pages_use_the_theme, _test_tag_keeps_its_size,
 		_test_ray_transform, _test_home_page, _test_login_placeholder,
-		_test_mode_picker, _test_free_play_lists_tasks, _test_free_play_lists_the_new_modes, _test_free_play_cloud_empty,
+		_test_mode_picker, _test_free_play_lists_tasks, _test_free_play_lists_the_new_modes, _test_free_play_cloud_tasks,
 		_test_free_play_starts_task, _test_done_task_shows_best, _test_finished_tiles_fit, _test_settings_reduce_motion_and_transparency, _test_page_opens_with_motion, _test_playing_chip_in_header, _test_mission_returns_to_menu,
 		_test_settings_page, _test_settings_on_a_laptop, _test_settings_say_saved, _test_settings_comfort_in_the_menu, _test_settings_comfort_lowers_the_desk, _test_settings_pointer_hand,
 		_test_back_to_menu_leaves_early, _test_back_to_menu_without_the_menu, _test_back_button_in_every_mission,
@@ -451,12 +451,15 @@ func _test_free_play_lists_the_new_modes() -> void:
 	menu.queue_free()
 
 
-func _test_free_play_cloud_empty() -> void:
+func _test_free_play_cloud_tasks() -> void:
 	var menu := await _menu()
 	menu.show_page("free_play", "computer")
 	await process_frame
 	await _click(menu, "TabCloud")
-	check("the Cloud tab says it has no tasks yet", menu.screen.ui_root.find_child("EmptyList", true, false) != null)
+	var cards := ["follow_a_packet", "addresses_dns", "routing"].map(func(id) -> Button: return menu.find_button("Task_cloud_internet_" + id)) \
+		+ ["rebuild_route", "split_job"].map(func(id) -> Button: return menu.find_button("Task_cloud_parallel_" + id))
+	check("the Cloud tab lists the five Cloud tasks", menu.screen.ui_root.find_child("TaskList", true, false) != null
+		and cards.all(func(card) -> bool: return card != null), cards)
 	await _click(menu, "TabComputer")
 	check("the Computer tab lists tasks again", menu.screen.ui_root.find_child("TaskList", true, false) != null)
 	menu.queue_free()
@@ -887,7 +890,9 @@ func _test_story_map_states() -> void:
 	check("with nothing done, the first playable task is next", s["setup_pc.unbox"] == StoryMap.NEXT, s)
 	check("later playable tasks are locked", s["setup_pc.connect_peripherals"] == StoryMap.LOCKED
 		and s["build_computer.install_ram"] == StoryMap.LOCKED)
-	check("tasks without a mission are planned", map.states("cloud", is_done)["cloud.internet.follow_a_packet"] == StoryMap.PLANNED)
+	var cloud: Dictionary = map.states("cloud", is_done)
+	check("tasks without a mission are planned", cloud["cloud.data.binary"] == StoryMap.PLANNED, cloud)
+	check("Cloud's first task (Phase 7) is playable and next", cloud["cloud_internet.follow_a_packet"] == StoryMap.NEXT, cloud)
 	done["setup_pc.unbox"] = true
 	s = map.states("irl", is_done)
 	check("finishing it makes the next one playable", s["setup_pc.unbox"] == StoryMap.DONE
@@ -1053,8 +1058,10 @@ func _test_roadmap_cloud_planned() -> void:
 	menu.show_page("roadmap", "cloud")
 	await process_frame
 	var node: Node = menu.screen.ui_root.find_child("Node_cloud_internet_follow_a_packet", true, false)
-	check("Cloud's tasks are all planned for now", node != null and node.get_meta("state") == StoryMap.PLANNED)
-	check("a planned task can't be played", menu.find_button("Play_cloud_internet_follow_a_packet") == null)
+	check("Cloud's first task is next on its roadmap", node != null and node.get_meta("state") == StoryMap.NEXT)
+	var planned: Node = menu.screen.ui_root.find_child("Node_cloud_data_binary", true, false)
+	check("tasks after Act 2 are still planned", planned != null and planned.get_meta("state") == StoryMap.PLANNED)
+	check("a planned task can't be played", menu.find_button("Play_cloud_data_binary") == null)
 	menu.queue_free()
 
 
