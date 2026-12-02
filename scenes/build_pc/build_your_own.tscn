@@ -95,11 +95,11 @@ roughness = 0.8
 
 [sub_resource type="BoxMesh" id="Mesh_22"]
 material = SubResource("Mat_21")
-size = Vector3(0.25, 0.025, 0.048)
+size = Vector3(0.25, 0.03, 0.048)
 
 [sub_resource type="BoxMesh" id="Mesh_23"]
 material = SubResource("Mat_21")
-size = Vector3(0.25, 0.05, 0.048)
+size = Vector3(0.25, 0.066, 0.048)
 
 [sub_resource type="StandardMaterial3D" id="Mat_24"]
 albedo_color = Color(0.6, 0.62, 0.66, 1)
@@ -333,11 +333,11 @@ outline_size = 8
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.467, 0.9, 0)
 
 [node name="StepMid" type="MeshInstance3D" parent="Boards"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0125, -0.268)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, -0.268)
 mesh = SubResource("Mesh_22")
 
 [node name="StepHigh" type="MeshInstance3D" parent="Boards"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.025, -0.316)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.033, -0.316)
 mesh = SubResource("Mesh_23")
 
 [node name="Starter" type="RigidBody3D" parent="Boards"]
@@ -383,7 +383,7 @@ autowrap_mode = 3
 width = 560
 
 [node name="Mid" type="RigidBody3D" parent="Boards"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.025, -0.17)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, -0.17)
 script = ExtResource("6_grabbable_part")
 variant = "board_mid"
 
@@ -425,7 +425,7 @@ autowrap_mode = 3
 width = 560
 
 [node name="High" type="RigidBody3D" parent="Boards"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, -0.218)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.066, -0.218)
 script = ExtResource("6_grabbable_part")
 variant = "board_high"
 
