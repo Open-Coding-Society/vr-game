@@ -3,7 +3,7 @@
 82 original models made for OCS VR in Blender. Each folder holds the model (`<name>.glb`, with its textures embedded), a `README.md` with the model's size, pieces and snap points, and a `<name>_thumbnail.png` preview.
 
 - **Scale:** real-world size. 1 unit = 1 m, and +Y is up (the glTF convention).
-- **Snap points:** each model includes empties named `snap_*` that mark where it attaches to other parts. Each model's README lists them, along with the matching snap on the part it attaches to.
+- **Snap points:** most models include empties named `snap_*` that mark where they attach to other parts. Each model's README lists them, along with the matching snap on the part it attaches to. The CPUs (`cpu_*`) and RAM sticks (`ram_*`) have no `snap_*` empties: their snap point is the model origin (CPU: centre of the bottom land face; RAM: bottom centre of the edge connector), as each of their READMEs says.
 - **Licensing:** these models were made from scratch for this project. No third-party assets were used, so they don't need an entry in CREDITS.md.
 - **Sources:** the `.blend` source files and the 1024/2048 texture sets are in the team Drive folder `OCS VR / 3D Models / <name>/`.
 
