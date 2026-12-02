@@ -135,6 +135,22 @@ const PATH_TRAIL_WIDTH := 10.0
 const PATH_LIP := 7.0
 ## How tall a mode or chapter tile's image is.
 const CARD_IMAGE_HEIGHT := 330
+## Open World (Phase 8): the spawn panel's category rail, its tiles (columns,
+## picture height, the space a tile's name takes) and the desk tools panel's
+## button columns. The wrist menu is smaller: fewer columns and caption text.
+const WORLD_RAIL_WIDTH := 270
+const WORLD_COLUMNS := 3
+const WORLD_TILE_IMAGE := 96
+const WORLD_TILE_HEIGHT := 214
+const WORLD_TOOL_COLUMNS := 3
+const WRIST_COLUMNS := 2
+const WRIST_BUTTON_HEIGHT := 60
+## Open World's labels in the room: the name over a pointed-at part and a
+## note that says why a part didn't fit. Pixel size is meters per pixel.
+const WORLD_LABEL_SIZE := 30
+const WORLD_LABEL_OUTLINE := 10
+const WORLD_LABEL_PIXEL := 0.00032
+const WORLD_NOTE_COLOR := Color("#FFD38A")
 
 # ---------------------------------------------------------------- motion
 
@@ -362,7 +378,7 @@ static func lift_on_hover(c: Control, trigger: Control = null) -> Control:
 static func _scale_to(c: Control, to: float) -> void:
 	if not c.is_inside_tree():
 		return
-	var old = c.get_meta("hover_tween", null)
+	var old = c.get_meta("hover_tween") if c.has_meta("hover_tween") else null
 	if old is Tween and old.is_valid():
 		old.kill()
 	if reduce_motion or (c is BaseButton and c.disabled):
@@ -409,6 +425,81 @@ static func tile(tile_name: String, image_name: String, title: String, text: Str
 	card.add_child(inside)
 	lift_on_hover(card)
 	return card
+
+
+## A small tile for something to spawn (Open World): a picture, its name and
+## a tier tag ("Starter", "Mid", "High-end"; none when `tier` is ""). The
+## whole tile is the button.
+static func part_tile(tile_name: String, image_name: String, title: String, tier: String) -> Button:
+	var card := Button.new()
+	card.name = tile_name
+	card.focus_mode = Control.FOCUS_NONE
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.custom_minimum_size = Vector2(0, WORLD_TILE_HEIGHT)
+	card.add_theme_stylebox_override("normal", box(SURFACE, BORDER, RADIUS_SM, 0))
+	card.add_theme_stylebox_override("hover", box(SURFACE_HOVER, ACCENT, RADIUS_SM, 0))
+	card.add_theme_stylebox_override("pressed", box(SURFACE_PRESSED, ACCENT_PRESSED, RADIUS_SM, 0))
+	card.add_theme_stylebox_override("disabled", box(LOCKED_SURFACE, BORDER, RADIUS_SM, 0))
+	card.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var inside := VBoxContainer.new()
+	inside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	inside.offset_left = SPACE_SM
+	inside.offset_top = SPACE_SM
+	inside.offset_right = -SPACE_SM
+	inside.offset_bottom = -SPACE_SM
+	inside.add_theme_constant_override("separation", SPACE_XS)
+	inside.add_child(image(image_name, Vector2(0, WORLD_TILE_IMAGE)))
+	var t := label(title, SIZE_CAPTION + 2)
+	t.max_lines_visible = 2
+	t.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	inside.add_child(t)
+	var push_down := Control.new()
+	push_down.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	inside.add_child(push_down)
+	if tier != "":
+		var chip := tag(tier)
+		chip.get_child(0).add_theme_font_size_override("font_size", SIZE_CAPTION)
+		inside.add_child(chip)
+	pass_clicks_through(inside)
+	card.add_child(inside)
+	lift_on_hover(card)
+	return card
+
+
+## A compact button for the small panels (the wrist menu, the desk tools):
+## caption text, a short pill.
+static func compact_button(text: String) -> Button:
+	var b := secondary_button(text)
+	b.custom_minimum_size = Vector2(0, WRIST_BUTTON_HEIGHT)
+	b.add_theme_font_size_override("font_size", SIZE_CAPTION)
+	b.clip_text = true
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var style := b.get_theme_stylebox(state).duplicate() as StyleBoxFlat
+		style.content_margin_left = SPACE_SM
+		style.content_margin_right = SPACE_SM
+		style.content_margin_top = SPACE_XS
+		style.content_margin_bottom = SPACE_XS
+		b.add_theme_stylebox_override(state, style)
+	return b
+
+
+## A Label3D in the room in the menus' type: the name over a part, or (with
+## `note`) the amber note that says why a part didn't fit.
+static func room_label(note := false) -> Label3D:
+	var l := Label3D.new()
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.font_size = WORLD_LABEL_SIZE
+	l.outline_size = WORLD_LABEL_OUTLINE
+	l.pixel_size = WORLD_LABEL_PIXEL
+	l.modulate = WORLD_NOTE_COLOR if note else TEXT
+	l.outline_modulate = GLASS_TINT
+	l.width = 900
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.render_priority = 2
+	l.outline_render_priority = 1
+	return l
 
 
 ## A tile's action, e.g. "Open ›": accent text on a soft accent pill, so it
