@@ -26,6 +26,7 @@ This is generic: no EVGA or NVIDIA logos or text.
   - `_power_socket`
   - `_tubes`, `_radiator`, `_radiator_fan`
   - `snap_power`
+- **Dec 2:** the parts' internal +24.55 mm node offset is now baked into the meshes, so every mesh node sits at the root with no translation. Nothing moved: the key notch is still 59.05 mm from the bracket and lines up with the slot key on all three boards (fit-tested again on board_starter / mid / high and, for gpu_starter, on `pcie_riser`).
 - **Tris:** 7,944.
 - **Collision:** a box `gpu_starter-col` is kept in the `.blend` only. It's two boxes:
   - Card: X −177.65 to +100.45 mm, Y 0 to 118.2 mm, glTF Z −38.0 to +5.0 mm.
