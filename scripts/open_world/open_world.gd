@@ -1,19 +1,34 @@
 extends Node3D
-## Open World v1 (design plan §4, Phase 5 step 8): your own desk in the cube
-## room, the tool rack, and a spawn panel with every part in
-## data/parts_catalog.json and every network device. Spawn anything, put it
-## anywhere on the desk. No scoring, just building.
+## Open World (design plan §4; v1 in Phase 5, a real sandbox in Phase 8): your
+## own desk in the cube room, with every part, cable, network device and tool
+## in data/parts_catalog.json to spawn, and everything connects.
 ##
-## The layout is saved through SaveService when you leave ("Back to menu"),
-## as the design plan's save shape: a list of {item, transform}, where item is
-## a catalog id ("cpu_mid") or a device id ("net_switch"). Coming back loads
-## it again, so the desk is as you left it.
-##
-## Not in v1: "Transfer to Cloud" (the Cloud chapter isn't built yet).
+## - Parts snap into each other with the missions' SnapZones and rules
+##   (scripts/open_world/world_item.gd): CPUs, RAM, graphics cards and M.2
+##   drives into boards, boards and power supplies into cases. A wrong part
+##   is turned away with the reason, as in Build your own PC.
+## - Cables (the missions' cable.gd) plug into the ports on the models'
+##   snap_* empties: power from the power supply to the board and the
+##   graphics card, SATA, Ethernet, and the power cord to the power strip.
+## - Power on: a power supply whose cord goes into the power strip switches
+##   its build on. A complete build boots on the desk monitor; one with a
+##   part missing says which (scripts/open_world/world_power.gd).
+## - Networks: devices joined by Ethernet light their ports, and Check
+##   network pings between them (Phase 3's NetworkGraph).
+## - Saving: the layout, through SaveService, as the design plan's
+##   {item, transform} entries. Phase 8 adds optional fields (uid, in, ends)
+##   for what's snapped into what and where each cable is plugged in, so a
+##   v1 layout still loads. It's saved when you leave, and with Save now.
 
 const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const PartsCatalog := preload("res://scripts/parts/parts_catalog.gd")
 const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
+const MenuScreen3D := preload("res://scripts/ui/menu_screen_3d.gd")
+const WorldItem := preload("res://scripts/open_world/world_item.gd")
+const WorldPower := preload("res://scripts/open_world/world_power.gd")
+const WorldMenus := preload("res://scripts/open_world/world_menus.gd")
+const NetworkGraph := preload("res://scripts/network/network_graph.gd")
+const NetworkDevice := preload("res://scripts/network/network_device.gd")
 
 ## Where "Back to menu" goes when Open World wasn't opened from the menu.
 const MENU_SCENE := "res://scenes/menus/menu.tscn"
@@ -21,113 +36,434 @@ const MENU_SCENE := "res://scenes/menus/menu.tscn"
 ## (meters): parts stay on the desk.
 const TABLE_TOP := 0.9
 const DESK_HALF := Vector2(0.57, 0.32)
-## Where a new part appears, and how far along the next one goes if that
+## Where a new item appears, and how far along the next one goes if that
 ## spot is taken.
 const SPAWN_AT := Vector3(-0.05, TABLE_TOP, 0.05)
 const SPAWN_STEP := 0.13
-
-## The look of each kind of catalog part (the real models in models/).
-const VISUALS := {
-	"cpu": "res://models/cpu/cpu_visual.tscn",
-	"motherboard": "res://models/board/board_visual.tscn",
-	"ram": "res://models/ram/ram_visual.tscn",
-	"gpu": "res://models/gpu/gpu_visual.tscn",
-	"psu": "res://models/psu/psu_visual.tscn",
-	"storage": "res://models/ssd_m2/ssd_m2_visual.tscn",
-	"storage_sata": "res://models/ssd_sata/ssd_sata_visual.tscn",
-}
-## The network devices (Phase 3's scenes), by item id.
-const DEVICES := {
-	"net_pc": {"scene": "res://scenes/network/devices/pc.tscn", "name": "PC"},
-	"net_mac_mini": {"scene": "res://scenes/network/devices/mac_mini.tscn", "name": "Mac mini"},
-	"net_switch": {"scene": "res://scenes/network/devices/switch_gs108.tscn", "name": "Switch"},
-	"net_router": {"scene": "res://scenes/network/devices/router_glinet.tscn", "name": "Router"},
-	"net_server": {"scene": "res://scenes/network/devices/server.tscn", "name": "Server"},
-	"net_wall_jack": {"scene": "res://scenes/network/devices/wall_jack.tscn", "name": "Internet wall jack"},
-}
-## Catalog part types in the spawn list's order, and what the list calls them.
-const TYPE_NAMES := {
-	"motherboard": "Motherboard", "cpu": "CPU", "ram": "RAM", "storage": "Storage", "gpu": "Graphics card", "psu": "Power supply",
-}
+## How long a note about a part that didn't fit stays up (seconds).
+const NOTE_SECONDS := 4.0
+## The wrist menu on the off hand: its size (meters) and pose on the hand.
+const WRIST_SIZE := Vector2(0.22, 0.15)
+const WRIST_PIXELS := 2400
+const WRIST_TILT := -55.0
+const WRIST_SPOT := Vector3(0, 0.05, 0.02)
 
 @onready var room: Node3D = $Room
 @onready var screen = $SpawnScreen
+@onready var tools_screen = $ToolsScreen
 @onready var pointer = $MenuPointer
 @onready var items_node: Node3D = $Items
+@onready var monitor = $Monitor/MonitorScreen
 @onready var manager: Node = get_node_or_null("/root/TrainingManager")
 @onready var saves: Node = get_node_or_null("/root/SaveService")
 
-var _catalog
+var catalog
+var menus
+## The wrist menu's screen (headset only), or null.
+var wrist_screen = null
+## The network as Phase 3's graph: every device item, and the Ethernet cables
+## joining their ports. Rebuilt after every change.
+var graph := NetworkGraph.new()
+## Power supplies whose cord is in the power strip, and what each said.
+var powered: Dictionary = {}
+## The last power-on, as WorldPower.check returns it ({} before any).
+var last_power: Dictionary = {}
+## The item the pointer is on (null when none), and the label over it.
+var hovered: Node3D = null
+var hover_label: Label3D
+var note_label: Label3D
+
 var _count := 0
+var _spawned: Array[String] = []
 var _leaving := false
+var _note_left := 0.0
 
 
 func _ready() -> void:
-	_catalog = PartsCatalog.shared()
+	catalog = PartsCatalog.shared()
 	pointer.camera = room.camera
 	var side: String = saves.setting("pointer_hand", "right") if saves else "right"
 	pointer.hand = room.get_node("XROrigin3D/LeftHand" if side == "left" else "XROrigin3D/RightHand")
 	pointer.hand.pose = &"aim"
 	pointer.use_vr(room.in_vr)
+	room.mouse_grabber.carry_on_surfaces = true
 	room.grabber.part_dropped.connect(_on_part_dropped)
 	room.back_button.pressed.connect(leave)
-	_build_panel()
+	room.back_button.position = $BackButtonSpot.position
+	menus = WorldMenus.new(catalog, func(id: String) -> void: spawn(id))
+	menus.build_spawn(screen.ui_root)
+	menus.build_tools(tools_screen.ui_root, {
+		"undo": undo_spawn, "clear": clear_desk, "save": save_now, "power": power_on_all,
+		"network": check_network, "back": leave})
+	if room.in_vr:
+		build_wrist_menu(room.get_node("XROrigin3D/RightHand" if side == "left" else "XROrigin3D/LeftHand"))
+	hover_label = MenuTheme.room_label()
+	hover_label.name = "HoverLabel"
+	hover_label.visible = false
+	add_child(hover_label)
+	note_label = MenuTheme.room_label(true)
+	note_label.name = "NoteLabel"
+	note_label.visible = false
+	add_child(note_label)
 	load_layout()
 
 
-## Every item id that can be spawned: the catalog's parts, then the devices.
+## The wrist menu: a small panel on `hand` (the off hand) for quick spawning.
+func build_wrist_menu(hand: Node3D) -> void:
+	if wrist_screen:
+		return
+	wrist_screen = MenuScreen3D.new()
+	wrist_screen.name = "WristMenu"
+	wrist_screen.size = WRIST_SIZE
+	wrist_screen.pixels_per_meter = WRIST_PIXELS
+	wrist_screen.transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(WRIST_TILT), 0, 0)), WRIST_SPOT)
+	hand.add_child(wrist_screen)
+	menus.build_wrist(wrist_screen.ui_root)
+
+
+# ---------------------------------------------------------------- items
+
+## Every item id that can be spawned, category by category.
 func item_ids() -> Array:
 	var out := []
-	for type in TYPE_NAMES:
-		for id in _catalog.parts:
-			if _catalog.parts[id].type == type:
-				out.append(id)
-	out.append_array(DEVICES.keys())
+	for c in catalog.categories:
+		out.append_array(catalog.in_category(c.id))
 	return out
 
 
-## The items on the desk now.
+## The items in the world now, wherever they are (on the desk or snapped into
+## another), in the order they were put down.
 func items() -> Array:
-	return items_node.get_children().filter(func(n) -> bool: return not n.is_queued_for_deletion())
+	return items_node.find_children("*", "Node3D", true, false).filter(func(n) -> bool:
+		return n.has_meta("uid") and not n.is_queued_for_deletion())
 
 
-## Puts a new item on the desk, at the spawn spot or the next free place along.
-func spawn(item_id: String) -> GrabbablePart:
+## The item named `uid`, or null.
+func item(uid: String) -> Node3D:
+	for n in items():
+		if n.get_meta("uid") == uid:
+			return n
+	return null
+
+
+## Puts a new item on the desk, at the spawn spot or the next free place
+## along. Undo last spawn takes it away again.
+func spawn(item_id: String) -> Node3D:
 	var at := SPAWN_AT
+	var loose := items().filter(func(n) -> bool: return n.get_parent() == items_node)
 	for i in 8:
-		if items().all(func(n) -> bool: return Vector2(n.global_position.x - at.x, n.global_position.z - at.z).length() > SPAWN_STEP * 0.8):
+		if loose.all(func(n) -> bool: return Vector2(n.global_position.x - at.x, n.global_position.z - at.z).length() > SPAWN_STEP * 0.8):
 			break
 		at = SPAWN_AT + Vector3(SPAWN_STEP * ((i + 1) % 4), 0, -SPAWN_STEP * ((i + 1) / 4))
-	return place(item_id, Transform3D(Basis(), at))
+	var made := place(item_id, Transform3D(Basis(), at))
+	if made:
+		_spawned.append(made.get_meta("uid"))
+		_say("")
+	return made
 
 
 ## Makes an item and puts it at `at`. Returns it, or null for an unknown id.
-func place(item_id: String, at: Transform3D) -> GrabbablePart:
-	var part := _make(item_id)
-	if part == null:
+func place(item_id: String, at: Transform3D, uid := "") -> Node3D:
+	if uid == "":
+		_count += 1
+		uid = "i%d" % _count
+	var made := WorldItem.make(catalog, item_id, uid)
+	if made == null:
 		return null
-	part.transform = at
-	items_node.add_child(part)
-	_fit_shape(part)
-	return part
+	made.transform = at
+	items_node.add_child(made)
+	if made is GrabbablePart:
+		_fit_shape(made, catalog.item(item_id).get("grab_boxes", []))
+		_number_device(made)
+		made.removed.connect(_on_part_removed)
+	else:
+		for end in made.get_meta("ends"):
+			end.removed.connect(_on_part_removed)
+	_changed()
+	return made
+
+
+## Takes an item away: what's snapped into it or plugged into it is let go
+## and set down on the desk first, and so is it, from what it was in.
+func remove_item(target: Node3D) -> void:
+	if target == null or not is_instance_valid(target):
+		return
+	var plugs: Array = target.get_meta("ends") if target.has_meta("ends") else [target]
+	for part in plugs:
+		if part.is_installed:
+			part.installed_zone.remove(part)
+	for zone in target.find_children("*", "Area3D", true, false):
+		if zone.get("installed_parts") == null or WorldPower.owner_of(zone) != target:
+			continue
+		for part in zone.installed_parts.duplicate():
+			zone.remove(part)
+			_set_down(part)
+	target.queue_free()
+	_changed.call_deferred()
+
+
+## Takes the newest spawned item that's still here away again.
+func undo_spawn() -> void:
+	while not _spawned.is_empty():
+		var last := item(_spawned.pop_back())
+		if last:
+			_say("Took away the %s." % _name_of(last))
+			remove_item(last)
+			return
+	_say("Nothing to undo.")
 
 
 ## Removes every item from the desk.
 func clear_desk() -> void:
-	for item in items():
-		item.queue_free()
+	for n in items_node.get_children():
+		n.queue_free()
+	_spawned.clear()
+	powered.clear()
+	monitor.visible = false
+	_changed.call_deferred()
 
+
+# ---------------------------------------------------------------- snapping
+
+## A part was let go. Over a port that takes it, it snaps in (and moves with
+## that item from then on); over one that doesn't, it's turned away with the
+## reason. Either way, anything not snapped in is set down on the desk.
+func _on_part_dropped(part) -> void:
+	if not items_node.is_ancestor_of(part):
+		return
+	var zone = part.zone_for_drop()
+	if zone and zone.monitoring:
+		try_install(part, zone)
+		if part.is_installed:
+			_changed()
+			return
+		_note(_why_not(part, zone), part.global_position)
+	_set_down(part)
+	_changed()
+
+
+## Snaps `part` into `zone` if the zone takes it (its type, rules and room).
+## Returns true when it went in.
+func try_install(part, zone) -> bool:
+	var point := zone.get_node_or_null("SnapPoint") as Node3D
+	var snap_for: Dictionary = zone.get_meta("snap_for", {})
+	if point:
+		point.transform = snap_for.get(part.get_meta("item", ""), Transform3D())
+	zone.judge(part)
+	if not part.is_installed:
+		return false
+	part.reparent(zone, true)
+	return true
+
+
+## Why a zone turned a part away, in the missions' words.
+func _why_not(part, zone) -> String:
+	if zone.last_problem != "":
+		return zone.last_problem
+	if part.part_type != zone.accepts:
+		return "That's the %s. %s" % [zone.display_name, zone.hint]
+	if not zone.is_unlocked():
+		return zone.hint
+	return "That %s is already taken." % zone.display_name
+
+
+## A part came out of a port (pulled out by the hand, or let go when what it
+## was in went away): it's back on the desk's own list.
+func _on_part_removed(part, _zone) -> void:
+	var home: Node = part.get_meta("cable") if part.has_meta("cable") else items_node
+	if part.get_parent() != home:
+		part.reparent(home, true)
+	_changed.call_deferred()
+
+
+## Sets a loose part down on the desk, upright, where it was let go (moved
+## back onto the desk if it was dropped off the edge).
+func _set_down(part) -> void:
+	var at: Vector3 = part.global_position
+	part.move_home(Transform3D(Basis(), Vector3(clampf(at.x, -DESK_HALF.x, DESK_HALF.x), TABLE_TOP, clampf(at.z, -DESK_HALF.y, DESK_HALF.y))))
+
+
+# ---------------------------------------------------------------- power
+
+## The power supplies with their cord in the power strip.
+func psus_with_mains() -> Array:
+	return items().filter(func(n) -> bool: return n is GrabbablePart and n.part_type == &"psu" and WorldPower.has_mains(n))
+
+
+## Switches on the build behind `psu`, and shows how it went on the monitor:
+## the start-up lines and the desktop, or why it won't start.
+func power_on(psu) -> Dictionary:
+	var result: Dictionary = WorldPower.check(psu, catalog.power_on.get("checks", []))
+	result.psu = psu
+	last_power = result
+	powered[psu] = result.ok
+	if result.ok:
+		monitor.play_boot(PackedStringArray(catalog.power_on.get("boot_lines", [])))
+		_say("It boots!")
+	else:
+		monitor.show_message(PackedStringArray([result.says]))
+		_say(result.says)
+	return result
+
+
+## Power on: tries every build whose power supply has its cord in the strip.
+func power_on_all() -> void:
+	var psus := psus_with_mains()
+	if psus.is_empty():
+		_say("Nothing has power: plug a power cord from a power supply into the power strip.")
+		return
+	for psu in psus:
+		power_on(psu)
+
+
+# ---------------------------------------------------------------- network
+
+## The network devices in the world.
+func devices() -> Array:
+	return items().filter(func(n) -> bool: return n is GrabbablePart and n.part_type == &"device")
+
+
+## The device inside a device item (its NetworkDevice).
+static func device_of(item_node: Node) -> NetworkDevice:
+	var look := item_node.get_node_or_null("Mesh")
+	return look.get_child(0) as NetworkDevice if look and look.get_child_count() > 0 else null
+
+
+## Rebuilds the graph from the devices and the Ethernet cables between them,
+## and lights each port that a cable joins to another device.
+func _update_network() -> void:
+	graph = NetworkGraph.new()
+	var lit := {}
+	for d in devices():
+		var nd := device_of(d)
+		if nd:
+			graph.add_device(d.get_meta("uid"), nd.kind)
+	for cable in items().filter(func(n) -> bool: return n.has_meta("ends")):
+		var ends: Array = cable.get_meta("ends")
+		if not ends.all(func(e) -> bool: return e.is_installed and e.part_type == &"ethernet"):
+			continue
+		var a = ends[0].installed_zone
+		var b = ends[1].installed_zone
+		var da := WorldPower.owner_of(a)
+		var db := WorldPower.owner_of(b)
+		if da and db and da != db and da.part_type == &"device" and db.part_type == &"device":
+			if graph.connect_ports(_port_id(da, a), _port_id(db, b)):
+				lit[a] = true
+				lit[b] = true
+	for d in devices():
+		var nd := device_of(d)
+		if nd == null:
+			continue
+		for zone in nd.ports():
+			nd.set_port_state(zone, "up" if lit.has(zone) else "off")
+		var shown = nd.screen()
+		if shown and shown.has_method("show_desktop"):
+			var reach := reachable_names(d)
+			shown.show_desktop(d.display_name, PackedStringArray(["Network: " + (", ".join(reach) if not reach.is_empty() else "not connected")]))
+
+
+func _port_id(item_node: Node, zone: Node) -> String:
+	return "%s:%s" % [item_node.get_meta("uid"), String(zone.name).to_lower()]
+
+
+## Pings from one device to another: the devices the packets pass through,
+## both ends included ([] when they can't reach each other).
+func ping(from_item: Node, to_item: Node) -> Array:
+	var path: Array = graph.path(from_item.get_meta("uid"), to_item.get_meta("uid"))
+	return path.map(func(uid) -> String: return _name_of(item(uid)))
+
+
+## The names of the devices a device reaches.
+func reachable_names(from_item: Node) -> Array:
+	return graph.reachable(from_item.get_meta("uid")).map(func(uid) -> String: return _name_of(item(uid)))
+
+
+## Check network: pings between the devices, one line per pair.
+func check_network() -> PackedStringArray:
+	var lines := PackedStringArray()
+	var list := devices()
+	for i in list.size():
+		for j in range(i + 1, list.size()):
+			var path := ping(list[i], list[j])
+			if path.is_empty():
+				lines.append("%s to %s: no reply" % [_name_of(list[i]), _name_of(list[j])])
+			else:
+				lines.append("%s to %s: reply, via %s" % [_name_of(list[i]), _name_of(list[j]), " › ".join(path)])
+	if list.size() < 2:
+		lines.append("Spawn two network devices and join them with an Ethernet cable.")
+	_say("\n".join(lines))
+	return lines
+
+
+## A device item is numbered by kind ("PC 2"), so pings can tell them apart.
+func _number_device(part: GrabbablePart) -> void:
+	if part.part_type != &"device":
+		return
+	var same := devices().filter(func(d) -> bool: return d.get_meta("item") == part.get_meta("item"))
+	part.display_name = "%s %d" % [catalog.item(part.get_meta("item")).name, same.size()]
+	var nd := device_of(part)
+	if nd:
+		nd.display_name = part.display_name
+
+
+# ---------------------------------------------------------------- changes
+
+## After anything moves in or out: the network, the lights and the power.
+func _changed() -> void:
+	if not is_inside_tree():
+		return
+	_update_network()
+	var now := psus_with_mains()
+	for psu in powered.keys():
+		if not is_instance_valid(psu) or not psu in now:
+			powered.erase(psu)
+			if last_power.get("psu") == psu:
+				monitor.visible = false
+	for psu in now:
+		var ok: bool = WorldPower.check(psu, catalog.power_on.get("checks", [])).ok
+		# Plugged in just now, or the build changed from working to not (or
+		# back): start it again and show how it went.
+		if not powered.has(psu) or ok != powered[psu]:
+			power_on(psu)
+
+
+# ---------------------------------------------------------------- saving
 
 ## The layout to save: one {item, transform} per item, the transform as 12
-## numbers (basis x, y, z, then the origin), as in the design plan §6.
+## numbers (basis x, y, z, then the origin), as in the design plan §6. Phase 8
+## adds, all optional: uid (the item's name in this layout), in {uid, port}
+## for a part snapped into another, and ends [{transform, in}] for a cable's
+## two plugs.
 func layout() -> Array:
 	var out := []
-	for item in items():
-		var t: Transform3D = item.global_transform
-		out.append({"item": item.get_meta("item"), "transform": [
-			t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y, t.basis.y.z,
-			t.basis.z.x, t.basis.z.y, t.basis.z.z, t.origin.x, t.origin.y, t.origin.z]})
+	for n in items():
+		var entry := {"item": n.get_meta("item"), "uid": n.get_meta("uid"), "transform": _numbers(n.global_transform)}
+		if n is GrabbablePart and n.is_installed:
+			entry["in"] = _where(n)
+		if n.has_meta("ends"):
+			entry["ends"] = n.get_meta("ends").map(func(e) -> Dictionary:
+				var end := {"transform": _numbers(e.global_transform)}
+				if e.is_installed:
+					end["in"] = _where(e)
+				return end)
+		out.append(entry)
 	return out
+
+
+func _where(part) -> Dictionary:
+	var host := WorldPower.owner_of(part.installed_zone)
+	return {"uid": host.get_meta("uid") if host else "", "port": String(part.installed_zone.name)}
+
+
+static func _numbers(t: Transform3D) -> Array:
+	return [t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y, t.basis.y.z,
+		t.basis.z.x, t.basis.z.y, t.basis.z.z, t.origin.x, t.origin.y, t.origin.z]
+
+
+static func _transform(n) -> Variant:
+	if typeof(n) != TYPE_ARRAY or n.size() != 12:
+		return null
+	return Transform3D(Vector3(n[0], n[1], n[2]), Vector3(n[3], n[4], n[5]), Vector3(n[6], n[7], n[8]), Vector3(n[9], n[10], n[11]))
 
 
 func save_layout() -> void:
@@ -135,17 +471,71 @@ func save_layout() -> void:
 		saves.save_world_layout(layout())
 
 
-## Puts back what the saved layout has. Unknown items (a part since removed
-## from the catalog) are skipped, so an old save still loads.
+## Save now: the desk as it is, without leaving.
+func save_now() -> void:
+	save_layout()
+	_say("Saved.")
+
+
+## Puts back what the saved layout has: the items first, then what's snapped
+## and plugged in. Unknown items (a part since removed from the catalog) and
+## broken entries are skipped, so an old save still loads; a v1 entry (no
+## uid, in or ends) is a loose item, as it was.
 func load_layout() -> void:
 	if saves == null:
 		return
-	for entry in saves.load_world_layout():
-		var n = entry.get("transform", [])
-		if typeof(n) != TYPE_ARRAY or n.size() != 12:
+	var entries: Array = saves.load_world_layout()
+	for entry in entries:
+		var uid := str(entry.get("uid", ""))
+		if uid.begins_with("i") and uid.substr(1).is_valid_int():
+			_count = maxi(_count, int(uid.substr(1)))
+	var made := []
+	for entry in entries:
+		if typeof(entry) != TYPE_DICTIONARY:
 			continue
-		var t := Transform3D(Vector3(n[0], n[1], n[2]), Vector3(n[3], n[4], n[5]), Vector3(n[6], n[7], n[8]), Vector3(n[9], n[10], n[11]))
-		place(str(entry.get("item", "")), t)
+		var t = _transform(entry.get("transform", []))
+		if t == null:
+			continue
+		var uid := str(entry.get("uid", ""))
+		var n := place(str(entry.get("item", "")), t, uid if uid != "" and item(uid) == null else "")
+		if n:
+			made.append([n, entry])
+	# What goes in where. A cooler waits for its CPU, so go round until
+	# nothing more goes in.
+	var waiting := []
+	for pair in made:
+		var n: Node3D = pair[0]
+		if n.has_meta("ends"):
+			var ends: Array = pair[1].get("ends", [])
+			for i in mini(ends.size(), 2):
+				if typeof(ends[i]) != TYPE_DICTIONARY:
+					continue
+				var t = _transform(ends[i].get("transform", []))
+				if t != null:
+					n.get_meta("ends")[i].move_home(t)
+				if typeof(ends[i].get("in")) == TYPE_DICTIONARY:
+					waiting.append([n.get_meta("ends")[i], ends[i]["in"]])
+		elif typeof(pair[1].get("in")) == TYPE_DICTIONARY:
+			waiting.append([n, pair[1]["in"]])
+	var progress := true
+	while progress and not waiting.is_empty():
+		progress = false
+		for w in waiting.duplicate():
+			var host := item(str(w[1].get("uid", "")))
+			var zone = _port(host, str(w[1].get("port", ""))) if host else null
+			if zone and try_install(w[0], zone):
+				waiting.erase(w)
+				progress = true
+	_spawned.clear()
+	_changed()
+
+
+## A port of `host` itself by name, or null.
+func _port(host: Node, port_name: String) -> Area3D:
+	for zone in WorldPower.ports(host):
+		if String(zone.name) == port_name:
+			return zone
+	return null
 
 
 ## "Back to menu": save the desk, then go back where Open World was opened from.
@@ -163,74 +553,135 @@ func leave() -> void:
 		get_tree().change_scene_to_file.call_deferred(target)
 
 
-## A part was let go: it stays where it is, set down on the desk (and moved
-## back onto it if it was dropped off the edge).
-func _on_part_dropped(part) -> void:
-	if not items_node.is_ancestor_of(part):
+# ---------------------------------------------------------------- labels
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and not pointer.in_vr and room.camera:
+		var from: Vector3 = room.camera.project_ray_origin(event.position)
+		hover(_item_hit(from, room.camera.project_ray_normal(event.position)))
+
+
+func _process(delta: float) -> void:
+	if pointer.in_vr and pointer.hand:
+		hover(_item_hit(pointer.hand.global_position, -pointer.hand.global_transform.basis.z))
+	if _note_left > 0.0:
+		_note_left -= delta
+		if _note_left <= 0.0:
+			note_label.visible = false
+	if hovered and is_instance_valid(hovered) and hover_label.visible:
+		hover_label.global_position = _label_spot(hovered)
+
+
+## The item a ray points at, or null.
+func _item_hit(from: Vector3, direction: Vector3) -> Node3D:
+	var query := PhysicsRayQueryParameters3D.create(from, from + direction * pointer.reach)
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var part = hit.collider if hit else null
+	return part if part is GrabbablePart and items_node.is_ancestor_of(part) else null
+
+
+## Shows the name of what the pointer is on and what it connects to.
+func hover(target: Node3D) -> void:
+	if target == hovered:
 		return
-	var t: Transform3D = part.global_transform
-	t.origin = Vector3(clampf(t.origin.x, -DESK_HALF.x, DESK_HALF.x), TABLE_TOP, clampf(t.origin.z, -DESK_HALF.y, DESK_HALF.y))
-	part.move_home(t)
+	hovered = target
+	hover_label.visible = target != null
+	if target:
+		hover_label.text = describe(target)
+		hover_label.global_position = _label_spot(target)
 
 
-func _make(item_id: String) -> GrabbablePart:
-	var look: Node3D
-	var type := ""
-	var title := ""
-	if DEVICES.has(item_id):
-		look = load(DEVICES[item_id].scene).instantiate()
-		_quiet(look)
-		type = "device"
-		title = DEVICES[item_id].name
-	else:
-		var spec: Dictionary = _catalog.spec(item_id)
-		if spec.is_empty():
-			return null
-		var visual: String = VISUALS["storage_sata"] if spec.type == "storage" and "SATA" in spec.name else VISUALS.get(spec.type, "")
-		if visual == "":
-			return null
-		look = load(visual).instantiate()
-		type = spec.type
-		title = spec.name
-	_count += 1
-	var part := RigidBody3D.new()
-	part.set_script(GrabbablePart)
-	part.name = "%s_%d" % [item_id, _count]
-	part.part_type = StringName(type)
-	part.display_name = title
-	part.free_placement = true
-	part.set_meta("item", item_id)
-	var mesh := Node3D.new()
-	mesh.name = "Mesh"
-	mesh.add_child(look)
-	part.add_child(mesh)
-	var tag := Label3D.new()
-	tag.name = "Name"
-	tag.text = title
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.pixel_size = 0.0003
-	tag.font_size = 40
-	tag.outline_size = 10
-	tag.no_depth_test = true
-	part.add_child(tag)
-	return part
+## A part's name and what it connects to, for its label: the ports it has,
+## or where it goes, and for a device, what it reaches.
+func describe(part: Node3D) -> String:
+	var lines := PackedStringArray([_name_of(part)])
+	if part.has_meta("cable"):
+		var cable: Node = part.get_meta("cable")
+		lines[0] = catalog.item(cable.get_meta("item")).name
+	var takes := _port_names(part)
+	if not takes.is_empty():
+		lines.append("Connects: " + ", ".join(takes))
+	var goes := _goes_into(part.part_type)
+	if not goes.is_empty():
+		lines.append("Goes into: " + ", ".join(goes))
+	if part.is_installed:
+		var host := WorldPower.owner_of(part.installed_zone)
+		lines.append("In: %s, %s" % [_name_of(host), part.installed_zone.display_name] if host else "Plugged in")
+	if part.part_type == &"device":
+		var reach := reachable_names(part)
+		lines.append("Reaches: " + (", ".join(reach) if not reach.is_empty() else "nothing yet"))
+	return "\n".join(lines)
 
 
-## A device here is only something to place: its own collisions and ports
-## are switched off, so the part around it is what the hand grabs.
-func _quiet(node: Node) -> void:
-	if node is CollisionObject3D:
-		node.collision_layer = 0
-		node.collision_mask = 0
-	if node is Area3D:
-		node.monitoring = false
-		node.monitorable = false
-	for child in node.get_children():
-		_quiet(child)
+## A part's own ports, counted by kind: "CPU socket, 4 memory slots".
+func _port_names(part: Node) -> Array:
+	var counts := {}
+	var order := []
+	for zone in WorldPower.ports(part):
+		var n: String = zone.display_name if part.part_type != &"device" else "network port"
+		if not counts.has(n):
+			order.append(n)
+		counts[n] = counts.get(n, 0) + 1
+	return order.map(func(n) -> String: return n if counts[n] == 1 else "%d × %s" % [counts[n], n])
 
 
-## Gives an item a grab box around its look, and puts its label above it.
-func _fit_shape(part: Node3D) -> void:
+## The kinds of port a part of this type goes into, from the port sets.
+func _goes_into(part_type: StringName) -> Array:
+	var out := []
+	for set_name in catalog.port_sets:
+		for port in catalog.port_sets[set_name]:
+			if port.accepts == String(part_type) and not port.name in out:
+				out.append(port.name)
+	if part_type == &"ethernet" and out.is_empty():
+		out.append("network port")
+	return out
+
+
+func _name_of(n: Node) -> String:
+	if n == null:
+		return ""
+	if n.has_meta("ends"):
+		return catalog.item(n.get_meta("item")).name
+	return n.display_name if n is GrabbablePart else str(n.name)
+
+
+## Just over the top of a part's grab box.
+func _label_spot(part: Node3D) -> Vector3:
+	var shape := part.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if shape and shape.shape is BoxShape3D:
+		return shape.global_position + Vector3(0, (shape.shape as BoxShape3D).size.y * 0.5 + 0.05, 0)
+	return part.global_position + Vector3(0, 0.08, 0)
+
+
+## Why a part didn't fit, over where it was let go, and on the tools panel.
+func _note(text: String, at: Vector3) -> void:
+	note_label.text = text
+	note_label.global_position = at + Vector3(0, 0.1, 0)
+	note_label.visible = true
+	_note_left = NOTE_SECONDS
+	_say(text)
+
+
+func _say(text: String) -> void:
+	if menus:
+		menus.say(text)
+
+
+## Gives an item a grab box around its look (or the boxes its data gives,
+## for a hollow item like the case, so what's inside it can be reached).
+func _fit_shape(part: Node3D, boxes: Array) -> void:
+	if not boxes.is_empty():
+		var turn: Basis = part.get_node("Mesh").transform.basis
+		for i in boxes.size():
+			var b: Array = boxes[i]
+			var shape := CollisionShape3D.new()
+			shape.name = "CollisionShape3D" if i == 0 else "CollisionShape3D%d" % i
+			var bs := BoxShape3D.new()
+			bs.size = abs(turn * Vector3(b[3], b[4], b[5]))
+			shape.shape = bs
+			shape.position = turn * Vector3(b[0], b[1], b[2])
+			part.add_child(shape)
+		return
 	var box := AABB()
 	var first := true
 	var to_part: Transform3D = part.global_transform.affine_inverse()
@@ -249,53 +700,21 @@ func _fit_shape(part: Node3D) -> void:
 	shape.shape = bs
 	shape.position = box.get_center()
 	part.add_child(shape)
-	part.get_node("Name").position = Vector3(box.get_center().x, box.end.y + 0.03, box.get_center().z)
 
 
-func _build_panel() -> void:
-	var frame := MenuTheme.panel()
-	frame.name = "Page_open_world"
-	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 14)
-	frame.add_child(column)
-	var top := HBoxContainer.new()
-	var title := MenuTheme.label("Open World", MenuTheme.SIZE_HEADING)
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(title)
-	var clear := MenuTheme.secondary_button("Clear the desk")
-	clear.name = "ClearDesk"
-	clear.pressed.connect(clear_desk)
-	top.add_child(clear)
-	column.add_child(top)
-	column.add_child(MenuTheme.label("Spawn any part, then drag it anywhere on the desk. Your desk is saved when you leave.",
-		MenuTheme.SIZE_SMALL, MenuTheme.MUTED))
-	var scroll := MenuTheme.scroll()
-	scroll.name = "SpawnList"
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 12)
-	for id in item_ids():
-		var text: String
-		if DEVICES.has(id):
-			text = "Network: " + DEVICES[id].name
-		else:
-			var spec: Dictionary = _catalog.spec(id)
-			text = "%s: %s" % [TYPE_NAMES[spec.type], spec.name]
-		var b := MenuTheme.secondary_button(text)
-		b.name = "Spawn_" + id
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.clip_text = true
-		b.add_theme_font_size_override("font_size", MenuTheme.SIZE_SMALL)
-		b.pressed.connect(spawn.bind(id))
-		grid.add_child(b)
-	scroll.add_child(grid)
-	column.add_child(scroll)
-	screen.ui_root.add_child(frame)
-
-
-## The spawn panel's button named `button_name`, or null.
+## A button on any of Open World's panels by name, or null.
 func find_button(button_name: String) -> Button:
-	return screen.ui_root.find_child(button_name, true, false) as Button
+	for s in [screen, tools_screen, wrist_screen]:
+		if s:
+			var found := s.ui_root.find_child(button_name, true, false) as Button
+			if found:
+				return found
+	return null
+
+
+## The screen a control is on (for clicking it with the pointer).
+func screen_of(control: Control):
+	for s in [screen, tools_screen, wrist_screen]:
+		if s and s.ui_root.is_ancestor_of(control):
+			return s
+	return null
