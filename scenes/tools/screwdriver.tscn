@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/tools/tool.gd" id="1_w83k5"]
+[ext_resource type="PackedScene" path="res://models/ocs/tool_screwdriver/tool_screwdriver.glb" id="2_dmhss"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_dmhss"]
 size = Vector3(0.05, 0.03, 0.19)
@@ -35,6 +36,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 shape = SubResource("BoxShape3D_dmhss")
 
 [node name="Mesh" type="Node3D" parent="." unique_id=669094385]
+visible = false
 
 [node name="Handle" type="MeshInstance3D" parent="Mesh" unique_id=541549749]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0.014, 0.045)
@@ -52,3 +54,6 @@ no_depth_test = true
 text = "Screwdriver"
 font_size = 40
 outline_size = 10
+
+[node name="OcsModel" type="Node3D" parent="." unique_id=2020766184 instance=ExtResource("2_dmhss")]
+transform = Transform3D(0.8528037, 0, 0, 0, -3.7277236e-08, -0.8528037, 0, 0.8528037, -3.7277236e-08, 0, 0.013644866, -0.087500006)

@@ -3,6 +3,7 @@
 [ext_resource type="Script" path="res://scripts/network/network_device.gd" id="1_device"]
 [ext_resource type="Script" path="res://scripts/snap_zone.gd" id="2_zone"]
 [ext_resource type="Script" path="res://scripts/parts/link_light.gd" id="3_light"]
+[ext_resource type="PackedScene" path="res://models/ocs/net_wall_jack/net_wall_jack.glb" id="4_6jn3a"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_1"]
 albedo_color = Color(0.941, 0.953, 0.965, 1)
@@ -29,52 +30,55 @@ size = Vector3(0.012, 0.002, 0.012)
 [sub_resource type="BoxMesh" id="Mesh_7"]
 size = Vector3(0.006, 0.003, 0.006)
 
-[node name="WallJack" type="StaticBody3D"]
+[node name="WallJack" type="StaticBody3D" unique_id=1674495398]
 script = ExtResource("1_device")
 kind = "internet"
 display_name = "Internet"
 
-[node name="Plate" type="MeshInstance3D" parent="."]
+[node name="Plate" type="MeshInstance3D" parent="." unique_id=890535928]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+visible = false
 mesh = SubResource("Mesh_2")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1257856829]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
 shape = SubResource("Shape_3")
 
-[node name="Jack" type="Area3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+[node name="Jack" type="Area3D" parent="." unique_id=1422836850]
 script = ExtResource("2_zone")
 accepts = &"ethernet"
 display_name = "Jack"
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jack"]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jack" unique_id=1563329294]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, 0)
 shape = SubResource("Shape_4")
 
-[node name="SnapPoint" type="Marker3D" parent="Jack"]
+[node name="SnapPoint" type="Marker3D" parent="Jack" unique_id=1498755715]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
 
-[node name="Socket" type="MeshInstance3D" parent="Jack"]
+[node name="Socket" type="MeshInstance3D" parent="Jack" unique_id=1305883402]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.041, 0)
 mesh = SubResource("Mesh_6")
 
-[node name="Light" type="MeshInstance3D" parent="Jack"]
+[node name="Light" type="MeshInstance3D" parent="Jack" unique_id=933281709]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0415, -0.016)
 mesh = SubResource("Mesh_7")
 script = ExtResource("3_light")
 
-[node name="Tag" type="Label3D" parent="Jack"]
+[node name="Tag" type="Label3D" parent="Jack" unique_id=1824091897]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.042, 0.016)
 pixel_size = 0.0003
 text = "Internet"
 font_size = 28
 outline_size = 8
 
-[node name="Label" type="Label3D" parent="."]
+[node name="Label" type="Label3D" parent="." unique_id=1576859256]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.09, 0)
-billboard = 1
 pixel_size = 0.0004
+billboard = 1
 text = "Internet"
 font_size = 44
 outline_size = 8
+
+[node name="OcsModel" type="Node3D" parent="." unique_id=744708431 instance=ExtResource("4_6jn3a")]
+transform = Transform3D(-3.0594148e-08, 0.6999125, -3.0594148e-08, 0, -3.0594148e-08, -0.6999125, -0.6999125, -3.0594148e-08, 1.3373127e-15, 0, 0.0048643937, 0)

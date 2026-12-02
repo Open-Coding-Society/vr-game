@@ -2,9 +2,14 @@
 
 [ext_resource type="Script" path="res://scripts/model_visual.gd" id="1_hek4v"]
 [ext_resource type="PackedScene" path="res://models/board/board.glb" id="2_enmpc"]
+[ext_resource type="PackedScene" path="res://models/ocs/board_mid/board_mid.glb" id="3_enmpc"]
 
 [node name="BoardVisual" type="Node3D" unique_id=785079296]
 script = ExtResource("1_hek4v")
 hide_nodes = PackedStringArray("Cube_027_MATb_0")
 
 [node name="Sketchfab_Scene" type="Node3D" parent="." unique_id=1981544640 instance=ExtResource("2_enmpc")]
+visible = false
+
+[node name="OcsModel" type="Node3D" parent="." unique_id=770344104 instance=ExtResource("3_enmpc")]
+transform = Transform3D(0.7984293, 0, 0, 0, 0.7984293, 0, 0, 0, 0.7984293, -0.002155751, -0.00150002, 0.00023952872)

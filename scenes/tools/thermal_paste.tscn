@@ -1,6 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/tools/tool.gd" id="1_up3vy"]
+[ext_resource type="PackedScene" path="res://models/ocs/tool_paste_syringe/tool_paste_syringe.glb" id="2_b54wo"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_b54wo"]
 size = Vector3(0.04, 0.03, 0.12)
@@ -47,6 +48,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 shape = SubResource("BoxShape3D_b54wo")
 
 [node name="Mesh" type="Node3D" parent="." unique_id=1766868487]
+visible = false
 
 [node name="Syringe" type="MeshInstance3D" parent="Mesh" unique_id=533850291]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0.008, 0.005)
@@ -68,3 +70,6 @@ no_depth_test = true
 text = "Paste"
 font_size = 40
 outline_size = 10
+
+[node name="OcsModel" type="Node3D" parent="." unique_id=1034787569 instance=ExtResource("2_b54wo")]
+transform = Transform3D(1.2692307, 0, 0, 0, -5.5479838e-08, -1.2692307, 0, 1.2692307, -5.5479838e-08, 0, 0.008250004, -0.05446153)
