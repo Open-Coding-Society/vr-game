@@ -154,6 +154,10 @@ Where Phase 6 differs from its plan:
 - **Open World** needed no change: its panel was already built from the theme in Phase 5, so it took the new look on its own.
 - **Commits:** steps 1 to 6 are Aaditya's commits; steps 7 to 11 are one commit each, after PR #50's five fixes.
 
+## Story path map (between Phases 6 and 7)
+
+Aryan's change before Phase 7 starts: Story Mode's roadmap is a winding path of round steps instead of a grid of cards. Banners open each act, and a star closes it. The look is in `docs/MENU_STYLE.md` under "Story path". The step names the tests use didn't change (`Node_<id>` with its state, and `Play_<id>` only on done and next steps). `tests/run_menu_tests.gd` checks that the path winds, stays on the page and goes down in order; that every act has its banner and star; that a star lights when its act is done; that the page opens scrolled so the next step is in the middle; and that the step's Start pill plays it too (`Start_<id>`). A step only takes the pointer inside its circle.
+
 ## Rules (from the build plan)
 
 - **Every screen is a 3D panel.** Normal screen UI doesn't show in the headset.

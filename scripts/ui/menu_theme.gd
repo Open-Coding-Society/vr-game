@@ -78,7 +78,7 @@ const DONE_DEEP := Color("#3F9E69")
 const ACCENT_DEEP := Color("#4F7FC4")
 const PATH_SHADOW := Color(0, 0, 0, 0.35)
 const PATH_HALO := Color(0.498, 0.698, 1.0, 0.3)
-const PATH_AHEAD := Color(1, 1, 1, 0.12)
+const PATH_AHEAD := Color(1, 1, 1, 0.26)
 
 ## The menu room behind the panels: a deep navy lobby, lighter overhead, a
 ## soft floor and a faint accent ring.
@@ -126,10 +126,10 @@ const TWO_LINES_BODY := 2 * SIZE_BODY + SPACE_SM
 ## takes, how far the trail swings left and right of the middle, how wide a
 ## step's title may run, the trail's width, and the darker lip under a step
 ## that makes it read as a button you can press.
-const PATH_STEP := 116
-const PATH_STEP_NEXT := 136
-const PATH_ROW := 184
-const PATH_SWAY := 170
+const PATH_STEP := 100
+const PATH_STEP_NEXT := 120
+const PATH_ROW := 148
+const PATH_SWAY := 150
 const PATH_LABEL_WIDTH := 360
 const PATH_TRAIL_WIDTH := 10.0
 const PATH_LIP := 7.0

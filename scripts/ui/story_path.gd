@@ -20,6 +20,8 @@ const StoryMap := preload("res://scripts/menus/story_map.gd")
 
 ## A done or next step was pressed.
 signal step_pressed(task: Dictionary)
+## Every row has been placed (after build, and after each resize).
+signal laid_out
 
 ## The trail's swing, step by step: from the middle out to one side, back,
 ## out to the other side and back (times MenuTheme.PATH_SWAY).
@@ -44,7 +46,12 @@ func build(chapter: Dictionary, states: Dictionary) -> void:
 		act_number += 1
 		var playable: Array = act.tasks.filter(func(t) -> bool: return t.mission != "")
 		var done: Array = playable.filter(func(t) -> bool: return states.get(t.id) == StoryMap.DONE)
-		var banner := _banner(act_number, act.title, done.size(), playable.size())
+		# "Act 1: Set up a pre-built PC" -> "Set up a pre-built PC": the banner
+		# says ACT 1 over it already.
+		var title: String = act.title
+		if title.begins_with("Act ") and ": " in title:
+			title = title.substr(title.find(": ") + 2)
+		var banner := _banner(act_number, title, done.size(), playable.size())
 		add_child(banner)
 		_rows.append({"kind": "act", "control": banner})
 		for task in act.tasks:
@@ -74,8 +81,13 @@ func _banner(number: int, title: String, done: int, total: int) -> PanelContaine
 	var words := VBoxContainer.new()
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.add_theme_constant_override("separation", 0)
-	words.add_child(MenuTheme.label("ACT %d" % number, MenuTheme.SIZE_CAPTION, MenuTheme.DONE if finished else MenuTheme.ACCENT))
-	words.add_child(MenuTheme.label(title, MenuTheme.SIZE_BODY))
+	# One line each, so the banner's height is known before it has a width.
+	for line in [MenuTheme.label("ACT %d" % number, MenuTheme.SIZE_CAPTION, MenuTheme.DONE if finished else MenuTheme.ACCENT),
+			MenuTheme.label(title, MenuTheme.SIZE_BODY)]:
+		line.autowrap_mode = TextServer.AUTOWRAP_OFF
+		line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		line.clip_text = true
+		words.add_child(line)
 	row.add_child(words)
 	var status: Control
 	if total == 0:
@@ -89,7 +101,7 @@ func _banner(number: int, title: String, done: int, total: int) -> PanelContaine
 		count.autowrap_mode = TextServer.AUTOWRAP_OFF
 		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		side.add_child(count)
-		side.add_child(MenuTheme.progress(float(done) / total, MenuTheme.PATH_LABEL_WIDTH / 2))
+		side.add_child(MenuTheme.progress(float(done) / total, int(MenuTheme.PATH_LABEL_WIDTH * 0.5)))
 		status = side
 	status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(status)
@@ -114,9 +126,14 @@ func _add_step(task: Dictionary, state: String, k: int) -> void:
 	disc.size = Vector2(d, d)
 	holder.add_child(disc)
 	if state == StoryMap.DONE or state == StoryMap.NEXT:
-		var layer := MenuTheme.click_layer("Play_" + id)
-		# Round, like the step: the hover and press rims follow its edge.
+		# Round, like the step: only the disc takes the pointer, and the hover
+		# and press rims follow its edge.
+		var layer := RoundButton.new()
+		layer.name = "Play_" + id
+		layer.focus_mode = Control.FOCUS_NONE
 		var r := int(d / 2.0)
+		for empty in ["normal", "focus", "disabled"]:
+			layer.add_theme_stylebox_override(empty, StyleBoxEmpty.new())
 		layer.add_theme_stylebox_override("hover", MenuTheme.box(MenuTheme.SURFACE, MenuTheme.TEXT, r, 0))
 		layer.add_theme_stylebox_override("pressed", MenuTheme.box(MenuTheme.SURFACE_HOVER, MenuTheme.ACCENT_PRESSED, r, 0))
 		layer.size = Vector2(d, d)
@@ -127,7 +144,18 @@ func _add_step(task: Dictionary, state: String, k: int) -> void:
 		next_step = holder
 	add_child(holder)
 	var text_color := MenuTheme.TEXT if state == StoryMap.DONE or state == StoryMap.NEXT else MenuTheme.MUTED
-	var label := _side_label("Title_" + id, task.title, text_color, k, MenuTheme.link("Start") if state == StoryMap.NEXT else null)
+	var start: Control = null
+	if state == StoryMap.NEXT:
+		start = MenuTheme.link("Start")
+		start.name = "StartPill"
+	var label := _side_label("Title_" + id, task.title, text_color, k, start)
+	if start:
+		# The pill reads as a button, so it is one: it starts the step too.
+		var press := MenuTheme.click_layer("Start_" + id)
+		press.add_theme_stylebox_override("hover", MenuTheme.box(MenuTheme.SURFACE, MenuTheme.ACCENT, MenuTheme.RADIUS_PILL, 0))
+		press.add_theme_stylebox_override("pressed", MenuTheme.box(MenuTheme.SURFACE_HOVER, MenuTheme.ACCENT_PRESSED, MenuTheme.RADIUS_PILL, 0))
+		press.pressed.connect(func() -> void: step_pressed.emit(task))
+		start.add_child(press)
 	_rows.append({"kind": "step", "control": holder, "label": label, "lit": state, "k": k, "d": d})
 
 
@@ -185,6 +213,8 @@ func _layout() -> void:
 	if w <= 0.0:
 		return
 	var mid := w / 2.0
+	# The swing, kept small enough that the biggest step stays on the page.
+	var sway := clampf(mid - MenuTheme.PATH_STEP_NEXT, 0.0, MenuTheme.PATH_SWAY)
 	var y := float(MenuTheme.SPACE_SM)
 	for row in _rows:
 		if row.kind == "act":
@@ -195,7 +225,7 @@ func _layout() -> void:
 			y += banner.size.y + MenuTheme.SPACE_MD
 			continue
 		var d: float = row.d
-		var center := Vector2(mid + _sway(row.k) * MenuTheme.PATH_SWAY, y + MenuTheme.PATH_ROW / 2.0)
+		var center := Vector2(mid + _sway(row.k) * sway, y + MenuTheme.PATH_ROW / 2.0)
 		row.center = center
 		var holder: Control = row.control
 		holder.position = center - Vector2(d, d) / 2.0
@@ -204,7 +234,10 @@ func _layout() -> void:
 		var on_left := _sway(row.k) > 0.0
 		var room := (center.x - gap) if on_left else (w - center.x - gap)
 		var lw := clampf(room, 0.0, MenuTheme.PATH_LABEL_WIDTH)
-		label.size = Vector2(lw, 0)
+		# A wrapping title is only as tall as its lines at this width, so give
+		# it the width before asking for its height.
+		for line in label.get_children():
+			line.size = Vector2(lw, line.size.y)
 		label.size = Vector2(lw, label.get_combined_minimum_size().y)
 		var lx := center.x - gap - lw if on_left else center.x + gap
 		label.position = Vector2(lx, center.y - label.size.y / 2.0)
@@ -213,6 +246,7 @@ func _layout() -> void:
 	if not is_equal_approx(custom_minimum_size.y, y):
 		custom_minimum_size = Vector2(0, y)
 	queue_redraw()
+	laid_out.emit()
 
 
 ## The trail: a smooth S-curve from each step to the next within an act. The
@@ -227,11 +261,13 @@ func _draw() -> void:
 		if not row.has("center"):
 			return
 		if not last.is_empty():
+			# Green only between two done steps (Free Play can finish a later
+			# task first), the accent into the next step, else dashed.
 			var color := MenuTheme.PATH_AHEAD
-			if row.lit == StoryMap.DONE:
-				color = MenuTheme.DONE
-			elif row.lit == StoryMap.NEXT:
+			if row.lit == StoryMap.NEXT:
 				color = MenuTheme.ACCENT
+			elif row.lit == StoryMap.DONE and last.lit == StoryMap.DONE:
+				color = MenuTheme.DONE
 			_curve(last.center, row.center, color, color == MenuTheme.PATH_AHEAD)
 		last = row
 
@@ -249,6 +285,12 @@ func _curve(a: Vector2, b: Vector2, color: Color, dashed: bool) -> void:
 		return
 	for i in range(0, steps, 2):
 		draw_line(points[i], points[i + 1], color, MenuTheme.PATH_TRAIL_WIDTH, true)
+
+
+## A see-through button that only takes the pointer inside its circle.
+class RoundButton extends Button:
+	func _has_point(point: Vector2) -> bool:
+		return point.distance_to(size / 2.0) <= size.x / 2.0
 
 
 ## A round step, drawn: a darker lip under it so it reads as a button, the
