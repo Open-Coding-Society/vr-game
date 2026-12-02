@@ -221,7 +221,8 @@ func _test_glass_panel() -> void:
 func _test_pages_use_the_theme() -> void:
 	var found := []
 	var font_size := RegEx.create_from_string("font_size\"?, *[0-9]")
-	for path in ["res://scripts/menus/menu.gd", "res://scripts/menus/story_map.gd", "res://scripts/ui/story_path.gd"]:
+	for path in ["res://scripts/menus/menu.gd", "res://scripts/menus/story_map.gd", "res://scripts/ui/story_path.gd",
+			"res://scripts/open_world/open_world.gd", "res://scripts/open_world/world_menus.gd"]:
 		var lines := FileAccess.get_file_as_string(path).split("\n")
 		for i in lines.size():
 			var line: String = lines[i]
