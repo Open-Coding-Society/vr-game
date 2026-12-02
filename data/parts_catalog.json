@@ -1,23 +1,130 @@
 {
   "_comment": "The versions of each PC part the player can pick from in Build your own PC: three tiers of each. The specs here are what scripts/parts/compatibility.gd checks. From OCSVR_Parts_List.md.",
   "parts": {
-    "cpu_starter": {"type": "cpu", "tier": "starter", "name": "Intel Core i5-6500", "socket": "LGA1151", "watts": 65},
-    "cpu_mid": {"type": "cpu", "tier": "mid", "name": "AMD Ryzen 5 7600", "socket": "AM5", "watts": 65},
-    "cpu_high": {"type": "cpu", "tier": "high", "name": "AMD Ryzen 9 9950X", "socket": "AM5", "watts": 170},
-    "board_starter": {"type": "motherboard", "tier": "starter", "name": "ASRock H110 Pro BTC+", "socket": "LGA1151", "ram": "DDR4", "m2": true},
-    "board_mid": {"type": "motherboard", "tier": "mid", "name": "B650", "socket": "AM5", "ram": "DDR5", "m2": true},
-    "board_high": {"type": "motherboard", "tier": "high", "name": "X870E", "socket": "AM5", "ram": "DDR5", "m2": true},
-    "ram_starter": {"type": "ram", "tier": "starter", "name": "DDR4-2400 2x4 GB", "ram": "DDR4"},
-    "ram_mid": {"type": "ram", "tier": "mid", "name": "DDR5-5600 2x16 GB", "ram": "DDR5"},
-    "ram_high": {"type": "ram", "tier": "high", "name": "DDR5-6400 2x32 GB", "ram": "DDR5"},
-    "gpu_starter": {"type": "gpu", "tier": "starter", "name": "GTX 1070", "watts": 150, "plug": "pcie8"},
-    "gpu_mid": {"type": "gpu", "tier": "mid", "name": "RTX 4060 Ti", "watts": 160, "plug": "pcie8"},
-    "gpu_high": {"type": "gpu", "tier": "high", "name": "RTX 5090", "watts": 575, "plug": "12v2x6"},
-    "storage_starter": {"type": "storage", "tier": "starter", "name": "Samsung 860 EVO 250 GB (SATA)", "bus": "sata"},
-    "storage_mid": {"type": "storage", "tier": "mid", "name": "1 TB NVMe Gen4", "bus": "m2"},
-    "storage_high": {"type": "storage", "tier": "high", "name": "4 TB NVMe Gen5", "bus": "m2"},
-    "psu_starter": {"type": "psu", "tier": "starter", "name": "500 W Bronze", "watts": 500, "plugs": ["pcie8"]},
-    "psu_mid": {"type": "psu", "tier": "mid", "name": "EVGA SuperNOVA 850 P2", "watts": 850, "plugs": ["pcie8"]},
-    "psu_high": {"type": "psu", "tier": "high", "name": "Antec HCP 1300 W", "watts": 1300, "plugs": ["pcie8", "12v2x6"]}
+    "cpu_starter": {"type": "cpu", "tier": "starter", "name": "Intel Core i5-6500", "socket": "LGA1151", "watts": 65, "category": "core"},
+    "cpu_mid": {"type": "cpu", "tier": "mid", "name": "AMD Ryzen 5 7600", "socket": "AM5", "watts": 65, "category": "core"},
+    "cpu_high": {"type": "cpu", "tier": "high", "name": "AMD Ryzen 9 9950X", "socket": "AM5", "watts": 170, "category": "core"},
+    "board_starter": {"type": "motherboard", "tier": "starter", "name": "ASRock H110 Pro BTC+", "socket": "LGA1151", "ram": "DDR4", "m2": true, "category": "boards_cases", "ports": "board_starter"},
+    "board_mid": {"type": "motherboard", "tier": "mid", "name": "B650", "socket": "AM5", "ram": "DDR5", "m2": true, "category": "boards_cases", "ports": "board_am5"},
+    "board_high": {"type": "motherboard", "tier": "high", "name": "X870E", "socket": "AM5", "ram": "DDR5", "m2": true, "category": "boards_cases", "ports": "board_am5"},
+    "ram_starter": {"type": "ram", "tier": "starter", "name": "DDR4-2400 2x4 GB", "ram": "DDR4", "category": "core"},
+    "ram_mid": {"type": "ram", "tier": "mid", "name": "DDR5-5600 2x16 GB", "ram": "DDR5", "category": "core"},
+    "ram_high": {"type": "ram", "tier": "high", "name": "DDR5-6400 2x32 GB", "ram": "DDR5", "category": "core"},
+    "gpu_starter": {"type": "gpu", "tier": "starter", "name": "GTX 1070", "watts": 150, "plug": "pcie8", "category": "core", "ports": "gpu_8pin"},
+    "gpu_mid": {"type": "gpu", "tier": "mid", "name": "RTX 4060 Ti", "watts": 160, "plug": "pcie8", "category": "core", "ports": "gpu_8pin"},
+    "gpu_high": {"type": "gpu", "tier": "high", "name": "RTX 5090", "watts": 575, "plug": "12v2x6", "category": "core", "ports": "gpu_12v2x6"},
+    "storage_starter": {"type": "storage", "tier": "starter", "name": "Samsung 860 EVO 250 GB (SATA)", "bus": "sata", "category": "core", "ports": "sata_drive"},
+    "storage_mid": {"type": "storage", "tier": "mid", "name": "1 TB NVMe Gen4", "bus": "m2", "category": "core"},
+    "storage_high": {"type": "storage", "tier": "high", "name": "4 TB NVMe Gen5", "bus": "m2", "category": "core"},
+    "psu_starter": {"type": "psu", "tier": "starter", "name": "500 W Bronze", "watts": 500, "plugs": ["pcie8"], "category": "power", "ports": "psu_fixed"},
+    "psu_mid": {"type": "psu", "tier": "mid", "name": "EVGA SuperNOVA 850 P2", "watts": 850, "plugs": ["pcie8"], "category": "power", "ports": "psu_modular"},
+    "psu_high": {"type": "psu", "tier": "high", "name": "Antec HCP 1300 W", "watts": 1300, "plugs": ["pcie8", "12v2x6"], "category": "power", "ports": "psu_modular"}
+  },
+  "_world_comment": "Open World (Phase 8). categories: the spawn menu's tabs, in order. world_items: what Open World spawns besides the parts above (coolers, the case, cables, network devices, tools); every item, parts included, says its category. An item's look is models/ocs/<model>/<model>.glb at real scale (model defaults to the id), or a Phase 3 device scene; its tile picture is ui/images/part_<id>.png, made from that model's render (tools/make_part_images.gd). ports: name a set in port_sets, the places other things snap or plug into, each made at the model's own snap_* empties.",
+  "categories": [
+    {"id": "core", "name": "Core parts"},
+    {"id": "boards_cases", "name": "Boards and cases"},
+    {"id": "power", "name": "Power"},
+    {"id": "cables", "name": "Cables"},
+    {"id": "network", "name": "Network"},
+    {"id": "tools", "name": "Tools"}
+  ],
+  "world_items": {
+    "cooler_starter": {"type": "cooler", "tier": "starter", "name": "Stock CPU cooler", "category": "core"},
+    "cooler_mid": {"type": "cooler", "tier": "mid", "name": "Tower air cooler", "category": "core"},
+    "cooler_high": {"type": "cooler", "tier": "high", "name": "Dual tower air cooler", "category": "core"},
+    "case": {"type": "case", "name": "Mid-tower case", "category": "boards_cases", "ports": "case", "turn": 90, "see_through": {"nodes": ["case_panel_left"], "alpha": 0.3}, "grab_boxes": [[0.0, 0.47, 0.0, 0.23, 0.02, 0.46], [0.11, 0.24, 0.0, 0.01, 0.48, 0.46]]},
+    "power_strip": {"type": "power_strip", "name": "Power strip", "category": "power", "ports": "power_strip"},
+    "cable_24pin": {"type": "cable", "name": "24-pin power cable", "category": "cables", "cable": {"ends": ["atx24", "atx24"], "plug": "24-pin plug", "color": "#1C1E22", "radius": 0.008}},
+    "cable_cpu_8pin": {"type": "cable", "name": "CPU 8-pin power cable", "category": "cables", "cable": {"ends": ["eps8", "eps8"], "plug": "CPU 8-pin plug", "color": "#1C1E22", "radius": 0.005}},
+    "cable_pcie": {"type": "cable", "name": "PCIe 8-pin power cable", "category": "cables", "cable": {"ends": ["pcie8", "pcie8"], "plug": "PCIe 8-pin plug", "color": "#1C1E22", "radius": 0.005}},
+    "cable_12v2x6": {"type": "cable", "name": "12V-2x6 power cable", "category": "cables", "cable": {"ends": ["12v2x6", "12v2x6"], "plug": "12V-2x6 plug", "color": "#1C1E22", "radius": 0.005}},
+    "cable_sata_data": {"type": "cable", "name": "SATA data cable", "category": "cables", "cable": {"ends": ["sata", "sata"], "plug": "SATA data plug", "color": "#B33A3A", "radius": 0.003}},
+    "cable_sata_power": {"type": "cable", "name": "SATA power cable", "category": "cables", "cable": {"ends": ["sata_power", "sata_power"], "plug": "SATA power plug", "color": "#1C1E22", "radius": 0.004}},
+    "cable_power": {"type": "cable", "name": "Power cord", "category": "cables", "cable": {"ends": ["mains", "ac"], "plug": "power plug", "color": "#1C1E22", "radius": 0.004}},
+    "cable_ethernet": {"type": "cable", "name": "Ethernet cable (Cat6)", "category": "cables", "cable": {"ends": ["ethernet", "ethernet"], "plug": "Ethernet plug", "color": "#2F6FD0", "radius": 0.003}},
+    "net_pc": {"type": "device", "model": "pc_tower", "name": "PC", "category": "network", "scene": "res://scenes/network/devices/pc.tscn", "port_snaps": {"Eth0": "snap_lan"}},
+    "net_mac_mini": {"type": "device", "model": "mac_mini", "name": "Mac mini", "category": "network", "scene": "res://scenes/network/devices/mac_mini.tscn", "port_snaps": {"Eth0": "snap_port_1"}},
+    "net_pi": {"type": "device", "model": "raspberry_pi", "name": "Raspberry Pi", "category": "network", "scene": "res://scenes/network/devices/raspberry_pi.tscn", "port_snaps": {"Eth0": "snap_lan"}},
+    "net_switch": {"type": "device", "model": "net_switch", "name": "Switch", "category": "network", "scene": "res://scenes/network/devices/switch_gs108.tscn", "port_snaps": {"Port1": "snap_port_1", "Port2": "snap_port_2", "Port3": "snap_port_3", "Port4": "snap_port_4", "Port5": "snap_port_5", "Port6": "snap_port_6", "Port7": "snap_port_7", "Port8": "snap_port_8"}},
+    "net_router": {"type": "device", "model": "net_router", "name": "Router", "category": "network", "scene": "res://scenes/network/devices/router_glinet.tscn", "port_snaps": {"Wan": "snap_port_1", "Lan1": "snap_port_2", "Lan2": "snap_port_3"}},
+    "net_server": {"type": "device", "model": "server", "name": "Server", "category": "network", "scene": "res://scenes/network/devices/server.tscn", "port_snaps": {"Eth0": "snap_lan_1"}},
+    "net_wall_jack": {"type": "device", "model": "net_wall_jack", "name": "Internet wall jack", "category": "network", "scene": "res://scenes/network/devices/wall_jack.tscn", "port_snaps": {"Jack": "snap_port_1"}},
+    "tool_multimeter": {"type": "tool", "name": "Multimeter", "category": "tools"},
+    "tool_cable_tester": {"type": "tool", "name": "Cable tester", "category": "tools"},
+    "tool_crimper": {"type": "tool", "name": "Crimper", "category": "tools"},
+    "tool_flashlight": {"type": "tool", "name": "Flashlight", "category": "tools"},
+    "tool_label_maker": {"type": "tool", "name": "Label maker", "category": "tools"},
+    "tool_cable_ties": {"type": "tool", "name": "Cable ties", "category": "tools"},
+    "tool_snips": {"type": "tool", "name": "Flush cutters", "category": "tools"}
+  },
+  "port_sets": {
+    "board_am5": [
+      {"id": "cpu", "snaps": ["snap_cpu"], "accepts": "cpu", "compat": "cpu_socket", "name": "CPU socket", "hint": "The square socket takes the CPU (the processor).", "size": [0.07, 0.12, 0.07]},
+      {"id": "cooler", "snaps": ["snap_cpu"], "accepts": "cooler", "requires": "cpu", "offset": [0, 0.0062, 0], "name": "cooler mount", "hint": "The cooler sits on top of the CPU, so the CPU goes in first.", "size": [0.1, 0.14, 0.1]},
+      {"id": "ram", "snaps": ["snap_ram_?"], "accepts": "ram", "compat": "ram_type", "name": "memory slot", "hint": "The long thin slots beside the socket take memory (RAM).", "size": [0.012, 0.12, 0.14]},
+      {"id": "gpu", "snaps": ["snap_pcie_x16_?"], "accepts": "gpu", "name": "PCIe x16 slot", "hint": "The long PCIe slot takes the graphics card.", "size": [0.1, 0.12, 0.03]},
+      {"id": "m2", "snaps": ["snap_m2_?"], "accepts": "storage", "compat": "m2_slot", "name": "M.2 slot", "hint": "The M.2 slot takes a flat NVMe drive.", "size": [0.06, 0.1, 0.03]},
+      {"id": "atx24", "snaps": ["snap_24pin"], "accepts": "atx24", "name": "24-pin power socket", "hint": "This big socket takes the 24-pin cable from the power supply.", "size": [0.03, 0.03, 0.06]},
+      {"id": "eps8", "snaps": ["snap_cpu_8pin", "snap_cpu_8pin_2"], "accepts": "eps8", "name": "CPU 8-pin power socket", "hint": "The 8-pin socket by the top edge powers the CPU.", "size": [0.025, 0.03, 0.025]},
+      {"id": "sata", "snaps": ["snap_sata_?"], "accepts": "sata", "name": "SATA port", "hint": "SATA ports take the SATA data cable from a SATA drive.", "size": [0.025, 0.02, 0.02]}
+    ],
+    "board_starter": [
+      {"id": "cpu", "snaps": ["snap_cpu"], "accepts": "cpu", "compat": "cpu_socket", "name": "CPU socket", "hint": "The square socket takes the CPU (the processor).", "size": [0.07, 0.12, 0.07]},
+      {"id": "cooler", "snaps": ["snap_cpu"], "accepts": "cooler", "requires": "cpu", "offset": [0, 0.0044, 0], "name": "cooler mount", "hint": "The cooler sits on top of the CPU, so the CPU goes in first.", "size": [0.1, 0.14, 0.1]},
+      {"id": "ram", "snaps": ["snap_ram_?"], "accepts": "ram", "compat": "ram_type", "name": "memory slot", "hint": "The long thin slots beside the socket take memory (RAM).", "size": [0.012, 0.12, 0.14]},
+      {"id": "gpu", "snaps": ["snap_pcie_x16_?"], "accepts": "gpu", "name": "PCIe x16 slot", "hint": "The long PCIe slot takes the graphics card.", "size": [0.1, 0.12, 0.03]},
+      {"id": "m2", "snaps": ["snap_m2"], "accepts": "storage", "compat": "m2_slot", "name": "M.2 slot", "hint": "The M.2 slot takes a flat NVMe drive.", "size": [0.06, 0.1, 0.03]},
+      {"id": "atx24", "snaps": ["snap_24pin"], "accepts": "atx24", "name": "24-pin power socket", "hint": "This big socket takes the 24-pin cable from the power supply.", "size": [0.03, 0.03, 0.06]},
+      {"id": "eps8", "snaps": ["snap_cpu_8pin"], "accepts": "eps8", "name": "CPU 8-pin power socket", "hint": "The 8-pin socket by the top edge powers the CPU.", "size": [0.025, 0.03, 0.025]},
+      {"id": "sata", "snaps": ["snap_sata_?"], "accepts": "sata", "name": "SATA port", "hint": "SATA ports take the SATA data cable from a SATA drive.", "size": [0.025, 0.02, 0.02]}
+    ],
+    "case": [
+      {"id": "board", "snaps": ["snap_board_atx"], "snap_for": {"board_starter": "snap_board_starter"}, "accepts": "motherboard", "name": "motherboard standoffs", "hint": "The motherboard stands on the posts on the case's back wall.", "size": [0.3, 0.06, 0.3]},
+      {"id": "psu", "snaps": ["snap_psu"], "accepts": "psu", "name": "power supply bay", "hint": "The power supply goes in the bay at the bottom back.", "size": [0.16, 0.1, 0.2]},
+      {"id": "drive", "snaps": ["snap_drive_?"], "accepts": "storage", "compat": "drive_bay", "name": "drive bay", "hint": "The drive bays under the shroud take SATA drives.", "size": [0.1, 0.03, 0.15]}
+    ],
+    "psu_modular": [
+      {"id": "atx24", "snaps": ["snap_24pin"], "accepts": "atx24", "name": "24-pin socket", "hint": "This socket takes the 24-pin cable to the motherboard.", "size": [0.03, 0.03, 0.03]},
+      {"id": "eps8", "snaps": ["snap_cpu_?"], "accepts": "eps8", "name": "CPU 8-pin socket", "hint": "These sockets take the CPU 8-pin cables.", "size": [0.012, 0.03, 0.03]},
+      {"id": "pcie8", "snaps": ["snap_pcie_?"], "accepts": "pcie8", "name": "PCIe 8-pin socket", "hint": "These sockets take PCIe cables to the graphics card.", "size": [0.012, 0.03, 0.03]},
+      {"id": "12v2x6", "snaps": ["snap_12v2x6"], "accepts": "12v2x6", "name": "12V-2x6 socket", "hint": "This socket takes the 12V-2x6 cable for a big graphics card.", "size": [0.025, 0.03, 0.03]},
+      {"id": "sata_power", "snaps": ["snap_periph_?"], "accepts": "sata_power", "name": "SATA power socket", "hint": "These sockets take SATA power cables to drives.", "size": [0.03, 0.025, 0.03]},
+      {"id": "ac", "snaps": ["snap_ac"], "accepts": "ac", "turn": [0, 90, 0], "name": "power inlet", "hint": "The power cord from the power strip plugs in here.", "size": [0.04, 0.04, 0.04]}
+    ],
+    "psu_fixed": [
+      {"id": "atx24", "snaps": ["snap_cable_exit"], "accepts": "atx24", "name": "24-pin cable", "hint": "This power supply's cables are fixed; its 24-pin cable is here.", "size": [0.05, 0.04, 0.04]},
+      {"id": "eps8", "snaps": ["snap_cable_exit"], "accepts": "eps8", "name": "CPU 8-pin cable", "hint": "This power supply's cables are fixed; its CPU 8-pin cable is here.", "size": [0.05, 0.04, 0.04]},
+      {"id": "pcie8", "snaps": ["snap_cable_exit"], "accepts": "pcie8", "name": "PCIe 8-pin cable", "hint": "This power supply's cables are fixed; its PCIe cable is here.", "size": [0.05, 0.04, 0.04]},
+      {"id": "sata_power", "snaps": ["snap_cable_exit"], "accepts": "sata_power", "name": "SATA power cable", "hint": "This power supply's cables are fixed; its SATA power cable is here.", "size": [0.05, 0.04, 0.04]},
+      {"id": "ac", "snaps": ["snap_ac"], "accepts": "ac", "turn": [0, 90, 0], "name": "power inlet", "hint": "The power cord from the power strip plugs in here.", "size": [0.04, 0.04, 0.04]}
+    ],
+    "gpu_8pin": [
+      {"id": "power", "snaps": ["snap_power"], "accepts": "pcie8", "name": "PCIe 8-pin power socket", "hint": "This card takes an 8-pin PCIe cable from the power supply.", "size": [0.03, 0.03, 0.03]}
+    ],
+    "gpu_12v2x6": [
+      {"id": "power", "snaps": ["snap_power"], "accepts": "12v2x6", "name": "12V-2x6 power socket", "hint": "This card takes a 12V-2x6 cable, from a power supply that has one.", "size": [0.03, 0.03, 0.03]}
+    ],
+    "sata_drive": [
+      {"id": "sata", "snaps": ["snap_sata_data"], "accepts": "sata", "name": "SATA data port", "hint": "The small L-shaped port takes the SATA data cable to the motherboard.", "size": [0.02, 0.02, 0.012]},
+      {"id": "sata_power", "snaps": ["snap_sata_power"], "accepts": "sata_power", "name": "SATA power port", "hint": "The wider L-shaped port takes SATA power from the power supply.", "size": [0.02, 0.02, 0.02]}
+    ],
+    "power_strip": [
+      {"id": "outlet", "snaps": ["snap_outlet_?"], "accepts": "mains", "name": "outlet", "hint": "The outlets take the power cord's plug.", "size": [0.03, 0.04, 0.04]}
+    ]
+  },
+  "power_on": {
+    "_comment": "What a build needs to start, checked in this order when its power supply is plugged into the power strip (or Power on is pressed). The first one missing is what the monitor says, as in Diagnose a failure: a symptom, then the part.",
+    "boot_lines": ["POST: checking CPU, memory, storage... OK", "BIOS: boot drive found", "Starting the operating system...", "Desktop ready"],
+    "checks": [
+      {"id": "board_power", "says": "Nothing happens: no power reaches the motherboard. Plug the 24-pin cable from the power supply into the board."},
+      {"id": "cpu", "says": "Fans spin, then nothing: there's no CPU, so nothing can run the start-up test. Put a CPU in the socket."},
+      {"id": "cpu_power", "says": "Fans spin, but the CPU stays off: plug the CPU 8-pin cable from the power supply into the board."},
+      {"id": "ram", "says": "Beeps, no picture: there's no memory (RAM), so the start-up memory test fails. Add RAM to the board."},
+      {"id": "gpu", "says": "It starts, but the screen stays black: there's no graphics card to make the picture. Put one in the PCIe slot."},
+      {"id": "gpu_power", "says": "The screen stays black: the graphics card has no power cable. Plug its power cable into the power supply."},
+      {"id": "storage", "says": "\"No boot device found\": there's no drive with the operating system. Add an M.2 drive, or a SATA drive with its data and power cables."},
+      {"id": "parts_work", "says": ""}
+    ]
   }
 }
