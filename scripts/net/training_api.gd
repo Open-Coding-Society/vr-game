@@ -14,7 +14,7 @@ extends Node
 ## with a fake server. It takes (method, url, headers, body) and returns
 ## {code, headers, body}; code 0 means the server couldn't be reached.
 
-## e.g. "http://localhost:8587" on the laptop. The Quest reaches the laptop's
+## e.g. "http://127.0.0.1:8587" on the laptop. The Quest reaches the laptop's
 ## backend at the same address after `adb reverse tcp:8587 tcp:8587`.
 var base_url := ""
 ## The signed-in account's JWT, empty when signed out.

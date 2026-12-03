@@ -18,7 +18,9 @@ extends Node
 
 const TrainingApi := preload("res://scripts/net/training_api.gd")
 const CONFIG_PATH := "user://ocsvr_api.cfg"
-const DEFAULT_URL := "http://localhost:8587"
+## 127.0.0.1, not "localhost": on Windows Godot tries localhost over IPv6 first,
+## and a backend running in WSL only answers on IPv4, so "localhost" never connects.
+const DEFAULT_URL := "http://127.0.0.1:8587"
 
 ## Emitted after each report: ok, plus a line for the student.
 signal report_finished(ok: bool, message: String)

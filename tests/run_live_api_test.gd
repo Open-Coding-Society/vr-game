@@ -3,7 +3,7 @@ extends SceneTree
 ## training API). Plays the "Identify components" result through the real
 ## TrainingManager and ScoreReporter, then reads it back from the progress API.
 ##
-##   OCSVR_API_URL=http://localhost:8587 OCSVR_UID=hop OCSVR_PASSWORD=... \
+##   OCSVR_API_URL=http://127.0.0.1:8587 OCSVR_UID=hop OCSVR_PASSWORD=... \
 ##     godot --headless --script res://tests/run_live_api_test.gd
 ##
 ## Use an activated test account. Without the variables it prints SKIPPED.
