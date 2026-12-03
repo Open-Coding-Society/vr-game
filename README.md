@@ -1,6 +1,6 @@
 # OCS VR: the Godot project
 
-Immersive training for **AP CSP Unit 4** (Computer Systems and Networks), built in **Godot 4.7.2** for the **Meta Quest**: students build a computer, then a network, and each mission's score is saved to the team's Flask backend ([Open-Coding-Society/ocs_backend](https://github.com/Open-Coding-Society/ocs_backend)).
+Immersive training for **AP CSP Unit 4** (Computer Systems and Networks), built in **Godot 4.7.2** for the **Meta Quest**: students build a computer, then a network, and each mission's score is saved to the team's Flask backend ([Open-Coding-Society/vr-backend](https://github.com/Open-Coding-Society/vr-backend)).
 
 The work follows the team build plan (`OCSVR_Training_Plan.md` section 5 in the team Drive): laptop first, then the Quest.
 
@@ -74,22 +74,22 @@ The VR rules from the build plan, and where they show up:
 
 ## Save scores to the backend
 
-The game sends results to the team's Flask backend ([Open-Coding-Society/ocs_backend](https://github.com/Open-Coding-Society/ocs_backend)), and they show up in `GET /api/learners/<uid>/progress` and on the pages site's `/vr/progress/`. Point it at a server and an **activated** account, either with environment variables:
+The game sends results to the team's Flask backend ([Open-Coding-Society/vr-backend](https://github.com/Open-Coding-Society/vr-backend)), and they show up in `GET /api/learners/<uid>/progress` and on the pages site's `/vr/progress/`. Point it at a server and an **activated** account, either with environment variables:
 
 ```bash
-OCSVR_API_URL=http://localhost:8587 OCSVR_UID=hop OCSVR_PASSWORD=... godot --path .
+OCSVR_API_URL=http://127.0.0.1:8587 OCSVR_UID=hop OCSVR_PASSWORD=... godot --path .
 ```
 
 or with a file that stays on your computer, `user://ocsvr_api.cfg` (on a Mac, `~/Library/Application Support/Godot/app_userdata/OCSVR/ocsvr_api.cfg`):
 
 ```ini
 [api]
-base_url="http://localhost:8587"
+base_url="http://127.0.0.1:8587"
 uid="hop"
 password="..."
 ```
 
-Never commit a password. With no account set up, the game still plays, and the success panel says the score wasn't saved. On the Quest, `adb reverse tcp:8587 tcp:8587` makes the headset's `localhost:8587` reach the laptop's backend.
+Never commit a password. With no account set up, the game still plays, and the success panel says the score wasn't saved. On the Quest, `adb reverse tcp:8587 tcp:8587` makes the headset's `127.0.0.1:8587` reach the laptop's backend. Use `127.0.0.1`, not `localhost`: on Windows, Godot can't reach a backend running in WSL through `localhost`.
 
 ## Add a mission
 

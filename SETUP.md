@@ -88,11 +88,11 @@ Each suite should end with **`ALL PASSED`** (123, 244, 325, 142, 21, 21, 72 and 
 
 ## B. Save scores to your own backend (optional)
 
-The game saves each finished mission through the training API in [Open-Coding-Society/ocs_backend](https://github.com/Open-Coding-Society/ocs_backend). To see that on your computer, run the backend locally. You need Python 3.10 or newer (on Windows, do this part in WSL Ubuntu).
+The game saves each finished mission through the training API in [Open-Coding-Society/vr-backend](https://github.com/Open-Coding-Society/vr-backend). To see that on your computer, run the backend locally. You need Python 3.10 or newer (on Windows, do this part in WSL Ubuntu).
 
 ```bash
-git clone https://github.com/Open-Coding-Society/ocs_backend.git
-cd ocs_backend
+git clone https://github.com/Open-Coding-Society/vr-backend.git
+cd vr-backend
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
@@ -119,7 +119,7 @@ Then build the database **once** and start the server:
 
 ```bash
 python scripts/db_init.py      # first time only: it wipes and reseeds the database
-python main.py                 # serves http://localhost:8587
+python main.py                 # serves http://localhost:8587 (the game uses http://127.0.0.1:8587)
 ```
 
 If you already had this backend running before the training API was merged, don't run `db_init.py` again; run `python scripts/db_upgrade.py` instead, which adds the new table and keeps your data.
@@ -127,14 +127,14 @@ If you already had this backend running before the training API was merged, don'
 **Point the game at it.** Either start Godot with these set:
 
 ```bash
-OCSVR_API_URL=http://localhost:8587 OCSVR_UID=hop OCSVR_PASSWORD='123Grace!' /Applications/Godot.app/Contents/MacOS/Godot --path .
+OCSVR_API_URL=http://127.0.0.1:8587 OCSVR_UID=hop OCSVR_PASSWORD='123Grace!' /Applications/Godot.app/Contents/MacOS/Godot --path .
 ```
 
 or make a settings file Godot reads on its own: `ocsvr_api.cfg` in Godot's user folder for this project (Mac: `~/Library/Application Support/Godot/app_userdata/OCSVR/`; Windows: `%APPDATA%\Godot\app_userdata\OCSVR\`):
 
 ```ini
 [api]
-base_url="http://localhost:8587"
+base_url="http://127.0.0.1:8587"
 uid="hop"
 password="123Grace!"
 ```
@@ -142,7 +142,7 @@ password="123Grace!"
 Finish a mission (not the practice one): the success panel ends with **"Score saved to hop's progress."** To check from the command line, with the backend running:
 
 ```bash
-OCSVR_API_URL=http://localhost:8587 OCSVR_UID=hop OCSVR_PASSWORD='123Grace!' $GODOT --headless --script res://tests/run_live_api_test.gd
+OCSVR_API_URL=http://127.0.0.1:8587 OCSVR_UID=hop OCSVR_PASSWORD='123Grace!' $GODOT --headless --script res://tests/run_live_api_test.gd
 ```
 
 It should end with `ALL PASSED` (it adds a real session for `hop`).
