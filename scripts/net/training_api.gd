@@ -1,5 +1,5 @@
 extends Node
-## Talks to the team's Flask backend (OCSVR/ocs_backend, api/training_api.py):
+## Talks to the team's Flask backend (Open-Coding-Society/vr-backend, api/training_api.py):
 ##
 ##   POST /api/authenticate     {uid, password}  -> JWT (cookie jwt_python_flask)
 ##   POST /api/sessions/start   {module, device} -> {session_id, ...}

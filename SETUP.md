@@ -88,11 +88,11 @@ Each suite should end with **`ALL PASSED`** (123, 244, 325, 142, 21, 21, 72 and 
 
 ## B. Save scores to your own backend (optional)
 
-The game saves each finished mission through the training API in [Open-Coding-Society/ocs_backend](https://github.com/Open-Coding-Society/ocs_backend). To see that on your computer, run the backend locally. You need Python 3.10 or newer (on Windows, do this part in WSL Ubuntu).
+The game saves each finished mission through the training API in [Open-Coding-Society/vr-backend](https://github.com/Open-Coding-Society/vr-backend). To see that on your computer, run the backend locally. You need Python 3.10 or newer (on Windows, do this part in WSL Ubuntu).
 
 ```bash
-git clone https://github.com/Open-Coding-Society/ocs_backend.git
-cd ocs_backend
+git clone https://github.com/Open-Coding-Society/vr-backend.git
+cd vr-backend
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt

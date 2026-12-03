@@ -1,5 +1,5 @@
 extends SceneTree
-## One real round trip to a running Flask backend (OCSVR/ocs_backend with the
+## One real round trip to a running Flask backend (Open-Coding-Society/vr-backend with the
 ## training API). Plays the "Identify components" result through the real
 ## TrainingManager and ScoreReporter, then reads it back from the progress API.
 ##
