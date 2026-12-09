@@ -9,7 +9,7 @@ Each teammate does their own AP CSP Create performance task (CPT) as part of OCS
 | Aryan | PC Build Checker | `check_build(parts)` | `parts`, the chosen PC parts | Six part menus on a web page | The score, the problems and the saved builds | vr-backend `model/pc_build.py` and `api/pc_build_api.py`; pages `/capstone/ocsvr/pc-builder/` | vr-backend #3 | Not started |
 | Aaditya | Route Finder | `find_route(links, start, goal)` | `links`, the network's cables, each up or broken | Start and goal menus, and clicking links to break them | The route drawn hop by hop, or "no route" | vr-backend `model/route.py` and `api/route_api.py`; a pages page | Not yet | Not started |
 | Kashyap | To confirm (suggested: merging Free Play and Story progress) | To confirm (suggested: `merge_progress(free_play, story)`) | | | | | | |
-| Jake | To confirm (suggested: best result per mission) | To confirm (suggested: `best_by_mission(attempts, mission_id)`) | | | | | | |
+| Jake | Personal Best | `best_by_mission(attempts, mission_id)` | `attempts`, the learner's finished mission runs (score, time, tries) | A menu of the missions you have finished, on a web page | Your runs, best score, fastest time and how much you improved on that mission | vr-backend `model/personal_best.py` and `api/personal_best_api.py`; a pages page | Not yet | Not started |
 
 ## What counts as "the same thing"
 
@@ -18,7 +18,7 @@ Two CPTs overlap when they share any of these:
 - the same kind of procedure (compatibility checks, routing, scoring attempts, merging progress);
 - the same output page.
 
-So these are taken: part compatibility, power and watts, missing parts and scoring a build (Aryan); routes through a network and broken links (Aaditya).
+So these are taken: part compatibility, power and watts, missing parts and scoring a build (Aryan); routes through a network and broken links (Aaditya); a learner's best score, fastest time and improvement on one mission (Jake).
 
 ## College Board rules to remember
 
