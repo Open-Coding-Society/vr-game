@@ -51,6 +51,11 @@ const SKINS := [
 	{"scene": "res://scenes/build_pc/build_your_own.tscn", "node": "Boards/Starter", "model": "board_starter", "hide": ["Mesh", "Detail"]},
 	{"scene": "res://scenes/build_pc/build_your_own.tscn", "node": "Boards/Mid", "model": "board_mid", "hide": ["Mesh", "Detail"]},
 	{"scene": "res://scenes/build_pc/build_your_own.tscn", "node": "Boards/High", "model": "board_high", "hide": ["Mesh", "Detail"]},
+	# Phase 12: the mini server rack's units (their status lights stay).
+	{"scene": "res://scenes/network/server_rack.tscn", "node": "Server1/Mesh", "model": "server", "hide": ["Body", "Front"]},
+	{"scene": "res://scenes/network/server_rack.tscn", "node": "Server2/Mesh", "model": "server", "hide": ["Body", "Front"]},
+	{"scene": "res://scenes/network/server_rack.tscn", "node": "Server3/Mesh", "model": "server", "hide": ["Body", "Front"]},
+	{"scene": "res://scenes/network/server_rack.tscn", "node": "SwitchUnit/Mesh", "model": "net_switch", "hide": ["Body", "Front"]},
 ]
 
 ## The parts shelf in Build your own: the parts in each of its three tiers
