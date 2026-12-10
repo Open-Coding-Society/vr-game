@@ -2,8 +2,11 @@ extends Node
 ## The SaveService autoload: the one place the game saves and loads progress.
 ##
 ## Menus and missions only call this. It keeps the profile (the save) in memory
-## and writes it through a backend: the local file now (local_save_backend.gd),
-## the OCS server in phase 5. Swapping the backend changes nothing else.
+## and writes it through a backend, the local file (local_save_backend.gd).
+## Phase 16: when the player is signed in to their OCS account, `cloud`
+## (cloud_sync.gd) keeps that file in step with vr-backend's /api/vr/profile,
+## so the save follows them to any headset or laptop. The game still only
+## reads and writes the local file, so it plays the same offline.
 ##
 ## Finished missions are recorded on their own: this listens to the
 ## TrainingManager's module_completed signal.
@@ -27,6 +30,7 @@ extends Node
 ##                 reduce_transparency ("on" or "off") once they are set
 
 const LocalSaveBackend := preload("res://scripts/save/local_save_backend.gd")
+const CloudSync := preload("res://scripts/save/cloud_sync.gd")
 const SCHEMA_VERSION := 2
 const StoryMapScript := preload("res://scripts/menus/story_map.gd")
 const ModuleRegistry := preload("res://scripts/module_registry.gd")
@@ -42,11 +46,16 @@ signal profile_changed
 
 var backend = null
 var profile: Dictionary = {}
+## The cloud sync (Phase 16), a child node.
+var cloud: Node
 
 
 func _ready() -> void:
 	if backend == null:
 		use_backend(LocalSaveBackend.new())
+	cloud = CloudSync.new()
+	cloud.name = "CloudSync"
+	add_child(cloud)
 	var manager := get_node_or_null("/root/TrainingManager")
 	if manager:
 		manager.module_completed.connect(_on_module_completed)
@@ -146,9 +155,21 @@ static func chapter_tasks() -> Dictionary:
 	return out
 
 
-func save_profile() -> bool:
-	profile.updated_at = Time.get_datetime_string_from_system(true) + "Z"
-	return backend.save_data(profile) if backend else false
+## Now, as the save's updated_at: UTC to the millisecond, so the cloud sync
+## tells two saves in the same second apart.
+static func stamp() -> String:
+	var now := Time.get_unix_time_from_system()
+	return "%s.%03dZ" % [Time.get_datetime_string_from_unix_time(int(now)), int(fmod(now, 1.0) * 1000)]
+
+
+## Writes the save on this device, then (signed in) sends it to the account.
+## `send` false only writes it (the cloud sync's own merges).
+func save_profile(send := true) -> bool:
+	profile.updated_at = stamp()
+	var ok: bool = backend.save_data(profile) if backend else false
+	if send and cloud and ok:
+		cloud.pushed_save()
+	return ok
 
 
 ## Records one finished task under the mode it was played in: keeps the best
