@@ -66,7 +66,7 @@ func _tests() -> Array:
 		_test_settings_resets_ask_first, _test_menu_images_are_linked, _test_image_tool_keeps_the_art,
 		_test_room_kit_closes, _test_room_fixtures_on_their_snaps, _test_room_lighting,
 		_test_desk_anchor_math, _test_room_on_the_real_desk, _test_every_scene_follows_the_anchor, _test_desk_lineup_in_settings,
-		_test_every_task_has_its_own_picture]
+		_test_every_task_has_its_own_picture, _test_login_page_signs_in, _test_onscreen_keyboard_types]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1852,4 +1852,84 @@ func _test_every_task_has_its_own_picture() -> void:
 	var shared := by_image.keys().filter(func(k) -> bool: return by_image[k].size() > 1).map(func(k) -> String: return "%s: %s" % [k, by_image[k]])
 	check("no two tasks share a picture", shared.is_empty(), shared)
 	check("every task picture is 460 x 300", wrong_size.is_empty(), wrong_size)
+
+
+# --- Phase 16: signing in from the menu -------------------------------------------
+
+var _menu_replies: Array = []
+
+
+func _menu_server(_method: int, _url: String, _headers: PackedStringArray, _body: String) -> Dictionary:
+	var reply: Dictionary = _menu_replies.pop_front() if not _menu_replies.is_empty() else {"code": 404, "headers": [], "body": {"message": "none"}}
+	return {"code": reply.code, "headers": PackedStringArray(reply.headers), "body": reply.body}
+
+
+func _test_login_page_signs_in() -> void:
+	var account := root.get_node("OcsAccount")
+	var saves := root.get_node("SaveService")
+	account.account_path = "user://test_ocsvr_account.cfg"
+	account.api.transport = _menu_server
+	saves.cloud.guest_path = "user://test_ocsvr_save.json"
+	saves.cloud.save_path_format = "user://test_ocsvr_save_%s.json"
+	saves.cloud.sync_path_format = "user://test_ocsvr_sync_%s.cfg"
+	var menu := await _menu()
+	menu.show_page("login")
+	await process_frame
+	check("the Log in page has a user ID field, a password field (hidden) and Sign in",
+		menu.screen.ui_root.find_child("UidField", true, false) != null
+		and (menu.screen.ui_root.find_child("PasswordField", true, false) as LineEdit).secret and menu.find_button("SignInButton") != null)
+	check("with a keyboard on the panel for the headset", menu.screen.ui_root.find_child("Keyboard", true, false) != null
+		and menu.find_button("Key_%d" % "a".unicode_at(0)) != null)
+	_menu_replies = [{"code": 401, "headers": [], "body": {"message": "Invalid user id or password"}}]
+	await menu.sign_in_with("ada", "wrong")
+	await process_frame
+	var problem := menu.screen.ui_root.find_child("LoginProblem", true, false) as Label
+	check("a refused sign-in says why on the page", problem != null and problem.text.contains("Invalid user id or password"))
+	_menu_replies = [{"code": 200, "headers": ["Set-Cookie: jwt_python_flask=TOK; Path=/"], "body": {}},
+		{"code": 200, "headers": [], "body": {"uid": "ada", "name": "Ada Lovelace"}}]
+	await menu.sign_in_with("ada", "right")
+	for i in 6:
+		await process_frame
+	var who := menu.screen.ui_root.find_child("SignedInAs", true, false) as Label
+	check("signing in shows who's signed in, with Play and Sign out", who != null and who.text == "Signed in as Ada Lovelace (ada)"
+		and menu.find_button("SignOutButton") != null and menu.find_button("PlayButton") != null)
+	menu.show_page("modes")
+	await process_frame
+	var chip: Node = menu.screen.ui_root.find_child("PlayingChip", true, false)
+	check("the header says who's signed in", chip != null and chip.find_children("*", "Label", true, false)[0].text == "Signed in: ada")
+	menu.show_page("login")
+	await process_frame
+	await _click(menu, "SignOutButton")
+	await process_frame
+	check("Sign out goes back to the form, and playing locally", not account.is_signed_in()
+		and menu.screen.ui_root.find_child("SignInForm", true, false) != null)
+	menu.queue_free()
+	await process_frame
+	for f in ["user://test_ocsvr_account.cfg", "user://test_ocsvr_save_ada.json", "user://test_ocsvr_sync_ada.cfg"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
+
+
+func _test_onscreen_keyboard_types() -> void:
+	var menu := await _menu()
+	menu.show_page("login")
+	await process_frame
+	var uid_field := menu.screen.ui_root.find_child("UidField", true, false) as LineEdit
+	var password := menu.screen.ui_root.find_child("PasswordField", true, false) as LineEdit
+	for c in "ada":
+		await _click(menu, "Key_%d" % c.unicode_at(0))
+	check("pressing the panel's keys types into the user ID field", uid_field.text == "ada", uid_field.text)
+	await _click(menu, "KeyBackspace")
+	check("Delete takes the last letter off", uid_field.text == "ad", uid_field.text)
+	var keyboard: Node = menu.screen.ui_root.find_child("Keyboard", true, false)
+	password.focus_entered.emit()
+	await _click(menu, "KeyShift")
+	await _click(menu, "Key_%d" % "p".unicode_at(0))
+	await _click(menu, "Key_%d" % "w".unicode_at(0))
+	check("pointing at the password field types there; Shift capitalises one letter", password.text == "Pw" and uid_field.text == "ad"
+		and keyboard.target == password, password.text)
+	await _click(menu, "KeySymbols")
+	await _click(menu, "Key_%d" % "!".unicode_at(0))
+	check("and #+= has the symbols a password needs", password.text == "Pw!", password.text)
+	menu.queue_free()
+	await process_frame
 
