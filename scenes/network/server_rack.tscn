@@ -10,6 +10,8 @@
 [ext_resource type="Script" path="res://scripts/parts/link_light.gd" id="8_pc5ee"]
 [ext_resource type="PackedScene" path="res://scenes/network/cat6_cable.tscn" id="9_ro5jh"]
 [ext_resource type="Script" path="res://scripts/parts/cable.gd" id="10_0dupr"]
+[ext_resource type="PackedScene" path="res://models/ocs/server/server.glb" id="ocs_server"]
+[ext_resource type="PackedScene" path="res://models/ocs/net_switch/net_switch.glb" id="ocs_net_switch"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_dbxhw"]
 albedo_color = Color(0.17, 0.18, 0.2, 1)
@@ -425,10 +427,12 @@ shape = SubResource("BoxShape3D_3n5sm")
 [node name="Mesh" type="Node3D" parent="Server1" unique_id=1379673464]
 
 [node name="Body" type="MeshInstance3D" parent="Server1/Mesh" unique_id=302904903]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.085, 0)
 mesh = SubResource("BoxMesh_cimr3")
 
 [node name="Front" type="MeshInstance3D" parent="Server1/Mesh" unique_id=1331244634]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1715, 0)
 mesh = SubResource("BoxMesh_v0n26")
 
@@ -489,10 +493,12 @@ shape = SubResource("BoxShape3D_7hr4n")
 [node name="Mesh" type="Node3D" parent="Server2" unique_id=803778199]
 
 [node name="Body" type="MeshInstance3D" parent="Server2/Mesh" unique_id=567839500]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.085, 0)
 mesh = SubResource("BoxMesh_37fhp")
 
 [node name="Front" type="MeshInstance3D" parent="Server2/Mesh" unique_id=1060841246]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1715, 0)
 mesh = SubResource("BoxMesh_777vj")
 
@@ -553,10 +559,12 @@ shape = SubResource("BoxShape3D_mt3gg")
 [node name="Mesh" type="Node3D" parent="Server3" unique_id=199930604]
 
 [node name="Body" type="MeshInstance3D" parent="Server3/Mesh" unique_id=1679199553]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.085, 0)
 mesh = SubResource("BoxMesh_1mumc")
 
 [node name="Front" type="MeshInstance3D" parent="Server3/Mesh" unique_id=1436482739]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1715, 0)
 mesh = SubResource("BoxMesh_1xwop")
 
@@ -617,10 +625,12 @@ shape = SubResource("BoxShape3D_7qjyf")
 [node name="Mesh" type="Node3D" parent="SwitchUnit" unique_id=1596541570]
 
 [node name="Body" type="MeshInstance3D" parent="SwitchUnit/Mesh" unique_id=1454851629]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.085, 0)
 mesh = SubResource("BoxMesh_01ewi")
 
 [node name="Front" type="MeshInstance3D" parent="SwitchUnit/Mesh" unique_id=331090725]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1715, 0)
 mesh = SubResource("BoxMesh_u5ejo")
 
@@ -768,3 +778,15 @@ end_b_position = Vector3(0.22, 0.9, 0.18)
 script = ExtResource("10_0dupr")
 end_a_position = Vector3(0.04, 0.9, 0.26)
 end_b_position = Vector3(0.22, 0.9, 0.26)
+
+[node name="OcsModel" parent="Server1/Mesh" instance=ExtResource("ocs_server")]
+transform = Transform3D(6.8493276e-16, 1.5669436e-08, 0.35847488, 0.35847488, -1.5669436e-08, 0, 1.5669436e-08, 0.35847488, -1.5669436e-08, 0.10180689, 0.0865, -0.00811946)
+
+[node name="OcsModel" parent="Server2/Mesh" instance=ExtResource("ocs_server")]
+transform = Transform3D(6.8493276e-16, 1.5669436e-08, 0.35847488, 0.35847488, -1.5669436e-08, 0, 1.5669436e-08, 0.35847488, -1.5669436e-08, 0.10180689, 0.0865, -0.00811946)
+
+[node name="OcsModel" parent="Server3/Mesh" instance=ExtResource("ocs_server")]
+transform = Transform3D(6.8493276e-16, 1.5669436e-08, 0.35847488, 0.35847488, -1.5669436e-08, 0, 1.5669436e-08, 0.35847488, -1.5669436e-08, 0.10180689, 0.0865, -0.00811946)
+
+[node name="OcsModel" parent="SwitchUnit/Mesh" instance=ExtResource("ocs_net_switch")]
+transform = Transform3D(1.5113349, 0, 0, 0, -6.606255e-08, -1.5113349, 0, 1.5113349, -6.606255e-08, 0, 0.07707808, -0.020856421)

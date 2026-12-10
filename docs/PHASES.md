@@ -17,8 +17,8 @@ The team builds the game **one person at a time**, in this order (the build orde
 | 8 | Aryan | Open World menus organized, and everything connects (#40) | Done; merged into `main` (#65 to #69) |
 | 9 | Kashyap | Free Play progress kept apart from Story Mode, the menu images, and Build your own PC budget challenges (#41) | Done; merged into `main` (#76) |
 | 10 | Aryan | A better environment, desk and room (#42) | Done; merged into `main` (#77) |
-| **11** | **Kashyap** | **Play on your real desk (passthrough) or in the virtual room (#43)** | **This branch (`phase-11-real-desk`)** |
-| 12 | Aryan | Detailed 3D models that come apart (#17) | Waiting |
+| 11 | Kashyap | Play on your real desk (passthrough) or in the virtual room (#43) | Done; merged into `main` (#78) |
+| **12** | **Aryan** | **Detailed 3D models that come apart (#17)** | **This branch (`phase-12-detailed-models`)** |
 | 13 | See #18 | Menu images from renders of the 3D models (#18) | Waiting |
 | 14 | Chetan + one more Claude | Bug fixes across the game (#16) | Waiting |
 | 15 | Aryan + team | Test the whole game in VR (#19) | Waiting |
@@ -191,6 +191,22 @@ How the panel works for a mission script:
 Where Phase 7 differs from its plan:
 - **Long checklists fold rather than scroll:** the panel isn't something you point at, so a scroll bar would have nothing to drag it.
 - **The Cloud tasks' pictures** (`task_cloud_*`) aren't in `ui/images/` yet, so their title row shows the placeholder picture. Linking the menu images is Phase 9.
+
+## Phase 12 steps
+
+Issue #17. Aryan's phase. The 82 OCS models came in with #56; Phases 7 to 10 put most of them in the game: the parts, network devices, tools, desk, Open World and the room. This phase does the rest that has a model, found by checking every mission scene for things still drawn as placeholder boxes.
+
+| # | Step | Checked by |
+|---|---|---|
+| 1 | **Real plugs on every mission cable.** Each end of a mission's cable shows the OCS cable model's own end piece, chosen by the end's type (`Cable.PLUG_LOOKS`): Ethernet (and the router's WAN cable) the RJ45 plug, HDMI the HDMI plug, a keyboard's or mouse's the USB-A plug, a power cable's tower end the IEC connector and its wall end the mains plug. The plug's face is on the end's origin with its tip into the port and its body rising the way the wire leaves, as every port expects. That covers 13 missions' cables (setting up the PC, Build a Network, Act 4's extras). Open World's catalog cables use the same code (`Cable.put_plug`). | `run_network_tests.gd`: each kind of end has its plug and the box is hidden; the plug's frame; cables still connect |
+| 2 | **The mini server rack's units** are the OCS 1U server and the switch, through `tools/apply_ocs_models.gd` (fitted into each unit's space; their status lights stay) | `run_network_tests.gd` |
+| 3 | **Parent keeps the logic, child the look:** each model is a child (`Plug`, `OcsModel`) of the node that has the collision and the script, so nothing that grabs, snaps or scores changed | All suites |
+| 4 | **Credits:** every OCS model is credited to the OCS VR team in `CREDITS.md` | |
+
+Still drawn as simple shapes, and why:
+- **The monitor and keyboard** in Setting up a PC and Build your own PC: there's no OCS model for them yet (#61's note). They're for the 3D chat.
+- **Swap the SSD's case shell** is a small open case lying on its side for the task. Making it the full OCS tower with its removable panel is a refit of that mission's layout.
+- **The task objects that stand for ideas,** like the photo file, job tiles, Cloud links and the finger, are meant to look abstract.
 
 ## Phase 11 steps
 

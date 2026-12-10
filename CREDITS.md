@@ -34,3 +34,4 @@ The RAM model shows the Crucial logo and the graphics card shows Nvidia's; both 
 | Desk (the adjustable ESD workbench) | `models/ocs/desk` | the OCS VR team | made for this project in Blender; see `models/ocs/README.md` |
 | The room (walls, window, door, floor, ceiling, wall shelf, rack corner) | `models/ocs/room_*` | the OCS VR team | made for this project in Blender; see `models/ocs/README.md` |
 | The room's furniture (parts shelf, tool board, server rack, wall jack, power strip) | `models/ocs/parts_shelf`, `tool_rack`, `server_rack`, `net_wall_jack`, `power_strip` | the OCS VR team | made for this project in Blender; see `models/ocs/README.md` |
+| Every other OCS model: the PC parts, cables and their plugs, network devices, servers, tools, the case and the Cloud props | `models/ocs/*`, `models/cloud/*` | the OCS VR team | made for this project in Blender; see `models/ocs/README.md` |
