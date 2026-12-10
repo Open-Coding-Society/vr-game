@@ -63,7 +63,8 @@ func _tests() -> Array:
 		_test_story_chapters, _test_roadmap_plays_next, _test_roadmap_cloud_planned,
 		_test_roadmap_is_a_winding_path, _test_roadmap_goal_lights_up, _test_roadmap_scrolls_to_the_next_step,
 		_test_free_play_finish_leaves_story, _test_story_finish_leaves_free_play, _test_menu_starts_tasks_in_their_mode,
-		_test_settings_resets_ask_first, _test_menu_images_are_linked, _test_image_tool_keeps_the_art]
+		_test_settings_resets_ask_first, _test_menu_images_are_linked, _test_image_tool_keeps_the_art,
+		_test_room_kit_closes, _test_room_fixtures_on_their_snaps, _test_room_lighting]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -667,7 +668,8 @@ func _test_settings_desk_height() -> void:
 		check("desk %s cm: the floor, the desk's legs and the player go to %.2f" % [cm, floor_y],
 			is_equal_approx(room.get_node("Floor").position.y, floor_y) and is_equal_approx(desk.position.y, floor_y)
 			and is_equal_approx(room.xr_origin.position.y, floor_y), [room.get_node("Floor").position.y, desk.position.y, room.xr_origin.position.y])
-		check("desk %s cm: the walls move with the floor" % cm, is_equal_approx(room.get_node("BackWall").position.y, 1.4 + floor_y))
+		check("desk %s cm: the walls, ceiling and furniture move with the floor" % cm, is_equal_approx(room.get_node("BackWall").position.y, floor_y)
+			and is_equal_approx(room.get_node("Ceiling").position.y, floor_y) and is_equal_approx(room.get_node("PartsShelf").position.y, floor_y))
 		check("desk %s cm: the table the parts rest on doesn't move" % cm, is_equal_approx(room.get_node("Table").position.y, 0.875))
 		mission.queue_free()
 		await process_frame
@@ -770,8 +772,10 @@ func _test_background_room() -> void:
 	await process_frame
 	var world: WorldEnvironment = room.get_node("WorldEnvironment")
 	var walls: Array = room.virtual_room()
-	check("the room's virtual room is its three walls and floor", walls.size() == 4
-		and ["BackWall", "LeftWall", "RightWall", "Floor"].all(func(n: String) -> bool: return room.get_node(n) in walls))
+	check("the room's virtual room is its walls, floor, ceiling and furniture", walls.size() == room.VIRTUAL_ROOM.size()
+		and ["BackWall", "LeftWall", "RightWall", "FrontWall", "Floor", "Ceiling", "RackCorner", "PartsShelf", "ToolBoard"].all(
+			func(n: String) -> bool: return room.get_node(n) in walls)
+		and not room.get_node("Desk") in walls)
 	check("on a laptop the room keeps its walls", walls.all(func(n) -> bool: return n.visible) and not root.transparent_bg)
 	room.in_vr = true
 	room.apply_background()
@@ -1582,4 +1586,111 @@ func _reset_in_view(menu: Node) -> void:
 		list.ensure_control_visible(row)
 	for i in 3:
 		await process_frame
+
+
+# --- Phase 10: the room, its furniture and its light ---------------------------
+
+## The room scene on its own, with its models loaded.
+func _room() -> Node3D:
+	var room: Node3D = load("res://scenes/room.tscn").instantiate()
+	root.add_child(room)
+	await process_frame
+	return room
+
+
+## A model's snap empty, by name, anywhere under `node`.
+func _snap(node: Node, snap_name: String) -> Node3D:
+	return node.find_child(snap_name, true, false) as Node3D
+
+
+func _near(a: Vector3, b: Vector3, within := 0.002) -> bool:
+	return a.distance_to(b) <= within
+
+
+func _test_room_kit_closes() -> void:
+	var room := await _room()
+	var size: Vector2 = room.ROOM_SIZE
+	var floor_box := AABB()
+	var first := true
+	for m in room.get_node("Floor").find_children("*", "MeshInstance3D", true, false):
+		var b: AABB = m.global_transform * m.mesh.get_aabb()
+		floor_box = b if first else floor_box.merge(b)
+		first = false
+	check("the floor covers the whole room: %.1f by %.1f m" % [size.x, size.y],
+		_near(floor_box.position, Vector3(-size.x / 2, 0, room.BACK_WALL_Z), 0.01) and absf(floor_box.size.x - size.x) < 0.01
+		and absf(floor_box.size.z - size.y) < 0.01, floor_box)
+	# The four walls go round the room: every module starts where the one
+	# before it ends (its snap_next), and the last wall ends where the first starts.
+	var gaps := []
+	var walls := ["BackWall", "RightWall", "FrontWall", "LeftWall"]
+	var modules := []
+	for w in walls:
+		modules.append_array(room.get_node(w).get_children())
+	for i in modules.size():
+		var next: Node3D = modules[(i + 1) % modules.size()]
+		var end := _snap(modules[i], "snap_next")
+		if end == null or not _near(end.global_position, next.global_position):
+			gaps.append("%s/%s" % [modules[i].get_parent().name, modules[i].name])
+	check("the walls close round the room with no gaps (each module on the last one's snap_next)", gaps.is_empty() and modules.size() == 10, gaps)
+	check("the ceiling is %.0f m up and as big as the floor" % room.CEILING, room.get_node("Ceiling").get_child_count() == 6
+		and room.get_node("Ceiling").get_children().all(func(t) -> bool: return is_equal_approx(t.position.y, room.CEILING)))
+	check("there's a window beside the desk and a door behind the player",
+		room.get_node("LeftWall/Module1").scene_file_path.ends_with("room_wall_window.glb")
+		and room.get_node("FrontWall/Module1").scene_file_path.ends_with("room_wall_door.glb"))
+	var glass := room.find_child("room_wall_window_glass", true, false) as MeshInstance3D
+	check("the window's glass is see-through", glass != null and glass.material_override != null
+		and glass.material_override.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA and glass.material_override.albedo_color.a < 0.5)
+	room.queue_free()
+	await process_frame
+
+
+func _test_room_fixtures_on_their_snaps() -> void:
+	var room := await _room()
+	check("the server rack stands on the rack corner's snap_rack",
+		_near(room.get_node("RackCorner/ServerRack").global_position, _snap(room.get_node("RackCorner/Corner"), "snap_rack").global_position))
+	check("the Ethernet jack is on the back wall's snap_jack, behind the desk",
+		_near(room.get_node("WallJack/Jack").global_position, _snap(room.get_node("BackWall/Module1"), "snap_jack").global_position)
+		and absf(room.get_node("WallJack/Jack").global_position.x) < 0.01)
+	check("the wall shelf is on the right wall's snap_shelf",
+		_near(room.get_node("WallShelf/Shelf").global_position, _snap(room.get_node("RightWall/Module0"), "snap_shelf").global_position))
+	var board := room.get_node("ToolBoard/Board") as Node3D
+	check("the tool board hangs on the back wall, with its desk clamps hidden",
+		absf(board.global_position.z - room.BACK_WALL_Z) < 0.06 and not room.find_child("tool_rack_brackets", true, false).visible)
+	var shelf := room.get_node("PartsShelf/Shelf") as Node3D
+	var desk_box := AABB(Vector3(-0.75, 0, -0.375), Vector3(1.5, room.TABLE_TOP, 0.75))
+	var shelf_box := AABB()
+	var first := true
+	for m in shelf.find_children("*", "MeshInstance3D", true, false):
+		var b: AABB = m.global_transform * m.mesh.get_aabb()
+		shelf_box = b if first else shelf_box.merge(b)
+		first = false
+	check("the parts shelf stands on the floor beside the desk, against the back wall",
+		is_equal_approx(shelf.global_position.y, 0.0) and not shelf_box.intersects(desk_box)
+		and shelf_box.position.z >= room.BACK_WALL_Z - 0.001 and shelf_box.end.x < -0.75, shelf_box)
+	room.queue_free()
+	await process_frame
+
+
+func _test_room_lighting() -> void:
+	var room := await _room()
+	var lights := room.find_children("*", "Light3D", true, false)
+	var shadowed := lights.filter(func(l) -> bool: return l.shadow_enabled)
+	check("one light casts shadows at most: the window's", shadowed.size() == 1 and shadowed[0].name == "Sun", shadowed.map(func(l): return l.name))
+	var leds := []
+	for tile in room.get_node("Ceiling").get_children():
+		for n in ["snap_light_1", "snap_light_2"]:
+			leds.append(_snap(tile, n).global_position)
+	var off_panel := room.get_node("CeilingLights").get_children().filter(func(l) -> bool:
+		return not leds.any(func(p: Vector3) -> bool: return Vector2(p.x, p.z).distance_to(Vector2(l.global_position.x, l.global_position.z)) < 0.01))
+	check("the ceiling lights are the LED panels over the desk", off_panel.is_empty() and room.get_node("CeilingLights").get_child_count() == 2, off_panel)
+	var sun := room.get_node("Sun") as DirectionalLight3D
+	var shines: Vector3 = -sun.global_transform.basis.z
+	check("the window's light comes in from the left, the window's side, and down", shines.x > 0.5 and shines.y < -0.3, shines)
+	var casters := room.get_node("BackWall").find_children("*", "GeometryInstance3D", true, false) \
+		+ room.get_node("Ceiling").find_children("*", "GeometryInstance3D", true, false)
+	check("its shadow is cheap: only the work area (4 m), and the walls and ceiling cast none",
+		sun.directional_shadow_max_distance <= 4.0 and sun.directional_shadow_mode == DirectionalLight3D.SHADOW_ORTHOGONAL
+		and casters.all(func(g) -> bool: return g.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF))
+	room.queue_free()
+	await process_frame
 

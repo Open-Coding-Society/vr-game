@@ -3,6 +3,19 @@ extends Node3D
 ## standing camera and the grab layer. Missions instance this scene and put
 ## their own parts and slots on the table.
 ##
+## Phase 10: a real computer lab from the OCS room kit (models/ocs/room_*),
+## 2.4 m modules tiled to ROOM_SIZE with a 3 m ceiling:
+## - walls with a window (left, beside the desk) and a door (behind you)
+## - a suspended ceiling, its two LED panels over the desk lit
+##   (CeilingLights), and the window's light as the one shadow light (Sun)
+## - the rack corner with the server rack (back left), a wall shelf (right
+##   wall), the Ethernet wall jack behind the desk and a power strip under it
+## - the parts shelf beside the desk, and the tool board (the pegboard) on
+##   the back wall to its right. The missions' tools stay on their tray on
+##   the desk, in reach standing or seated; the board is on the wall rather
+##   than the desk's back edge so it can't run into a mission's monitor.
+## All of it is in room.tscn, so every mission and Open World get it.
+##
 ## Two ways in, picked once at start: in a Quest headset (OpenXR is running)
 ## the player stands at the XROrigin3D and grabs with the controllers
 ## (VRGrabber); on a laptop the fixed Camera3D and the mouse (MouseGrabber) are
@@ -27,6 +40,19 @@ const SEATED_LOWER := 0.2
 ## Settings, Desk height: how high the desk is above the headset player's
 ## real floor (meters) when nothing is chosen. 90 cm is where it has always been.
 const DEFAULT_DESK_HEIGHT := 0.9
+
+## The room's inside (meters, x by z): 3 by 2 room kit modules of 2.4 m. The
+## back wall is BACK_WALL_Z behind the desk's middle, and the room runs from
+## -x/2 to +x/2 across.
+const ROOM_SIZE := Vector2(7.2, 4.8)
+const BACK_WALL_Z := -1.2
+const CEILING := 3.0
+## The window's glass: a light grey-blue tint you can see through.
+const GLASS_COLOR := Color(0.78, 0.86, 0.92, 0.18)
+## The virtual room: what the real room (passthrough) hides and what Desk
+## height moves with the floor. The desk, the table and the lights stay.
+const VIRTUAL_ROOM := ["Floor", "Ceiling", "BackWall", "LeftWall", "RightWall", "FrontWall",
+	"RackCorner", "WallShelf", "WallJack", "PartsShelf", "ToolBoard", "PowerStrip"]
 
 ## Where the camera looks: the middle of the work area on the table.
 @export var focus := Vector3(0, TABLE_TOP, -0.1)
@@ -65,6 +91,9 @@ func _ready() -> void:
 		xr_origin.visible = false
 		vr_grabber.set_physics_process(false)
 		grabber = mouse_grabber
+	_see_through_glass()
+	_wall_mount_tool_board()
+	_shell_casts_no_shadows()
 	apply_comfort()
 	apply_background()
 	back_button.setup(camera, [$XROrigin3D/LeftHand, $XROrigin3D/RightHand] if in_vr else [])
@@ -79,11 +108,53 @@ func apply_background() -> void:
 		get_node_or_null("WorldEnvironment") as WorldEnvironment, virtual_room())
 
 
-## The virtual room's walls and floor, which hide over the real room. Scenes
-## built on room.gd keep them all today; any that's missing is skipped.
+## The virtual room's walls, floor, ceiling and furniture (VIRTUAL_ROOM),
+## which hide over the real room. Any that's missing is skipped.
 func virtual_room() -> Array:
-	return ["BackWall", "LeftWall", "RightWall", "Floor"].map(func(n: String) -> Node: return get_node_or_null(n)) \
+	return VIRTUAL_ROOM.map(func(n: String) -> Node: return get_node_or_null(n)) \
 		.filter(func(n: Node) -> bool: return n != null)
+
+
+## Everything that makes the workshop, for a scene that hides it (the Cloud):
+## the virtual room, plus the desk, the tool board and the ceiling lights.
+func workshop() -> Array:
+	var out := virtual_room()
+	for n in ["Desk", "CeilingLights"]:
+		var node := get_node_or_null(n)
+		if node:
+			out.append(node)
+	return out
+
+
+## The room's shell (walls, floor, ceiling) and the far furniture cast no
+## shadows: only the desk and what's on it do, which keeps the one shadow light
+## cheap for the Quest (its shadow only reaches 4 m, the work area).
+const NO_SHADOW := ["Floor", "Ceiling", "BackWall", "LeftWall", "RightWall", "FrontWall", "RackCorner", "WallShelf", "WallJack", "ToolBoard"]
+
+
+func _shell_casts_no_shadows() -> void:
+	for n in NO_SHADOW:
+		var node := get_node_or_null(n)
+		if node:
+			for mesh in node.find_children("*", "GeometryInstance3D", true, false):
+				(mesh as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## The tool board hangs on the wall: its desk clamps are hidden.
+func _wall_mount_tool_board() -> void:
+	for clamp in find_children("tool_rack_brackets", "Node3D", true, false):
+		clamp.visible = false
+
+
+## The window's panes get a glass material, so the sky shows through.
+func _see_through_glass() -> void:
+	for pane in find_children("*window_glass*", "MeshInstance3D", true, false):
+		var glass := StandardMaterial3D.new()
+		glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glass.albedo_color = GLASS_COLOR
+		glass.roughness = 0.05
+		glass.metallic_specular = 0.6
+		(pane as MeshInstance3D).material_override = glass
 
 
 ## Applies the Comfort and Desk height settings (SaveService).

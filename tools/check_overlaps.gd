@@ -14,7 +14,10 @@ extends SceneTree
 const TOLERANCE := 0.004
 const TABLE_TOP := 0.9
 ## Parts of the room that aren't on the desk.
-const SKIP := ["Room", "InfoPanel", "Panel", "Monitor3D", "WorldEnvironment", "Sun", "CeilingLight"]
+const SKIP := ["Room", "InfoPanel", "Panel", "Monitor3D", "WorldEnvironment", "Sun", "CeilingLights"]
+## The room's furniture in reach of the desk (Phase 10), checked against every
+## mission's things too.
+const ROOM_FURNITURE := ["PartsShelf", "PowerStrip"]
 
 
 func _initialize() -> void:
@@ -36,6 +39,10 @@ func _run() -> void:
 		await process_frame
 		await physics_frame
 		var things := _things(scene)
+		var room := scene.get_node_or_null("Room")
+		for n in ROOM_FURNITURE:
+			if room and room.has_node(n) and room.get_node(n).is_visible_in_tree():
+				things.append(room.get_node(n))
 		var boxes := {}
 		for t in things:
 			var box = _box(t)
