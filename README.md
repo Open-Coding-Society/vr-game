@@ -72,9 +72,16 @@ The VR rules from the build plan, and where they show up:
 7. **Model setup.** Each part is a body with logic and a simple collision shape, with its model as a child named `Mesh`. The real models live in `models/<part>/`; `tools/fit_models.gd` scales each to real size and writes `models/<part>/<part>_visual.tscn`, which the scenes use. Most models are CC BY 4.0, so **anyone who adds or swaps a model updates [CREDITS.md](CREDITS.md)**.
 8. **Origin at the snap point.** The RAM stick's origin is its bottom edge, and each SnapZone has a `SnapPoint` marker.
 
-## Save scores to the backend
+## Sign in and save to the backend
 
-The game sends results to the team's Flask backend ([Open-Coding-Society/vr-backend](https://github.com/Open-Coding-Society/vr-backend)), and they show up in `GET /api/learners/<uid>/progress` and on the pages site's `/vr/progress/`. Point it at a server and an **activated** account, either with environment variables:
+The game talks to the team's Flask backend ([Open-Coding-Society/vr-backend](https://github.com/Open-Coding-Society/vr-backend)). **Players sign in from the menu** (Home > Log in to your OCS account; Phase 16) with their own OCS user ID and password, typed on the panel's keyboard in the headset or the real one on a laptop:
+- **Scores:** every finished mission goes to their progress (`POST /api/sessions/...`). It shows in `GET /api/learners/<uid>/progress`, on the Log in page and on the pages site's `/vr/progress/`.
+- **The saved game** (Story and Free Play progress, settings, the Open World desk) is kept in step with their account (`GET` and `PUT /api/vr/profile`), so it follows them to any headset or laptop.
+  - The game still reads and writes the save on the device, so it plays the same offline and syncs on the next save.
+  - Saves from two devices are merged, keeping the best of each.
+- **Staying signed in:** the login token (never the password) is kept on the device until Sign out.
+
+Which server: the default is `http://127.0.0.1:8587`. For testing, a configured account still works when nobody has signed in. Set either with environment variables:
 
 ```bash
 OCSVR_API_URL=http://127.0.0.1:8587 OCSVR_UID=hop OCSVR_PASSWORD=... godot --path .
@@ -89,7 +96,7 @@ uid="hop"
 password="..."
 ```
 
-Never commit a password. With no account set up, the game still plays, and the success panel says the score wasn't saved. On the Quest, `adb reverse tcp:8587 tcp:8587` makes the headset's `127.0.0.1:8587` reach the laptop's backend. Use `127.0.0.1`, not `localhost`: on Windows, Godot can't reach a backend running in WSL through `localhost`.
+Never commit a password. With nobody signed in and no account set up, the game still plays, and the success panel says the score wasn't saved. On the Quest, `adb reverse tcp:8587 tcp:8587` makes the headset's `127.0.0.1:8587` reach the laptop's backend. Use `127.0.0.1`, not `localhost`: on Windows, Godot can't reach a backend running in WSL through `localhost`.
 
 ## Add a mission
 

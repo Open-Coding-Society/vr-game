@@ -15,6 +15,10 @@ extends Node
 ##   user://ocsvr_api.cfg   [api] base_url=..., uid=..., password=...
 ##
 ## Use an activated account; the backend refuses inactive and guest accounts.
+##
+## Phase 16: when the player has signed in from the menu (the OcsAccount
+## autoload), that account is used instead, so each player's scores go to their
+## own progress. The settings above remain for testing.
 
 const TrainingApi := preload("res://scripts/net/training_api.gd")
 const CONFIG_PATH := "user://ocsvr_api.cfg"
@@ -53,12 +57,27 @@ func _ready() -> void:
 func load_settings() -> void:
 	var file := ConfigFile.new()
 	file.load(CONFIG_PATH)  # missing is fine: then only the environment counts
-	api.base_url = _setting("OCSVR_API_URL", file, "base_url", DEFAULT_URL)
+	api.base_url = server_url()
 	uid = _setting("OCSVR_UID", file, "uid", "")
 	password = _setting("OCSVR_PASSWORD", file, "password", "")
 
 
+## The server's address: OCSVR_API_URL, else base_url in CONFIG_PATH, else DEFAULT_URL.
+static func server_url() -> String:
+	var file := ConfigFile.new()
+	file.load(CONFIG_PATH)
+	return _setting("OCSVR_API_URL", file, "base_url", DEFAULT_URL)
+
+
+## The signed-in player's account (OcsAccount), or null when nobody is.
+func _account() -> Node:
+	var account := get_node_or_null("/root/OcsAccount")
+	return account if account and account.is_signed_in() else null
+
+
 func is_configured() -> bool:
+	if _account():
+		return true
 	return uid != "" and password != ""
 
 
@@ -117,6 +136,12 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 
 ## Signs in if needed. Returns "" when signed in, or why not.
 func _signed_in() -> String:
+	var account := _account()
+	if account:
+		api.base_url = account.api.base_url
+		api.token = account.api.token
+		uid = account.uid
+		return ""
 	if api.token != "":
 		return ""
 	return await api.sign_in(uid, password)

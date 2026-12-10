@@ -53,7 +53,10 @@ func _run() -> void:
 	for test in [_test_jwt_from_cookie, _test_full_round_trip, _test_retries_when_unreachable,
 			_test_no_retry_on_client_error, _test_not_configured, _test_practice_not_sent,
 			_test_sign_in_refused, _test_start_failed_still_completes, _test_panel_shows_save_status,
-			_test_story_result_says_its_mode]:
+			_test_story_result_says_its_mode, _test_account_sign_in, _test_account_sign_in_refused, _test_account_kept_login_expired,
+			_test_scores_go_to_the_signed_in_account, _test_merge_keeps_both_devices, _test_sync_first_time_sends_the_save,
+			_test_sync_takes_the_accounts_save, _test_sync_merges_two_devices, _test_sync_after_a_save, _test_sync_offline,
+			_test_sign_out_goes_back_to_playing_locally]:
 		_reset()
 		await test.call()
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
@@ -211,4 +214,222 @@ func _test_story_result_says_its_mode() -> void:
 	manager.story_chapter = ""
 	check("a mission played in Story Mode is sent with mode \"story\"",
 		requests.size() == 3 and requests[2].body.get("mode") == "story", requests.map(func(r): return r.body))
+
+
+# --- Phase 16: the player's own OCS account and the saved game ------------------
+
+const CloudSync := preload("res://scripts/save/cloud_sync.gd")
+const LocalSaveBackend := preload("res://scripts/save/local_save_backend.gd")
+const ME := {"code": 200, "headers": [], "body": {"uid": "ada", "name": "Ada Lovelace", "role": "User"}}
+const TEST_ACCOUNT := "user://test_ocsvr_account.cfg"
+const TEST_GUEST := "user://test_ocsvr_guest.json"
+const TEST_LEARNER_SAVE := "user://test_ocsvr_save_%s.json"
+const TEST_SYNC := "user://test_ocsvr_sync_%s.cfg"
+
+
+## The account and the cloud sync, signed out, on throwaway files and the fake server.
+func _account() -> Node:
+	var account := root.get_node("OcsAccount")
+	account.account_path = TEST_ACCOUNT
+	account.api.transport = _fake_server
+	account.api.base_url = "http://test.local:8587"
+	var saves := root.get_node("SaveService")
+	saves.cloud.guest_path = TEST_GUEST
+	saves.cloud.save_path_format = TEST_LEARNER_SAVE
+	saves.cloud.sync_path_format = TEST_SYNC
+	if account.is_signed_in():
+		account.sign_out()
+	account.api.token = ""
+	account.uid = ""
+	for f in [TEST_ACCOUNT, TEST_GUEST, TEST_LEARNER_SAVE % "ada", TEST_SYNC % "ada"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
+	saves.use_backend(LocalSaveBackend.new(TEST_GUEST))
+	requests.clear()
+	return account
+
+
+## Signs in as ada through the fake server, with `then` the replies the cloud
+## sync gets after the sign-in.
+func _sign_in(account: Node, then: Array) -> void:
+	replies = [LOGIN_OK, ME] + then
+	await account.sign_in("ada", "secret-pass")
+	for i in 8:
+		await process_frame
+
+
+func _profile_reply(data: Dictionary, updated_at: String, code := 200) -> Dictionary:
+	return {"code": code, "headers": [], "body": {"learner_id": "ada", "schema_version": 2, "data": data, "updated_at": updated_at}}
+
+
+func _test_account_sign_in() -> void:
+	var account := await _account()
+	replies = [LOGIN_OK, ME, {"code": 404, "headers": [], "body": {"message": "none"}}, _profile_reply({}, "2026-12-10T10:00:00Z")]
+	var why: String = await account.sign_in(" ada ", "secret-pass")
+	check("signing in asks the server who you are, and keeps your uid and name", why == "" and account.is_signed_in()
+		and account.uid == "ada" and account.display_name == "Ada Lovelace", [why, account.uid])
+	check("it's /api/authenticate, then /api/id", _paths().slice(0, 2) == ["/api/authenticate", "/api/id"], _paths())
+	check("the uid is sent trimmed", requests[0].body.uid == "ada")
+	var kept := FileAccess.get_file_as_string(TEST_ACCOUNT)
+	check("the login is kept on this device, but never the password", kept.contains("TOKEN123") and kept.contains("ada")
+		and not kept.contains("secret-pass"), kept)
+	for i in 8:
+		await process_frame
+	await _account()
+
+
+func _test_account_sign_in_refused() -> void:
+	var account := await _account()
+	replies = [{"code": 401, "headers": [], "body": {"message": "Invalid user id or password"}}]
+	var why: String = await account.sign_in("ada", "wrong")
+	check("a refused sign-in says why and isn't signed in", why.contains("Invalid user id or password") and not account.is_signed_in(), why)
+	why = await account.sign_in("", "")
+	check("an empty form asks for both", why.contains("user ID and password") and requests.size() == 1, why)
+
+
+func _test_account_kept_login_expired() -> void:
+	var account := await _account()
+	var file := ConfigFile.new()
+	file.set_value("account", "uid", "ada")
+	file.set_value("account", "name", "Ada")
+	file.set_value("account", "token", "OLD")
+	file.save(TEST_ACCOUNT)
+	replies = [{"code": 401, "headers": [], "body": {"message": "Token expired"}}]
+	await account.restore()
+	check("a kept login the server no longer takes signs out", not account.is_signed_in() and not FileAccess.file_exists(TEST_ACCOUNT))
+
+
+func _test_scores_go_to_the_signed_in_account() -> void:
+	var account := await _account()
+	await _sign_in(account, [{"code": 404, "headers": [], "body": {}}, _profile_reply({}, "2026-12-10T10:00:00Z")])
+	reporter.uid = ""
+	reporter.password = ""
+	requests.clear()
+	replies = [_session(), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "ada", "status": "completed"}}]
+	await _play(MISSION, 0)
+	for i in 6:
+		await process_frame
+	var sessions := requests.filter(func(r) -> bool: return r.path.begins_with("/api/sessions"))
+	check("with nobody configured, a signed-in player's score is sent on their own login",
+		sessions.size() == 2 and sessions.all(func(r) -> bool: return "Authorization: Bearer TOKEN123" in r.headers)
+		and not _paths().has("/api/authenticate"), _paths())
+	check("and the panel says it went to their progress", reports.back() == [true, "Score saved to ada's progress."], reports)
+	await _account()
+
+
+func _test_merge_keeps_both_devices() -> void:
+	var laptop := {"free_play": {"a": {"best_score": 70, "last_score": 70, "attempts": 3, "completions": 1, "best_time_s": 90, "completed_at": "2026-12-10T10:00:00Z"}},
+		"story": {"irl": {"current": "setup_pc.power_on", "completed": ["setup_pc.unbox"], "results": {}}},
+		"settings": {"comfort": "seated"}}
+	var headset := {"free_play": {"a": {"best_score": 95, "last_score": 60, "attempts": 5, "completions": 2, "best_time_s": 120, "completed_at": "2026-12-10T11:00:00Z"},
+		"b": {"best_score": 80}}, "story": {"irl": {"current": "setup_pc.connect_peripherals", "completed": ["setup_pc.unbox", "setup_pc.connect_peripherals"], "results": {}}},
+		"settings": {"comfort": "standing"}}
+	var m := CloudSync.merge(laptop, headset)
+	var a: Dictionary = m.free_play.a
+	check("a task done on both keeps the best score, fastest time, and the newer last score",
+		a.best_score == 95 and a.best_time_s == 90 and a.last_score == 60 and a.completions == 2, a)
+	check("a task done on only one side is kept", m.free_play.has("b"))
+	check("a Story chapter has every step done on either side, in order",
+		m.story.irl.completed == ["setup_pc.unbox", "setup_pc.connect_peripherals"], m.story.irl.completed)
+	check("the roadmap's place and the settings are this device's", m.story.irl.current == "setup_pc.power_on" and m.settings.comfort == "seated")
+
+
+func _test_sync_first_time_sends_the_save() -> void:
+	var account := await _account()
+	var saves := root.get_node("SaveService")
+	saves.record_task_result(MISSION, 88, 60, 1)
+	await _sign_in(account, [{"code": 404, "headers": [], "body": {"message": "No saved game"}}, _profile_reply({}, "2026-12-10T10:00:00Z")])
+	var puts := requests.filter(func(r) -> bool: return r.path == "/api/vr/profile" and r.method == HTTPClient.METHOD_PUT)
+	check("signing in the first time sends the game's save to the account", puts.size() == 1
+		and puts[0].body.data.free_play.has(MISSION) and puts[0].body.schema_version == 2 and not puts[0].body.has("updated_at"), puts)
+	check("progress made before signing in comes along (the learner's save starts from it)",
+		FileAccess.file_exists(TEST_LEARNER_SAVE % "ada") and saves.task_progress(MISSION).get("best_score") == 88,
+		[FileAccess.file_exists(TEST_LEARNER_SAVE % "ada"), saves.backend.path, saves.task_progress(MISSION), saves.profile.free_play.keys()])
+	check("the save says whose it is", saves.profile.learner_uid == "ada")
+	check("and the Log in page can say it's saved", saves.cloud.status.contains("saved to your OCS account"), saves.cloud.status)
+	await _account()
+
+
+func _test_sync_takes_the_accounts_save() -> void:
+	var account := await _account()
+	var saves := root.get_node("SaveService")
+	var remote: Dictionary = saves.new_profile()
+	remote.free_play = {"build_computer.install_ram": {"best_score": 99, "completed_at": "2026-12-09T10:00:00Z"}}
+	remote.updated_at = "2026-12-09T10:00:00.000Z"
+	await _sign_in(account, [_profile_reply(remote, "2026-12-09T10:00:01Z")])
+	check("on a new device, the account's save becomes this one", saves.task_progress("build_computer.install_ram").get("best_score") == 99
+		and not requests.any(func(r) -> bool: return r.method == HTTPClient.METHOD_PUT), _paths())
+	check("and it's kept on this device too", JSON.parse_string(FileAccess.get_file_as_string(TEST_LEARNER_SAVE % "ada")).free_play.has("build_computer.install_ram"))
+	await _account()
+
+
+func _test_sync_merges_two_devices() -> void:
+	var account := await _account()
+	var saves := root.get_node("SaveService")
+	saves.record_task_result(MISSION, 70, 60, 1)
+	var remote: Dictionary = saves.new_profile()
+	remote.free_play = {MISSION: {"best_score": 90, "completed_at": "2026-12-09T10:00:00Z"}, "setup_pc.unbox": {"best_score": 100}}
+	# Both changed since they last matched (never): merge, keep and send it.
+	await _sign_in(account, [_profile_reply(remote, "2026-12-09T10:00:01Z"), _profile_reply({}, "2026-12-10T12:00:00Z")])
+	var puts := requests.filter(func(r) -> bool: return r.method == HTTPClient.METHOD_PUT)
+	check("both changed: the merged save is kept here", saves.task_progress(MISSION).get("best_score") == 90 and saves.is_task_done("setup_pc.unbox"),
+		[saves.profile.free_play, _paths(), saves.cloud.status])
+	check("and sent on top of the account's copy", puts.size() == 1 and puts[0].body.get("updated_at") == "2026-12-09T10:00:01Z"
+		and puts[0].body.data.free_play.has("setup_pc.unbox"), puts)
+	# A newer save came in meanwhile (409): merge that one too and send again.
+	var newer: Dictionary = remote.duplicate(true)
+	newer.free_play["build_network.connect_two"] = {"best_score": 77}
+	requests.clear()
+	replies = [_profile_reply(remote, "2026-12-10T12:00:00Z"), {"code": 409, "headers": [], "body": _profile_reply(newer, "2026-12-10T12:30:00Z").body},
+		_profile_reply({}, "2026-12-10T12:31:00Z")]
+	saves.record_task_result("setup_pc.power_on", 60, 30, 1)
+	for i in 10:
+		await process_frame
+	puts = requests.filter(func(r) -> bool: return r.method == HTTPClient.METHOD_PUT)
+	check("a newer save from another device (409) is merged in and sent again", puts.size() == 2
+		and puts[1].body.get("updated_at") == "2026-12-10T12:30:00Z" and saves.is_task_done("build_network.connect_two")
+		and saves.is_task_done("setup_pc.power_on"), _paths())
+	await _account()
+
+
+func _test_sync_after_a_save() -> void:
+	var account := await _account()
+	var saves := root.get_node("SaveService")
+	await _sign_in(account, [{"code": 404, "headers": [], "body": {}}, _profile_reply({}, "2026-12-10T10:00:00Z")])
+	requests.clear()
+	replies = [_profile_reply({}, "2026-12-10T10:00:00Z"), _profile_reply({}, "2026-12-10T10:05:00Z")]
+	saves.set_setting("comfort", "seated")
+	for i in 8:
+		await process_frame
+	var puts := requests.filter(func(r) -> bool: return r.method == HTTPClient.METHOD_PUT)
+	check("every save goes up to the account, on top of the copy it last matched", puts.size() == 1
+		and puts[0].body.data.settings.comfort == "seated" and puts[0].body.updated_at == "2026-12-10T10:00:00Z", _paths())
+	await _account()
+
+
+func _test_sync_offline() -> void:
+	var account := await _account()
+	var saves := root.get_node("SaveService")
+	await _sign_in(account, [{"code": 0, "headers": [], "body": null}])
+	check("can't reach the server: the game plays on its local save and says so", account.is_signed_in()
+		and saves.cloud.status.contains("can't reach"), saves.cloud.status)
+	saves.record_task_result(MISSION, 50, 10, 1)
+	check("and still saves on this device", JSON.parse_string(FileAccess.get_file_as_string(TEST_LEARNER_SAVE % "ada")).free_play.has(MISSION))
+	for i in 6:
+		await process_frame
+	await _account()
+
+
+func _test_sign_out_goes_back_to_playing_locally() -> void:
+	var account := await _account()
+	var saves := root.get_node("SaveService")
+	await _sign_in(account, [{"code": 404, "headers": [], "body": {}}, _profile_reply({}, "2026-12-10T10:00:00Z")])
+	saves.record_task_result("setup_pc.unbox", 90, 30, 1)
+	for i in 6:
+		await process_frame
+	var guest_had: bool = saves.is_task_done("setup_pc.unbox")
+	account.sign_out()
+	await process_frame
+	check("signing out goes back to the save of playing without an account", saves.backend.path == TEST_GUEST
+		and not saves.is_task_done("setup_pc.unbox") and guest_had)
+	check("and forgets the login on this device", not FileAccess.file_exists(TEST_ACCOUNT))
 

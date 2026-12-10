@@ -48,6 +48,32 @@ func get_progress(uid: String) -> Dictionary:
 	return _result(await _send(HTTPClient.METHOD_GET, "/api/learners/%s/progress" % uid.uri_encode(), {}))
 
 
+## Who is signed in (GET /api/id): {uid, name, role, ...}, or {"error": why, "code"}.
+func who_am_i() -> Dictionary:
+	return _result(await _send(HTTPClient.METHOD_GET, "/api/id", {}))
+
+
+## The signed-in learner's saved game (GET /api/vr/profile, Phase 16):
+## {learner_id, schema_version, data, updated_at}, or {"error", "code"} (404
+## when there's none yet).
+func get_profile() -> Dictionary:
+	return _result(await _send(HTTPClient.METHOD_GET, "/api/vr/profile", {}))
+
+
+## Saves the game (PUT /api/vr/profile). `seen` is the updated_at of the copy
+## the game last had ("" for none): a newer save from another device then comes
+## back as {"error", "code": 409, "newer": <that save>} instead of being overwritten.
+func put_profile(schema_version: int, data: Dictionary, seen := "") -> Dictionary:
+	var body := {"schema_version": schema_version, "data": data}
+	if seen != "":
+		body.updated_at = seen
+	var reply: Dictionary = await _send(HTTPClient.METHOD_PUT, "/api/vr/profile", body)
+	var out := _result(reply)
+	if reply.code == 409 and typeof(reply.body) == TYPE_DICTIONARY:
+		out.newer = reply.body
+	return out
+
+
 func _send(method: int, path: String, body: Dictionary, signed := true) -> Dictionary:
 	var headers := PackedStringArray(["Accept: application/json"])
 	var payload := ""

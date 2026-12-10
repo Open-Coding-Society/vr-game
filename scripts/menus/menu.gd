@@ -145,6 +145,7 @@ func open_world() -> void:
 
 
 const OPEN_WORLD_SCENE := "res://scenes/open_world/open_world.tscn"
+const OnscreenKeyboard := preload("res://scripts/ui/onscreen_keyboard.gd")
 const DeskAnchor := preload("res://scripts/desk_anchor.gd")
 
 
@@ -180,25 +181,138 @@ func _home_page() -> Control:
 	return row
 
 
+## Log in (Phase 16): the player's OCS account. Signed out: a user ID and
+## password (typed on the panel's keyboard in the headset, or the real one on
+## a laptop), Sign in, or Play locally. Signed in: who, whether the save is
+## in step with the account, their OCS progress, and Sign out.
 func _login_page() -> Control:
 	var column := _page_column("Log in", "home")
-	var text := VBoxContainer.new()
-	text.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
-	text.custom_minimum_size = Vector2(1100, 0)
-	text.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	text.add_child(MenuTheme.label(
-		"Signing in to your OCS account will save your progress to the OCS server, so it follows you to any headset.",
-		MenuTheme.SIZE_BODY + 2))
-	text.add_child(MenuTheme.label(
-		"Sign-in arrives when the game is connected to the OCS backend. Until then, your progress is saved on this device.",
-		MenuTheme.SIZE_BODY, MenuTheme.MUTED))
-	text.add_child(_spacer(MenuTheme.SPACE_SM))
-	var play := _button("PlayLocallyButton", MenuTheme.primary_button("Play locally"), func(): show_page("modes"))
-	play.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	play.custom_minimum_size = Vector2(420, MenuTheme.BUTTON_HEIGHT)
-	text.add_child(play)
-	column.add_child(text)
+	var account := get_node_or_null("/root/OcsAccount")
+	if account and account.is_signed_in():
+		column.add_child(_signed_in_view(account))
+	else:
+		column.add_child(_sign_in_form())
 	return column
+
+
+## What the Log in page said last (why a sign-in failed), shown once.
+var _login_message := ""
+
+
+func _sign_in_form() -> Control:
+	var row := HBoxContainer.new()
+	row.name = "SignInForm"
+	row.add_theme_constant_override("separation", MenuTheme.SPACE_XL)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var form := VBoxContainer.new()
+	form.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
+	form.custom_minimum_size = Vector2(560, 0)
+	form.add_child(MenuTheme.label("Sign in to save your progress to your OCS account, so it follows you to any headset or laptop.",
+		MenuTheme.SIZE_BODY))
+	(form.get_child(0) as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var uid_field := _field("UidField", "OCS user ID", false)
+	var password_field := _field("PasswordField", "Password", true)
+	form.add_child(uid_field)
+	form.add_child(password_field)
+	var sign_in := _button("SignInButton", MenuTheme.primary_button("Sign in"), func() -> void: sign_in_with(uid_field.text, password_field.text))
+	form.add_child(sign_in)
+	if _login_message != "":
+		var why := MenuTheme.label(_login_message, MenuTheme.SIZE_SMALL, MenuTheme.WORLD_NOTE_COLOR)
+		why.name = "LoginProblem"
+		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		form.add_child(why)
+		_login_message = ""
+	var play := _button("PlayLocallyButton", MenuTheme.secondary_button("Play locally"), func(): show_page("modes"))
+	form.add_child(play)
+	row.add_child(form)
+	var keyboard: Node = OnscreenKeyboard.new()
+	keyboard.name = "Keyboard"
+	keyboard.target = uid_field
+	uid_field.focus_entered.connect(func() -> void: keyboard.target = uid_field)
+	password_field.focus_entered.connect(func() -> void: keyboard.target = password_field)
+	row.add_child(keyboard)
+	uid_field.call_deferred("grab_focus")
+	return row
+
+
+func _field(field_name: String, hint: String, secret: bool) -> LineEdit:
+	var field := LineEdit.new()
+	field.name = field_name
+	field.placeholder_text = hint
+	field.secret = secret
+	field.custom_minimum_size = Vector2(0, MenuTheme.BUTTON_HEIGHT_SMALL)
+	field.add_theme_font_size_override("font_size", MenuTheme.SIZE_BODY)
+	field.add_theme_color_override("font_color", MenuTheme.TEXT)
+	field.add_theme_color_override("font_placeholder_color", MenuTheme.FAINT)
+	field.add_theme_stylebox_override("normal", MenuTheme.box(MenuTheme.SURFACE, MenuTheme.BORDER, MenuTheme.RADIUS_SM, MenuTheme.SPACE_SM))
+	field.add_theme_stylebox_override("focus", MenuTheme.box(MenuTheme.SURFACE_HOVER, MenuTheme.ACCENT, MenuTheme.RADIUS_SM, MenuTheme.SPACE_SM))
+	return field
+
+
+## Signs in with what was typed; the page then shows the account, or why not.
+func sign_in_with(uid_text: String, password_text: String) -> void:
+	var account := get_node_or_null("/root/OcsAccount")
+	if account == null:
+		return
+	var why: String = await account.sign_in(uid_text, password_text)
+	_login_message = why
+	if is_inside_tree() and page == "login":
+		show_page("login")
+
+
+func _signed_in_view(account: Node) -> Control:
+	var view := VBoxContainer.new()
+	view.name = "SignedIn"
+	view.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
+	var who := MenuTheme.label("Signed in as %s (%s)" % [account.display_name, account.uid], MenuTheme.SIZE_HEADING)
+	who.name = "SignedInAs"
+	view.add_child(who)
+	var saves := get_node_or_null("/root/SaveService")
+	var sync_line := MenuTheme.label(saves.cloud.status if saves and saves.cloud and saves.cloud.status != "" else "Your saved game is kept in step with your account.",
+		MenuTheme.SIZE_BODY, MenuTheme.MUTED)
+	sync_line.name = "SyncStatus"
+	view.add_child(sync_line)
+	var progress := MenuTheme.label("Checking your OCS progress...", MenuTheme.SIZE_BODY, MenuTheme.MUTED)
+	progress.name = "OcsProgress"
+	view.add_child(progress)
+	_fill_progress(progress, account)
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
+	var play := _button("PlayButton", MenuTheme.primary_button("Play"), func(): show_page("modes"))
+	play.custom_minimum_size = Vector2(320, MenuTheme.BUTTON_HEIGHT)
+	buttons.add_child(play)
+	var out := _button("SignOutButton", MenuTheme.secondary_button("Sign out"), sign_out)
+	out.custom_minimum_size = Vector2(320, MenuTheme.BUTTON_HEIGHT)
+	buttons.add_child(out)
+	view.add_child(buttons)
+	return view
+
+
+## The account's progress from the training API (GET /api/learners/<uid>/progress).
+func _fill_progress(line: Label, account: Node) -> void:
+	var report: Dictionary = await account.api.get_progress(account.uid)
+	if not is_instance_valid(line):
+		return
+	if report.has("error"):
+		line.text = "Your OCS progress can't be read right now."
+		return
+	var summary: Dictionary = report.get("summary", {})
+	line.text = "Your OCS progress: %d missions completed, %d runs saved." % [int(summary.get("modules_completed", 0)),
+		int(summary.get("sessions_completed", summary.get("sessions_started", 0)))]
+
+
+func sign_out() -> void:
+	var account := get_node_or_null("/root/OcsAccount")
+	if account:
+		account.sign_out()
+	show_page("login")
+
+
+## On the Log in page a laptop's real keyboard types into the panel's fields.
+func _input(event: InputEvent) -> void:
+	if page == "login" and event is InputEventKey and screen and screen.viewport:
+		screen.viewport.push_input(event, true)
+		get_viewport().set_input_as_handled()
 
 
 func _modes_page() -> Control:
@@ -751,7 +865,8 @@ func _page_column(heading: String, back_to: String) -> VBoxContainer:
 	side.custom_minimum_size = Vector2(HEADER_SIDE, 0)
 	side.alignment = BoxContainer.ALIGNMENT_END
 	if RAIL_SECTION.has(page):
-		var chip := MenuTheme.tag("Playing locally")
+		var account := get_node_or_null("/root/OcsAccount")
+		var chip := MenuTheme.tag("Signed in: " + account.uid if account and account.is_signed_in() else "Playing locally")
 		chip.name = "PlayingChip"
 		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		side.add_child(chip)

@@ -170,6 +170,8 @@ const INFO_MARK := 30
 const INFO_FADE := 0.4
 const MISS := Color("#FF8A80")
 const MISS_SOFT := Color(1.0, 0.541, 0.502, 0.16)
+## The on-screen keyboard's keys (Phase 16, the Log in page), in pixels.
+const KEY_SIZE := 64
 
 # ---------------------------------------------------------------- motion
 
