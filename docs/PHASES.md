@@ -19,10 +19,10 @@ The team builds the game **one person at a time**, in this order (the build orde
 | 10 | Aryan | A better environment, desk and room (#42) | Done; merged into `main` (#77) |
 | 11 | Kashyap | Play on your real desk (passthrough) or in the virtual room (#43) | Done; merged into `main` (#78) |
 | 12 | Aryan | Detailed 3D models that come apart (#17) | Done; merged into `main` (#79) |
-| **13** | **Jake** | **Menu images from renders of the 3D models (#18)** | **This branch (`phase-13-menu-images`)** |
+| 13 | Jake | Menu images from renders of the 3D models (#18) | Done; merged into `main` (#80) |
 | 14 | Chetan + one more Claude | Bug fixes across the game (#16) | Waiting |
 | 15 | Aryan + team | Test the whole game in VR (#19) | Waiting |
-| 16 | Team | Save course progress through the Flask backend, and real login (#20) | Waiting |
+| **16** | **Jake** | **Save course progress through the Flask backend, and real login (#20)** | **This branch (`phase-16-backend-saves`), with vr-backend's VR profile API** |
 
 The numbers from 6 on follow the GitHub issues, renumbered on Nov 29 and 30.
 
@@ -191,6 +191,18 @@ How the panel works for a mission script:
 Where Phase 7 differs from its plan:
 - **Long checklists fold rather than scroll:** the panel isn't something you point at, so a scroll bar would have nothing to drag it.
 - **The Cloud tasks' pictures** (`task_cloud_*`) aren't in `ui/images/` yet, so their title row shows the placeholder picture. Linking the menu images is Phase 9.
+
+## Phase 16 steps
+
+Issue #20 (the guide is #7). Jake's phase, built by Aryan's OCS VR chat with Jake co-authored. It needs a vr-backend PR too: the VR profile API, `GET` and `PUT /api/vr/profile`, with the `vr_profiles` table, `permissions.json`, backup support and `scripts/verify_vr_profile.py`.
+
+| # | Step | Checked by |
+|---|---|---|
+| 1 | **Real OCS login:** the `OcsAccount` autoload (`scripts/net/ocs_account.gd`) signs in with `/api/authenticate`, then `/api/id` for the uid and name. It keeps the login token (never the password) on the device, so the next start is signed in, and a kept login the server no longer takes signs out. | `run_api_tests.gd`: sign-in, a refused one, an expired kept login |
+| 2 | **The Log in page:** user ID and password fields, Sign in, the reason a sign-in failed, and Play locally. An on-screen keyboard (`scripts/ui/onscreen_keyboard.gd`) types in the headset, with Shift, symbols and Delete, and a laptop's real keyboard types too. Signed in, it shows who, the save's sync status, their OCS progress (`GET /api/learners/<uid>/progress`), Play and Sign out, and the header says "Signed in: <uid>". | `run_menu_tests.gd`: the form, a refused and a good sign-in, the header, Sign out; the keyboard's keys, Delete, Shift, the password field, symbols |
+| 3 | **Scores go to the signed-in player:** `ScoreReporter` uses the signed-in account (its token, no second sign-in). The configured test account is only used when nobody is signed in. | `run_api_tests.gd` |
+| 4 | **The saved game on the backend:** `SaveService`'s cloud sync (`scripts/save/cloud_sync.gd`) keeps the device's save in step with `/api/vr/profile`. Signing in switches to that learner's own save on the device; the first time, it starts from the save made without an account, so nothing played before signing in is lost. Each save is then sent up. Only the server changed: take its save. Only this device: send ours. Both (two devices): merge them. Merging keeps every task with its best score, fastest time and newest last score, and every Story step done on either side; the roadmap's place, settings and desk are this device's. A 409 (a newer save came in) merges it and sends again. Offline: keep playing, sync later. Sign out goes back to playing without an account. | `run_api_tests.gd`: the first sync, a new device, two devices, a save going up, the 409, offline, sign out, the merge |
+| 5 | **From the headset:** `adb reverse tcp:8587 tcp:8587` for a laptop's backend, then the deployed one (`vr-backend.opencodingsociety.com`, once it's live) through `OCSVR_API_URL` or `user://ocsvr_api.cfg` | By hand (#45) |
 
 ## Phase 13 steps
 
