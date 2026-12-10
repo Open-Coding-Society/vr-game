@@ -53,6 +53,10 @@ func _ready() -> void:
 		panel.show_text("Mission not found", PackedStringArray([mission_id]))
 		return
 	_apply_registry()
+	# Phase 12: with their types given, cable ends take their real plugs.
+	for cable in find_children("*", "Node3D", true, false):
+		if cable.has_method("dress_from_types"):
+			cable.dress_from_types()
 	if config.get("on_complete", "") == "boot" and _monitor_screen() == null:
 		_problem('on_complete is "boot" but the scene has no MonitorScreen (scripts/parts/monitor_screen.gd)')
 	_apply_monitor_text()

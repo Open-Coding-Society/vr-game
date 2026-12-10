@@ -77,7 +77,8 @@ func _tests() -> Array:
 		_test_pi_cluster_even_run,
 		_test_registry_checks_streams,
 		_test_job_board_sums, _test_job_board_even_spread, _test_distribute_scene, _test_unconnected_mini_turns_work_away,
-		_test_distribute_even_run, _test_distribute_uneven_run, _test_tiles_can_move, _test_slot_gate]
+		_test_distribute_even_run, _test_distribute_uneven_run, _test_tiles_can_move, _test_slot_gate,
+		_test_cables_have_the_ocs_plugs, _test_server_rack_units_are_the_ocs_models]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1363,3 +1364,53 @@ func _test_mission_panels_use_the_theme() -> void:
 	await _plug(mission, "Cable/EndB", "PcB/Eth0")
 	check("success screen: the done tone, green title and rim", panel.tone == panel.TONE_DONE
 		and panel._title_label.get_theme_color("font_color") == MenuThemeScript.DONE and style.border_color == MenuThemeScript.DONE, panel.title)
+
+
+# --- Phase 12: the OCS models on the cables and rack units --------------------
+
+## A cable end's OCS plug ("Plug"), or null.
+func _plug_of(end: Node) -> Node3D:
+	return end.get_node_or_null("Plug") as Node3D
+
+
+func _test_cables_have_the_ocs_plugs() -> void:
+	var cases := [
+		["res://scenes/network/connect_two.tscn", "Cable/EndA", "cable_ethernet_end_a"],
+		["res://scenes/network/router.tscn", "InternetCable/EndB", "cable_ethernet_end_a"],
+		["res://scenes/setup_pc/connect_peripherals.tscn", "HdmiCable/EndA", "cable_hdmi_end_a"],
+		["res://scenes/setup_pc/connect_peripherals.tscn", "KeyboardCable/EndB", "cable_usb_device_end_a"],
+		["res://scenes/setup_pc/power_on.tscn", "TowerPower/EndA", "cable_power_end_b"],
+		["res://scenes/setup_pc/power_on.tscn", "MonitorPower/EndB", "cable_power_end_a"],
+	]
+	var wrong := []
+	for c in cases:
+		var mission := await _mission(c[0])
+		var end: Node3D = mission.get_node_or_null(c[1])
+		var plug := _plug_of(end) if end else null
+		if plug == null or plug.get_meta("model_piece", "") != c[2] or end.get_node("Mesh").visible:
+			wrong.append("%s %s" % [c[0].get_file(), c[1]])
+	check("every kind of mission cable end has its OCS plug (Ethernet, HDMI, USB, both power ends), the box hidden", wrong.is_empty(), wrong)
+	var mission := await _mission("res://scenes/network/connect_two.tscn")
+	var plug := _plug_of(mission.get_node("Cable/EndA"))
+	var meshes := plug.find_children("*", "MeshInstance3D", true, false) + ([plug] if plug is MeshInstance3D else [])
+	var box := AABB()
+	for i in meshes.size():
+		var b: AABB = (meshes[i] as MeshInstance3D).get_aabb()
+		b = mission.get_node("Cable/EndA").global_transform.affine_inverse() * meshes[i].global_transform * b
+		box = b if i == 0 else box.merge(b)
+	check("the plug's face is at the end's origin: its tip goes into the port below it, and its body rises the way the wire leaves",
+		box.position.y < 0.0 and box.position.y > -0.02 and box.end.y > 0.02, box)
+	await _plug(mission, "Cable/EndA", "PcA/Eth0")
+	await _plug(mission, "Cable/EndB", "PcB/Eth0")
+	check("cables with the new plugs still connect", mission.graph.reachable("pc_a").has("pc_b"))
+
+
+func _test_server_rack_units_are_the_ocs_models() -> void:
+	var mission := await _mission("res://scenes/network/server_rack.tscn")
+	var missing := []
+	for n in ["Server1", "Server2", "Server3", "SwitchUnit"]:
+		var model := mission.get_node(n).get_node_or_null("Mesh/OcsModel")
+		if model == null:
+			missing.append(n)
+	check("the rack's servers and its switch are the OCS server and switch models", missing.is_empty(), missing)
+

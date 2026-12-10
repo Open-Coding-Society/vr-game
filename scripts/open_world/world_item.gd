@@ -21,6 +21,7 @@ const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const SnapZone := preload("res://scripts/snap_zone.gd")
 const NetworkDevice := preload("res://scripts/network/network_device.gd")
 const CableScene := preload("res://scenes/parts/cable.tscn")
+const CableScript := preload("res://scripts/parts/cable.gd")
 
 const MODEL_PATH := "res://models/ocs/%s/%s.glb"
 ## A port's catch box when its data gives no size (meters).
@@ -245,8 +246,6 @@ static func _cable(catalog, entry: Dictionary) -> Node3D:
 	var spec: Dictionary = entry.cable
 	cable.set_meta("ends", [cable.get_node("EndA"), cable.get_node("EndB")])
 	var model: String = entry.get("model", entry.id)
-	var path := MODEL_PATH % [model, model]
-	var look: Node3D = load(path).instantiate() if ResourceLoader.exists(path) else null
 	for i in 2:
 		var end_name: String = ["EndA", "EndB"][i]
 		var letter: String = ["a", "b"][i]
@@ -257,19 +256,7 @@ static func _cable(catalog, entry: Dictionary) -> Node3D:
 		end.set_meta("end", i)
 		end.set_meta("cable", cable)
 		end.get_node("Name").visible = false
-		var piece := look.find_child("%s_end_%s" % [model, letter], true, false) as Node3D if look else null
-		var snap := look.find_child("snap_end_" + letter, true, false) as Node3D if look else null
-		if piece and snap:
-			end.get_node("Mesh").visible = false
-			var copy := piece.duplicate() as Node3D
-			for child in copy.get_children():
-				copy.remove_child(child)
-				child.free()
-			copy.name = "Plug"
-			copy.transform = relative(snap, look).affine_inverse() * relative(piece, look)
-			end.add_child(copy)
-	if look:
-		look.free()
+		CableScript.put_plug(end, model, letter)
 	var wire: MeshInstance3D = cable.get_node("Wire")
 	var tube := (wire.mesh as CylinderMesh).duplicate() as CylinderMesh
 	tube.top_radius = float(spec.get("radius", 0.004))

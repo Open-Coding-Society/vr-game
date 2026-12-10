@@ -10,6 +10,21 @@ extends Node3D
 ##
 ## It also tells whoever listens (a network mission) when the cable joins two
 ## ports: `plugged` once both ends are in, `unplugged` when either comes out.
+##
+## Phase 12: each end looks like its real plug, the OCS cable model's end piece
+## (put_plug). A mission calls dress_from_types() once its registry has given
+## the ends their types (PLUG_LOOKS); Open World puts its catalog cables' plugs
+## on the same way.
+
+const MODEL_PATH := "res://models/ocs/%s/%s.glb"
+## A mission cable end's type -> [the OCS cable model, its end ("a" or "b")].
+## A power cable's tower end is the IEC connector (cable_power's end b) and
+## its wall end the mains plug (end a); a keyboard's or mouse's plug is USB-A.
+const PLUG_LOOKS := {
+	"ethernet": ["cable_ethernet", "a"], "wan": ["cable_ethernet", "a"],
+	"hdmi": ["cable_hdmi", "a"], "usb": ["cable_usb_device", "a"],
+	"power_plug": ["cable_power", "b"], "wall_plug": ["cable_power", "a"],
+}
 
 ## Both ends are in ports: the cable now joins port_a and port_b (SnapZones).
 signal plugged(cable, port_a, port_b)
@@ -143,3 +158,58 @@ func _stretch() -> void:
 		side = up.cross(Vector3.RIGHT)
 	side = side.normalized()
 	wire.global_transform = Transform3D(Basis(side, along, side.cross(up)), (ends[0] + ends[1]) * 0.5)
+
+
+## Gives each end the plug its type calls for (PLUG_LOOKS). Ends with no
+## look (a Cloud link) keep their box.
+func dress_from_types() -> void:
+	for end_name in ["EndA", "EndB"]:
+		var end := get_node_or_null(end_name) as Node3D
+		if end == null or not "part_type" in end:
+			continue
+		var look: Array = PLUG_LOOKS.get(String(end.part_type), [])
+		if not look.is_empty():
+			put_plug(end, look[0], look[1])
+
+
+## Puts the OCS cable model's end piece (`<model>_end_<letter>`) on a cable
+## end as its "Plug", with the plug's face on the end's origin and the plug
+## rising along +Y, the way the wire leaves, as every port expects. The box
+## look is hidden. Returns false (nothing changes) without that model or piece.
+static func put_plug(end: Node3D, model: String, letter: String) -> bool:
+	var path := MODEL_PATH % [model, model]
+	if not ResourceLoader.exists(path):
+		return false
+	var look: Node3D = (load(path) as PackedScene).instantiate()
+	var piece := look.find_child("%s_end_%s" % [model, letter], true, false) as Node3D
+	var snap := look.find_child("snap_end_" + letter, true, false) as Node3D
+	var done := piece != null and snap != null
+	if done:
+		var old := end.get_node_or_null("Plug")
+		if old:
+			end.remove_child(old)
+			old.free()
+		var mesh := end.get_node_or_null("Mesh") as Node3D
+		if mesh:
+			mesh.visible = false
+		var copy := piece.duplicate() as Node3D
+		for child in copy.get_children():
+			copy.remove_child(child)
+			child.free()
+		copy.name = "Plug"
+		copy.set_meta("model_piece", String(piece.name))
+		copy.transform = _relative(snap, look).affine_inverse() * _relative(piece, look)
+		end.add_child(copy)
+	look.free()
+	return done
+
+
+static func _relative(node: Node, top: Node) -> Transform3D:
+	var t := Transform3D()
+	var at := node
+	while at != null and at != top:
+		if at is Node3D:
+			t = (at as Node3D).transform * t
+		at = at.get_parent()
+	return t
+
