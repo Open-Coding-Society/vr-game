@@ -38,6 +38,8 @@ var problems: PackedStringArray = []
 ## The success panel's lines and the score-saving status under them. Either
 ## can arrive first: a fast server can answer before the panel is drawn.
 var _result_lines := PackedStringArray()
+## The success panel's numbers: [[name, value], ...] (score, time, mistakes).
+var _result_stats: Array = []
 var _save_message := ""
 
 @onready var panel: InfoPanel = $InfoPanel
@@ -68,6 +70,7 @@ func _ready() -> void:
 	var reporter := get_node_or_null("/root/ScoreReporter")
 	if reporter:
 		reporter.report_finished.connect(_on_report_finished)
+	panel.set_header(str(config.get("module_title", "")), str(config.get("image", "")))
 	panel.show_text(config.title, PackedStringArray(config.intro))
 
 
@@ -143,7 +146,7 @@ func _on_part_grabbed(part: GrabbablePart) -> void:
 		# Hands off until the strap is on: the part stays where it is.
 		$Room.grabber.cancel()
 		manager.note_mistake()
-		_show_checklist(str(config.get("strap_hint", say("strap_first"))))
+		_show_checklist(str(config.get("strap_hint", say("strap_first"))), true)
 	elif was_intro:
 		_show_checklist("")
 
@@ -199,14 +202,14 @@ func _on_rejected(zone: SnapZone, part: GrabbablePart) -> void:
 	manager.note_mistake()
 	if zone.last_problem != "":
 		# The right kind of part, but it doesn't work with the others.
-		_show_checklist(zone.last_problem)
+		_show_checklist(zone.last_problem, true)
 	elif zone.working:
-		_show_checklist(say("working_part", {"hint": zone.hint}))
+		_show_checklist(say("working_part", {"hint": zone.hint}), true)
 	elif zone.required_tool != &"":
 		# A tool step: bare hands (or the wrong tool) can't do it.
-		_show_checklist(say("needs_tool", {"part": part.display_name, "hint": zone.hint}))
+		_show_checklist(say("needs_tool", {"part": part.display_name, "hint": zone.hint}), true)
 	else:
-		_show_checklist(say("wrong_part", {"part": part.display_name, "hint": zone.hint}))
+		_show_checklist(say("wrong_part", {"part": part.display_name, "hint": zone.hint}), true)
 
 
 ## A part was swapped out. Whatever was plugged into it can't stay: every slot
@@ -262,7 +265,7 @@ func _on_blocked(zone: SnapZone, part: GrabbablePart) -> void:
 		return
 	manager.note_mistake()
 	var first := zone.missing_prerequisites().map(func(z) -> String: return z.display_name)
-	_show_checklist(say("too_early", {"first": name_list(first), "hint": zone.hint}))
+	_show_checklist(say("too_early", {"first": name_list(first), "hint": zone.hint}), true)
 
 
 func _on_module_completed(_module_id: String, score: int, duration_s: int) -> void:
@@ -276,6 +279,7 @@ func _on_module_completed(_module_id: String, score: int, duration_s: int) -> vo
 	# mistakes, what the mission taught, anything the mission adds (a
 	# bonus), then where the game goes next, and last the saving status.
 	_result_lines = PackedStringArray([say("result_score", {"score": score, "time": _clock(duration_s), "mistakes": manager.mistakes})])
+	_result_stats = [[say("stat_score"), str(score)], [say("stat_time"), _clock(duration_s)], [say("stat_mistakes"), str(manager.mistakes)]]
 	_result_lines.append_array(PackedStringArray(config.success))
 	_result_lines.append_array(_result_extras())
 	next_mission = manager.next_mission_id(mission_id)
@@ -363,17 +367,26 @@ func _show_result() -> void:
 	if not config.practice:
 		out.append(_save_message if _save_message != "" else say("saving"))
 	panel.set_tone(panel.TONE_DONE)
-	panel.show_text(say("result_title"), out)
+	panel.show_result(say("result_title"), out, _result_stats)
 
 
 ## One line per slot, ticked once its part is in, then any feedback.
-## A slot still waiting on another says so.
-func _show_checklist(feedback: String) -> void:
-	var out := _status_lines()
-	if feedback != "":
-		out.append("")
-		out.append(feedback)
-	panel.show_text(config.title, out)
+## A slot still waiting on another says so. `missed` marks the feedback as
+## a mistake: the panel shows it for a moment with its icon (Phase 7).
+func _show_checklist(feedback: String, missed := false) -> void:
+	panel.show_steps(config.title, _status_lines(), feedback, missed, _current_hint())
+
+
+## The hint for the step the player is on: the first slot still to fill that
+## can be filled now. A mission with a goal of its own lists the goal, so it
+## has none.
+func _current_hint() -> String:
+	if config.has("goal"):
+		return ""
+	for zone in goals:
+		if not zone.is_filled() and zone.is_unlocked():
+			return zone.hint
+	return ""
 
 
 ## The checklist's lines: one per slot that must be filled. A mission with a

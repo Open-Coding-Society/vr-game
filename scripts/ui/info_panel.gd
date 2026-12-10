@@ -10,12 +10,43 @@ extends Node3D
 ## thin light rim and the theme's text, see-through or solid as "Reduce
 ## transparency" says. A mission's success screen uses the "done" tone: the
 ## theme's green on the title and rim (set_tone).
+##
+## Phase 7 made it a real instruction panel (the calls are all optional, so a
+## panel that only uses show_text() looks as it always did):
+## - set_header(): a title row with the task's picture and its act's name, and
+##   the steps' count ("2 of 4") on the right.
+## - show_steps(): the checklist as steps. Done ones are ticked, the one you're
+##   on is highlighted, and the rest are dimmed. The hint is in a quiet box under
+##   the current step, and a miss shows for a moment with its icon, then fades.
+## - show_result(): the success screen. The score, time and mistakes are
+##   numbers, then what the mission taught, any bonus, where next, and saving.
+## A long checklist is drawn smaller to fit. If it still doesn't fit, its done
+## steps fold into one row, and then the last steps become one "N more" row.
+##
+## The plain text (title, lines, text()) is the same as before, e.g.
+## "[x] CPU socket", so logs and tests read a panel the same way.
 
 const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
 
 ## The panel's tones: the normal glass, or "done" for a success screen.
 const TONE_NORMAL := &"normal"
 const TONE_DONE := &"done"
+
+## A step's state on a checklist, and the miss icon.
+const STEP_DONE := &"done"
+const STEP_CURRENT := &"current"
+const STEP_TODO := &"todo"
+const MISS_MARK := &"miss"
+
+## How a mission writes a checklist line (scripts/missions/mission.gd): a
+## mark, the step, and for a step waiting on others, "  (after: ...)".
+const DONE_PREFIX := "[x] "
+const TODO_PREFIX := "[  ] "
+const AFTER := "  (after: "
+## The steps' count in the title row, and the folded row of done steps.
+const PROGRESS_FORMAT := "%d of %d"
+const FOLDED_FORMAT := "%d done"
+const MORE_FORMAT := "%d more"
 
 ## Panel size in the room (meters).
 @export var size := Vector2(0.6, 0.32)
@@ -24,11 +55,16 @@ const TONE_DONE := &"done"
 ## The text size of the lines under the title (pixels in the text texture).
 ## A mission with a long checklist can use a smaller size to fit more lines.
 @export var body_size := 40
+## How long a miss stays up before it fades (seconds).
+@export var miss_seconds := 4.0
 
 ## The title's text size, and the smallest a long title is shrunk to so that
 ## it still fits on one line (pixels in the text texture).
 const TITLE_SIZE := 64
 const TITLE_SIZE_MIN := 40
+## The smallest a long checklist's steps are drawn, still readable at arm's
+## length (about 1.3 cm tall on a mission panel).
+const BODY_SIZE_MIN := 26
 ## Space between the panel's edge and its text, and the border's width.
 const MARGIN := 48
 const BORDER := 6
@@ -37,12 +73,53 @@ var title: String = ""
 var lines: PackedStringArray = []
 ## The tone showing now (TONE_NORMAL or TONE_DONE).
 var tone: StringName = TONE_NORMAL
+## The title row's act name and picture (set_header), "" for none.
+var act := ""
+var icon := ""
+## The current step's hint, shown in its own box ("" for none).
+var hint := ""
+## The last miss, and whether it's still up.
+var miss := ""
+var miss_showing := false
+## The size the steps are drawn at now: body_size, or smaller to fit.
+var step_size := 40
+## How many done steps are folded into one row so the checklist fits.
+var folded := 0
+## How many steps at the end are left out (shown as "N more") so it fits.
+var cut := 0
 
 var _viewport: SubViewport
 ## The panel's background, kept so a panel with its own look can change it.
 var _style: StyleBoxFlat
+var _background: PanelContainer
+var _column: VBoxContainer
+var _header: HBoxContainer
+var _icon_holder: Control
+var _act_label: Label
 var _title_label: Label
+var _progress_box: VBoxContainer
+var _progress_label: Label
+var _progress_bar: ProgressBar
+var _stats_row: HBoxContainer
+var _steps_box: VBoxContainer
 var _body_label: Label
+var _hint_box: PanelContainer
+var _hint_label: Label
+var _miss_row: PanelContainer
+var _miss_label: Label
+var _miss_tween: Tween
+
+## What the panel is showing: plain text, steps, or the success screen.
+enum Mode { TEXT, STEPS, RESULT }
+var _mode := Mode.TEXT
+## The steps as read from the lines: [{state, text, note}].
+var _steps: Array = []
+## The lines under the steps or the numbers (a note, what was taught...).
+var _body: PackedStringArray = []
+## The success screen's numbers: [[name, value], ...].
+var _stats: Array = []
+## True when the last line given to show_steps() is a miss.
+var _note_is_miss := false
 
 
 func _ready() -> void:
@@ -51,32 +128,91 @@ func _ready() -> void:
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(_viewport)
 
-	var background := PanelContainer.new()
-	background.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_background = PanelContainer.new()
+	_background.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_style = StyleBoxFlat.new()
 	_style.set_border_width_all(BORDER)
-	_style.set_corner_radius_all(24)
+	_style.set_corner_radius_all(MenuTheme.INFO_RADIUS)
 	_style.set_content_margin_all(MARGIN)
-	background.add_theme_stylebox_override("panel", _style)
-	_viewport.add_child(background)
+	_background.add_theme_stylebox_override("panel", _style)
+	_viewport.add_child(_background)
 
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 24)
-	background.add_child(column)
+	_column = VBoxContainer.new()
+	_column.add_theme_constant_override("separation", MenuTheme.INFO_GAP)
+	_background.add_child(_column)
 
+	# The title row: picture, act over title, and the count on the right.
+	_header = HBoxContainer.new()
+	_header.add_theme_constant_override("separation", MenuTheme.INFO_GAP)
+	_column.add_child(_header)
+	_icon_holder = Control.new()
+	_icon_holder.custom_minimum_size = Vector2.ONE * MenuTheme.INFO_ICON
+	_icon_holder.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_icon_holder.visible = false
+	_header.add_child(_icon_holder)
+	var names := VBoxContainer.new()
+	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	names.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	names.add_theme_constant_override("separation", 0)
+	_header.add_child(names)
+	_act_label = _label(MenuTheme.INFO_ACT_SIZE, MenuTheme.MUTED)
+	_act_label.visible = false
+	names.add_child(_act_label)
 	_title_label = Label.new()
 	_title_label.add_theme_font_size_override("font_size", TITLE_SIZE)
 	# A title never makes the panel wider than its texture: it's shrunk to fit
 	# (see _refresh) and, if still too long, cut short with "...".
 	_title_label.clip_text = true
 	_title_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	column.add_child(_title_label)
+	names.add_child(_title_label)
+	_progress_box = VBoxContainer.new()
+	_progress_box.custom_minimum_size = Vector2(MenuTheme.INFO_PROGRESS_WIDTH, 0)
+	_progress_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_progress_box.add_theme_constant_override("separation", MenuTheme.SPACE_XS)
+	_progress_box.visible = false
+	_header.add_child(_progress_box)
+	_progress_label = _label(MenuTheme.INFO_ACT_SIZE, MenuTheme.MUTED)
+	_progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_progress_box.add_child(_progress_label)
+	_progress_bar = MenuTheme.progress(0.0)
+	_progress_box.add_child(_progress_bar)
+
+	_stats_row = HBoxContainer.new()
+	_stats_row.name = "Stats"
+	_stats_row.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
+	_column.add_child(_stats_row)
+
+	_steps_box = VBoxContainer.new()
+	_steps_box.name = "Steps"
+	_steps_box.add_theme_constant_override("separation", MenuTheme.INFO_STEP_GAP)
+	_column.add_child(_steps_box)
+
+	_hint_box = PanelContainer.new()
+	_hint_box.name = "Hint"
+	_hint_box.add_theme_stylebox_override("panel", MenuTheme.box(MenuTheme.SURFACE, MenuTheme.CLEAR, MenuTheme.RADIUS_SM, MenuTheme.SPACE_MD))
+	_hint_label = _label(MenuTheme.INFO_NOTE_SIZE, MenuTheme.MUTED)
+	_hint_box.add_child(_hint_label)
 
 	_body_label = Label.new()
 	_body_label.add_theme_font_size_override("font_size", body_size)
 	_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_body_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.add_child(_body_label)
+	_column.add_child(_body_label)
+
+	_miss_row = PanelContainer.new()
+	_miss_row.name = "Miss"
+	_miss_row.add_theme_stylebox_override("panel", MenuTheme.box(MenuTheme.MISS_SOFT, MenuTheme.CLEAR, MenuTheme.RADIUS_SM, MenuTheme.SPACE_MD))
+	var miss_line := HBoxContainer.new()
+	miss_line.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
+	_miss_row.add_child(miss_line)
+	var miss_icon := Mark.new(MISS_MARK, MenuTheme.INFO_MARK)
+	miss_icon.name = "MissIcon"
+	miss_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	miss_line.add_child(miss_icon)
+	_miss_label = _label(MenuTheme.INFO_NOTE_SIZE, MenuTheme.TEXT)
+	_miss_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	miss_line.add_child(_miss_label)
+	_miss_row.visible = false
+	_column.add_child(_miss_row)
 
 	var quad := QuadMesh.new()
 	quad.size = size
@@ -122,10 +258,60 @@ func set_tone(new_tone: StringName) -> void:
 	refresh_glass()
 
 
+## The title row's act name (e.g. "Build a Computer") and picture, a menu
+## image name (ui/images/<name>.png). "" leaves either out.
+func set_header(new_act: String, new_icon: String) -> void:
+	act = new_act
+	icon = new_icon
+	if _icon_holder == null:
+		return
+	for child in _icon_holder.get_children():
+		child.queue_free()
+	_icon_holder.visible = icon != ""
+	if icon != "":
+		var picture := MenuTheme.image(icon, _icon_holder.custom_minimum_size)
+		picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_icon_holder.add_child(picture)
+	_refresh()
+
+
 ## Shows a title and a list of lines (each line its own paragraph).
 func show_text(new_title: String, new_lines: PackedStringArray) -> void:
+	_mode = Mode.TEXT
 	title = new_title
 	lines = new_lines
+	_refresh()
+
+
+## Shows a checklist: `steps` are a mission's lines ("[x] CPU socket"),
+## `note` says what just happened, and `note_is_miss` makes it a miss (shown
+## with its icon, then faded). `new_hint` is the current step's hint.
+func show_steps(new_title: String, steps: PackedStringArray, note := "", note_is_miss := false, new_hint := "") -> void:
+	_mode = Mode.STEPS
+	title = new_title
+	lines = steps.duplicate()
+	if note != "":
+		lines.append("")
+		lines.append(note)
+	hint = new_hint
+	_note_is_miss = note_is_miss and note != ""
+	if _note_is_miss:
+		_start_miss(note)
+	else:
+		_end_miss()
+	_refresh()
+
+
+## Shows the success screen: `new_lines` start with the numbers in words
+## (the score line), which `new_stats` ([[name, value], ...]) draws as
+## numbers; the other lines follow in order.
+func show_result(new_title: String, new_lines: PackedStringArray, new_stats: Array) -> void:
+	_mode = Mode.RESULT
+	title = new_title
+	lines = new_lines
+	_stats = new_stats
+	hint = ""
+	_end_miss()
 	_refresh()
 
 
@@ -134,6 +320,80 @@ func text() -> String:
 	return "%s\n%s" % [title, "\n".join(lines)]
 
 
+# ---------------------------------------------------------------- reading it
+
+## Each step's state (STEP_DONE, STEP_CURRENT, STEP_TODO) as drawn.
+func step_states() -> Array:
+	return _drawn_steps().map(func(s: Dictionary) -> StringName: return s.state)
+
+
+## Each step's text as drawn, without its mark.
+func step_texts() -> Array:
+	return _drawn_steps().map(func(s: Dictionary) -> String: return s.text)
+
+
+## Each step's small line ("after: CPU socket"), "" for none.
+func step_notes() -> Array:
+	return _drawn_steps().map(func(s: Dictionary) -> String: return s.note)
+
+
+## The title row's count, e.g. "2 of 4" ("" with no steps).
+func progress_text() -> String:
+	return _progress_label.text if _progress_box.visible else ""
+
+
+func act_label_text() -> String:
+	return _act_label.text if _act_label.visible else ""
+
+
+func hint_showing() -> bool:
+	return _hint_box.get_parent() != null and _hint_box.visible
+
+
+## Which step the hint box is under (-1 when it isn't showing).
+func hint_follows_step() -> int:
+	if not hint_showing():
+		return -1
+	var at := 0
+	for child in _steps_box.get_children():
+		if child == _hint_box:
+			return at - 1
+		if not child.is_queued_for_deletion():
+			at += 1
+	return -1
+
+
+## The success screen's numbers as [[name, value], ...].
+func stat_texts() -> Array:
+	return _stats.duplicate(true) if _mode == Mode.RESULT else []
+
+
+## The lines drawn under the steps or the numbers.
+func body_lines() -> PackedStringArray:
+	return _body
+
+
+## True when the numbers are drawn above the lines (the success screen's order).
+func stats_before_body() -> bool:
+	return _stats_row.visible and _stats_row.get_index() < _body_label.get_index()
+
+
+## How tall the panel's content is, and how tall it may be (pixels).
+func content_height() -> float:
+	return _column.get_combined_minimum_size().y
+
+
+func content_room() -> float:
+	return _viewport.size.y - 2.0 * (MARGIN + BORDER)
+
+
+## True when the content is taller than the panel (it would be cut off).
+func overflows() -> bool:
+	return content_height() > content_room() + 1.0
+
+
+# ---------------------------------------------------------------- drawing
+
 func _refresh() -> void:
 	if _title_label == null:
 		return
@@ -141,8 +401,265 @@ func _refresh() -> void:
 	# No title, no empty row above the lines.
 	_title_label.visible = title != ""
 	_title_label.add_theme_font_size_override("font_size", title_size())
-	_body_label.text = "\n".join(lines)
+	_act_label.text = act
+	_act_label.visible = act != ""
+	_read_lines()
+	var done := _steps.filter(func(s: Dictionary) -> bool: return s.state == STEP_DONE).size()
+	_progress_box.visible = _mode == Mode.STEPS and not _steps.is_empty()
+	_progress_label.text = PROGRESS_FORMAT % [done, _steps.size()]
+	_progress_bar.value = float(done) / maxf(1.0, _steps.size())
+	# The count's room changes the title's room, so size the title again.
+	_title_label.add_theme_font_size_override("font_size", title_size())
+	_fill_stats()
+	_body_label.text = "\n".join(_body)
+	_body_label.visible = not _body.is_empty() or _mode == Mode.TEXT
+	_miss_label.text = miss
+	_fit()
 
+
+## Splits the lines into steps, the note and the rest, by the mode.
+func _read_lines() -> void:
+	_steps = []
+	_body = PackedStringArray()
+	match _mode:
+		Mode.TEXT:
+			_body = lines
+		Mode.RESULT:
+			_body = lines.slice(1) if not _stats.is_empty() else lines
+		Mode.STEPS:
+			var current_found := false
+			for line in lines:
+				if line.begins_with(DONE_PREFIX):
+					_steps.append({"state": STEP_DONE, "text": line.substr(DONE_PREFIX.length()), "note": ""})
+				elif line.begins_with(TODO_PREFIX):
+					var step := line.substr(TODO_PREFIX.length())
+					var note := ""
+					var at := step.find(AFTER)
+					if at >= 0:
+						note = step.substr(at + 2).trim_suffix(")").replace("(", "")
+						step = step.substr(0, at)
+					# The step you're on: the first one that can be done now.
+					var state := STEP_TODO
+					if not current_found and note == "":
+						state = STEP_CURRENT
+						current_found = true
+					_steps.append({"state": state, "text": step, "note": note})
+				elif line != "":
+					_body.append(line)
+			# A miss is drawn in its own row, not with the other lines.
+			if _note_is_miss and not _body.is_empty():
+				_body.remove_at(_body.size() - 1)
+
+
+## The steps as drawn: done ones folded into one row, and the last ones
+## into "N more", when they don't fit.
+func _drawn_steps() -> Array:
+	var out: Array = []
+	if folded > 0:
+		out.append({"state": STEP_DONE, "text": FOLDED_FORMAT % folded, "note": ""})
+		out.append_array(_steps.filter(func(s: Dictionary) -> bool: return s.state != STEP_DONE))
+	else:
+		out = _steps.duplicate()
+	if cut > 0:
+		out = out.slice(0, out.size() - cut)
+		out.append({"state": STEP_TODO, "text": MORE_FORMAT % cut, "note": ""})
+	return out
+
+
+func _fill_stats() -> void:
+	for child in _stats_row.get_children():
+		_stats_row.remove_child(child)
+		child.queue_free()
+	_stats_row.visible = _mode == Mode.RESULT and not _stats.is_empty()
+	if not _stats_row.visible:
+		return
+	for stat in _stats:
+		var tile := PanelContainer.new()
+		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tile.add_theme_stylebox_override("panel", MenuTheme.box(MenuTheme.DONE_SOFT, MenuTheme.CLEAR, MenuTheme.RADIUS_SM, MenuTheme.SPACE_MD))
+		var stack := VBoxContainer.new()
+		stack.add_theme_constant_override("separation", 0)
+		tile.add_child(stack)
+		var value := _label(MenuTheme.INFO_STAT_SIZE, MenuTheme.TEXT)
+		value.text = str(stat[1])
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		stack.add_child(value)
+		var name_label := _label(MenuTheme.INFO_ACT_SIZE, MenuTheme.MUTED)
+		name_label.text = str(stat[0])
+		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		stack.add_child(name_label)
+		_stats_row.add_child(tile)
+
+
+## Draws the steps at the biggest size that fits, from body_size down to
+## BODY_SIZE_MIN. If even that is too tall, the done steps fold into one row,
+## and then steps at the end go into "N more" (the current step always stays).
+func _fit() -> void:
+	folded = 0
+	cut = 0
+	step_size = body_size
+	if not _steps.is_empty():
+		while _estimate() > content_room() and step_size > BODY_SIZE_MIN:
+			step_size = maxi(BODY_SIZE_MIN, step_size - 2)
+		var done := _steps.filter(func(s: Dictionary) -> bool: return s.state == STEP_DONE).size()
+		if _estimate() > content_room() and done > 1:
+			folded = done
+		var shown := _drawn_steps().size()
+		var current := _drawn_steps().map(func(s: Dictionary) -> StringName: return s.state).find(STEP_CURRENT)
+		# Keep at least the folded row, the current step and the "more" row.
+		while _estimate() > content_room() and shown - cut > maxi(2, current + 2):
+			cut += 1 if cut > 0 else 2
+	_draw_steps()
+
+
+func _draw_steps() -> void:
+	if _hint_box.get_parent():
+		_hint_box.get_parent().remove_child(_hint_box)
+	for child in _steps_box.get_children():
+		_steps_box.remove_child(child)
+		child.queue_free()
+	_steps_box.visible = _mode == Mode.STEPS and not _steps.is_empty()
+	_body_label.add_theme_font_size_override("font_size", step_size if _mode == Mode.STEPS else body_size)
+	if not _steps_box.visible:
+		return
+	for step in _drawn_steps():
+		_steps_box.add_child(_step_row(step))
+		if step.state == STEP_CURRENT and hint != "":
+			_steps_box.add_child(_hint_box)
+	_hint_label.add_theme_font_size_override("font_size", _note_size())
+	_hint_label.text = hint
+	_hint_box.visible = not miss_showing
+	_miss_label.add_theme_font_size_override("font_size", _note_size())
+
+
+func _step_row(step: Dictionary) -> Control:
+	var row := PanelContainer.new()
+	var look := MenuTheme.box(MenuTheme.ACCENT_SOFT if step.state == STEP_CURRENT else MenuTheme.CLEAR,
+		MenuTheme.CLEAR, MenuTheme.RADIUS_SM, MenuTheme.INFO_ROW_PAD)
+	look.content_margin_top = MenuTheme.INFO_ROW_PAD_Y
+	look.content_margin_bottom = MenuTheme.INFO_ROW_PAD_Y
+	row.add_theme_stylebox_override("panel", look)
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
+	row.add_child(line)
+	var mark := Mark.new(step.state, _mark_size())
+	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.add_child(mark)
+	var words := VBoxContainer.new()
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.add_theme_constant_override("separation", 0)
+	line.add_child(words)
+	var name_label := _label(step_size, MenuTheme.TEXT if step.state == STEP_CURRENT else MenuTheme.MUTED)
+	name_label.text = step.text
+	words.add_child(name_label)
+	if step.note != "":
+		var note := _label(_note_size(), MenuTheme.FAINT)
+		note.text = step.note
+		words.add_child(note)
+	return row
+
+
+## A rough height of everything at the current sizes (pixels), to choose a
+## size before the layout runs. It errs on the tall side.
+func _estimate() -> float:
+	var width := content_width()
+	var gap := float(MenuTheme.INFO_GAP)
+	# The title row: the act over the title, beside the picture.
+	var names := _font_height(title_size()) + (_font_height(MenuTheme.INFO_ACT_SIZE) if act != "" else 0)
+	var total := float(maxi(names, MenuTheme.INFO_ICON if icon != "" else 0))
+	var row_width := width - 2 * MenuTheme.INFO_ROW_PAD - _mark_size() - MenuTheme.SPACE_MD
+	var steps := _drawn_steps()
+	total += gap
+	for step in steps:
+		total += _text_height(step.text, step_size, row_width) + 2 * MenuTheme.INFO_ROW_PAD_Y + MenuTheme.INFO_STEP_GAP
+		if step.note != "":
+			total += _line_height(_note_size())
+	if hint != "" and not miss_showing:
+		total += _text_height(hint, _note_size(), width - 2 * MenuTheme.SPACE_MD) + 2 * MenuTheme.SPACE_MD + MenuTheme.INFO_STEP_GAP
+	if not _body.is_empty():
+		total += gap + _text_height("\n".join(_body), step_size, width)
+	if miss_showing:
+		total += gap + _text_height(miss, _note_size(), width - 2 * MenuTheme.SPACE_MD - MenuTheme.INFO_MARK - MenuTheme.SPACE_MD) + 2 * MenuTheme.SPACE_MD
+	return total
+
+
+## How wide the content is (pixels in the text texture).
+func content_width() -> float:
+	return _viewport.size.x - 2.0 * (MARGIN + BORDER)
+
+
+func _text_height(words: String, text_size: int, width: float) -> float:
+	var font := _body_label.get_theme_font("font")
+	var lines_tall := 0
+	for paragraph in words.split("\n"):
+		var w := font.get_string_size(paragraph, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x
+		lines_tall += maxi(1, ceili(w / maxf(1.0, width * 0.92)))
+	return lines_tall * _line_height(text_size)
+
+
+func _line_height(text_size: int) -> int:
+	return _font_height(text_size) + 2
+
+
+func _font_height(text_size: int) -> int:
+	return ceili(_body_label.get_theme_font("font").get_height(text_size))
+
+
+## The hint's and the miss's text size: a little under the steps'.
+func _note_size() -> int:
+	return maxi(MenuTheme.INFO_NOTE_MIN, roundi(step_size * 0.82))
+
+
+func _mark_size() -> int:
+	return roundi(step_size * 0.8)
+
+
+func _label(text_size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.add_theme_font_size_override("font_size", text_size)
+	l.add_theme_color_override("font_color", color)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return l
+
+
+# ---------------------------------------------------------------- misses
+
+func _notification(what: int) -> void:
+	# The hint box is out of the tree while no step needs it: free it too.
+	if what == NOTIFICATION_PREDELETE and _hint_box and _hint_box.get_parent() == null:
+		_hint_box.free()
+
+
+func _start_miss(text: String) -> void:
+	miss = text
+	miss_showing = true
+	if _miss_row == null:
+		return
+	if _miss_tween:
+		_miss_tween.kill()
+	_miss_row.visible = true
+	_miss_row.modulate.a = 1.0
+	_miss_tween = _miss_row.create_tween()
+	_miss_tween.tween_interval(miss_seconds)
+	_miss_tween.tween_property(_miss_row, "modulate:a", 0.0, MenuTheme.motion(MenuTheme.INFO_FADE))
+	_miss_tween.tween_callback(_miss_faded)
+
+
+func _miss_faded() -> void:
+	_end_miss()
+	_refresh()
+
+
+func _end_miss() -> void:
+	miss_showing = false
+	if _miss_tween:
+		_miss_tween.kill()
+		_miss_tween = null
+	if _miss_row:
+		_miss_row.visible = false
+
+
+# ---------------------------------------------------------------- the title
 
 ## The text size the title is drawn at: TITLE_SIZE, or smaller for a title
 ## that would not fit on one line.
@@ -159,6 +676,45 @@ func title_width(text_size := 0) -> float:
 	return font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size if text_size > 0 else title_size()).x
 
 
-## How wide a title can be (pixels in the text texture).
+## How wide a title can be (pixels in the text texture): the panel less the
+## picture and the count when they're showing.
 func title_room() -> float:
-	return _viewport.size.x - 2.0 * (MARGIN + BORDER)
+	var room := content_width()
+	if icon != "":
+		room -= MenuTheme.INFO_ICON + MenuTheme.INFO_GAP
+	if _progress_box != null and _progress_box.visible:
+		room -= MenuTheme.INFO_PROGRESS_WIDTH + MenuTheme.INFO_GAP
+	return room
+
+
+## A step's mark, drawn (not a font character, so it looks the same on the
+## Quest): a tick in a green circle when done, a ring with a dot for the step
+## you're on, a plain ring for the rest, and a cross for a miss.
+class Mark extends Control:
+	const Look := preload("res://scripts/ui/menu_theme.gd")
+	var kind: StringName
+
+	func _init(mark_kind: StringName, side: int) -> void:
+		kind = mark_kind
+		custom_minimum_size = Vector2.ONE * side
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var r := minf(size.x, size.y) / 2.0
+		var c := size / 2.0
+		var w := maxf(2.0, r * 0.18)
+		match kind:
+			&"done":
+				draw_circle(c, r, Look.DONE)
+				draw_polyline(PackedVector2Array([c + Vector2(-0.45, 0.02) * r, c + Vector2(-0.12, 0.34) * r,
+					c + Vector2(0.48, -0.32) * r]), Look.ON_PRIMARY, w * 1.2, true)
+			&"current":
+				draw_arc(c, r - w / 2.0, 0.0, TAU, 40, Look.ACCENT, w, true)
+				draw_circle(c, r * 0.4, Look.ACCENT)
+			&"miss":
+				draw_circle(c, r, Look.MISS)
+				var d := r * 0.38
+				draw_line(c + Vector2(-d, -d), c + Vector2(d, d), Look.ON_PRIMARY, w * 1.2, true)
+				draw_line(c + Vector2(-d, d), c + Vector2(d, -d), Look.ON_PRIMARY, w * 1.2, true)
+			_:
+				draw_arc(c, r - w / 2.0, 0.0, TAU, 40, Look.FAINT, w, true)
