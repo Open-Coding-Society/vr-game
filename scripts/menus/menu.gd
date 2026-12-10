@@ -61,6 +61,10 @@ func _ready() -> void:
 
 ## Replaces the screen's page. `arg` is page-specific (e.g. which mode).
 func show_page(name: String, arg := "") -> void:
+	# Lining up the desk listens to the controllers only on its own page.
+	_listen_for_corners(name == "desk_lineup")
+	if name != "desk_lineup":
+		_lineup_points.clear()
 	# A reset still waiting for its second press is called off by leaving.
 	if name != "settings":
 		_confirm_reset = ""
@@ -85,6 +89,8 @@ func show_page(name: String, arg := "") -> void:
 			content = _roadmap_page(arg if arg != "" else "irl")
 		"settings":
 			content = _settings_page()
+		"desk_lineup":
+			content = _lineup_page()
 		_:
 			content = _coming_soon_page(arg)
 	var frame := MenuTheme.panel()
@@ -139,6 +145,7 @@ func open_world() -> void:
 
 
 const OPEN_WORLD_SCENE := "res://scenes/open_world/open_world.tscn"
+const DeskAnchor := preload("res://scripts/desk_anchor.gd")
 
 
 ## The button named `button_name` on the current page, or null.
@@ -223,9 +230,9 @@ const SETTINGS := [
 	{"key": "pointer_hand", "title": "Menu pointer", "default": "right", "headset_only": true,
 		"help": "The controller whose ray points at menus and panels in the headset.",
 		"options": [["right", "Right hand"], ["left", "Left hand"]]},
-	{"key": "background", "title": "Background", "default": "real", "headset_only": true,
-		"help": "Real room shows where you are through the headset's cameras, with the game over it.",
-		"options": [["real", "Real room"], ["virtual", "Virtual room"]]},
+	{"key": "background", "title": "Play on", "default": "real", "headset_only": true,
+		"help": "Real desk shows your room through the headset's cameras, with the game on your own desk (line it up below). Virtual room is the game's lab.",
+		"options": [["real", "Real desk"], ["virtual", "Virtual room"]]},
 	{"key": "reduce_motion", "title": "Reduce motion", "default": "off",
 		"help": "Pages open and buttons react without fading, sliding or growing.",
 		"options": [["off", "Off"], ["on", "On"]]},
@@ -279,6 +286,7 @@ func _settings_page() -> Control:
 			b.disabled = asleep
 			row.add_child(b)
 		rows.add_child(row)
+	rows.add_child(_lineup_row())
 	rows.add_child(_reset_row())
 	_just_saved = ""
 	_just_saved_key = ""
@@ -316,6 +324,115 @@ func _remember_settings_scroll() -> void:
 ## page redraws, on the row with this key; "" when nothing was just saved.
 var _just_saved := ""
 var _just_saved_key := ""
+
+# ---------------------------------------------------------------- real desk
+
+## Real desk (Phase 11): the corners touched so far while lining up the desk
+## (tracking space), and what the line-up page says.
+var _lineup_points: Array = []
+var _lineup_message := ""
+## The controllers' trigger, as the line-up page listens to it.
+const LINEUP_ACTIONS := ["trigger_click", "select_button"]
+
+
+## Settings' "Line up my desk" row (headset only): opens the line-up page.
+func _lineup_row() -> Control:
+	var row := HBoxContainer.new()
+	row.name = "SettingRow_desk_lineup"
+	row.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
+	var asleep := not in_vr
+	var text := VBoxContainer.new()
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var heading := HBoxContainer.new()
+	heading.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
+	heading.add_child(_nowrap(MenuTheme.label("Line up my desk", MenuTheme.SIZE_BODY + 4, MenuTheme.MUTED if asleep else MenuTheme.TEXT)))
+	if asleep:
+		var chip := MenuTheme.tag("Headset only")
+		chip.name = "HeadsetOnly"
+		heading.add_child(chip)
+	text.add_child(heading)
+	var saves := get_node_or_null("/root/SaveService")
+	var lined_up: bool = saves != null and not DeskAnchor.corners(saves.setting(DeskAnchor.SETTING)).is_empty()
+	text.add_child(_help_or_saved("desk_lineup", "Your desk is lined up. Do it again if you move it." if lined_up
+		else "For Real desk: touch your desk's two front corners so the game sits on it."))
+	row.add_child(text)
+	var b := _button("LineUpDesk", MenuTheme.secondary_button("Line up again" if lined_up else "Line up"), start_desk_lineup)
+	b.custom_minimum_size = Vector2(250, 80)
+	b.disabled = asleep
+	row.add_child(b)
+	return row
+
+
+## Opens the line-up page: touch the left front corner, then the right one.
+func start_desk_lineup() -> void:
+	_lineup_points.clear()
+	_lineup_message = ""
+	show_page("desk_lineup")
+
+
+func _lineup_page() -> Control:
+	var column := _page_column("Line up your desk", "settings")
+	var steps := ["Touch the front LEFT corner of your desk with a controller's tip, and pull the trigger.",
+		"Now the front RIGHT corner, and pull the trigger."]
+	var step := MenuTheme.label(steps[mini(_lineup_points.size(), 1)], MenuTheme.SIZE_HEADING)
+	step.name = "LineupStep"
+	step.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(step)
+	var progress := MenuTheme.label("Corner %d of 2" % (_lineup_points.size() + 1), MenuTheme.SIZE_BODY, MenuTheme.MUTED)
+	progress.name = "LineupProgress"
+	column.add_child(progress)
+	if _lineup_message != "":
+		var problem := MenuTheme.label(_lineup_message, MenuTheme.SIZE_BODY, MenuTheme.WORLD_NOTE_COLOR)
+		problem.name = "LineupProblem"
+		problem.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		column.add_child(problem)
+	column.add_child(MenuTheme.label("Stand where you'll play. Real desk mode then puts every task on your desk.",
+		MenuTheme.SIZE_SMALL, MenuTheme.MUTED))
+	return column
+
+
+## A touched corner (tracking space: the controller's place under the
+## XROrigin3D). The second one checks and saves the desk, then goes back to
+## Settings; a corner pair that isn't a desk says why and starts again.
+func lineup_point(point: Vector3) -> void:
+	_lineup_points.append(point)
+	if _lineup_points.size() < 2:
+		_lineup_message = ""
+		show_page("desk_lineup")
+		return
+	var left: Vector3 = _lineup_points[0]
+	var right: Vector3 = _lineup_points[1]
+	var why := DeskAnchor.problem(left, right)
+	_lineup_points.clear()
+	if why != "":
+		_lineup_message = why
+		show_page("desk_lineup")
+		return
+	var saves := get_node_or_null("/root/SaveService")
+	if saves:
+		saves.set_setting(DeskAnchor.SETTING, DeskAnchor.to_setting(left, right))
+	var narrow := DeskAnchor.note(left, right)
+	_just_saved = "Desk lined up" + (". " + narrow if narrow != "" else "")
+	_just_saved_key = "desk_lineup"
+	show_page("settings")
+
+
+func _listen_for_corners(on: bool) -> void:
+	for hand in [get_node_or_null("XROrigin3D/LeftHand"), get_node_or_null("XROrigin3D/RightHand")]:
+		var c := hand as XRController3D
+		if c == null:
+			continue
+		for conn in c.button_pressed.get_connections():
+			if conn.callable.get_method() == "_on_corner_pressed":
+				c.button_pressed.disconnect(conn.callable)
+		if on:
+			c.button_pressed.connect(_on_corner_pressed.bind(c))
+
+
+func _on_corner_pressed(action: String, hand: XRController3D) -> void:
+	if action in LINEUP_ACTIONS and page == "desk_lineup":
+		lineup_point(hand.position)
+
 
 ## The reset waiting for its second press ("story" or "free_play"), or "".
 var _confirm_reset := ""
@@ -650,7 +767,7 @@ const HEADER_SIDE := 230
 ## screen and Log in) have no rail.
 const RAIL_SECTION := {
 	"modes": "home", "free_play": "free_play", "story": "story", "roadmap": "story",
-	"settings": "settings", "coming_soon": "home",
+	"settings": "settings", "desk_lineup": "settings", "coming_soon": "home",
 }
 
 

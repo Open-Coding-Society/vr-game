@@ -64,7 +64,8 @@ func _tests() -> Array:
 		_test_roadmap_is_a_winding_path, _test_roadmap_goal_lights_up, _test_roadmap_scrolls_to_the_next_step,
 		_test_free_play_finish_leaves_story, _test_story_finish_leaves_free_play, _test_menu_starts_tasks_in_their_mode,
 		_test_settings_resets_ask_first, _test_menu_images_are_linked, _test_image_tool_keeps_the_art,
-		_test_room_kit_closes, _test_room_fixtures_on_their_snaps, _test_room_lighting]
+		_test_room_kit_closes, _test_room_fixtures_on_their_snaps, _test_room_lighting,
+		_test_desk_anchor_math, _test_room_on_the_real_desk, _test_every_scene_follows_the_anchor, _test_desk_lineup_in_settings]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -720,7 +721,7 @@ func _test_settings_on_a_laptop() -> void:
 		"Setting_background_real", "Setting_background_virtual", "Setting_desk_height_80", "Setting_desk_height_110"]
 	check("on a laptop, Comfort, Desk height, Menu pointer and Background can't be pressed", asleep.all(func(n) -> bool: return menu.find_button(n).disabled))
 	var chips: Array = menu.screen.ui_root.find_children("HeadsetOnly", "", true, false)
-	check("and each says Headset only", chips.size() == 4
+	check("and each says Headset only (with Line up my desk, five)", chips.size() == 5
 		and menu.screen.ui_root.find_child("SettingRow_comfort", true, false).find_child("HeadsetOnly", true, false) != null)
 	var live := ["Setting_reduce_motion_off", "Setting_reduce_motion_on", "Setting_reduce_transparency_off", "Setting_reduce_transparency_on"]
 	check("the settings that work on a laptop stay live", live.all(func(n) -> bool: return not menu.find_button(n).disabled))
@@ -1692,5 +1693,141 @@ func _test_room_lighting() -> void:
 		sun.directional_shadow_max_distance <= 4.0 and sun.directional_shadow_mode == DirectionalLight3D.SHADOW_ORTHOGONAL
 		and casters.all(func(g) -> bool: return g.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF))
 	room.queue_free()
+	await process_frame
+
+
+# --- Phase 11: play on your real desk ------------------------------------------
+
+const DeskAnchor := preload("res://scripts/desk_anchor.gd")
+## A real desk 1.5 m wide (as wide as the virtual one), 74 cm high, turned 30
+## degrees and off to the side of the tracking space's middle.
+const REAL_TURN := 30.0
+const REAL_LEFT := Vector3(1.0, 0.74, -0.6)
+
+
+func _real_right(width := 1.5) -> Vector3:
+	return REAL_LEFT + Basis(Vector3.UP, deg_to_rad(REAL_TURN)) * Vector3(width, 0, 0)
+
+
+func _test_desk_anchor_math() -> void:
+	var right := _real_right()
+	var o := DeskAnchor.origin_for(REAL_LEFT, right)
+	check("the real desk's front corners land on the virtual desk's", _near(o * REAL_LEFT, DeskAnchor.FRONT_LEFT, 0.001)
+		and _near(o * right, DeskAnchor.FRONT_RIGHT, 0.001), [o * REAL_LEFT, o * right])
+	check("so the real desktop is at the game's table top", is_equal_approx((o * REAL_LEFT).y, 0.9))
+	var narrow := DeskAnchor.origin_for(REAL_LEFT, _real_right(1.0))
+	check("a narrower desk is centred on the virtual front edge", _near(narrow * REAL_LEFT, Vector3(-0.5, 0.9, 0.375), 0.001)
+		and _near(narrow * _real_right(1.0), Vector3(0.5, 0.9, 0.375), 0.001))
+	check("two presses at the same corner are turned away", DeskAnchor.problem(REAL_LEFT, REAL_LEFT + Vector3(0.1, 0, 0)).contains("10 cm apart"))
+	check("so is a desk that isn't level", DeskAnchor.problem(REAL_LEFT, _real_right() + Vector3(0, 0.1, 0)).contains("higher"))
+	check("and corners on the floor", DeskAnchor.problem(Vector3(0, 0.1, 0), Vector3(1.2, 0.1, 0)).contains("off the floor"))
+	check("a good desk has no problem, and a narrow one gets a note", DeskAnchor.problem(REAL_LEFT, _real_right()) == ""
+		and DeskAnchor.note(REAL_LEFT, _real_right()) == "" and DeskAnchor.note(REAL_LEFT, _real_right(1.0)).contains("100 cm wide"))
+	check("the setting keeps both corners", DeskAnchor.corners(DeskAnchor.to_setting(REAL_LEFT, right)).size() == 2
+		and _near(DeskAnchor.corners(DeskAnchor.to_setting(REAL_LEFT, right))[1], right, 0.0001))
+	check("a missing or broken setting is no anchor", DeskAnchor.corners(null).is_empty() and DeskAnchor.corners({"left": [1, 2]}).is_empty()
+		and DeskAnchor.corners(DeskAnchor.to_setting(REAL_LEFT, REAL_LEFT)).is_empty())
+
+
+func _test_room_on_the_real_desk() -> void:
+	var saves := root.get_node("SaveService")
+	saves.set_setting(DeskAnchor.SETTING, DeskAnchor.to_setting(REAL_LEFT, _real_right()))
+	var mission: Node3D = load("res://scenes/workbench.tscn").instantiate()
+	root.add_child(mission)
+	await process_frame
+	var room: Node3D = mission.get_node("Room")
+	var home: Transform3D = room.xr_origin.transform
+	room.in_vr = true
+	room.apply_desk_anchor(true)
+	var o: Transform3D = room.xr_origin.transform
+	check("on the real desk, the player's origin puts the virtual desk on the real one",
+		room.on_real_desk and o.is_equal_approx(DeskAnchor.origin_for(REAL_LEFT, _real_right())))
+	check("seen from the headset's tracking space, the game's desk corner is the real corner",
+		_near(o.affine_inverse() * DeskAnchor.FRONT_LEFT, REAL_LEFT, 0.001))
+	var slot: Node3D = mission.get_node("Motherboard/RamSlot")
+	var real_slot: Vector3 = o.affine_inverse() * slot.global_position
+	check("so the mission's slot is on the real desktop, in the same place on it", absf(real_slot.y - (REAL_LEFT.y + slot.global_position.y - 0.9)) < 0.001, real_slot)
+	check("and the virtual desk hides (the real one is there)", not room.get_node("Desk").visible)
+	room.apply_desk_anchor(false)
+	check("in the virtual room the player is back where Comfort puts them, with the desk",
+		not room.on_real_desk and room.xr_origin.transform.basis.is_equal_approx(home.basis)
+		and is_equal_approx(room.xr_origin.position.z, home.origin.z) and room.get_node("Desk").visible)
+	saves.set_setting(DeskAnchor.SETTING, null)
+	room.apply_desk_anchor(true)
+	check("Real desk without a lined-up desk keeps the game's desk where it was", not room.on_real_desk and room.get_node("Desk").visible)
+	mission.queue_free()
+	await process_frame
+
+
+## Every kind of scene plays on the real desk: they all instance room.tscn.
+func _test_every_scene_follows_the_anchor() -> void:
+	var saves := root.get_node("SaveService")
+	saves.set_setting(DeskAnchor.SETTING, DeskAnchor.to_setting(REAL_LEFT, _real_right()))
+	var expected := DeskAnchor.origin_for(REAL_LEFT, _real_right())
+	var missed := []
+	for path in ["res://scenes/workbench.tscn", "res://scenes/build_pc/build_your_own.tscn", "res://scenes/network/switch.tscn",
+			"res://scenes/cloud/follow_a_packet.tscn", "res://scenes/open_world/open_world.tscn"]:
+		var scene: Node3D = load(path).instantiate()
+		root.add_child(scene)
+		await process_frame
+		var room: Node3D = scene.get_node("Room")
+		room.in_vr = true
+		room.apply_desk_anchor(true)
+		if not room.on_real_desk or not room.xr_origin.transform.is_equal_approx(expected):
+			missed.append(path.get_file())
+		scene.queue_free()
+		await process_frame
+	check("every mission and Open World line up on the real desk", missed.is_empty(), missed)
+	saves.set_setting(DeskAnchor.SETTING, null)
+	root.get_node("TrainingManager").leave()
+
+
+func _test_desk_lineup_in_settings() -> void:
+	var saves := root.get_node("SaveService")
+	saves.set_setting(DeskAnchor.SETTING, null)
+	var laptop := await _menu()
+	laptop.show_page("settings")
+	await process_frame
+	var row: Node = laptop.screen.ui_root.find_child("SettingRow_desk_lineup", true, false)
+	check("on a laptop, Line up my desk is greyed out, headset only", laptop.find_button("LineUpDesk").disabled
+		and row != null and row.find_child("HeadsetOnly", true, false) != null)
+	check("Play on offers Real desk or Virtual room", laptop.find_button("Setting_background_real").text == "Real desk"
+		and laptop.find_button("Setting_background_virtual").text == "Virtual room")
+	laptop.queue_free()
+	var menu := await _menu()
+	menu.in_vr = true
+	menu.show_page("settings")
+	await process_frame
+	check("in the headset it can be pressed", not menu.find_button("LineUpDesk").disabled)
+	menu.start_desk_lineup()
+	await process_frame
+	var step := func() -> String: return (menu.screen.ui_root.find_child("LineupStep", true, false) as Label).text
+	check("the line-up page asks for the left corner first", menu.page == "desk_lineup" and step.call().contains("LEFT"), step.call())
+	var hand: XRController3D = menu.get_node("XROrigin3D/LeftHand")
+	hand.position = REAL_LEFT
+	hand.button_pressed.emit("trigger_click")
+	await process_frame
+	check("a trigger pull takes the controller's place as the corner, then asks for the right one", step.call().contains("RIGHT"), step.call())
+	menu.lineup_point(REAL_LEFT + Vector3(0.05, 0, 0))
+	await process_frame
+	var problem := menu.screen.ui_root.find_child("LineupProblem", true, false) as Label
+	check("two corners side by side are turned away, with why, and nothing is saved", problem != null and problem.text.contains("5 cm apart")
+		and saves.setting(DeskAnchor.SETTING) == null and step.call().contains("LEFT"))
+	menu.lineup_point(REAL_LEFT)
+	menu.lineup_point(_real_right())
+	await process_frame
+	var kept: Array = DeskAnchor.corners(saves.setting(DeskAnchor.SETTING))
+	check("the two front corners are saved, and Settings says so", menu.page == "settings" and kept.size() == 2
+		and _near(kept[0], REAL_LEFT, 0.0001) and _near(kept[1], _real_right(), 0.0001)
+		and _find_label(menu, "Desk lined up") != null)
+	check("after that the row says it's lined up", menu.find_button("LineUpDesk").text == "Line up again")
+	menu.show_page("desk_lineup")
+	menu.show_page("settings")
+	hand.button_pressed.emit("trigger_click")
+	await process_frame
+	check("off the line-up page, the trigger doesn't take corners", menu.page == "settings"
+		and _near(DeskAnchor.corners(saves.setting(DeskAnchor.SETTING))[0], REAL_LEFT, 0.0001))
+	saves.set_setting(DeskAnchor.SETTING, null)
+	menu.queue_free()
 	await process_frame
 
