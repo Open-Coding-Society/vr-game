@@ -194,6 +194,8 @@ func _test_cloud_space() -> void:
 	var room: Node3D = mission.get_node("Room")
 	check("space: the workshop's walls, floor and desk are hidden",
 		["BackWall", "Floor", "Desk"].all(func(n) -> bool: return not room.get_node(n).visible))
+	check("space: so is the rest of the room: ceiling, lights, shelves and the rack corner",
+		room.workshop().all(func(n) -> bool: return not n.visible) and room.workshop().size() >= 14, room.workshop().size())
 	var space: Node3D = mission.get_node("CloudSpace")
 	check("space: it has the grid floor, the platform and towers in the distance",
 		space.has_node("GridFloor") and space.has_node("Platform") and space.get_node("Scenery").get_child_count() >= 8)
