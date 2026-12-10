@@ -45,6 +45,12 @@ var advance_delay_s := 6.0
 var return_scene := ""
 var return_page := ""
 var return_label := ""
+## Which mode started the mission (Phase 9): "story" (with its chapter, e.g.
+## "irl") or "free_play". Set by the menu with return_scene; "" for a mission
+## opened any other way, which counts as Free Play. SaveService records the
+## result under it, and ScoreReporter sends it along.
+var play_mode := ""
+var story_chapter := ""
 ## Opens a scene by path. Tests swap it so nothing really changes scene.
 ## The change waits for the end of the frame: a scene is often opened from a
 ## click, and changing it while that click is still being handled took the

@@ -52,7 +52,8 @@ func _run() -> void:
 	reporter.report_finished.connect(func(ok, message): reports.append([ok, message]))
 	for test in [_test_jwt_from_cookie, _test_full_round_trip, _test_retries_when_unreachable,
 			_test_no_retry_on_client_error, _test_not_configured, _test_practice_not_sent,
-			_test_sign_in_refused, _test_start_failed_still_completes, _test_panel_shows_save_status]:
+			_test_sign_in_refused, _test_start_failed_still_completes, _test_panel_shows_save_status,
+			_test_story_result_says_its_mode]:
 		_reset()
 		await test.call()
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
@@ -123,7 +124,8 @@ func _test_full_round_trip() -> void:
 	check("later requests carry the JWT as a Bearer token",
 		"Authorization: Bearer TOKEN123" in requests[1].headers and "Authorization: Bearer TOKEN123" in requests[2].headers)
 	check("start sends the mission and device", requests[1].body == {"module": MISSION, "device": "desktop"}, requests[1].body)
-	var expected := {"session_id": "abc-123", "module": MISSION, "score": 90, "duration_s": 184, "attempts": 2, "device": "desktop"}
+	var expected := {"session_id": "abc-123", "module": MISSION, "score": 90, "duration_s": 184, "attempts": 2, "device": "desktop",
+		"mode": "free_play"}
 	# Parsed JSON numbers come back as floats, so compare through JSON both ways.
 	check("complete sends the API's fields with the session_id",
 		requests[2].body == JSON.parse_string(JSON.stringify(expected)), requests[2].body)
@@ -197,3 +199,16 @@ func _test_panel_shows_save_status() -> void:
 	check("the success panel ends with the save result",
 		mission.panel.lines[-1] == "Score saved to hop's progress." and not mission.panel.lines.has("Saving your score..."), mission.panel.text())
 	mission.queue_free()
+
+
+## Phase 9: a result says which mode it was played in, as an extra field.
+func _test_story_result_says_its_mode() -> void:
+	replies = [LOGIN_OK, _session(), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
+	manager.play_mode = "story"
+	manager.story_chapter = "irl"
+	await _play(MISSION, 0)
+	manager.play_mode = ""
+	manager.story_chapter = ""
+	check("a mission played in Story Mode is sent with mode \"story\"",
+		requests.size() == 3 and requests[2].body.get("mode") == "story", requests.map(func(r): return r.body))
+

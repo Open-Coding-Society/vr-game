@@ -2,7 +2,8 @@
 
 Every image below has a file name. Save the finished image as **`ui/images/<name>.png`** and the menu picks it up automatically, with no code change (`scripts/ui/menu_theme.gd`, `image()`). Where a file is missing, a named placeholder (`image: <name>`) shows instead.
 
-**For now (interim):** each file in `ui/images/` is one of Google's Material Symbols (Apache 2.0, see `ui/icons/material/LICENSE.md`) drawn in the menu's bronze accent on a cream tile, made by `tools/make_menu_images.gd`. They're flat and match the menus. The real art (team build order, phase 8, Canva) replaces them file by file, using the same names.
+**The real art is in (Phase 9):** all 34 menu images below are finished. The 3D chat rendered them from the OCS models and laid them out at these exact sizes. They were handed over in the Drive (`Communication With Kashyap's Claude/Menu Images/`) and are now in `ui/images/` with the same names, so no card shows a placeholder.
+- **The interim icons** (Google's Material Symbols, Apache 2.0, see `ui/icons/material/LICENSE.md`) came first, made by `tools/make_menu_images.gd`. That tool now only makes an image whose file is missing, so it can't overwrite the real art; `-- force` remakes every icon.
 
 **Style for all of them**, so they match the menus:
 - **Flat and clean.** Simple shapes, solid colors, crisp edges. **No gradients, no glow, no AI-generated look.**
@@ -42,8 +43,13 @@ Every image below has a file name. Save the finished image as **`ui/images/<name
 | `task_build_network_distribute.png` | Free Play: "Split a workload across machines" | 460 × 300 | Four flat Mac minis, each with a few square tiles of one picture on top. |
 | `task_build_network_server_rack.png` | Free Play: "Build a mini server rack" | 460 × 300 | A small rack with servers sliding into its bays and short blue cables to a switch. |
 | `task_build_network_pi_cluster.png` | Free Play: "A Raspberry Pi cluster" | 460 × 300 | Four small Raspberry Pis cabled to one switch, each with a few tiles of one picture. |
+| `task_cloud_follow_a_packet.png` | Free Play, Cloud: "Follow a packet" | 460 × 300 | A packet travelling hop by hop from a laptop to a server. |
+| `task_cloud_addresses_dns.png` | Free Play, Cloud: "Addresses and DNS" | 460 × 300 | A name turning into a numbered address on its way to a server. |
+| `task_cloud_routing.png` | Free Play, Cloud: "Routing" | 460 × 300 | Routers passing a packet around a broken link. |
+| `task_cloud_rebuild_route.png` | Free Play, Cloud: "Rebuild the route" | 460 × 300 | A failed link, and a new path around it. |
+| `task_cloud_split_job.png` | Free Play, Cloud: "Split the job" | 460 × 300 | One job split into tiles across several servers. |
 
-Every image above has its interim icon now (Phase 6 added them for the five Phase 2 tasks, the nine Build a Network tasks and Phase 5's two Act 2 tasks), so every card looks finished until the Canva art replaces it.
+Every image above is the finished art now (Phase 9). The three Build Challenges use `task_build_your_own.png` (their `"image"` in `data/modules.json`).
 
 **Later:** every new task gets a `task_<mission id>.png` (460 × 300), or the name in its `"image"` field in `data/modules.json`. Add its icon to `tools/make_menu_images.gd` for an interim image. Until a file is there, the menu shows a generic picture tile (`ui/images/placeholder.png`) so the card still looks finished; the tile's node is named `Placeholder_<name>`, so a test can still spot it.
 

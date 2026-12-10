@@ -73,7 +73,7 @@ func _story_leg(menu: Node, manager: Node, saves: Node) -> void:
 	var back := current_scene
 	check("after the task the game is back on the roadmap", back != null and back.scene_file_path == "res://scenes/menus/menu.tscn"
 		and back.page == "roadmap", back.page if back and back.scene_file_path == "res://scenes/menus/menu.tscn" else "not the menu")
-	check("the task was saved", saves.is_task_done("setup_pc.unbox"))
+	check("the task was saved in Story Mode, not Free Play", saves.is_story_done("irl", "setup_pc.unbox") and not saves.is_task_done("setup_pc.unbox"))
 	var next_step: Node = back.screen.ui_root.find_child("Node_setup_pc_connect_peripherals", true, false) if back else null
 	check("and the next task on the roadmap is open", next_step != null and next_step.get_meta("state") == StoryMap.NEXT
 		and back.find_button("Play_setup_pc_connect_peripherals") != null)
@@ -119,8 +119,8 @@ func _act_leg(menu: Node, manager: Node, saves: Node, act_label: String, task: S
 	for t in map.tasks_of("irl"):
 		if t.id == task:
 			break
-		if t.mission != "" and not saves.is_task_done(t.id):
-			saves.record_task_result(t.id, 100, 30, 1)
+		if t.mission != "" and not saves.is_story_done("irl", t.id):
+			saves.record_task_result(t.id, 100, 30, 1, "story", "irl")
 	menu.show_page("roadmap", "irl")
 	await _wait()
 	var button: Button = menu.find_button("Play_" + task.replace(".", "_"))
@@ -143,7 +143,7 @@ func _act_leg(menu: Node, manager: Node, saves: Node, act_label: String, task: S
 	var back := current_scene
 	check("%s: then the game is back on the roadmap" % act_label, back != null and back.scene_file_path == "res://scenes/menus/menu.tscn"
 		and back.page == "roadmap", back.scene_file_path if back else "none")
-	check("%s: and it was saved" % act_label, saves.is_task_done(task))
+	check("%s: and it was saved in Story Mode" % act_label, saves.is_story_done("irl", task))
 
 
 ## Back to menu in the middle of a mission: back on the page it came from,
@@ -163,7 +163,8 @@ func _leave_early_leg(menu: Node, manager: Node, saves: Node) -> void:
 	var back := current_scene
 	check("leave early: Back to menu goes straight back to Free Play", back != null and back.scene_file_path == "res://scenes/menus/menu.tscn"
 		and back.page == "free_play", back.page if back and back.scene_file_path == "res://scenes/menus/menu.tscn" else "not the menu")
-	check("leave early: nothing is saved for the unfinished mission", not saves.is_task_done("build_computer.identify_components"))
+	check("leave early: nothing is saved for the unfinished mission", not saves.is_task_done("build_computer.identify_components")
+		and not saves.is_story_done("irl", "build_computer.identify_components"))
 
 
 ## Open World: spawn two parts, leave, come back: the desk is as it was left.
@@ -230,7 +231,8 @@ func _settings_leg(menu: Node, manager: Node, saves: Node) -> void:
 func _run() -> void:
 	var saves := root.get_node("SaveService")
 	saves.use_backend(preload("res://scripts/save/local_save_backend.gd").new("user://test_e2e_save.json"))
-	saves.profile.tasks.clear()
+	saves.reset_free_play()
+	saves.reset_story()
 	var manager := root.get_node("TrainingManager")
 	manager.advance_delay_s = 0.5
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))

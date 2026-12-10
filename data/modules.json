@@ -2679,6 +2679,98 @@
       ]
     },
     {
+      "id": "build_challenges",
+      "title": "Build Challenges",
+      "category": "computer",
+      "missions": [
+        {
+          "id": "gaming_800",
+          "like": "build_computer.build_your_own",
+          "title": "Challenge: 60 fps for $800",
+          "description": "Build a PC for $800 or less that runs the game at 60 fps or more.",
+          "topic": "Budget",
+          "difficulty": "Advanced",
+          "image": "task_build_your_own",
+          "scene": "res://scenes/build_pc/challenge_gaming_800.tscn",
+          "intro": [
+            "Build a PC for $800 or less that runs the game at 60 fps or more.",
+            "Prices are on the shelf tags. The monitor shows what your PC can do once it starts.",
+            "Hint: the slower of the CPU and the graphics card sets the fps."
+          ],
+          "success": [
+            "It boots! Here's how your build did on the challenge."
+          ],
+          "scoring": {
+            "full": 80,
+            "per_mistake": 10,
+            "balanced_bonus": 0
+          },
+          "challenge": {
+            "budget": 800,
+            "measure": "fps",
+            "target": 60,
+            "bonus": 20
+          }
+        },
+        {
+          "id": "editing_1500",
+          "like": "build_computer.build_your_own",
+          "title": "Challenge: a video editing PC for $1,500",
+          "description": "Build a PC for $1,500 or less that exports the video in 50 seconds or less.",
+          "topic": "Budget",
+          "difficulty": "Advanced",
+          "image": "task_build_your_own",
+          "scene": "res://scenes/build_pc/challenge_editing_1500.tscn",
+          "intro": [
+            "Build a PC for $1,500 or less that exports the video in 50 seconds or less.",
+            "Prices are on the shelf tags. The monitor shows what your PC can do once it starts.",
+            "Hint: a video export is mostly the CPU's work, and it needs enough memory."
+          ],
+          "success": [
+            "It boots! Here's how your build did on the challenge."
+          ],
+          "scoring": {
+            "full": 80,
+            "per_mistake": 10,
+            "balanced_bonus": 0
+          },
+          "challenge": {
+            "budget": 1500,
+            "measure": "export_s",
+            "target": 50,
+            "bonus": 20
+          }
+        },
+        {
+          "id": "cheapest",
+          "like": "build_computer.build_your_own",
+          "title": "Challenge: a working PC for $400",
+          "description": "Build a PC that works for $400 or less.",
+          "topic": "Budget",
+          "difficulty": "Intermediate",
+          "image": "task_build_your_own",
+          "scene": "res://scenes/build_pc/challenge_cheapest.tscn",
+          "intro": [
+            "Build a PC that works for $400 or less.",
+            "Prices are on the shelf tags. The monitor shows what your PC can do once it starts.",
+            "Hint: every part still has to fit the others, and the power supply has to be big enough."
+          ],
+          "success": [
+            "It boots! Here's how your build did on the challenge."
+          ],
+          "scoring": {
+            "full": 80,
+            "per_mistake": 10,
+            "balanced_bonus": 0
+          },
+          "challenge": {
+            "budget": 400,
+            "bonus": 20
+          }
+        }
+      ]
+    },
+    {
       "id": "cloud_internet",
       "title": "The Internet",
       "category": "cloud",

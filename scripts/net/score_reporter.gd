@@ -94,6 +94,9 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 	var result := {
 		"module": module_id, "score": score, "duration_s": duration_s,
 		"attempts": _manager.attempts, "device": device_name(),
+		# Phase 9: which mode it was played in, an extra field the training
+		# API ignores today, so Phase 16's backend can tell them apart.
+		"mode": _manager.play_mode if _manager.play_mode != "" else "free_play",
 	}
 	if session_id != "":
 		result.session_id = session_id

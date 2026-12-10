@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/build_pc/build_your_own.tscn" id="1_build_your_own"]
+
+[node name="BuildYourOwn" instance=ExtResource("1_build_your_own")]
+mission_id = "build_challenges.editing_1500"

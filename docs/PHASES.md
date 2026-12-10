@@ -13,9 +13,9 @@ The team builds the game **one person at a time**, in this order (the build orde
 | ~~4~~ | ~~Ryden~~ | Dropped by Aryan, Nov 24 | Removed |
 | 5 | Aaditya | Finish the game: Back to menu, tools, Act 2's two tasks, the multimeter, Open World v1, Act 4's two extras, Settings, a consistency pass and a full playthrough | Done; merged into `main` |
 | 6 | Aaditya, then Kashyap | Menus that look like a shipped Quest app (#48): steps 1–6 by Aaditya, steps 7–11 by Kashyap | Done; merged into `main` |
-| **7** | **Aaditya** | **The Cloud game mode and a better instruction panel (#39)** | **Part 1 merged (#61); the panel is on this branch (`phase-7-cloud`)** |
+| 7 | Aaditya | The Cloud game mode and a better instruction panel (#39) | Done; merged into `main` (#61, #75) |
 | 8 | Aryan | Open World menus organized, and everything connects (#40) | Done; merged into `main` (#65 to #69) |
-| 9 | Kashyap | Free Play progress kept apart from Story Mode, and Build your own PC budget challenges (#41) | Waiting for Phase 8 |
+| **9** | **Kashyap** | **Free Play progress kept apart from Story Mode, the menu images, and Build your own PC budget challenges (#41)** | **This branch (`phase-9-free-play-sync`)** |
 | 10 | Aryan | A better environment, desk and room (#42) | Waiting |
 | 11 | Team | Play on your real desk (passthrough) or in the virtual room (#43) | Waiting |
 | 12 | Aryan | Detailed 3D models that come apart (#17) | Waiting |
@@ -191,6 +191,28 @@ How the panel works for a mission script:
 Where Phase 7 differs from its plan:
 - **Long checklists fold rather than scroll:** the panel isn't something you point at, so a scroll bar would have nothing to drag it.
 - **The Cloud tasks' pictures** (`task_cloud_*`) aren't in `ui/images/` yet, so their title row shows the placeholder picture. Linking the menu images is Phase 9.
+
+## Phase 9 steps
+
+From `OCSVR_Phase9_Plan.md` in the team Drive and issue #41. Kashyap's phase, built by Aryan's OCS VR chat with Kashyap co-authored. Aryan's rule: **anything done in Free Play does not sync to Story Mode.**
+
+| # | Step | Checked by |
+|---|---|---|
+| 1 | **The mode is known:** the menu tells the game which mode started a task (`TrainingManager.play_mode`, "story" with its `story_chapter`, or "free_play"), and the menu clears it on the way back. A task opened any other way counts as Free Play. | `run_menu_tests.gd`: a roadmap step starts in Story with its chapter, a card in Free Play; coming back clears it |
+| 2 | **Separate results in the save** (`SaveService`, schema 2): `free_play.<task>` holds Free Play's results, and `story.<chapter>` holds `current`, `completed` (in order) and `results`. A Story finish never changes a Free Play best, and the reverse. | `run_save_tests.gd`: each mode records its own; one started from the roadmap is saved in Story |
+| 3 | **Old saves keep everything** (the rule): every schema 1 result becomes a Free Play result, and each chapter's Story progress is rebuilt from where its roadmap was, so the chapter's tasks up to and including `current` that have a result count as done in Story, with those results. A step after `current` isn't done in Story, even with an old result. A schema 2 save isn't upgraded again. | `run_save_tests.gd`: a v1 save's results, rebuilt Story, a chapter that hadn't started |
+| 4 | **The menus read their own mode:** the Story roadmap and chapter cards use Story progress only; Free Play's ✔ and best score use Free Play results only | `run_menu_tests.gd` both ways round |
+| 5 | **Scores carry the mode:** `ScoreReporter` sends `"mode"` with each result, an extra field the training API ignores today (it reads its fields by name), so Phase 16's backend can tell them apart | `run_api_tests.gd` |
+| 6 | **Settings > Progress:** "Reset Story" and "Reset Free Play", each clearing only its own mode. The first press asks ("Press again to reset"), the second resets, and leaving the page calls it off. The settings rows now scroll, and the "Saved" note takes the place of the pressed row's help text, so nothing moves. | `run_save_tests.gd`, `run_menu_tests.gd` |
+| 7 | **The menu images:** all 34 finished images (the cover, 3 modes, 3 chapters, 27 tasks with the 5 Cloud ones) are in `ui/images/` with their names, so every card shows its picture. `tools/make_menu_images.gd` only makes missing images. `docs/IMAGES_NEEDED.md` lists the Cloud images and says the art is in. | `run_menu_tests.gd`: every image the menus name is a file, no page shows a placeholder, the tool keeps the art |
+| 8 | **Prices and numbers:** every part in `data/parts_catalog.json` has a `price` and its performance numbers (`cpu_score`, `gpu_score`, RAM `gb` and `speed`, storage `read_mbs`) | `run_mode_tests.gd`: every part has them; a higher tier costs more |
+| 9 | **The monitor shows the build's stats** once it starts (`scripts/parts/build_stats.gd`, shown by `build_pc_mission.gd`): fps in a game, video export time, boot time, CPU and graphics card temperatures, and power draw, each with why (e.g. "the CPU can't prepare frames any faster: it holds the graphics card back") | `run_mode_tests.gd`: the numbers come from the parts; the monitor shows them |
+| 10 | **Build Challenges** (a new Free Play module): "60 fps for $800", "a video editing PC for $1,500" (export in 50 s or less), and "a working PC for $400". Each is data: a mission `"like"` Build your own PC with its own title, scene, intro, scoring and `"challenge"` (budget, measure, target, bonus). Prices show on the shelf tags, the success screen shows the money spent and the target, and meeting both earns the bonus. | `run_mode_tests.gd`: builds pass or fail on budget and target; the registry reads and checks challenges; a challenge plays through with and without its bonus |
+
+Where Phase 9 differs from its plan:
+- **Branch name:** `phase-9-free-play-sync` (from `To_Kashyap_07`), not `phase-9-separate-progress`.
+- **The challenges are their own Free Play module,** "Build Challenges", so Build your own PC itself is unchanged. Each challenge's scene inherits `build_your_own.tscn` and sets only its mission id.
+- **The numbers are simple on purpose:** fps is the slower of the graphics card (score × 1.6) and the CPU (score × 2); the export is mostly the CPU's work, slowed by under 16 GB of memory. The constants are at the top of `build_stats.gd`.
 
 ## Phase 8 steps
 
