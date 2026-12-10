@@ -77,7 +77,9 @@ func _tests() -> Array:
 		_test_build_is_frozen_once_it_boots, _test_finished_mission_takes_no_more_parts,
 		_test_swap_empties_the_whole_chain, _test_cable_keeps_its_plugs_when_it_comes_back,
 		_test_mistyped_variant_is_a_mission_problem, _test_monitor_text_is_in_the_registry,
-		_test_build_near_misses_on_the_board, _test_build_parts_land_on_the_board_model]
+		_test_build_near_misses_on_the_board, _test_build_parts_land_on_the_board_model,
+		_test_panel_draws_real_steps, _test_panel_title_row, _test_panel_hint_box, _test_panel_miss_fades,
+		_test_panel_success_screen, _test_panel_long_checklists_fit]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1454,3 +1456,129 @@ func _test_build_parts_land_on_the_board_model() -> void:
 	var starter_socket := starter.get_node("OcsModel").find_child("snap_cpu", true, false) as Node3D
 	check("and the CPU socket is now on the starter board's snap_cpu",
 		mission.get_node("Case/CpuSocket").snap_transform().origin.distance_to(starter_socket.global_position) < 0.0005)
+
+
+# --- Phase 7: the instruction panel ------------------------------------------
+
+const InfoPanelScript := preload("res://scripts/ui/info_panel.gd")
+
+
+## A bare InfoPanel, on its own under the root.
+func _bare_panel() -> Node3D:
+	var panel := Node3D.new()
+	panel.set_script(InfoPanelScript)
+	return await _fresh(panel)
+
+
+func _test_panel_draws_real_steps() -> void:
+	var panel = await _bare_panel()
+	panel.show_steps("Install the RAM", PackedStringArray(["[x] motherboard tray", "[  ] CPU socket",
+		"[  ] memory slots  (after: CPU socket)"]))
+	check("a checklist is drawn as steps: done, the one you're on, then the rest",
+		panel.step_states() == [panel.STEP_DONE, panel.STEP_CURRENT, panel.STEP_TODO], panel.step_states())
+	check("each step shows its name, without the [x] marks",
+		panel.step_texts() == ["motherboard tray", "CPU socket", "memory slots"], panel.step_texts())
+	check("a step that waits on another says so in a smaller line under it",
+		panel.step_notes() == ["", "", "after: CPU socket"], panel.step_notes())
+	check("the title row counts the steps: 1 of 3", panel.progress_text() == "1 of 3", panel.progress_text())
+	check("the panel's plain text is the same checklist as before",
+		panel.text() == "Install the RAM\n[x] motherboard tray\n[  ] CPU socket\n[  ] memory slots  (after: CPU socket)", panel.text())
+	panel.show_steps("Install the RAM", PackedStringArray(["[x] motherboard tray", "[x] CPU socket"]))
+	check("with every step done there's no current step, and it says 2 of 2",
+		panel.step_states() == [panel.STEP_DONE, panel.STEP_DONE] and panel.progress_text() == "2 of 2",
+		[panel.step_states(), panel.progress_text()])
+	panel.show_text("Welcome", PackedStringArray(["Plain lines stay plain."]))
+	check("plain text (an intro) has no steps and no count", panel.step_states().is_empty() and panel.progress_text() == "",
+		[panel.step_states(), panel.progress_text()])
+
+
+func _test_panel_title_row() -> void:
+	var panel = await _bare_panel()
+	panel.show_steps("Install the RAM", PackedStringArray(["[  ] memory slots"]))
+	var room_alone: float = panel.title_room()
+	panel.set_header("Build a Computer", "task_install_ram")
+	check("the title row has the act's name over the title", panel.act_label_text() == "Build a Computer", panel.act_label_text())
+	check("and the task's picture", panel.find_child("Image_task_install_ram", true, false) != null)
+	check("the title's room leaves space for the picture and the count", panel.title_room() < room_alone,
+		[panel.title_room(), room_alone])
+	var mission := await _fresh(Unbox.instantiate())
+	check("a mission gives its panel its act and its picture",
+		mission.panel.act == "Set up a pre-built PC" and mission.panel.icon == "task_unbox", [mission.panel.act, mission.panel.icon])
+
+
+func _test_panel_hint_box() -> void:
+	var mission := await _fresh(Unbox.instantiate())
+	await _drag(mission, "Tower", _over(mission, "Desk/TowerSpot"))
+	var panel = mission.panel
+	var monitor_hint: String = mission.get_node("Desk/MonitorSpot").hint
+	check("the step you're on is the monitor's spot", panel.step_states()[1] == panel.STEP_CURRENT, panel.step_states())
+	check("its hint is in a quiet box of its own", panel.hint == monitor_hint and panel.hint_showing(), [panel.hint, panel.hint_showing()])
+	check("the hint isn't mixed into the checklist", not monitor_hint in panel.text(), panel.text())
+	check("the box sits right under the step you're on", panel.hint_follows_step() == 1, panel.hint_follows_step())
+
+
+func _test_panel_miss_fades() -> void:
+	var mission := await _fresh(Unbox.instantiate())
+	var panel = mission.panel
+	panel.miss_seconds = 0.1
+	await _drag(mission, "Keyboard", _over(mission, "Desk/TowerSpot"))
+	check("a miss shows with its icon, under the steps", panel.miss_showing and panel.miss.begins_with("The keyboard doesn't go there")
+		and panel.find_child("MissIcon", true, false) != null, panel.miss)
+	check("the steps stay up while it does", panel.step_states().size() == 4, panel.step_states())
+	check("the hint box steps aside while the miss is up (the miss says the hint)", not panel.hint_showing())
+	await create_timer(0.8).timeout
+	check("then the miss fades away and the hint comes back", not panel.miss_showing and panel.hint_showing(),
+		[panel.miss_showing, panel.hint_showing()])
+	await _drag(mission, "Tower", _over(mission, "Desk/TowerSpot"))
+	check("a part that goes in is not a miss", not panel.miss_showing)
+
+
+func _test_panel_success_screen() -> void:
+	var mission := await _fresh(Unbox.instantiate())
+	await _drag_all(mission, [["Tower", "Desk/TowerSpot"], ["Monitor", "Desk/MonitorSpot"],
+		["Keyboard", "Desk/KeyboardSpot"], ["Mouse", "Desk/MouseSpot"]])
+	await _settle()
+	var panel = mission.panel
+	var stats: Array = panel.stat_texts()
+	check("the success screen shows the score, time and mistakes as three numbers",
+		stats.size() == 3 and stats[0] == ["Score", "100"] and stats[1][0] == "Time" and stats[2] == ["Mistakes", "0"], stats)
+	var body: PackedStringArray = panel.body_lines()
+	check("then what the mission taught, in the registry's words",
+		not body.is_empty() and body[0] == str(mission.config.success[0]), body)
+	check("and last the saving status", body[body.size() - 1] == manager.registry.say("saving")
+		or body[body.size() - 1].contains("aved"), body)
+	check("the numbers come before the words", panel.stats_before_body())
+	check("no steps or count on the success screen", panel.step_states().is_empty() and panel.progress_text() == "")
+
+
+func _test_panel_long_checklists_fit() -> void:
+	var panel = await _bare_panel()
+	var ten := PackedStringArray()
+	for i in 10:
+		ten.append(("[x] " if i < 3 else "[  ] ") + "graphics card power cable number %d" % (i + 1))
+	panel.set_header("Build a Computer", "task_install_ram")
+	panel.show_steps("Connect every power cable in the case", ten, "Yes! The cable goes in the socket.")
+	await _settle(4)
+	check("a 10 step checklist fits the panel", not panel.overflows(), [panel.content_height(), panel.content_room()])
+	check("by drawing its steps smaller, never under the smallest size",
+		panel.step_size < panel.body_size and panel.step_size >= panel.BODY_SIZE_MIN, panel.step_size)
+	var eighteen := PackedStringArray()
+	for i in 18:
+		eighteen.append(("[x] " if i < 12 else "[  ] ") + "graphics card power cable number %d" % (i + 1))
+	panel.show_steps("Connect every power cable in the case", eighteen, "Yes! The cable goes in the socket.")
+	await _settle(4)
+	check("an 18 step checklist fits too", not panel.overflows(), [panel.content_height(), panel.content_room()])
+	check("by folding the done steps into one row", panel.folded == 12 and panel.step_states()[0] == panel.STEP_DONE
+		and panel.step_texts()[0] == "12 done", [panel.folded, panel.step_texts().slice(0, 2)])
+	check("the count still counts every step", panel.progress_text() == "12 of 18", panel.progress_text())
+	var thirty := PackedStringArray()
+	for i in 30:
+		thirty.append("[  ] graphics card power cable number %d" % (i + 1))
+	panel.show_steps("Connect every power cable in the case", thirty)
+	await _settle(4)
+	var states: Array = panel.step_states()
+	var texts: Array = panel.step_texts()
+	check("30 steps still to do fit: the current one first, the rest as \"N more\"", not panel.overflows()
+		and states[0] == panel.STEP_CURRENT and texts[texts.size() - 1] == "%d more" % panel.cut and panel.cut > 0,
+		[panel.content_height(), texts])
+

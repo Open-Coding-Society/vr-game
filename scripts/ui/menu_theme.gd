@@ -151,6 +151,25 @@ const WORLD_LABEL_SIZE := 30
 const WORLD_LABEL_OUTLINE := 10
 const WORLD_LABEL_PIXEL := 0.00032
 const WORLD_NOTE_COLOR := Color("#FFD38A")
+## The in-mission instruction panel (scripts/ui/info_panel.gd, Phase 7): the
+## task picture's side, the act name and count size, the steps' spacing, the
+## hint's and miss's smallest text, the success numbers, and a miss's color.
+const INFO_ICON := 104
+const INFO_RADIUS := 24
+const INFO_GAP := 24
+const INFO_STEP_GAP := 2
+const INFO_ROW_PAD := 10
+const INFO_ROW_PAD_Y := 4
+const INFO_PROGRESS_WIDTH := 170
+const INFO_ACT_SIZE := SIZE_SMALL
+const INFO_NOTE_SIZE := SIZE_SMALL
+const INFO_NOTE_MIN := 24
+const INFO_STAT_SIZE := SIZE_HEADING
+const INFO_MARK := 30
+## How long a miss takes to fade out once its time is up (seconds).
+const INFO_FADE := 0.4
+const MISS := Color("#FF8A80")
+const MISS_SOFT := Color(1.0, 0.541, 0.502, 0.16)
 
 # ---------------------------------------------------------------- motion
 
