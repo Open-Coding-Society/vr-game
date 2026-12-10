@@ -16,6 +16,11 @@ extends Node3D
 ##   than the desk's back edge so it can't run into a mission's monitor.
 ## All of it is in room.tscn, so every mission and Open World get it.
 ##
+## Phase 11, Real desk: with Background on "Real desk" in the headset and the
+## desk lined up (scripts/desk_anchor.gd), the player's origin is moved so the
+## virtual desk sits on the real one, and the virtual desk itself hides: the
+## parts, panels and tools are on the player's own desk.
+##
 ## Two ways in, picked once at start: in a Quest headset (OpenXR is running)
 ## the player stands at the XROrigin3D and grabs with the controllers
 ## (VRGrabber); on a laptop the fixed Camera3D and the mouse (MouseGrabber) are
@@ -25,6 +30,7 @@ const MouseGrabber := preload("res://scripts/input/mouse_grabber.gd")
 const VRGrabber := preload("res://scripts/input/vr_grabber.gd")
 const BackButton := preload("res://scripts/ui/back_button.gd")
 const Passthrough := preload("res://scripts/passthrough.gd")
+const DeskAnchor := preload("res://scripts/desk_anchor.gd")
 
 ## Standing eye height for the laptop camera (meters). VR rule 2; replace with
 ## the comfortable height measured in step 0.
@@ -70,9 +76,14 @@ const VIRTUAL_ROOM := ["Floor", "Ceiling", "BackWall", "LeftWall", "RightWall", 
 var grabber: Node
 ## True when the game is running in a headset.
 var in_vr := false
+## True when the game is lined up on the player's real desk (Phase 11).
+var on_real_desk := false
+## The XROrigin3D's place in the scene, before anything moves it.
+var _origin_home := Transform3D()
 
 
 func _ready() -> void:
+	_origin_home = xr_origin.transform
 	# Placed and aimed once, then never moved by the game (VR rule 6).
 	camera.position.y = EYE_HEIGHT
 	camera.look_at(focus)
@@ -104,8 +115,28 @@ func _ready() -> void:
 ## the real room through its cameras with the walls and floor hidden, and the
 ## desk and table kept. On a laptop it's always the virtual room.
 func apply_background() -> void:
-	Passthrough.use_real_room(in_vr and Passthrough.wanted(get_tree()), get_viewport(),
+	var real := Passthrough.use_real_room(in_vr and Passthrough.wanted(get_tree()), get_viewport(),
 		get_node_or_null("WorldEnvironment") as WorldEnvironment, virtual_room())
+	apply_desk_anchor(real)
+
+
+## Real desk (Phase 11): when the real room shows (`real`) and the desk has
+## been lined up, the player's origin moves so the virtual desk's front edge
+## is on the real desk's, and the virtual desk hides. Otherwise the origin is
+## where Comfort and Desk height put it, and the desk shows. It's a single
+## change to the player's place (once, as a level loads), not camera motion.
+func apply_desk_anchor(real: bool) -> void:
+	var saves := get_node_or_null("/root/SaveService")
+	var corners: Array = DeskAnchor.corners(saves.setting(DeskAnchor.SETTING)) if saves else []
+	on_real_desk = real and corners.size() == 2
+	var desk := get_node_or_null("Desk") as Node3D
+	if desk:
+		desk.visible = not on_real_desk
+	if on_real_desk:
+		xr_origin.transform = DeskAnchor.origin_for(corners[0], corners[1])
+	else:
+		xr_origin.transform = _origin_home
+		apply_comfort()
 
 
 ## The virtual room's walls, floor, ceiling and furniture (VIRTUAL_ROOM),
@@ -179,7 +210,9 @@ func apply_comfort() -> void:
 		desk.position.y = floor_y
 		if "height" in desk:
 			desk.height = h
-	xr_origin.position.y = floor_y + (SEATED_LOWER if comfort == "seated" else 0.0)
+	# On the real desk the desk anchor places the player instead.
+	if not on_real_desk:
+		xr_origin.position.y = floor_y + (SEATED_LOWER if comfort == "seated" else 0.0)
 
 
 ## The Desk height setting in meters: the worktop above the player's real

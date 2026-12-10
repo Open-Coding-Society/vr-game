@@ -1,7 +1,9 @@
 extends RefCounted
 ## See-through background (passthrough): in a Quest headset the cameras show
 ## the player's real room, and the game draws only its panels, desk and parts
-## over it. Settings > Background picks "real" (the default) or "virtual".
+## over it. Settings > Play on picks "real" (Real desk, the default) or
+## "virtual" (Virtual room). Phase 11 lines the game up on the player's own
+## desk in the real room (scripts/desk_anchor.gd, room.gd).
 ##
 ## The menu (menu.gd) and the mission room (room.gd) both call use_real_room().
 ## It only turns passthrough on when the headset can blend (OpenXR alpha
