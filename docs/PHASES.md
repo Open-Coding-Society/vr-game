@@ -18,8 +18,8 @@ The team builds the game **one person at a time**, in this order (the build orde
 | 9 | Kashyap | Free Play progress kept apart from Story Mode, the menu images, and Build your own PC budget challenges (#41) | Done; merged into `main` (#76) |
 | 10 | Aryan | A better environment, desk and room (#42) | Done; merged into `main` (#77) |
 | 11 | Kashyap | Play on your real desk (passthrough) or in the virtual room (#43) | Done; merged into `main` (#78) |
-| **12** | **Aryan** | **Detailed 3D models that come apart (#17)** | **This branch (`phase-12-detailed-models`)** |
-| 13 | See #18 | Menu images from renders of the 3D models (#18) | Waiting |
+| 12 | Aryan | Detailed 3D models that come apart (#17) | Done; merged into `main` (#79) |
+| **13** | **Jake** | **Menu images from renders of the 3D models (#18)** | **This branch (`phase-13-menu-images`)** |
 | 14 | Chetan + one more Claude | Bug fixes across the game (#16) | Waiting |
 | 15 | Aryan + team | Test the whole game in VR (#19) | Waiting |
 | 16 | Team | Save course progress through the Flask backend, and real login (#20) | Waiting |
@@ -191,6 +191,20 @@ How the panel works for a mission script:
 Where Phase 7 differs from its plan:
 - **Long checklists fold rather than scroll:** the panel isn't something you point at, so a scroll bar would have nothing to drag it.
 - **The Cloud tasks' pictures** (`task_cloud_*`) aren't in `ui/images/` yet, so their title row shows the placeholder picture. Linking the menu images is Phase 9.
+
+## Phase 13 steps
+
+Issue #18. Jake's phase, finished by Aryan's OCS VR chat with Jake co-authored. Most of it landed earlier:
+- **The 34 menu images** (the cover, modes, chapters and every task, rendered from the OCS models) went in with Phase 9 (#76).
+- **Open World's 45 tile pictures** came from the models' renders in Phase 8 (#69).
+
+What was left: the three Build Challenges (Phase 9) shared Build your own PC's picture.
+
+| # | Step | Checked by |
+|---|---|---|
+| 1 | **`tools/make_task_images.gd`** renders a task picture from the OCS models in the finished art's look: the parts in a 3/4 view on the menus' cream tile, softly lit, with one bronze accent (here a price tag) and no text. It's framed automatically and rendered at twice the size, then scaled down for clean edges. | |
+| 2 | **The Build Challenges' pictures:** a graphics card and a CPU for "60 fps for $800", a high-end CPU and memory for "a video editing PC for $1,500", and the starter power supply, drive and CPU for "a working PC for $400". Each has a price tag. `data/modules.json` points each challenge at its own. | `run_menu_tests.gd`: no two tasks share a picture, every task picture is 460 × 300, no page shows a placeholder |
+| 3 | **`docs/IMAGES_NEEDED.md`** lists them, and says how to add a new task's picture | |
 
 ## Phase 12 steps
 
