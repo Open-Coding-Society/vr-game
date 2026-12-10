@@ -16,8 +16,8 @@ The team builds the game **one person at a time**, in this order (the build orde
 | 7 | Aaditya | The Cloud game mode and a better instruction panel (#39) | Done; merged into `main` (#61, #75) |
 | 8 | Aryan | Open World menus organized, and everything connects (#40) | Done; merged into `main` (#65 to #69) |
 | 9 | Kashyap | Free Play progress kept apart from Story Mode, the menu images, and Build your own PC budget challenges (#41) | Done; merged into `main` (#76) |
-| **10** | **Aryan** | **A better environment, desk and room (#42)** | **This branch (`phase-10-room`)** |
-| 11 | Team | Play on your real desk (passthrough) or in the virtual room (#43) | Waiting |
+| 10 | Aryan | A better environment, desk and room (#42) | Done; merged into `main` (#77) |
+| **11** | **Kashyap** | **Play on your real desk (passthrough) or in the virtual room (#43)** | **This branch (`phase-11-real-desk`)** |
 | 12 | Aryan | Detailed 3D models that come apart (#17) | Waiting |
 | 13 | See #18 | Menu images from renders of the 3D models (#18) | Waiting |
 | 14 | Chetan + one more Claude | Bug fixes across the game (#16) | Waiting |
@@ -191,6 +191,23 @@ How the panel works for a mission script:
 Where Phase 7 differs from its plan:
 - **Long checklists fold rather than scroll:** the panel isn't something you point at, so a scroll bar would have nothing to drag it.
 - **The Cloud tasks' pictures** (`task_cloud_*`) aren't in `ui/images/` yet, so their title row shows the placeholder picture. Linking the menu images is Phase 9.
+
+## Phase 11 steps
+
+From issue #43, whose scope Aryan confirmed on Dec 10. Kashyap's phase, built by Aryan's OCS VR chat with Kashyap co-authored. The see-through background (#55) already had the passthrough and a headset-only Background setting; this phase extends that setting rather than adding a second one.
+
+| # | Step | Checked by |
+|---|---|---|
+| 1 | **The play mode:** Settings' Background row is now **Play on: Real desk / Virtual room** (the same `background` setting, saved through `SaveService`). Like every headset setting, it's greyed out with "Headset only" on the laptop, which always plays in the virtual room. | `run_menu_tests.gd`: the options' names; greyed on a laptop |
+| 2 | **Passthrough:** Real desk shows the real room through the Quest's cameras (OpenXR alpha blend, #55). The virtual walls, floor, ceiling and furniture hide (`Room.VIRTUAL_ROOM`, Phase 10), and once the desk is lined up, so does the virtual desk. | `run_menu_tests.gd` (the scene side); the passthrough itself by hand on the Quest (#45) |
+| 3 | **Line up the real desk:** Settings > **Line up my desk** (headset only) opens a page: touch the desk's front left corner with a controller and pull the trigger, then the front right one. `scripts/desk_anchor.gd` checks the pair and turns away a double press, a desk that isn't level, or corners off the floor, saying why. It saves the corners in tracking space as the `desk_anchor` setting, and warns when a desk is narrower than the 1.2 m work area. | `run_menu_tests.gd`: the page, a trigger pull taking the controller's place, a bad pair turned away, the saved corners, the trigger ignored off the page |
+| 4 | **Every task on the real desk:** in Real desk mode with a lined-up desk, `room.gd` sets the player's origin to `DeskAnchor.origin_for()`, which turns and moves it so the virtual desk's front edge lies on the real desk's (centred) and the worktop is at the real desktop's height. No mission node moves, so every mission and Open World play on the real desk. | The math (corners land on the virtual desk's, a narrow desk is centred); a mission's slot on the real desktop; five kinds of scene (Act 1, Build your own PC, Build a Network, the Cloud, Open World) |
+| 5 | **The VR test:** #45 lists the headset checks for Phases 9 to 11 | #45 |
+
+Where Phase 11 differs from its draft plan:
+- **One setting, not two:** Aryan's #55 Background setting became "Play on", so there's no second toggle (Main managment, Dec 10).
+- **The player moves, not the tasks:** lining up moves the XROrigin once as a scene loads, so missions don't change. This isn't camera motion during play (VR rule 6).
+- **Quest scene understanding** (a desk already marked in the Quest's room setup) is left for later, as the plan said.
 
 ## Phase 10 steps
 
