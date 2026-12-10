@@ -12,9 +12,9 @@ The team builds the game **one person at a time**, in this order (the build orde
 | 3 | Kashyap | One more mode: "Build a Network", played as Story IRL Act 4 "Small rigs" and listed in Free Play | Done; merged into `main` |
 | ~~4~~ | ~~Ryden~~ | Dropped by Aryan, Nov 24 | Removed |
 | 5 | Aaditya | Finish the game: Back to menu, tools, Act 2's two tasks, the multimeter, Open World v1, Act 4's two extras, Settings, a consistency pass and a full playthrough | Done; merged into `main` |
-| **6** | **Aaditya, then Kashyap** | **Menus that look like a shipped Quest app (#48): steps 1–6 by Aaditya, steps 7–11 by Kashyap** | **This branch (`phase-6-menus`)** |
-| 7 | Aaditya | The Cloud game mode and a better instruction panel (#39) | Next |
-| 8 | Aryan | Open World menus organized, and everything connects (#40) | Waiting |
+| 6 | Aaditya, then Kashyap | Menus that look like a shipped Quest app (#48): steps 1–6 by Aaditya, steps 7–11 by Kashyap | Done; merged into `main` |
+| **7** | **Aaditya** | **The Cloud game mode and a better instruction panel (#39)** | **Part 1 merged (#61); the panel is on this branch (`phase-7-cloud`)** |
+| 8 | Aryan | Open World menus organized, and everything connects (#40) | Done; merged into `main` (#65 to #69) |
 | 9 | Kashyap | Free Play progress kept apart from Story Mode, and Build your own PC budget challenges (#41) | Waiting for Phase 8 |
 | 10 | Aryan | A better environment, desk and room (#42) | Waiting |
 | 11 | Team | Play on your real desk (passthrough) or in the virtual room (#43) | Waiting |
@@ -165,6 +165,32 @@ Aryan asked for the headset to show the real room behind the game, as the Qikr h
 - **Laptop and unsupported headsets:** a laptop always keeps the virtual room, and so does a headset that can't blend.
 - **Setup:** `openxr/extensions/meta/passthrough` is on in `project.godot`, and `meta_xr_features/passthrough=2` is set in the Quest export preset.
 - **Tests:** `tests/run_menu_tests.gd` checks each room's list of virtual-room nodes, that a laptop or a headset that can't blend keeps the virtual room through the real `apply_background()`, and the scene side (clear background, walls hidden, desk kept, light unchanged, and all of it coming back). It hasn't been tried on a Quest yet: check the panels' glass over the real room, and that the table lines up with the real floor.
+
+## Phase 7 steps
+
+From `OCSVR_Phase7_Plan.md` in the team Drive and issue #39. Aaditya's phase. Part 1 (#61) brought Cloud mode, the adjustable desk and the OCS models into the game. Part 2 is the instruction panel. Screenshots of the panel are in `docs/info_panel/` (`tools/screenshot_info_panel.gd` makes them).
+
+| # | Step | Checked by |
+|---|---|---|
+| 1 | **Cloud mode** (#61): the Cloud space (`scenes/cloud/cloud_world.tscn`) and 5 tasks in 2 chapters. The Internet: Follow a packet, Addresses and DNS, Routing. Parallel Computing: Rebuild the route, Split the job. They're in Story Mode's Cloud chapter and Free Play's Cloud tab, each with Back to menu. | `run_cloud_tests.gd`, `tools/e2e_menu_flow.gd` |
+| 2 | **The adjustable desk** (#61, `To_Aaditya_24`): the team's ESD desk, and a headset-only **Desk height** setting (80 to 110 cm). The worktop stays at `Room.TABLE_TOP`; the floor, the desk's legs and the player move. | `run_menu_tests.gd` |
+| 3 | **The OCS models in the missions** (#61, `tools/apply_ocs_models.gd`), each fitted into the space the old look took, and `tools/check_overlaps.gd` to find models that run into each other | `run_tests.gd`, `run_mode_tests.gd` |
+| 4 | **The title row:** the task's picture (its menu image) and its act's name over the title, with the steps' count ("2 of 4") and a bar on the right. A long title is still drawn smaller to fit. | `run_mode_tests.gd`: the act, the picture, the title's room |
+| 5 | **Real steps:** the checklist is drawn as steps. A done step has a green tick, the step you're on is highlighted, and the rest are dimmed, with "after: ..." in a smaller line under a step that waits on others. The marks are drawn, not font characters, so they look the same on the Quest. | Steps' states, names and notes; the count; plain text stays plain |
+| 6 | **The hint box:** the current step's hint is in a quiet box right under that step, not mixed into the list | `run_mode_tests.gd` with Unbox the PC |
+| 7 | **Misses fade:** a wrong part, a step done too early, a missing tool or the wrist strap shows as a miss with its icon under the steps for 4 seconds, then fades. The steps stay up, and the hint box steps aside while the miss is up (the miss already says the hint). | The miss and its icon, the steps and hint while it's up, the fade, a right part isn't a miss |
+| 8 | **The success screen** in Phase 5's order: the title, the score, time and mistakes as three numbers, what the mission taught, any bonus, where next, and the saving status. The words are in `data/modules.json` (`stat_score`, `stat_time`, `stat_mistakes`). | The numbers, the order, no steps or count |
+| 9 | **Long checklists fit:** the steps are drawn smaller to fit, down to 26 px (about 1.3 cm on a mission panel, readable at arm's length). If that's still too tall, the done steps fold into one "N done" row, and then the last steps into "N more". The current step always stays. | 10, 18 and 30 steps fit the panel, measured after the layout |
+
+How the panel works for a mission script:
+- **Same calls as before:** every mission still goes through `mission.gd`'s `_show_checklist()`, so no mission scene or registry entry changed. `_show_checklist(text, true)` marks the text as a miss.
+- **New optional calls** on `InfoPanel`: `set_header(act, image)`, `show_steps(title, lines, note, is_miss, hint)` and `show_result(title, lines, stats)`. A panel that only calls `show_text()` (the monitors, the job board's time panel) looks as before.
+- **Same plain text:** `panel.text()` and `panel.lines` read as before (`[x] CPU socket`), so logs and the older checks read a panel the same way.
+- **The look is all in `menu_theme.gd`** (`INFO_*`, `MISS`, `MISS_SOFT`). `run_menu_tests.gd`'s theme scan now covers `info_panel.gd` too.
+
+Where Phase 7 differs from its plan:
+- **Long checklists fold rather than scroll:** the panel isn't something you point at, so a scroll bar would have nothing to drag it.
+- **The Cloud tasks' pictures** (`task_cloud_*`) aren't in `ui/images/` yet, so their title row shows the placeholder picture. Linking the menu images is Phase 9.
 
 ## Phase 8 steps
 

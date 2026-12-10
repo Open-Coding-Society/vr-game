@@ -102,3 +102,21 @@ Story Mode's roadmap is one winding path down the page, act by act (`scripts/ui/
 | | |
 |---|---|
 | ![Story: IRL path](story_path/roadmap_irl.png) | ![Story: Cloud path](story_path/roadmap_cloud.png) |
+
+## Instruction panel (Phase 7)
+
+The panel in every mission (`scripts/ui/info_panel.gd`) is in the same glass look as the menus, and its sizes and colors are `INFO_*` constants in `menu_theme.gd`.
+
+- **Title row:** the task's picture (104 px), the act's name in small muted text over the title, and the steps' count with a thin bar on the right.
+- **Steps:** a green circle with a tick for a done step, an accent ring with a dot on a soft accent band for the step you're on, and a faint ring for the rest. Done and waiting steps are muted, and the current step is full white.
+- **Hint:** a quiet box (`SURFACE`) right under the current step, in muted text a little smaller than the steps.
+- **Miss:** a soft red band (`MISS_SOFT`) with a red cross icon (`MISS`) under the steps. It fades out after 4 seconds (0.4 s, or at once with Reduce motion).
+- **Success:** the rim and title turn `DONE` green, and the score, time and mistakes are three soft green tiles (`DONE_SOFT`).
+- **Fitting:** the steps shrink from the panel's `body_size` down to 26 px, then fold.
+
+| | |
+|---|---|
+| ![Steps and the hint](info_panel/steps_and_hint.png) | ![A miss](info_panel/miss.png) |
+| ![The success screen](info_panel/success.png) | ![A long checklist](info_panel/long_checklist.png) |
+
+![The panel in the room](info_panel/in_the_room.png)
