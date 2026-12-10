@@ -2690,7 +2690,7 @@
           "description": "Build a PC for $800 or less that runs the game at 60 fps or more.",
           "topic": "Budget",
           "difficulty": "Advanced",
-          "image": "task_build_your_own",
+          "image": "task_build_challenges_gaming_800",
           "scene": "res://scenes/build_pc/challenge_gaming_800.tscn",
           "intro": [
             "Build a PC for $800 or less that runs the game at 60 fps or more.",
@@ -2719,7 +2719,7 @@
           "description": "Build a PC for $1,500 or less that exports the video in 50 seconds or less.",
           "topic": "Budget",
           "difficulty": "Advanced",
-          "image": "task_build_your_own",
+          "image": "task_build_challenges_editing_1500",
           "scene": "res://scenes/build_pc/challenge_editing_1500.tscn",
           "intro": [
             "Build a PC for $1,500 or less that exports the video in 50 seconds or less.",
@@ -2748,7 +2748,7 @@
           "description": "Build a PC that works for $400 or less.",
           "topic": "Budget",
           "difficulty": "Intermediate",
-          "image": "task_build_your_own",
+          "image": "task_build_challenges_cheapest",
           "scene": "res://scenes/build_pc/challenge_cheapest.tscn",
           "intro": [
             "Build a PC that works for $400 or less.",
