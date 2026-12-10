@@ -10,8 +10,15 @@ extends "res://scripts/missions/mission.gd"
 ## part that snaps onto the board shows its OCS model at the board's own scale
 ## and turn, standing exactly on the slot, and goes back to its shelf look
 ## when it goes home.
+##
+## Phase 9: once the PC starts, the monitor shows what it can do, worked out
+## from the parts (scripts/parts/build_stats.gd): fps, export time, boot time,
+## temperatures and power draw. A mission with a "challenge" (Build
+## Challenges) shows each part's price on its shelf tag and scores the build
+## against the budget and target: meeting both earns the challenge's bonus.
 
 const Compatibility := preload("res://scripts/parts/compatibility.gd")
+const BuildStats := preload("res://scripts/parts/build_stats.gd")
 
 ## The slots that sit on the board, and the board model's empty each goes to
 ## (the first that the board has).
@@ -50,6 +57,8 @@ var _board_scale := 1.0
 
 ## The build that started the PC, kept for the results card.
 var _booted: Array = []
+## How the build did on the mission's challenge (BuildStats.judge), or {}.
+var challenge_result := {}
 
 
 func _ready() -> void:
@@ -70,6 +79,31 @@ func _ready() -> void:
 		part.installed.connect(_seat_on_board)
 		part.removed.connect(_back_to_shelf_look)
 		part.dropped.connect(_aim_storage)
+	var screen := _monitor_screen()
+	if screen:
+		screen.boot_finished.connect(show_stats)
+	if config.has("challenge"):
+		_price_tags()
+
+
+## The stats' text size on the monitor, so all five lines fit its screen.
+const STATS_SIZE := 30
+
+
+## Once the PC is on: the monitor shows what this build can do.
+func show_stats() -> void:
+	var screen := _monitor_screen()
+	if screen and not _booted.is_empty():
+		screen.body_size = STATS_SIZE
+		screen.show_desktop("Desktop ready", BuildStats.monitor_lines(_booted))
+
+
+## A challenge needs prices: each shelf part's tag says its price too.
+func _price_tags() -> void:
+	for part in parts:
+		var tag := part.get_node_or_null("Name") as Label3D
+		if tag and part.spec.has("price"):
+			tag.text = "%s · $%d" % [part.spec.name, int(part.spec.price)]
 
 
 ## Moves the on-board slots onto `board`'s model: each slot's SnapPoint on
@@ -184,7 +218,11 @@ func build_specs() -> Array:
 func _on_snapped(zone: SnapZone, part: GrabbablePart) -> void:
 	if manager.state == manager.State.ACTIVE and zone.compat == &"power":
 		_booted = build_specs()
-		if Compatibility.is_balanced(_booted):
+		if config.has("challenge"):
+			challenge_result = BuildStats.judge(_booted, config.challenge)
+			if challenge_result.passed:
+				manager.add_bonus(int(config.challenge.get("bonus", 0)))
+		elif Compatibility.is_balanced(_booted):
 			manager.add_bonus(config.scoring.balanced_bonus)
 	super._on_snapped(zone, part)
 
@@ -202,6 +240,11 @@ func _on_rejected(zone: SnapZone, part: GrabbablePart) -> void:
 ## The results card lists the build, and says when it earned the bonus.
 func _result_extras() -> PackedStringArray:
 	var out := PackedStringArray(["Your build: " + Compatibility.summary(_booted)])
+	if not challenge_result.is_empty():
+		out.append_array(BuildStats.judge_lines(challenge_result))
+		if challenge_result.passed and manager.bonus > 0:
+			out.append(say("bonus", {"why": "Challenge met", "points": manager.bonus}))
+		return out
 	if manager.bonus > 0:
 		out.append(say("bonus", {"why": "Balanced build", "points": manager.bonus}))
 	elif config.scoring.balanced_bonus > 0:

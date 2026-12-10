@@ -13,6 +13,7 @@ extends RefCounted
 const Compatibility := preload("res://scripts/parts/compatibility.gd")
 const PartsCatalog := preload("res://scripts/parts/parts_catalog.gd")
 const Tool := preload("res://scripts/tools/tool.gd")
+const BuildStats := preload("res://scripts/parts/build_stats.gd")
 
 const DEFAULT_PATH := "res://data/modules.json"
 ## Free Play's two lists. A module says which one its missions go in.
@@ -138,6 +139,35 @@ func missions_in(category: String) -> Array:
 	return out
 
 
+## Each mission's own data as read (full id -> its JSON), for "like".
+var _raw := {}
+
+
+## Phase 9: a mission with "like": "<module.mission>" starts from that mission's
+## data (an earlier one in the file), and its own fields replace those. So a
+## Build your own PC challenge only says what's different (title, scene,
+## intro, scoring, challenge), not the whole build again.
+func _with_like(module_id: String, m):
+	if typeof(m) != TYPE_DICTIONARY:
+		return m
+	if _is_id(m.get("id")):
+		_raw["%s.%s" % [module_id, m.id]] = m
+	if not m.has("like"):
+		return m
+	var base = _raw.get(str(m.like))
+	if typeof(base) != TYPE_DICTIONARY:
+		errors.append("%s.%s.like: %s isn't a mission earlier in the file" % [module_id, m.get("id", "?"), m.like])
+		return m
+	var out: Dictionary = base.duplicate(true)
+	out.erase("like")
+	for key in m:
+		if key != "like":
+			out[key] = m[key]
+	if _is_id(m.get("id")):
+		_raw["%s.%s" % [module_id, m.id]] = out
+	return out
+
+
 func _read_module(module) -> void:
 	if typeof(module) != TYPE_DICTIONARY or not _is_id(module.get("id")):
 		errors.append("modules: each module needs an id in lower_snake_case")
@@ -157,6 +187,7 @@ func _read_module(module) -> void:
 		errors.append("%s.missions: must be a non-empty list" % module_id)
 		return
 	for m in mission_list:
+		m = _with_like(module_id, m)
 		var full_id := _read_mission(module_id, entry.title, m, category)
 		if full_id != "":
 			entry.mission_ids.append(full_id)
@@ -220,6 +251,7 @@ func _read_mission(module_id: String, module_title: String, m, category := "comp
 		if typeof(parts_in) != TYPE_DICTIONARY or not parts_in.values().any(
 				func(part) -> bool: return typeof(part) == TYPE_DICTIONARY and part.get("sensitive", false) == true):
 			errors.append('%s.needs_strap: no part is "sensitive", so the strap would never matter' % full_id)
+	_read_challenge(full_id, m)
 	if m.has("strap_hint") and (typeof(m.strap_hint) != TYPE_STRING or m.strap_hint == ""):
 		errors.append("%s.strap_hint: must be text" % full_id)
 	if m.has("stream") and (typeof(m.stream) != TYPE_DICTIONARY or typeof(m.stream.get("from")) != TYPE_STRING
@@ -244,6 +276,29 @@ func _read_mission(module_id: String, module_title: String, m, category := "comp
 		"balanced_bonus": int(scoring.get("balanced_bonus", 0))}
 	missions[full_id] = copy
 	return full_id
+
+
+## Optional mission field "challenge" (Phase 9, Build your own PC): a budget in
+## dollars, and optionally a measure from build_stats.gd's MEASURES ("fps",
+## "export_s") with its target, plus the bonus points for meeting both.
+func _read_challenge(full_id: String, m: Dictionary) -> void:
+	if not m.has("challenge"):
+		return
+	var c = m.challenge
+	if typeof(c) != TYPE_DICTIONARY:
+		errors.append("%s.challenge: must be {budget, measure, target, bonus}" % full_id)
+		return
+	if not _is_whole(c.get("budget"), 1, 100000):
+		errors.append("%s.challenge.budget: must be a whole number of dollars from 1 to 100000" % full_id)
+	if not _is_whole(c.get("bonus", 0), 0, 1000):
+		errors.append("%s.challenge.bonus: must be a whole number from 0 to 1000" % full_id)
+	if c.has("measure"):
+		if not c.measure in BuildStats.MEASURES:
+			errors.append("%s.challenge.measure: must be one of %s" % [full_id, ", ".join(BuildStats.MEASURES.keys())])
+		if not _is_whole(c.get("target"), 1, 100000):
+			errors.append("%s.challenge.target: must be a whole number" % full_id)
+	if not m.get("catalog_parts", false):
+		errors.append("%s.challenge: needs catalog_parts, since the parts' prices are in the catalog" % full_id)
 
 
 ## Optional mission fields: on_complete ("boot") and, with it, boot_lines (the

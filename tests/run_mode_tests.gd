@@ -79,7 +79,9 @@ func _tests() -> Array:
 		_test_mistyped_variant_is_a_mission_problem, _test_monitor_text_is_in_the_registry,
 		_test_build_near_misses_on_the_board, _test_build_parts_land_on_the_board_model,
 		_test_panel_draws_real_steps, _test_panel_title_row, _test_panel_hint_box, _test_panel_miss_fades,
-		_test_panel_success_screen, _test_panel_long_checklists_fit]
+		_test_panel_success_screen, _test_panel_long_checklists_fit,
+		_test_parts_have_prices_and_numbers, _test_build_stats_come_from_the_parts, _test_challenges_judge_builds,
+		_test_registry_reads_challenges, _test_monitor_shows_the_stats, _test_challenge_mission_plays]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -430,6 +432,9 @@ func _bad_power_on(mutate: Callable) -> PackedStringArray:
 ## The registry's errors after `mutate` has changed the Build your own PC mission.
 func _bad_build(mutate: Callable) -> PackedStringArray:
 	var data = JSON.parse_string(FileAccess.get_file_as_string("res://data/modules.json"))
+	# The Build Challenges are "like" Build your own PC, so they'd repeat its
+	# mistake; leave them out so each mistake is reported once.
+	data.modules = data.modules.filter(func(module) -> bool: return module.id != "build_challenges")
 	for module in data.modules:
 		for m in module.missions:
 			if m.id == "build_your_own":
@@ -1108,7 +1113,7 @@ func _test_build_matching_tiers_boot() -> void:
 				and BUILD_ORDER.all(func(kind) -> bool: return _build_part(mission, kind, tier).is_installed), mission.panel.text())
 		await _press_power(mission)
 		check("%s tier: pressing power boots the PC and finishes the mission" % tier,
-			manager.state == manager.State.SUCCESS and screen.text() == "Desktop ready\n" and "It boots!" in mission.panel.text(),
+			manager.state == manager.State.SUCCESS and screen.title == "Desktop ready" and "It boots!" in mission.panel.text(),
 			"%s | %s" % [screen.text(), mission.panel.text()])
 
 
@@ -1147,7 +1152,7 @@ func _test_build_power_rules() -> void:
 			and manager.mistakes == 1)
 	await _press_power(mission)
 	check("with the right supply it boots, one mistake down",
-		manager.state == manager.State.SUCCESS and screen.text() == "Desktop ready\n" and manager.mistakes == 1, screen.text())
+		manager.state == manager.State.SUCCESS and screen.title == "Desktop ready" and manager.mistakes == 1, screen.text())
 	mission = await _build_mission()
 	await _fit_all(mission, "mid", {"cpu": "high", "psu": "starter"})
 	await _press_power(mission)
@@ -1189,7 +1194,7 @@ func _test_build_monitor_says_why() -> void:
 			and "The RTX 5090 needs a 12V-2x6 cable" in mission.panel.text(), screen.text())
 	await _fit(mission, "psu", "high")
 	await _press_power(mission)
-	check("once it starts, the desktop replaces the message", manager.state == manager.State.SUCCESS and screen.text() == "Desktop ready\n", screen.text())
+	check("once it starts, the desktop replaces the message", manager.state == manager.State.SUCCESS and screen.title == "Desktop ready", screen.text())
 
 
 func _test_build_balanced_bonus() -> void:
@@ -1581,4 +1586,120 @@ func _test_panel_long_checklists_fit() -> void:
 	check("30 steps still to do fit: the current one first, the rest as \"N more\"", not panel.overflows()
 		and states[0] == panel.STEP_CURRENT and texts[texts.size() - 1] == "%d more" % panel.cut and panel.cut > 0,
 		[panel.content_height(), texts])
+
+
+# --- Phase 9: Build your own PC challenges and the monitor's stats -------------
+
+const BuildStats := preload("res://scripts/parts/build_stats.gd")
+const PERF_FIELDS := {"cpu": "cpu_score", "gpu": "gpu_score", "ram": "gb", "storage": "read_mbs"}
+
+
+func _build_of(ids: Array) -> Array:
+	return ids.map(func(id: String) -> Dictionary: return _spec(id))
+
+
+func _test_parts_have_prices_and_numbers() -> void:
+	var missing := []
+	for id in PartsCatalog.shared().parts:
+		var part: Dictionary = PartsCatalog.shared().spec(id)
+		if int(part.get("price", 0)) <= 0:
+			missing.append(id + ".price")
+		if PERF_FIELDS.has(part.type) and int(part.get(PERF_FIELDS[part.type], 0)) <= 0:
+			missing.append("%s.%s" % [id, PERF_FIELDS[part.type]])
+	check("every part has a price and its performance number", missing.is_empty(), missing)
+	check("a higher tier costs more", ["cpu", "board", "ram", "gpu", "storage", "psu"].all(func(kind: String) -> bool:
+		return _spec(kind + "_starter").price < _spec(kind + "_mid").price and _spec(kind + "_mid").price < _spec(kind + "_high").price))
+
+
+func _test_build_stats_come_from_the_parts() -> void:
+	var starter := _tier_build("starter")
+	check("a build's price adds up its parts", BuildStats.price(starter) == 350, BuildStats.price(starter))
+	check("the starter build runs the game at 56 fps, held back by its graphics card",
+		BuildStats.fps(starter) == 56 and BuildStats.bottleneck(starter) == "gpu", [BuildStats.fps(starter), BuildStats.bottleneck(starter)])
+	var better_card := _build_of(["board_starter", "cpu_starter", "ram_starter", "storage_starter", "gpu_mid", "psu_starter"])
+	check("a better graphics card on the old CPU only reaches 60 fps: now the CPU holds it back",
+		BuildStats.fps(better_card) == 60 and BuildStats.bottleneck(better_card) == "cpu", [BuildStats.fps(better_card), BuildStats.bottleneck(better_card)])
+	check("a high-end build is fastest", BuildStats.fps(_tier_build("high")) == 160, BuildStats.fps(_tier_build("high")))
+	check("a video export is mostly the CPU's work, and 8 GB of memory slows it",
+		BuildStats.export_s(starter) == 189 and BuildStats.export_s(_tier_build("mid")) == 60, [BuildStats.export_s(starter), BuildStats.export_s(_tier_build("mid"))])
+	check("an NVMe drive boots faster than a SATA one", BuildStats.boot_s(_tier_build("mid")) == 5 and BuildStats.boot_s(starter) == 15,
+		[BuildStats.boot_s(_tier_build("mid")), BuildStats.boot_s(starter)])
+	check("power draw is the CPU, the graphics card and the rest", BuildStats.power_draw(_tier_build("high")) == 845, BuildStats.power_draw(_tier_build("high")))
+	check("a part that draws more runs hotter", BuildStats.gpu_temp(_tier_build("high")) == 80 and BuildStats.gpu_temp(_tier_build("high")) > BuildStats.gpu_temp(starter))
+
+
+func _test_challenges_judge_builds() -> void:
+	var gaming := {"budget": 800, "measure": "fps", "target": 60}
+	var cheap_card := _build_of(["board_starter", "cpu_starter", "ram_starter", "storage_starter", "gpu_mid", "psu_starter"])
+	var r := BuildStats.judge(cheap_card, gaming)
+	check("60 fps for $800: the starter build with a mid graphics card passes ($600, 60 fps)",
+		r.passed and r.spent == 600 and r.value == 60, r)
+	r = BuildStats.judge(_tier_build("starter"), gaming)
+	check("the plain starter build is in budget but misses the fps", not r.passed and r.in_budget and not r.target_met, r)
+	r = BuildStats.judge(_tier_build("mid"), gaming)
+	check("the mid build makes the fps but is over budget", not r.passed and not r.in_budget and r.target_met, r)
+	var editing := {"budget": 1500, "measure": "export_s", "target": 50}
+	r = BuildStats.judge(_build_of(["board_mid", "cpu_high", "ram_mid", "storage_starter", "gpu_mid", "psu_mid"]), editing)
+	check("editing for $1,500: a high-end CPU on a mid build exports in 46 s for $1,450", r.passed and r.value == 46 and r.spent == 1450, r)
+	r = BuildStats.judge(_tier_build("mid"), editing)
+	check("a time target is met by being at most the target: 60 s misses 50 s", not r.target_met, r)
+	r = BuildStats.judge(_tier_build("starter"), {"budget": 400})
+	check("a budget-only challenge passes on the price alone", r.passed and r.spent == 350, r)
+	var lines: PackedStringArray = BuildStats.judge_lines(BuildStats.judge(cheap_card, gaming))
+	check("its lines say the money, the target and the verdict",
+		lines[0] == "Spent $600 of $800: in budget" and lines[1] == "Game fps: 60 fps (target at least 60 fps): met" and lines[2] == "Challenge passed!", lines)
+
+
+func _test_registry_reads_challenges() -> void:
+	var registry = ModuleRegistry.load_from()
+	check("the registry loads the challenges cleanly", registry.errors.is_empty(), "; ".join(registry.errors))
+	var gaming: Dictionary = registry.mission("build_challenges.gaming_800")
+	check("a challenge starts from Build your own PC's data", gaming.get("catalog_parts") == true
+		and gaming.get("slots", {}).size() == registry.mission("build_computer.build_your_own").slots.size()
+		and gaming.get("challenge", {}).get("budget") == 800, gaming.keys())
+	check("with its own title, scene and scoring", gaming.title == "Challenge: 60 fps for $800"
+		and gaming.scene == "res://scenes/build_pc/challenge_gaming_800.tscn" and gaming.scoring.full == 80)
+	check("the challenges are in Free Play's Computer list", ["build_challenges.gaming_800", "build_challenges.editing_1500",
+		"build_challenges.cheapest"].all(func(id) -> bool: return registry.missions_in("computer").any(func(m) -> bool: return m.full_id == id)))
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/modules.json"))
+	var challenges: Array = data.modules.filter(func(m) -> bool: return m.id == "build_challenges")[0].missions
+	var bad := ModuleRegistry.new()
+	challenges[0].challenge = {"budget": 0, "measure": "speed", "target": 60}
+	challenges[1].like = "build_computer.nope"
+	bad.read(data)
+	var said := "; ".join(bad.errors)
+	check("a bad budget, measure or like is reported", "challenge.budget" in said and "challenge.measure" in said and "like" in said, said)
+
+
+func _test_monitor_shows_the_stats() -> void:
+	var mission := await _build_mission()
+	var screen = mission.get_node("Monitor/MonitorScreen")
+	await _fit_all(mission, "mid")
+	await _press_power(mission)
+	await _settle()
+	check("once the PC starts, the monitor shows what it can do", screen.title == "Desktop ready"
+		and screen.lines == BuildStats.monitor_lines(_tier_build("mid")), screen.text())
+	check("each number with why", "Game: 96 fps, set by the graphics card" in screen.text()
+		and "Boot: 5 s from an NVMe drive" in screen.text() and "Power: 325 W of the supply's 850 W" in screen.text(), screen.text())
+	check("and it all fits the screen", not screen.overflows(), [screen.content_height(), screen.content_room()])
+
+
+func _test_challenge_mission_plays() -> void:
+	var mission := await _fresh(load("res://scenes/build_pc/challenge_gaming_800.tscn").instantiate())
+	mission.get_node("Monitor/MonitorScreen").line_seconds = 0.0
+	check("a challenge loads as its own mission", mission.problems.is_empty() and manager.mission.full_id == "build_challenges.gaming_800",
+		"; ".join(mission.problems))
+	var tag := _build_part(mission, "gpu", "mid").get_node("Name") as Label3D
+	check("each shelf part's tag shows its price", tag.text == "RTX 4060 Ti · $400", tag.text)
+	await _fit_all(mission, "starter", {"gpu": "mid"})
+	await _press_power(mission)
+	check("a build that meets the challenge earns its bonus", manager.state == manager.State.SUCCESS and manager.score == 100
+		and "Spent $600 of $800: in budget" in mission.panel.text() and "Challenge met: +20" in mission.panel.text(), mission.panel.text())
+	mission = await _fresh(load("res://scenes/build_pc/challenge_gaming_800.tscn").instantiate())
+	mission.get_node("Monitor/MonitorScreen").line_seconds = 0.0
+	await _fit_all(mission, "starter")
+	await _press_power(mission)
+	check("one that misses it still boots, with no bonus", manager.state == manager.State.SUCCESS and manager.score == 80
+		and "Challenge not passed" in mission.panel.text(), mission.panel.text())
+	check("plain Build your own PC shows no prices", _build_part(await _build_mission(), "gpu", "mid").get_node("Name").text == "RTX 4060 Ti")
 
