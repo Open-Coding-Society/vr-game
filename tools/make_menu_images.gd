@@ -2,9 +2,11 @@ extends SceneTree
 ## Makes the interim menu images in ui/images/: one Google Material Symbol
 ## (ui/icons/material/, Apache 2.0) drawn in the menu's bronze accent, centered on
 ## a flat cream tile, at each image's size from docs/IMAGES_NEEDED.md. Flat, no
-## gradients. Phase 8's Canva art replaces these files with the same names.
+## gradients. The finished art (Phase 9) replaced these files with the same
+## names, so the tool only makes images that aren't there yet: it never
+## overwrites the real art. "force" remakes every interim image anyway.
 ##
-##   godot --headless --path . --script res://tools/make_menu_images.gd
+##   godot --headless --path . --script res://tools/make_menu_images.gd [-- force]
 
 const ACCENT := "#8C6A3A"
 const BACKGROUND := Color("#F3ECDF")
@@ -46,11 +48,21 @@ const IMAGES := {
 }
 
 
+## The images to make: the ones with no file in ui/images/ yet, or all of
+## them with `force`.
+static func to_make(force := false) -> Array:
+	return IMAGES.keys().filter(func(name: String) -> bool:
+		return force or not FileAccess.file_exists("res://ui/images/%s.png" % name))
+
+
 func _initialize() -> void:
 	var out_dir := ProjectSettings.globalize_path("res://ui/images")
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	var failed := 0
-	for name in IMAGES:
+	var names := to_make("force" in OS.get_cmdline_user_args())
+	if names.is_empty():
+		print("every menu image is already there; nothing to make (\"-- force\" remakes them)")
+	for name in names:
 		var spec: Array = IMAGES[name]
 		var svg := FileAccess.get_file_as_string("res://ui/icons/material/%s.svg" % spec[0])
 		if svg == "":
