@@ -52,6 +52,8 @@ func _ready() -> void:
 		manager.return_scene = ""
 		manager.return_page = ""
 		manager.return_label = ""
+		manager.play_mode = ""
+		manager.story_chapter = ""
 		show_page(bits[0], bits[1] if bits.size() > 1 else "")
 	else:
 		show_page("home")
@@ -59,6 +61,10 @@ func _ready() -> void:
 
 ## Replaces the screen's page. `arg` is page-specific (e.g. which mode).
 func show_page(name: String, arg := "") -> void:
+	# A reset still waiting for its second press is called off by leaving.
+	if name != "settings":
+		_confirm_reset = ""
+		_settings_scroll = 0
 	for child in screen.ui_root.get_children():
 		screen.ui_root.remove_child(child)
 		child.queue_free()
@@ -100,8 +106,9 @@ func show_page(name: String, arg := "") -> void:
 
 ## Starts a mission from the menu. When it ends, the game comes back here and
 ## reopens `return_page` (e.g. "free_play:computer"); `label` names it on the
-## mission's success panel.
-func launch_task(full_id: String, return_page: String, label: String) -> void:
+## mission's success panel. `mode` ("story" with its `chapter`, or
+## "free_play") is where its result is saved (Phase 9).
+func launch_task(full_id: String, return_page: String, label: String, mode := "free_play", chapter := "") -> void:
 	var manager := _manager()
 	if manager == null:
 		return
@@ -112,6 +119,8 @@ func launch_task(full_id: String, return_page: String, label: String) -> void:
 	manager.return_scene = scene_file_path
 	manager.return_page = return_page
 	manager.return_label = label
+	manager.play_mode = mode
+	manager.story_chapter = chapter
 	manager.open_scene(mission.scene)
 
 
@@ -124,6 +133,8 @@ func open_world() -> void:
 	manager.return_scene = scene_file_path
 	manager.return_page = "modes"
 	manager.return_label = "the menu"
+	manager.play_mode = ""
+	manager.story_chapter = ""
 	manager.open_scene(OPEN_WORLD_SCENE)
 
 
@@ -228,8 +239,18 @@ const SETTINGS := [
 ## filled). Choices are saved through SaveService straight away.
 func _settings_page() -> Control:
 	var column := _page_column("Settings", "modes")
-	# Six rows: tighter than other pages so the last one stays on the panel.
 	column.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
+	# The rows scroll (Phase 9 added Progress below the settings). The
+	# "Saved" note takes the place of the pressed row's help text, so nothing
+	# moves, and the list keeps its scroll position as the page redraws.
+	var scroll := MenuTheme.scroll()
+	scroll.name = "SettingsList"
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var rows := VBoxContainer.new()
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rows.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
+	scroll.add_child(rows)
+	column.add_child(scroll)
 	var saves := get_node_or_null("/root/SaveService")
 	for s in SETTINGS:
 		# A headset-only setting can't do anything on a laptop (#44): it's
@@ -248,9 +269,7 @@ func _settings_page() -> Control:
 			chip.name = "HeadsetOnly"
 			heading.add_child(chip)
 		text.add_child(heading)
-		var help := MenuTheme.label(s.help, MenuTheme.SIZE_SMALL, MenuTheme.MUTED)
-		help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		text.add_child(help)
+		text.add_child(_help_or_saved(s.key, s.help))
 		row.add_child(text)
 		var chosen: String = saves.setting(s.key, s.default) if saves else s.default
 		for option in s.options:
@@ -259,23 +278,97 @@ func _settings_page() -> Control:
 			b.custom_minimum_size = Vector2(250 if s.options.size() <= 2 else 130, 80)
 			b.disabled = asleep
 			row.add_child(b)
-		column.add_child(row)
-	# Every press says it was saved, so no button feels dead (#44).
-	if _just_saved != "":
-		var note := MenuTheme.tag("✔ Saved: " + _just_saved, MenuTheme.DONE_SOFT, MenuTheme.DONE)
-		note.name = "SavedNote"
-		column.add_child(note)
-		_just_saved = ""
+		rows.add_child(row)
+	rows.add_child(_reset_row())
+	_just_saved = ""
+	_just_saved_key = ""
+	var keep := _settings_scroll
+	scroll.ready.connect(func() -> void:
+		await get_tree().process_frame
+		if is_instance_valid(scroll):
+			scroll.scroll_vertical = keep)
 	return column
 
 
+## A settings row's help text, or, on the row just pressed, the note saying
+## what was saved: every press says so, once (#44).
+func _help_or_saved(key: String, help_text: String) -> Control:
+	if key == _just_saved_key and _just_saved != "":
+		var note := MenuTheme.tag("✔ Saved: " + _just_saved, MenuTheme.DONE_SOFT, MenuTheme.DONE)
+		note.name = "SavedNote"
+		note.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		return note
+	var help := MenuTheme.label(help_text, MenuTheme.SIZE_SMALL, MenuTheme.MUTED)
+	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return help
+
+
+## Where the settings list was scrolled, kept while the page redraws.
+var _settings_scroll := 0
+
+
+func _remember_settings_scroll() -> void:
+	var list := screen.ui_root.find_child("SettingsList", true, false) as ScrollContainer if screen else null
+	_settings_scroll = list.scroll_vertical if list else 0
+
+
 ## What the last setting press saved ("Comfort: Seated"), shown once as the
-## page redraws; "" when nothing was just saved.
+## page redraws, on the row with this key; "" when nothing was just saved.
 var _just_saved := ""
+var _just_saved_key := ""
+
+## The reset waiting for its second press ("story" or "free_play"), or "".
+var _confirm_reset := ""
+
+## Settings' Progress row (Phase 9): reset Story progress or Free Play scores,
+## each on its own. The first press asks ("Press again to reset"), the second
+## one resets, so a stray click can't wipe anything.
+const RESETS := [["story", "Reset Story", "Story progress"], ["free_play", "Reset Free Play", "Free Play scores"]]
+
+
+func _reset_row() -> Control:
+	var row := HBoxContainer.new()
+	row.name = "SettingRow_progress"
+	row.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
+	var text := VBoxContainer.new()
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.add_child(_nowrap(MenuTheme.label("Progress", MenuTheme.SIZE_BODY + 4)))
+	text.add_child(_help_or_saved("progress", "Start Story Mode or Free Play over. Each one is reset on its own, and asks first."))
+	row.add_child(text)
+	for r in RESETS:
+		var asking: bool = _confirm_reset == r[0]
+		var look: Button = MenuTheme.primary_button("Press again to reset") if asking else MenuTheme.secondary_button(r[1])
+		var b := _button("Reset_" + r[0], look, press_reset.bind(r[0]))
+		b.custom_minimum_size = Vector2(250, 80)
+		row.add_child(b)
+	return row
+
+
+## A press on a reset button: the first asks, the second resets that mode only.
+func press_reset(which: String) -> void:
+	_remember_settings_scroll()
+	if _confirm_reset != which:
+		_confirm_reset = which
+		show_page("settings")
+		return
+	_confirm_reset = ""
+	var saves := get_node_or_null("/root/SaveService")
+	if saves:
+		if which == "story":
+			saves.reset_story()
+		else:
+			saves.reset_free_play()
+	for r in RESETS:
+		if r[0] == which:
+			_just_saved = "%s reset" % r[2]
+			_just_saved_key = "progress"
+	show_page("settings")
 
 
 ## Saves a setting, applies it, and shows the page again with it chosen.
 func choose_setting(key: String, value: String) -> void:
+	_confirm_reset = ""
+	_remember_settings_scroll()
 	var saves := get_node_or_null("/root/SaveService")
 	if saves:
 		saves.set_setting(key, value)
@@ -288,6 +381,7 @@ func choose_setting(key: String, value: String) -> void:
 			for option in s.options:
 				if option[0] == value:
 					_just_saved = "%s: %s" % [s.title, option[1]]
+					_just_saved_key = key
 	show_page("settings")
 
 
@@ -423,7 +517,7 @@ func _story_page() -> Control:
 		var c: Dictionary = story.chapter(id)
 		if c.is_empty():
 			continue
-		var p: Array = story.progress(id, _is_done)
+		var p: Array = story.progress(id, _story_done(id))
 		var footer := VBoxContainer.new()
 		footer.add_theme_constant_override("separation", MenuTheme.SPACE_XS)
 		if p[1] > 0:
@@ -434,7 +528,7 @@ func _story_page() -> Control:
 		var card := MenuTheme.tile("Chapter_" + id, "story_" + id, c.title, c.subtitle, footer, MenuTheme.CARD_IMAGE_HEIGHT)
 		card.pressed.connect(func(): show_page("roadmap", id))
 		cards.add_child(card)
-	var both_done: bool = story.chapter_complete("irl", _is_done) and story.chapter_complete("cloud", _is_done)
+	var both_done: bool = story.chapter_complete("irl", _story_done("irl")) and story.chapter_complete("cloud", _story_done("cloud"))
 	var bridge := _card("Chapter_bridge", "story_bridge", str(story.bridge.get("title", "Bridge")),
 		str(story.bridge.get("subtitle", "")), [] if both_done else ["Locked"],
 		func(): show_page("coming_soon", "Bridge"), "Open")
@@ -456,12 +550,12 @@ func _roadmap_page(chapter_id: String) -> Control:
 	var path: Control = StoryPath.new()
 	path.name = "Path"
 	path.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	path.build(c, story.states(chapter_id, _is_done))
+	path.build(c, story.states(chapter_id, _story_done(chapter_id)))
 	path.step_pressed.connect(func(task: Dictionary) -> void:
 		var saves := get_node_or_null("/root/SaveService")
 		if saves:
 			saves.set_story_current(chapter_id, task.id)
-		launch_task(task.mission, "roadmap:" + chapter_id, "Story Mode"))
+		launch_task(task.mission, "roadmap:" + chapter_id, "Story Mode", "story", chapter_id))
 	path.laid_out.connect(func() -> void: _scroll_to_middle(scroll, path.next_step), CONNECT_ONE_SHOT)
 	scroll.add_child(path)
 	column.add_child(scroll)
@@ -480,9 +574,18 @@ func _scroll_to_middle(scroll: ScrollContainer, target: Control) -> void:
 	scroll.scroll_vertical = int(maxf(0.0, middle - scroll.size.y / 2.0))
 
 
+## Done in Free Play (the cards' ✔ and best score).
 func _is_done(task_id: String) -> bool:
 	var saves := get_node_or_null("/root/SaveService")
 	return saves != null and saves.is_task_done(task_id)
+
+
+## A chapter's "is this step done?" for the Story roadmap: Story progress
+## only, so Free Play never ticks a step (Phase 9).
+func _story_done(chapter_id: String) -> Callable:
+	return func(task_id: String) -> bool:
+		var saves := get_node_or_null("/root/SaveService")
+		return saves != null and saves.is_story_done(chapter_id, task_id)
 
 
 func _coming_soon_page(what: String) -> Control:

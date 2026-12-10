@@ -36,7 +36,9 @@ func _run() -> void:
 		root.add_child(saves)
 	for test in [_test_fresh_profile, _test_record_keeps_best, _test_saved_and_reloaded,
 			_test_bad_file_kept_and_fresh, _test_old_save_upgraded, _test_mission_end_recorded,
-			_test_story_and_settings_saved, _test_world_layout_saved]:
+			_test_story_and_settings_saved, _test_world_layout_saved,
+			_test_modes_kept_apart, _test_mission_end_records_its_mode, _test_v1_save_rebuilds_story,
+			_test_v2_save_not_upgraded_again, _test_each_reset_clears_its_own_mode]:
 		_clear()
 		saves.use_backend(LocalSaveBackend.new(TEST_PATH))
 		await test.call()
@@ -61,7 +63,7 @@ func _clear() -> void:
 func _test_fresh_profile() -> void:
 	var p: Dictionary = saves.profile
 	check("a new player gets a fresh profile in the current shape",
-		p.schema_version == 1 and p.learner_uid == null and p.tasks.is_empty()
+		p.schema_version == 2 and p.learner_uid == null and p.free_play.is_empty()
 		and p.story.has("irl") and p.story.has("cloud") and p.open_world.layout.is_empty())
 	check("nothing is done yet", not saves.is_task_done(MISSION) and saves.task_progress(MISSION).is_empty())
 
@@ -94,7 +96,7 @@ func _test_bad_file_kept_and_fresh() -> void:
 	f.store_string("{ this is not json")
 	f.close()
 	saves.load_profile()
-	check("a broken save starts a fresh profile", saves.profile.tasks.is_empty())
+	check("a broken save starts a fresh profile", saves.profile.free_play.is_empty())
 	check("the broken file is kept as .bad", FileAccess.file_exists(TEST_PATH + ".bad"))
 
 
@@ -104,8 +106,8 @@ func _test_old_save_upgraded() -> void:
 	f.close()
 	saves.load_profile()
 	var p: Dictionary = saves.profile
-	check("an older save keeps its progress", p.tasks[MISSION].best_score == 50, p.tasks)
-	check("missing parts are filled in", p.schema_version == 1 and p.story.has("bridge") and p.settings.has("input"), p)
+	check("an older save keeps its progress (as Free Play)", p.free_play[MISSION].best_score == 50, p.free_play)
+	check("missing parts are filled in", p.schema_version == 2 and p.story.has("bridge") and p.settings.has("input"), p)
 	check("unknown keys from a newer game are kept", p.get("future_field") == 7)
 
 
@@ -137,3 +139,92 @@ func _test_world_layout_saved() -> void:
 	var layout: Array = again.load_world_layout()
 	check("the Open World layout is saved", layout.size() == 1 and layout[0].item == "tool_rack", layout)
 	again.free()
+
+
+# --- Phase 9: Story and Free Play keep their own progress --------------------
+
+const STORY_TASK := "setup_pc.unbox"
+
+
+func _test_modes_kept_apart() -> void:
+	saves.record_task_result(STORY_TASK, 70, 60, 2)
+	check("a Free Play finish is a Free Play result", saves.is_task_done(STORY_TASK) and saves.task_progress(STORY_TASK).best_score == 70)
+	check("and doesn't tick the Story step", not saves.is_story_done("irl", STORY_TASK))
+	saves.record_task_result(STORY_TASK, 95, 40, 1, "story", "irl")
+	check("a Story finish ticks the Story step", saves.is_story_done("irl", STORY_TASK)
+		and saves.story_result("irl", STORY_TASK).best_score == 95, saves.profile.story.irl)
+	check("and doesn't change the Free Play best", saves.task_progress(STORY_TASK).best_score == 70
+		and saves.task_progress(STORY_TASK).completions == 1, saves.task_progress(STORY_TASK))
+	saves.record_task_result(STORY_TASK, 80, 40, 1, "story", "irl")
+	check("a step done twice is listed once", saves.profile.story.irl.completed == [STORY_TASK], saves.profile.story.irl.completed)
+	check("a Story finish in one chapter isn't done in another", not saves.is_story_done("cloud", STORY_TASK))
+
+
+func _test_mission_end_records_its_mode() -> void:
+	manager.play_mode = "story"
+	manager.story_chapter = "irl"
+	manager.begin(STORY_TASK)
+	manager.note_grab()
+	manager.complete()
+	check("a mission started from the roadmap is saved in Story Mode",
+		saves.is_story_done("irl", STORY_TASK) and not saves.is_task_done(STORY_TASK), saves.profile)
+	manager.play_mode = "free_play"
+	manager.story_chapter = ""
+	manager.begin(MISSION)
+	manager.note_grab()
+	manager.complete()
+	check("one started from Free Play is saved in Free Play", saves.is_task_done(MISSION) and not saves.is_story_done("irl", MISSION))
+	manager.play_mode = ""
+	manager.begin("setup_pc.power_on")
+	manager.note_grab()
+	manager.complete()
+	check("one opened any other way counts as Free Play", saves.is_task_done("setup_pc.power_on"))
+
+
+## A schema 1 save: one result per task, shared by both modes.
+func _test_v1_save_rebuilds_story() -> void:
+	var f := FileAccess.open(TEST_PATH, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"schema_version": 1,
+		"tasks": {"setup_pc.unbox": {"best_score": 80}, "setup_pc.connect_peripherals": {"best_score": 90},
+			"setup_pc.power_on": {"best_score": 60}, MISSION: {"best_score": 50}},
+		"story": {"irl": {"current": "setup_pc.connect_peripherals"}, "cloud": {"current": ""}, "bridge": {"current": ""}}}))
+	f.close()
+	saves.load_profile()
+	var p: Dictionary = saves.profile
+	check("an old save becomes schema 2", p.schema_version == 2 and not p.has("tasks"), p.keys())
+	check("every old result is kept as a Free Play result", p.free_play.size() == 4 and p.free_play["setup_pc.power_on"].best_score == 60, p.free_play)
+	check("Story is rebuilt from where the roadmap was: done up to and including the current step",
+		p.story.irl.completed == ["setup_pc.unbox", "setup_pc.connect_peripherals"] and p.story.irl.current == "setup_pc.connect_peripherals",
+		p.story.irl)
+	check("with their results", p.story.irl.results["setup_pc.connect_peripherals"].best_score == 90, p.story.irl.results)
+	check("a step after the current one isn't done in Story, even with an old result",
+		not saves.is_story_done("irl", "setup_pc.power_on"))
+	check("a chapter that hadn't started has nothing done", p.story.cloud.completed.is_empty())
+
+
+func _test_v2_save_not_upgraded_again() -> void:
+	saves.record_task_result(STORY_TASK, 90, 30, 1, "story", "irl")
+	saves.set_story_current("irl", "setup_pc.connect_peripherals")
+	var again = SaveServiceScript.new()
+	again.use_backend(LocalSaveBackend.new(TEST_PATH))
+	check("a new save loads as it was: Story stays Story, Free Play stays empty",
+		again.is_story_done("irl", STORY_TASK) and not again.is_task_done(STORY_TASK) and again.story_current("irl") == "setup_pc.connect_peripherals")
+	again.free()
+
+
+func _test_each_reset_clears_its_own_mode() -> void:
+	saves.record_task_result(MISSION, 90, 30, 1)
+	saves.record_task_result(STORY_TASK, 90, 30, 1, "story", "irl")
+	saves.set_story_current("irl", STORY_TASK)
+	saves.reset_story()
+	check("Reset Story clears the roadmap", not saves.is_story_done("irl", STORY_TASK) and saves.story_current("irl") == "")
+	check("and keeps Free Play", saves.is_task_done(MISSION))
+	saves.record_task_result(STORY_TASK, 90, 30, 1, "story", "irl")
+	saves.reset_free_play()
+	check("Reset Free Play clears Free Play's scores", not saves.is_task_done(MISSION))
+	check("and keeps Story", saves.is_story_done("irl", STORY_TASK))
+	var again = SaveServiceScript.new()
+	again.use_backend(LocalSaveBackend.new(TEST_PATH))
+	check("a reset is saved", not again.is_task_done(MISSION) and again.is_story_done("irl", STORY_TASK))
+	again.free()
+

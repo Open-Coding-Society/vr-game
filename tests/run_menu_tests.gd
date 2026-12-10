@@ -61,7 +61,9 @@ func _tests() -> Array:
 		_test_free_play_lists_build_network, _test_roadmap_plays_act_4,
 		_test_story_map_bad_mission,
 		_test_story_chapters, _test_roadmap_plays_next, _test_roadmap_cloud_planned,
-		_test_roadmap_is_a_winding_path, _test_roadmap_goal_lights_up, _test_roadmap_scrolls_to_the_next_step]
+		_test_roadmap_is_a_winding_path, _test_roadmap_goal_lights_up, _test_roadmap_scrolls_to_the_next_step,
+		_test_free_play_finish_leaves_story, _test_story_finish_leaves_free_play, _test_menu_starts_tasks_in_their_mode,
+		_test_settings_resets_ask_first, _test_menu_images_are_linked, _test_image_tool_keeps_the_art]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -423,10 +425,10 @@ func _test_free_play_lists_the_new_modes() -> void:
 	_opened.clear()
 	var manager := root.get_node("TrainingManager")
 	var ids: Array = manager.registry.missions_in("computer").map(func(task) -> String: return task.full_id)
-	check("Free Play's Computer list has Phase 2's tasks after the first six, then Phase 5's Act 2 tasks, then Build a Network's seven",
-		ids.size() == 22 and ids.slice(6, 9) == ["build_computer.build_your_own", "build_computer.swap_ssd", "build_computer.cooler_paste"]
+	check("Free Play's Computer list has Phase 2's tasks after the first six, then Phase 5's Act 2 tasks, then Build a Network's seven, then Phase 9's three challenges",
+		ids.size() == 25 and ids.slice(22) == ["build_challenges.gaming_800", "build_challenges.editing_1500", "build_challenges.cheapest"] and ids.slice(6, 9) == ["build_computer.build_your_own", "build_computer.swap_ssd", "build_computer.cooler_paste"]
 			and ids.slice(9, 13) == ["setup_pc.unbox", "setup_pc.connect_peripherals", "setup_pc.power_on", "setup_pc.go_online"]
-			and ids.slice(13) == BUILD_NETWORK + ACT_4_EXTRAS, ids)
+			and ids.slice(13, 22) == BUILD_NETWORK + ACT_4_EXTRAS, ids)
 	var menu := await _menu()
 	menu.show_page("free_play", "computer")
 	await process_frame
@@ -521,7 +523,7 @@ func _test_finished_tiles_fit() -> void:
 	var best := card.find_child("BestScore", true, false) as Label if card else null
 	check("a finished tile shows its best score on a line of its own", best != null and best.text == "Best score 100")
 	for task in first:
-		saves.profile.tasks.erase(task.full_id)
+		saves.profile.free_play.erase(task.full_id)
 	menu.queue_free()
 
 
@@ -869,7 +871,7 @@ func _test_back_to_menu_leaves_early() -> void:
 	_opened.clear()
 	var manager := root.get_node("TrainingManager")
 	var saves := root.get_node("SaveService")
-	saves.profile.tasks.clear()
+	_clear_progress(saves)
 	manager.return_scene = "res://scenes/menus/menu.tscn"
 	manager.return_page = "roadmap:irl"
 	manager.return_label = "Story Mode"
@@ -1077,9 +1079,9 @@ func _test_story_act_2_plays_the_new_tasks() -> void:
 	s = map.states("irl", is_done)
 	check("then the cooler", s["build_computer.cooler_paste"] == StoryMap.NEXT, s)
 	saves.load_profile()
-	saves.profile.tasks.clear()
+	_clear_progress(saves)
 	for id in done:
-		saves.record_task_result(id, 100, 30, 1)
+		saves.record_task_result(id, 100, 30, 1, "story", "irl")
 	_opened.clear()
 	var menu := await _menu()
 	menu.show_page("roadmap", "irl")
@@ -1089,7 +1091,7 @@ func _test_story_act_2_plays_the_new_tasks() -> void:
 	manager.return_scene = ""
 	manager.return_page = ""
 	manager.return_label = ""
-	saves.profile.tasks.clear()
+	_clear_progress(saves)
 	menu.queue_free()
 
 
@@ -1156,8 +1158,8 @@ func _test_roadmap_plays_next() -> void:
 	var manager := root.get_node("TrainingManager")
 	var saves := root.get_node("SaveService")
 	saves.load_profile()
-	saves.profile.tasks.clear()
-	saves.record_task_result("setup_pc.unbox", 100, 30, 1)
+	_clear_progress(saves)
+	saves.record_task_result("setup_pc.unbox", 100, 30, 1, "story", "irl")
 	var menu := await _menu()
 	menu.show_page("roadmap", "irl")
 	await process_frame
@@ -1200,8 +1202,8 @@ func _test_roadmap_cloud_planned() -> void:
 func _test_roadmap_is_a_winding_path() -> void:
 	var saves := root.get_node("SaveService")
 	saves.load_profile()
-	saves.profile.tasks.clear()
-	saves.record_task_result("setup_pc.unbox", 100, 30, 1)
+	_clear_progress(saves)
+	saves.record_task_result("setup_pc.unbox", 100, 30, 1, "story", "irl")
 	var menu := await _menu()
 	menu.show_page("roadmap", "irl")
 	for i in 4:
@@ -1244,7 +1246,7 @@ func _test_roadmap_is_a_winding_path() -> void:
 	var next := path.find_child("Node_setup_pc_connect_peripherals", false, false) as Control
 	var done := path.find_child("Node_setup_pc_unbox", false, false) as Control
 	check("the next step is bigger than a done one", next != null and done != null and next.size.x > done.size.x)
-	saves.profile.tasks.clear()
+	_clear_progress(saves)
 	menu.queue_free()
 
 
@@ -1256,12 +1258,12 @@ func _test_roadmap_scrolls_to_the_next_step() -> void:
 	var manager := root.get_node("TrainingManager")
 	var saves := root.get_node("SaveService")
 	saves.load_profile()
-	saves.profile.tasks.clear()
+	_clear_progress(saves)
 	var map = StoryMap.load_from(manager.registry)
 	for a in 3:
 		for task in map.chapter("irl").acts[a].tasks:
 			if task.mission != "":
-				saves.record_task_result(task.mission, 100, 30, 1)
+				saves.record_task_result(task.mission, 100, 30, 1, "story", "irl")
 	var menu := await _menu()
 	menu.show_page("roadmap", "irl")
 	for i in 4:
@@ -1270,7 +1272,7 @@ func _test_roadmap_scrolls_to_the_next_step() -> void:
 	var next := menu.screen.ui_root.find_child("Node_build_network_connect_two", true, false) as Control
 	check("Act 4's first task is next", next != null and next.get_meta("state") == StoryMap.NEXT)
 	if roadmap == null or next == null:
-		saves.profile.tasks.clear()
+		_clear_progress(saves)
 		menu.queue_free()
 		return
 	var middle := next.position.y + next.size.y / 2.0 - roadmap.scroll_vertical
@@ -1287,7 +1289,7 @@ func _test_roadmap_scrolls_to_the_next_step() -> void:
 	manager.return_scene = ""
 	manager.return_page = ""
 	manager.return_label = ""
-	saves.profile.tasks.clear()
+	_clear_progress(saves)
 	menu.queue_free()
 
 
@@ -1295,17 +1297,17 @@ func _test_roadmap_scrolls_to_the_next_step() -> void:
 func _test_roadmap_goal_lights_up() -> void:
 	var saves := root.get_node("SaveService")
 	saves.load_profile()
-	saves.profile.tasks.clear()
+	_clear_progress(saves)
 	var map = StoryMap.load_from(root.get_node("TrainingManager").registry)
 	for task in map.chapter("irl").acts[0].tasks:
-		saves.record_task_result(task.mission, 100, 30, 1)
+		saves.record_task_result(task.mission, 100, 30, 1, "story", "irl")
 	var menu := await _menu()
 	menu.show_page("roadmap", "irl")
 	await process_frame
 	await process_frame
 	var goal: Node = menu.screen.ui_root.find_child("Goal_1", true, false)
 	check("Act 1's star is reached once its tasks are done", goal != null and goal.get_meta("reached") == true)
-	saves.profile.tasks.clear()
+	_clear_progress(saves)
 	menu.queue_free()
 
 
@@ -1378,12 +1380,12 @@ func _test_roadmap_plays_act_4() -> void:
 	var manager := root.get_node("TrainingManager")
 	var saves := root.get_node("SaveService")
 	saves.load_profile()
-	saves.profile.tasks.clear()
+	_clear_progress(saves)
 	var map = StoryMap.load_from(manager.registry)
 	for task in map.tasks_of("irl"):
 		if task.mission != "" and not task.mission.begins_with("build_network."):
-			saves.record_task_result(task.id, 100, 30, 1)
-	saves.record_task_result("build_network.connect_two", 100, 30, 1)
+			saves.record_task_result(task.id, 100, 30, 1, "story", "irl")
+	saves.record_task_result("build_network.connect_two", 100, 30, 1, "story", "irl")
 	var menu := await _menu()
 	menu.show_page("roadmap", "irl")
 	await process_frame
@@ -1398,7 +1400,7 @@ func _test_roadmap_plays_act_4() -> void:
 	await _click(menu, "Play_build_network_switch")
 	check("playing it opens Add a switch", _opened == ["res://scenes/network/switch.tscn"], _opened)
 	check("the roadmap position is saved", saves.story_current("irl") == "build_network.switch")
-	saves.profile.tasks.clear()
+	_clear_progress(saves)
 	manager.return_scene = ""
 	manager.return_page = ""
 	manager.return_label = ""
@@ -1416,3 +1418,168 @@ func _scroll_to(menu: Node3D, button_name: String) -> void:
 		(at as ScrollContainer).ensure_control_visible(button)
 	await process_frame
 	await process_frame
+
+
+## Clears both modes' progress (Phase 9's save keeps them apart).
+func _clear_progress(saves: Node) -> void:
+	saves.profile.free_play.clear()
+	for chapter in saves.profile.story:
+		saves.profile.story[chapter] = saves.new_chapter()
+
+
+# --- Phase 9: Free Play doesn't sync to Story, and the menu images ------------
+
+func _node_state(menu: Node, id: String):
+	var n: Node = menu.screen.ui_root.find_child("Node_" + id.replace(".", "_"), true, false)
+	return n.get_meta("state") if n else null
+
+
+func _test_free_play_finish_leaves_story() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	saves.record_task_result("setup_pc.unbox", 100, 30, 1)
+	var menu := await _menu()
+	menu.show_page("roadmap", "irl")
+	await process_frame
+	check("a task finished in Free Play is still the next step on the Story roadmap",
+		_node_state(menu, "setup_pc.unbox") == StoryMap.NEXT, _node_state(menu, "setup_pc.unbox"))
+	menu.show_page("story")
+	await process_frame
+	check("and the chapter card counts nothing done", menu.screen.ui_root.find_child("Chapter_irl", true, false) != null
+		and _find_label(menu, "0 of ") != null)
+	menu.show_page("free_play", "computer")
+	await process_frame
+	var card: Node = menu.find_button("Task_setup_pc_unbox")
+	check("Free Play's card shows it done with its best", card != null and card.get_parent().find_child("DoneTag", true, false) != null
+		and card.get_parent().find_child("BestScore", true, false) != null)
+	_clear_progress(saves)
+	menu.queue_free()
+
+
+func _test_story_finish_leaves_free_play() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	saves.record_task_result("setup_pc.unbox", 100, 30, 1, "story", "irl")
+	var menu := await _menu()
+	menu.show_page("roadmap", "irl")
+	await process_frame
+	check("a task finished in Story is done on the roadmap", _node_state(menu, "setup_pc.unbox") == StoryMap.DONE)
+	menu.show_page("free_play", "computer")
+	await process_frame
+	var card: Node = menu.find_button("Task_setup_pc_unbox")
+	check("but Free Play's card has no done tag or best score", card != null and card.get_parent().find_child("DoneTag", true, false) == null
+		and card.get_parent().find_child("BestScore", true, false) == null)
+	_clear_progress(saves)
+	menu.queue_free()
+
+
+func _test_menu_starts_tasks_in_their_mode() -> void:
+	_opened.clear()
+	var manager := root.get_node("TrainingManager")
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	var menu := await _menu()
+	menu.show_page("roadmap", "irl")
+	await process_frame
+	await _click(menu, "Play_setup_pc_unbox")
+	check("a roadmap step starts its task in Story Mode, in its chapter", manager.play_mode == "story" and manager.story_chapter == "irl",
+		[manager.play_mode, manager.story_chapter])
+	menu.queue_free()
+	menu = await _menu()
+	menu.show_page("free_play", "computer")
+	await process_frame
+	var card: Button = menu.find_button("Task_setup_pc_unbox")
+	(menu.screen.ui_root.find_child("TaskList", true, false) as ScrollContainer).ensure_control_visible(card)
+	for i in 3:
+		await process_frame
+	await _click(menu, "Task_setup_pc_unbox")
+	check("a Free Play card starts it in Free Play", manager.play_mode == "free_play" and manager.story_chapter == "", manager.play_mode)
+	menu.queue_free()
+	# Back in the menu, the mode is cleared with the rest of the return info.
+	manager.return_page = "free_play:computer"
+	menu = await _menu()
+	check("coming back to the menu clears the mode", manager.play_mode == "" and manager.story_chapter == "")
+	menu.queue_free()
+	await process_frame
+
+
+func _test_settings_resets_ask_first() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	saves.record_task_result("build_computer.install_ram", 90, 30, 1)
+	saves.record_task_result("setup_pc.unbox", 90, 30, 1, "story", "irl")
+	var menu := await _menu()
+	menu.show_page("settings")
+	await process_frame
+	check("Settings has a reset for each mode", menu.find_button("Reset_story") != null and menu.find_button("Reset_free_play") != null)
+	await _reset_in_view(menu)
+	await _click(menu, "Reset_story")
+	check("the first press only asks", saves.is_story_done("irl", "setup_pc.unbox")
+		and menu.find_button("Reset_story").text == "Press again to reset", menu.find_button("Reset_story").text)
+	await _reset_in_view(menu)
+	await _click(menu, "Reset_story")
+	check("the second press resets Story progress only", not saves.is_story_done("irl", "setup_pc.unbox")
+		and saves.is_task_done("build_computer.install_ram"))
+	check("and says so", _find_label(menu, "Story progress reset") != null)
+	await _reset_in_view(menu)
+	await _click(menu, "Reset_free_play")
+	menu.show_page("home")
+	menu.show_page("settings")
+	await process_frame
+	await _reset_in_view(menu)
+	await _click(menu, "Reset_free_play")
+	check("leaving the page calls off a reset that was waiting", saves.is_task_done("build_computer.install_ram")
+		and menu.find_button("Reset_free_play").text == "Press again to reset")
+	await _reset_in_view(menu)
+	await _click(menu, "Reset_free_play")
+	check("then Reset Free Play clears Free Play's scores", not saves.is_task_done("build_computer.install_ram"))
+	var page := menu.screen.ui_root.find_child("Page_settings", true, false) as Control
+	check("the settings page fits the panel (its rows scroll)", page != null
+		and page.size.y <= menu.screen.viewport.size.y + 1.0, page.size if page else null)
+	_clear_progress(saves)
+	menu.queue_free()
+
+
+## Every image the menus name is a finished file, so no card shows the
+## placeholder: the modes, the chapters and every task (the Cloud ones too).
+func _test_menu_images_are_linked() -> void:
+	var manager := root.get_node("TrainingManager")
+	var names := ["home_hero", "mode_free_play", "mode_story", "mode_open_world", "story_irl", "story_cloud", "story_bridge"]
+	for id in manager.registry.missions:
+		names.append(manager.registry.mission(id).image)
+	var missing := names.filter(func(n: String) -> bool: return not ResourceLoader.exists("res://ui/images/%s.png" % n))
+	check("every menu image is a finished file in ui/images/", missing.is_empty(), missing)
+	var menu := await _menu()
+	var placeholders := []
+	for p in [["home", ""], ["modes", ""], ["story", ""], ["free_play", "computer"], ["free_play", "cloud"]]:
+		menu.show_page(p[0], p[1])
+		await process_frame
+		for n in menu.screen.ui_root.find_children("Placeholder_*", "", true, false):
+			placeholders.append("%s: %s" % [p[0] + (":" + p[1] if p[1] != "" else ""), n.name])
+	check("no page shows a placeholder image", placeholders.is_empty(), placeholders)
+	menu.queue_free()
+
+
+func _test_image_tool_keeps_the_art() -> void:
+	var tool := load("res://tools/make_menu_images.gd")
+	check("the interim image tool makes nothing when every image is there", tool.to_make().is_empty(), tool.to_make())
+	check("and only remakes them when told to", tool.to_make(true).size() == tool.IMAGES.size())
+
+
+func _find_label(menu: Node, part: String) -> Label:
+	for l in menu.screen.ui_root.find_children("*", "Label", true, false):
+		if part in (l as Label).text:
+			return l
+	return null
+
+
+## Scrolls Settings so the Progress row is in view.
+func _reset_in_view(menu: Node) -> void:
+	var list := menu.screen.ui_root.find_child("SettingsList", true, false) as ScrollContainer
+	var row := menu.screen.ui_root.find_child("SettingRow_progress", true, false) as Control
+	if list and row:
+		await process_frame
+		list.ensure_control_visible(row)
+	for i in 3:
+		await process_frame
+
