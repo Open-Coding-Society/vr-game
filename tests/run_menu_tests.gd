@@ -65,7 +65,8 @@ func _tests() -> Array:
 		_test_free_play_finish_leaves_story, _test_story_finish_leaves_free_play, _test_menu_starts_tasks_in_their_mode,
 		_test_settings_resets_ask_first, _test_menu_images_are_linked, _test_image_tool_keeps_the_art,
 		_test_room_kit_closes, _test_room_fixtures_on_their_snaps, _test_room_lighting,
-		_test_desk_anchor_math, _test_room_on_the_real_desk, _test_every_scene_follows_the_anchor, _test_desk_lineup_in_settings]
+		_test_desk_anchor_math, _test_room_on_the_real_desk, _test_every_scene_follows_the_anchor, _test_desk_lineup_in_settings,
+		_test_every_task_has_its_own_picture]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1830,4 +1831,25 @@ func _test_desk_lineup_in_settings() -> void:
 	saves.set_setting(DeskAnchor.SETTING, null)
 	menu.queue_free()
 	await process_frame
+
+
+# --- Phase 13: menu images ------------------------------------------------------
+
+## Every Free Play task has a picture of its own (Phase 13 made the Build
+## Challenges' pictures), the size the cards are made for.
+func _test_every_task_has_its_own_picture() -> void:
+	var registry = root.get_node("TrainingManager").registry
+	var by_image := {}
+	var wrong_size := []
+	for id in registry.missions:
+		var image: String = registry.mission(id).image
+		by_image[image] = by_image.get(image, []) + [id]
+		var file := "res://ui/images/%s.png" % image
+		if ResourceLoader.exists(file):
+			var tex := load(file) as Texture2D
+			if tex.get_size() != Vector2(460, 300):
+				wrong_size.append("%s %s" % [image, tex.get_size()])
+	var shared := by_image.keys().filter(func(k) -> bool: return by_image[k].size() > 1).map(func(k) -> String: return "%s: %s" % [k, by_image[k]])
+	check("no two tasks share a picture", shared.is_empty(), shared)
+	check("every task picture is 460 x 300", wrong_size.is_empty(), wrong_size)
 
