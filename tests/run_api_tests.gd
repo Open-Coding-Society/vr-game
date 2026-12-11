@@ -56,7 +56,7 @@ func _run() -> void:
 			_test_story_result_says_its_mode, _test_account_sign_in, _test_account_sign_in_refused, _test_account_kept_login_expired,
 			_test_scores_go_to_the_signed_in_account, _test_merge_keeps_both_devices, _test_sync_first_time_sends_the_save,
 			_test_sync_takes_the_accounts_save, _test_sync_merges_two_devices, _test_sync_after_a_save, _test_sync_offline,
-			_test_sign_out_goes_back_to_playing_locally]:
+			_test_sign_out_goes_back_to_playing_locally, _test_default_server_is_the_live_backend]:
 		_reset()
 		await test.call()
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
@@ -433,3 +433,18 @@ func _test_sign_out_goes_back_to_playing_locally() -> void:
 		and not saves.is_task_done("setup_pc.unbox") and guest_had)
 	check("and forgets the login on this device", not FileAccess.file_exists(TEST_ACCOUNT))
 
+
+
+
+## With no setting, the game talks to the team's live backend over HTTPS, so a
+## headset needs no cable; a laptop's own backend is still one setting away.
+func _test_default_server_is_the_live_backend() -> void:
+	check("the default server is the live vr-backend, over HTTPS", ScoreReporterScript.DEFAULT_URL == "https://vr-backend.opencodingsociety.com")
+	check("and a laptop's own backend is still named for testing", ScoreReporterScript.LOCAL_URL == "http://127.0.0.1:8587")
+	var file := ConfigFile.new()
+	if OS.get_environment("OCSVR_API_URL") == "" and file.load(ScoreReporterScript.CONFIG_PATH) != OK:
+		check("with nothing set on this computer, that's the server the game uses", ScoreReporterScript.server_url() == ScoreReporterScript.DEFAULT_URL,
+			ScoreReporterScript.server_url())
+	var preset := ConfigFile.new()
+	check("the Quest build may use the network (Android's INTERNET permission), or sign-in and saving can't work there",
+		preset.load("res://export_presets.cfg") == OK and preset.get_value("preset.0.options", "permissions/internet", false) == true)

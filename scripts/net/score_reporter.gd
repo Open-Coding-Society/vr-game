@@ -22,9 +22,13 @@ extends Node
 
 const TrainingApi := preload("res://scripts/net/training_api.gd")
 const CONFIG_PATH := "user://ocsvr_api.cfg"
-## 127.0.0.1, not "localhost": on Windows Godot tries localhost over IPv6 first,
-## and a backend running in WSL only answers on IPv4, so "localhost" never connects.
-const DEFAULT_URL := "http://127.0.0.1:8587"
+## The team's live backend (vr-backend, deployed Dec 10), so a headset reaches
+## it with no cable or setup. To test against a laptop's backend instead, set
+## OCSVR_API_URL or base_url to LOCAL_URL (with adb reverse on the Quest).
+const DEFAULT_URL := "https://vr-backend.opencodingsociety.com"
+## A laptop's own backend. 127.0.0.1, not "localhost": on Windows Godot tries
+## localhost over IPv6 first, and a backend running in WSL only answers on IPv4.
+const LOCAL_URL := "http://127.0.0.1:8587"
 
 ## Emitted after each report: ok, plus a line for the student.
 signal report_finished(ok: bool, message: String)

@@ -81,7 +81,7 @@ The game talks to the team's Flask backend ([Open-Coding-Society/vr-backend](htt
   - Saves from two devices are merged, keeping the best of each.
 - **Staying signed in:** the login token (never the password) is kept on the device until Sign out.
 
-Which server: the default is `http://127.0.0.1:8587`. For testing, a configured account still works when nobody has signed in. Set either with environment variables:
+Which server: the default is the team's live backend, `https://vr-backend.opencodingsociety.com`, so a headset needs no setup. To test against a laptop's own backend, use `http://127.0.0.1:8587` instead. For testing, a configured account still works when nobody has signed in. Set either with environment variables:
 
 ```bash
 OCSVR_API_URL=http://127.0.0.1:8587 OCSVR_UID=hop OCSVR_PASSWORD=... godot --path .
