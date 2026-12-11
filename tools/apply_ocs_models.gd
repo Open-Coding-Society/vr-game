@@ -35,6 +35,12 @@ const SKINS := [
 	{"scene": "res://scenes/network/devices/wall_jack.tscn", "model": "net_wall_jack", "hide": ["Plate"]},
 	# Setting up a PC.
 	{"scene": "res://scenes/setup_pc/props/mouse.tscn", "model": "mouse", "hide": ["Body", "Wheel"]},
+	# The monitor and keyboard (Dec 11, #82 and #85): every mission and Open World
+	# use these two props. The monitor faces +Z like the old one; its screen
+	# lands where each scene's MonitorScreen already is.
+	{"scene": "res://scenes/setup_pc/props/monitor.tscn", "model": "ocs_monitor",
+		"hide": ["Base", "Neck", "Panel", "Screen", "PortStrip", "HdmiPort", "PowerPort"], "turn": Vector3.ZERO},
+	{"scene": "res://scenes/setup_pc/props/keyboard.tscn", "model": "ocs_keyboard", "hide": ["Body", "Keys"], "turn": Vector3.ZERO},
 	{"scene": "res://scenes/setup_pc/props/router.tscn", "model": "net_router", "hide": ["Body", "AntennaLeft", "AntennaRight"]},
 	{"scene": "res://scenes/setup_pc/props/tower.tscn", "model": "pc_tower", "hide": ["Body", "FrontPanel", "DriveBay", "IoPlate", "SlotPlate", "PsuPlate"]},
 	# Tools.

@@ -230,7 +230,7 @@ Issue #17. Aryan's phase. The 82 OCS models came in with #56; Phases 7 to 10 put
 | 4 | **Credits:** every OCS model is credited to the OCS VR team in `CREDITS.md` | |
 
 Still drawn as simple shapes, and why:
-- **The monitor and keyboard** in Setting up a PC and Build your own PC: they're for the 3D chat. The OCS models are now in `models/ocs/ocs_monitor` and `models/ocs/ocs_keyboard`, ready to replace the placeholder props. The monitor's screen is its own quad and material (`ocs_monitor_screen`), so the game can show a texture on it.
+- ~~The monitor and keyboard~~: done Dec 11. The 3D chat made `ocs_monitor` and `ocs_keyboard` (#82, #85), and `tools/apply_ocs_models.gd` puts them on the monitor and keyboard props every mission and Open World use. A monitor's screen (`monitor_screen.gd`) now draws on the OCS monitor's own `ocs_monitor_screen` surface, at its size, instead of a panel behind the model's glass.
 - **Swap the SSD's case shell** is a small open case lying on its side for the task. Making it the full OCS tower with its removable panel is a refit of that mission's layout.
 - **The task objects that stand for ideas,** like the photo file, job tiles, Cloud links and the finger, are meant to look abstract.
 
