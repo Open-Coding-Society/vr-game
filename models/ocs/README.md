@@ -1,6 +1,6 @@
 # OCS VR models
 
-82 original models made for OCS VR in Blender. Each folder holds the model (`<name>.glb`, with its textures embedded), a `README.md` with the model's size, pieces and snap points, and a `<name>_thumbnail.png` preview.
+83 original models made for OCS VR in Blender. Each folder holds the model (`<name>.glb`, with its textures embedded), a `README.md` with the model's size, pieces and snap points, and a `<name>_thumbnail.png` preview.
 
 - **Scale:** real-world size. 1 unit = 1 m, and +Y is up (the glTF convention).
 - **Snap points:** most models include empties named `snap_*` that mark where they attach to other parts. Each model's README lists them, along with the matching snap on the part it attaches to. The CPUs (`cpu_*`) and RAM sticks (`ram_*`) have no `snap_*` empties: their snap point is the model origin (CPU: centre of the bottom land face; RAM: bottom centre of the edge connector), as each of their READMEs says.
@@ -15,9 +15,9 @@
 
 [case](case/README.md) [pc_tower](pc_tower/README.md) [rig_frame](rig_frame/README.md)
 
-## Other PC parts and add-ins (8)
+## Other PC parts and add-ins (9)
 
-[adapter_m2_sata](adapter_m2_sata/README.md) [cmos_battery](cmos_battery/README.md) [hdd](hdd/README.md) [mouse](mouse/README.md) [nic_wifi](nic_wifi/README.md) [pcie_riser](pcie_riser/README.md) [thermal_paste](thermal_paste/README.md) [usb_stick](usb_stick/README.md)
+[adapter_m2_sata](adapter_m2_sata/README.md) [cmos_battery](cmos_battery/README.md) [hdd](hdd/README.md) [mouse](mouse/README.md) [nic_wifi](nic_wifi/README.md) [ocs_monitor](ocs_monitor/README.md) [pcie_riser](pcie_riser/README.md) [thermal_paste](thermal_paste/README.md) [usb_stick](usb_stick/README.md)
 
 ## Cables (13)
 
