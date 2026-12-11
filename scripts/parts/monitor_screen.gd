@@ -32,16 +32,49 @@ var linked_lines: PackedStringArray = []
 var is_on := false
 var is_booting := false
 
+## The OCS monitor model's own screen surface (models/ocs/ocs_monitor's
+## ocs_monitor_screen), when this screen's monitor has one: the picture is
+## shown on it, so it sits exactly on the model's glass. Null with no model.
+var model_screen: MeshInstance3D
+var _model_on: StandardMaterial3D
+
 
 func _ready() -> void:
+	model_screen = _find_model_screen()
+	if model_screen:
+		# The picture takes the model screen's size, so its text fits it.
+		var extent := model_screen.get_aabb().size * model_screen.global_transform.basis.get_scale()
+		var dims := [extent.x, extent.y, extent.z]
+		dims.sort()
+		size = Vector2(dims[2], dims[1])
 	super._ready()
 	# A screen, not a floating panel: square corners, no border.
 	_style.set_border_width_all(0)
 	_style.set_corner_radius_all(0)
+	if model_screen:
+		get_node("Screen").visible = false
+		_model_on = StandardMaterial3D.new()
+		_model_on.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_model_on.albedo_texture = _viewport.get_texture()
+		visibility_changed.connect(_show_on_model)
 	visible = false
+	_show_on_model()
 	var light := get_node_or_null(link_light)
 	if light and light.has_signal("lit"):
 		light.lit.connect(func() -> void: show_desktop(linked_title, linked_lines))
+
+
+## The OCS monitor's screen surface next to this screen (in the same monitor
+## node), or null.
+func _find_model_screen() -> MeshInstance3D:
+	var monitor := get_parent()
+	return monitor.find_child("ocs_monitor_screen", true, false) as MeshInstance3D if monitor else null
+
+
+## On: the model's screen shows this screen's picture. Off: its own dark glass.
+func _show_on_model() -> void:
+	if model_screen:
+		model_screen.material_override = _model_on if visible else null
 
 
 ## A screen has its own look (desktop blue, boot black), not the menus' glass.

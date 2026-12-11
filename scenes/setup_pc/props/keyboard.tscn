@@ -1,5 +1,6 @@
 [gd_scene format=3]
 
+[ext_resource type="PackedScene" path="res://models/ocs/ocs_keyboard/ocs_keyboard.glb" id="1_4cjsn"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_1"]
 albedo_color = Color(0.17, 0.18, 0.21, 1)
@@ -17,12 +18,17 @@ roughness = 0.8
 material = SubResource("Mat_3")
 size = Vector3(0.34, 0.004, 0.1)
 
-[node name="KeyboardShape" type="Node3D"]
+[node name="KeyboardShape" type="Node3D" unique_id=1501748147]
 
-[node name="Body" type="MeshInstance3D" parent="."]
+[node name="Body" type="MeshInstance3D" parent="." unique_id=1441008859]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0)
+visible = false
 mesh = SubResource("Mesh_2")
 
-[node name="Keys" type="MeshInstance3D" parent="."]
+[node name="Keys" type="MeshInstance3D" parent="." unique_id=1136830073]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+visible = false
 mesh = SubResource("Mesh_4")
+
+[node name="OcsModel" type="Node3D" parent="." unique_id=12206387 instance=ExtResource("1_4cjsn")]
+transform = Transform3D(0.8144796, 0, 0, 0, 0.8144796, 0, 0, 0, 0.8144796, 0, 0, 0)

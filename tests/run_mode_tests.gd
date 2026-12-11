@@ -81,7 +81,8 @@ func _tests() -> Array:
 		_test_panel_draws_real_steps, _test_panel_title_row, _test_panel_hint_box, _test_panel_miss_fades,
 		_test_panel_success_screen, _test_panel_long_checklists_fit,
 		_test_parts_have_prices_and_numbers, _test_build_stats_come_from_the_parts, _test_challenges_judge_builds,
-		_test_registry_reads_challenges, _test_monitor_shows_the_stats, _test_challenge_mission_plays]
+		_test_registry_reads_challenges, _test_monitor_shows_the_stats, _test_challenge_mission_plays,
+		_test_monitor_and_keyboard_are_the_ocs_models]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1702,4 +1703,30 @@ func _test_challenge_mission_plays() -> void:
 	check("one that misses it still boots, with no bonus", manager.state == manager.State.SUCCESS and manager.score == 80
 		and "Challenge not passed" in mission.panel.text(), mission.panel.text())
 	check("plain Build your own PC shows no prices", _build_part(await _build_mission(), "gpu", "mid").get_node("Name").text == "RTX 4060 Ti")
+
+
+# --- The OCS monitor and keyboard (Dec 11, #82 and #85) ---------------------------
+
+func _test_monitor_and_keyboard_are_the_ocs_models() -> void:
+	var monitor: Node = load("res://scenes/setup_pc/props/monitor.tscn").instantiate()
+	var keyboard: Node = load("res://scenes/setup_pc/props/keyboard.tscn").instantiate()
+	check("the monitor prop is the OCS monitor, the old boxes hidden", monitor.get_node_or_null("OcsModel") != null
+		and monitor.get_node("OcsModel").scene_file_path.ends_with("ocs_monitor.glb") and not monitor.get_node("Panel").visible)
+	check("the keyboard prop is the OCS keyboard", keyboard.get_node_or_null("OcsModel") != null
+		and keyboard.get_node("OcsModel").scene_file_path.ends_with("ocs_keyboard.glb") and not keyboard.get_node("Keys").visible)
+	monitor.free()
+	keyboard.free()
+	var mission := await _build_mission()
+	var screen = mission.get_node("Monitor/MonitorScreen")
+	check("a monitor's screen finds the OCS monitor's own screen surface", screen.model_screen != null)
+	check("while the PC is off, that surface keeps its dark glass", screen.model_screen.material_override == null)
+	await _fit_all(mission, "mid")
+	await _press_power(mission)
+	await _settle()
+	var on: StandardMaterial3D = screen.model_screen.material_override
+	check("once it boots, the picture is on the model's glass, not a panel behind it",
+		on != null and on.albedo_texture == screen._viewport.get_texture() and not screen.get_node("Screen").visible)
+	var glass: Vector3 = screen.model_screen.get_aabb().size * screen.model_screen.global_transform.basis.get_scale()
+	check("and it's drawn at the model screen's size, so its text fits", is_equal_approx(screen.size.x, maxf(glass.x, maxf(glass.y, glass.z))),
+		[screen.size, glass])
 
