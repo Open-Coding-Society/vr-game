@@ -1,0 +1,368 @@
+extends SceneTree
+## Checks for the "I'm stuck" button (scripts/missions/stuck_hints.gd, the
+## missions' stuck_step(), scripts/ui/hint_button.gd and hint_pulse.gd).
+## Run from the project folder:
+##
+##   godot --headless --script res://tests/run_hint_tests.gd
+##
+## Exit code 0 means every check passed. Like the other suites, the mission
+## tests load real scenes and move parts with the real mouse grabber.
+
+const ModuleRegistry := preload("res://scripts/module_registry.gd")
+const TrainingManagerScript := preload("res://scripts/training_manager.gd")
+const StuckHints := preload("res://scripts/missions/stuck_hints.gd")
+const HintPulse := preload("res://scripts/ui/hint_pulse.gd")
+const GrabbablePart := preload("res://scripts/grabbable_part.gd")
+const CloudSync := preload("res://scripts/save/cloud_sync.gd")
+const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
+
+## Nodes under the root that stay between tests.
+const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService"]
+
+## One mission of each kind: slots, a tool step, Build your own PC, every
+## network goal and every Cloud goal.
+const KINDS := {
+	"slots": "build_computer.identify_components",
+	"carry data": "build_computer.execute_task",
+	"tool steps": "build_computer.cooler_paste",
+	"build your own PC": "build_computer.build_your_own",
+	"cables": "setup_pc.connect_peripherals",
+	"network: connected": "build_network.connect_two",
+	"network: reach": "build_network.router",
+	"network: delivered": "build_network.send_packets",
+	"network: cut then restore": "build_network.interrupt",
+	"network: redundancy": "build_network.redundancy",
+	"network: jobs": "build_network.distribute",
+	"network: rack bays": "build_network.server_rack",
+	"cloud: follow a packet": "cloud_internet.follow_a_packet",
+	"cloud: DNS": "cloud_internet.addresses_dns",
+	"cloud: reroute": "cloud_internet.routing",
+	"cloud: second path": "cloud_parallel.rebuild_route",
+}
+
+var _failures: Array[String] = []
+var manager: Node
+var saves: Node
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	saves = root.get_node_or_null("SaveService")
+	if saves:
+		saves.use_backend(preload("res://scripts/save/local_save_backend.gd").new("user://test_ocsvr_hint_save.json"))
+		saves.profile = saves.new_profile()
+	manager = root.get_node_or_null("TrainingManager")
+	if manager == null:
+		manager = TrainingManagerScript.new()
+		manager.name = "TrainingManager"
+		root.add_child(manager)
+	manager.scene_opener = func(_path: String) -> void: pass
+	var reporter := root.get_node_or_null("ScoreReporter")
+	if reporter:
+		# No server here: a report fails at once instead of waiting on the network.
+		reporter.api.transport = func(_m, _u, _h, _b) -> Dictionary: return {"code": 0, "headers": PackedStringArray(), "body": null}
+		reporter.retry_wait_s = 0.0
+	for test in _tests():
+		manager.use_registry(ModuleRegistry.load_from())
+		manager.now_ms = Time.get_ticks_msec
+		manager.auto_advance = false
+		await test.call()
+	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
+	quit(0 if _failures.is_empty() else 1)
+
+
+func _tests() -> Array:
+	return [_test_fill_leaves_no_gaps, _test_every_kind_has_a_first_hint, _test_every_mission_has_a_first_hint,
+		_test_hints_escalate, _test_hint_follows_the_step, _test_network_hint_follows_the_cable,
+		_test_tool_step_uses_its_own_words, _test_build_your_own_names_a_part_that_fits,
+		_test_second_hint_glows, _test_glow_without_motion, _test_button_beside_the_panel,
+		_test_button_clear_of_back_to_menu, _test_button_by_mouse_and_key, _test_button_by_pointing, _test_no_hint_after_the_end,
+		_test_hint_count_saves, _test_merge_keeps_hint_count, _test_registry_checks_stuck]
+
+
+func check(label: String, ok: bool, detail = "") -> void:
+	var why := str(detail)
+	print(("PASS  " if ok else "FAIL  ") + label + ("" if ok or why == "" else "   [%s]" % why))
+	if not ok:
+		_failures.append(label)
+
+
+## Clears the last test's nodes, then adds `node` under the root.
+func _fresh(node: Node) -> Node:
+	for child in root.get_children():
+		if not child.name in AUTOLOADS:
+			child.queue_free()
+	await process_frame
+	root.add_child(node)
+	await _settle()
+	return node
+
+
+func _settle(frames := 3) -> void:
+	for i in frames:
+		await physics_frame
+
+
+func _mission(id: String) -> Node3D:
+	return await _fresh(load(manager.registry.mission(id).scene).instantiate())
+
+
+## The real input path, as the mouse does it: press on the part through the
+## camera, carry it above the table to over the slot, let go.
+func _drag(mission: Node3D, part_path: String, slot_path: String) -> void:
+	var part: GrabbablePart = mission.get_node(part_path)
+	var to: Vector3 = (mission.get_node(slot_path).get_node("CollisionShape3D") as Node3D).global_position
+	var grabber = mission.get_node("Room/MouseGrabber")
+	var camera: Camera3D = mission.get_node("Room/Camera3D")
+	var middle: Vector3 = (part.get_node("CollisionShape3D") as Node3D).global_position
+	if grabber.try_grab_at(camera.unproject_position(middle)) != part:
+		check("pressing on %s through the camera picks it up" % part_path, false)
+		return
+	grabber.carry_to(camera.unproject_position(Vector3(to.x, grabber.carry_height, to.z)))
+	await _settle()
+	grabber.release()
+	await _settle()
+
+
+## True when a hint reads as a sentence: something after its label, and no
+## {blank} left unfilled.
+static func _reads(text: String) -> bool:
+	return text.length() > 12 and not "{" in text and not "}" in text and not "  " in text
+
+
+func _test_fill_leaves_no_gaps() -> void:
+	var full := StuckHints.fill("Put the {part} {side} in {slot}.", {"part": "RAM stick", "side": "on your left", "slot": "the RAM slot"})
+	check("a template is filled with its words", full == "Put the RAM stick on your left in the RAM slot.", full)
+	var gap := StuckHints.fill("Put the {part} {side} in {slot}{more}.", {"part": "CPU", "slot": "the CPU socket"})
+	check("a blank with no word is left out, with its space", gap == "Put the CPU in the CPU socket.", gap)
+	check("a place keeps its own possessive", StuckHints.the("PC A's Outbox") == "PC A's Outbox" and StuckHints.the("RAM slot") == "the RAM slot")
+	var unknown := StuckHints.hint({"key": "no_such_step", "line": "PC A reaches the Internet"}, 1)
+	check("an unknown step falls back to the checklist line", unknown == "Next: PC A reaches the Internet.", unknown)
+	var bare := StuckHints.hint({}, 1)
+	check("even an empty step gets a sentence", _reads(bare), bare)
+	check("an empty step's why is the generic one", StuckHints.hint({}, 3) == "Why: " + StuckHints.data().why.generic)
+
+
+func _test_every_kind_has_a_first_hint() -> void:
+	for kind in KINDS:
+		var mission := await _mission(KINDS[kind])
+		var hints := [mission.ask_hint(), mission.ask_hint(), mission.ask_hint()]
+		check("%s (%s): three hints for the first step" % [kind, KINDS[kind]],
+			hints.all(func(h) -> bool: return _reads(h)) and hints[0].begins_with("Next: ")
+			and hints[1].begins_with("Where: ") and hints[2].begins_with("Why: "), hints)
+
+
+func _test_every_mission_has_a_first_hint() -> void:
+	var empty := []
+	for module in manager.registry.modules:
+		for id in module.mission_ids:
+			var mission := await _mission(id)
+			var first: String = mission.ask_hint()
+			var why: String = mission.ask_hint() + mission.ask_hint()
+			if not _reads(first) or not "Why: " in why:
+				empty.append("%s: %s / %s" % [id, first, why])
+	check("every mission in the registry has hints for its first step", empty.is_empty(), empty)
+
+
+func _test_hints_escalate() -> void:
+	var mission := await _mission("build_computer.identify_components")
+	var first: String = mission.ask_hint()
+	check("first press: what to do, in plain words", first == "Next: Put the CPU in the CPU socket.", first)
+	check("it shows in the panel's hint box, under the current step", mission.panel.hint == first and mission.panel.hint_showing()
+		and mission.panel.hint_follows_step() == 0, mission.panel.hint)
+	var second: String = mission.ask_hint()
+	check("second press: where, naming the part and the slot", second.begins_with("Where: ") and "CPU socket" in second
+		and "the CPU on your left" in second, second)
+	var third: String = mission.ask_hint()
+	check("third press: why, the CSP idea", third == "Why: " + StuckHints.data().why.cpu, third)
+	check("each press is more specific than the last", first != second and second != third)
+	check("a fourth press keeps the why", mission.ask_hint() == third)
+	check("asking for hints isn't a mistake", manager.mistakes == 0 and manager.score == 100)
+	check("every press is counted", manager.hints == 4, manager.hints)
+
+
+func _test_hint_follows_the_step() -> void:
+	var mission := await _mission("build_computer.identify_components")
+	mission.ask_hint()
+	mission.ask_hint()
+	await _drag(mission, "Cpu", "Motherboard/CpuSocket")
+	check("the CPU is in", mission.get_node("Motherboard/CpuSocket").is_filled())
+	check("once the step is done, its hint goes and the next step's own hint shows",
+		mission.panel.hint == mission.get_node("Motherboard/RamSlot").hint and mission.stuck.level == 0, mission.panel.hint)
+	var next: String = mission.ask_hint()
+	check("the next press starts again at 1, for the new step", next == "Next: Put the RAM stick in the RAM slot.", next)
+	check("and the hint box is under the new current step", mission.panel.hint_follows_step() == 1, mission.panel.hint_follows_step())
+
+
+func _test_network_hint_follows_the_cable() -> void:
+	var mission := await _mission("build_network.connect_two")
+	var where: String = mission.stuck_step().key
+	check("connect two: with no cable in, the hint is to plug a cable into a PC", where == "plug_port", where)
+	await _drag(mission, "Cable/EndA", "PcA/Eth0")
+	mission.ask_hint()
+	var other: String = mission.ask_hint()
+	check("connect two: with one end in, it's the other end, into PC B",
+		other == "Where: One end is in the PC A LAN port. Plug the other end into the PC B LAN port.", other)
+
+
+func _test_tool_step_uses_its_own_words() -> void:
+	var mission := await _mission("build_computer.swap_ssd")
+	var first: String = mission.ask_hint()
+	check("swap SSD: a step named like a step uses the registry's stuck text", first == "Next: Put on the anti-static wrist strap.", first)
+	var where: String = mission.ask_hint()
+	check("swap SSD: and names the tool", "anti-static wrist strap" in where, where)
+
+
+func _test_build_your_own_names_a_part_that_fits() -> void:
+	var mission := await _mission("build_computer.build_your_own")
+	# Carried the way a grabber does (the stand hides most of the board from the camera).
+	var board: GrabbablePart = mission.get_node("Boards/Starter")
+	board.grab()
+	board.global_position = (mission.get_node("Case/BoardTray/CollisionShape3D") as Node3D).global_position
+	await _settle()
+	board.drop()
+	await _settle()
+	if not mission.get_node("Case/BoardTray").is_filled():
+		check("build your own: the starter board goes on the tray", false)
+		return
+	var step: Dictionary = mission.stuck_step()
+	var part: Node = step.targets[0]
+	check("build your own: the CPU it points to fits the board", step.key == "fits"
+		and mission.get_node("Case/CpuSocket").compat_problem(part) == "", [step.key, part.name])
+	mission.ask_hint()
+	var where: String = mission.ask_hint()
+	check("build your own: and it says why some don't, with the compatibility rule's own words",
+		"socket" in where and "doesn't match the motherboard" in where, where)
+
+
+func _test_second_hint_glows() -> void:
+	var mission := await _mission("build_computer.identify_components")
+	mission.ask_hint()
+	check("the first hint doesn't glow", root.get_tree().get_nodes_in_group(HintPulse.GROUP).is_empty())
+	mission.ask_hint()
+	await process_frame
+	var glows := root.get_tree().get_nodes_in_group(HintPulse.GROUP)
+	check("the second hint makes the part and the slot glow", glows.size() == 2, glows.size())
+	var cpu: Node3D = mission.get_node("Cpu")
+	check("one glow is round the CPU", glows.any(func(g) -> bool: return g.global_position.distance_to(
+		(cpu.get_node("CollisionShape3D") as Node3D).global_position) < 0.02))
+	mission.ask_hint()
+	await process_frame
+	check("pressing again doesn't stack glows", root.get_tree().get_nodes_in_group(HintPulse.GROUP).filter(
+		func(g) -> bool: return not g.is_queued_for_deletion()).size() == 2)
+	await create_timer(HintPulse.SECONDS + 0.3).timeout
+	check("the glows go by themselves", root.get_tree().get_nodes_in_group(HintPulse.GROUP).is_empty())
+
+
+func _test_glow_without_motion() -> void:
+	var mission := await _mission("build_computer.install_ram")
+	MenuTheme.reduce_motion = true
+	mission.ask_hint()
+	mission.ask_hint()
+	await create_timer(0.4).timeout
+	var glows := root.get_tree().get_nodes_in_group(HintPulse.GROUP)
+	var steady: bool = not glows.is_empty() and glows.all(func(g) -> bool: return is_equal_approx(g.material_override.albedo_color.a, HintPulse.COLOR.a))
+	MenuTheme.reduce_motion = false
+	check("with Reduce motion the glow is steady, not breathing", steady)
+
+
+func _test_button_beside_the_panel() -> void:
+	for id in ["build_computer.identify_components", "build_network.router", "cloud_internet.routing"]:
+		var mission := await _mission(id)
+		var button: Node3D = mission.hint_button
+		var local: Vector3 = mission.panel.to_local(button.global_position)
+		check("%s: the I'm stuck button is just right of the panel, facing the same way" % id,
+			button and button.get_parent() == mission.panel and local.x > mission.panel.size.x / 2.0
+			and local.x < mission.panel.size.x / 2.0 + 0.15 and absf(local.z) < 0.01, local)
+		check("%s: and says so" % id, (button.get_node("Label") as Label3D).text == "I'm stuck")
+
+
+func _test_button_clear_of_back_to_menu() -> void:
+	var mission := await _mission("build_computer.diagnose_failure")
+	var local: Vector3 = mission.panel.to_local(mission.hint_button.global_position)
+	check("diagnose a failure: with Back to menu on the panel's right, I'm stuck goes on its left",
+		local.x < -mission.panel.size.x / 2.0, local)
+
+
+func _test_button_by_mouse_and_key() -> void:
+	var mission := await _mission("build_computer.identify_components")
+	var camera: Camera3D = mission.get_node("Room/Camera3D")
+	var at := camera.unproject_position(mission.hint_button.global_position)
+	check("laptop: the mouse is over the button", mission.hint_button.is_under(at))
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = at
+	root.push_input(click)
+	await process_frame
+	check("laptop: clicking it gives the first hint", mission.stuck.level == 1 and mission.panel.hint.begins_with("Next: "), mission.panel.hint)
+	check("laptop: and the click picks nothing up", mission.get_node("Room/MouseGrabber").held == null)
+	var key := InputEventKey.new()
+	key.keycode = KEY_H
+	key.pressed = true
+	root.push_input(key)
+	await process_frame
+	check("laptop: H gives the next hint", mission.stuck.level == 2, mission.stuck.level)
+
+
+func _test_button_by_pointing() -> void:
+	var mission := await _mission("build_computer.identify_components")
+	var button: Node3D = mission.hint_button
+	var eye: Vector3 = mission.get_node("Room/Camera3D").global_position
+	check("headset: a ray pointed at the plate hits it", button.aimed_at_from(eye, button.global_position - eye))
+	check("headset: a ray pointed past it doesn't", not button.aimed_at_from(eye, button.global_position + Vector3(0.3, 0, 0) - eye))
+	button._on_hand_pressed("ax_button", null)
+	check("headset: A or X gives a hint", mission.stuck.level == 1, mission.stuck.level)
+
+
+func _test_no_hint_after_the_end() -> void:
+	var mission := await _mission("build_computer.install_ram")
+	await _drag(mission, "RamStick", "Motherboard/RamSlot")
+	check("install RAM: finished", manager.state == manager.State.SUCCESS)
+	var hints: int = manager.hints
+	check("after the end there's no hint and nothing is counted", mission.ask_hint() == "" and manager.hints == hints)
+
+
+func _test_hint_count_saves() -> void:
+	if saves == null:
+		check("the SaveService autoload is loaded", false)
+		return
+	saves.profile = saves.new_profile()
+	var mission := await _mission("build_computer.install_ram")
+	mission.ask_hint()
+	mission.ask_hint()
+	await _drag(mission, "RamStick", "Motherboard/RamSlot")
+	var saved: Dictionary = saves.task_progress("build_computer.install_ram")
+	check("two hints are saved with the result", saved.get("hints") == 2, saved)
+	mission = await _mission("build_computer.install_ram")
+	check("a new mission starts at no hints", manager.hints == 0, manager.hints)
+	mission.ask_hint()
+	await _drag(mission, "RamStick", "Motherboard/RamSlot")
+	saved = saves.task_progress("build_computer.install_ram")
+	check("hints add up over plays, like attempts", saved.get("hints") == 3, saved)
+	var file := FileAccess.open("user://test_ocsvr_hint_save.json", FileAccess.READ)
+	var on_disk = JSON.parse_string(file.get_as_text()) if file else {}
+	check("and they're in the save file", typeof(on_disk) == TYPE_DICTIONARY
+		and int(on_disk.free_play["build_computer.install_ram"].hints) == 3, on_disk)
+
+
+func _test_merge_keeps_hint_count() -> void:
+	var entry := {"best_score": 90, "last_score": 90, "attempts": 2, "completions": 1, "best_time_s": 60, "completed_at": "2026-12-10T10:00:00Z", "hints": 1}
+	var other := entry.duplicate()
+	other.hints = 4
+	other.completed_at = "2026-12-11T10:00:00Z"
+	var merged := CloudSync.merge({"free_play": {"a": entry}, "story": {}}, {"free_play": {"a": other}, "story": {}})
+	check("two devices' saves merge with the bigger hint count", merged.free_play.a.get("hints") == 4, merged.free_play.a)
+
+
+func _test_registry_checks_stuck() -> void:
+	var r = ModuleRegistry.load_from()
+	check("registry: data/modules.json still loads cleanly with stuck texts", r.errors.is_empty(), r.errors)
+	var text := FileAccess.get_file_as_string("res://data/modules.json").replace(
+		'"stuck": "Put on the anti-static wrist strap."', '"stuck": 5')
+	var bad = ModuleRegistry.new()
+	bad.read(JSON.parse_string(text))
+	check("registry: a stuck that isn't text is caught", Array(bad.errors).any(func(e) -> bool: return "stuck must be text" in e), bad.errors)
