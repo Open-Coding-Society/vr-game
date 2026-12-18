@@ -63,7 +63,8 @@ func _run() -> void:
 			_test_sign_out_goes_back_to_playing_locally, _test_default_server_is_the_live_backend,
 			_test_slow_save_made_while_one_goes_up, _test_slow_save_made_while_the_accounts_comes_down,
 			_test_slow_sign_out_while_the_save_comes_down, _test_slow_sign_out_while_a_save_goes_up,
-			_test_desk_line_up_stays_on_its_headset]:
+			_test_desk_line_up_stays_on_its_headset,
+			_test_sync_refused_says_why]:
 		_reset()
 		await test.call()
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
@@ -619,4 +620,17 @@ func _test_desk_line_up_stays_on_its_headset() -> void:
 	await _sign_in(account, [_profile_reply(remote, "2026-12-11T00:00:00Z")])
 	check("a headset that was never lined up doesn't take another's line-up", saves.is_task_done("setup_pc.unbox")
 		and saves.setting(DeskAnchor.SETTING) == null, saves.profile.settings)
+	await _account()
+
+
+func _test_sync_refused_says_why() -> void:
+	var account := await _account()
+	var saves := root.get_node("SaveService")
+	await _sign_in(account, [{"code": 403, "headers": [], "body": {"message": "Forbidden"}}])
+	check("an account the server won't keep a saved game for (403, a guest account) is told so",
+		saves.cloud.status.contains("can't save progress online") and not saves.cloud.status.contains("can't reach"), saves.cloud.status)
+	await _account()
+	await _sign_in(account, [{"code": 401, "headers": [], "body": {"message": "Token expired"}}])
+	check("a sign-in the server no longer takes (401) says to sign in again",
+		saves.cloud.status.contains("sign in again") and not saves.cloud.status.contains("can't reach"), saves.cloud.status)
 	await _account()

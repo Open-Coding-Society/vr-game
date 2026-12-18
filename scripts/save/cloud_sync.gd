@@ -111,7 +111,7 @@ func _sync() -> void:
 	if not _still(uid):
 		return
 	if remote.has("error") and remote.get("code") != 404:
-		_say(false, "Saved on this device; can't reach your OCS account right now.")
+		_say(false, _refused(remote, "Saved on this device; can't reach your OCS account right now."))
 		return
 	var local: Dictionary = saves().profile
 	if remote.has("error"):
@@ -144,7 +144,7 @@ func _send(uid: String, data: Dictionary, seen: String, retry := true) -> void:
 		await _send(uid, _merged(uid, reply.newer), str(reply.newer.get("updated_at", "")), false)
 		return
 	if reply.has("error"):
-		_say(false, "Saved on this device; your OCS account didn't take it: %s" % reply.error)
+		_say(false, _refused(reply, "Saved on this device; your OCS account didn't take it: %s" % reply.error))
 		return
 	_remember(uid, str(reply.get("updated_at", "")), sent)
 	if str(service.profile.get("updated_at", "")) != sent:
@@ -245,6 +245,18 @@ func _remember(uid: String, remote: String, local: String) -> void:
 ## of playing without an account), and nothing of `uid`'s may be written there.
 func _still(uid: String) -> bool:
 	return _account != null and _account.is_signed_in() and _account.uid == uid
+
+
+## The line for a request the server turned down. 401 and 403 are the server
+## saying no, not a network problem: a sign-in it no longer takes, or an account
+## it won't keep a saved game for (vr-backend answers guest accounts with 403).
+func _refused(reply: Dictionary, otherwise: String) -> String:
+	match int(reply.get("code", 0)):
+		401:
+			return "Saved on this device; your OCS sign-in has run out. Sign out and sign in again to save online."
+		403:
+			return "Saved on this device; this OCS account can't save progress online."
+	return otherwise
 
 
 func _say(ok: bool, message: String) -> void:
