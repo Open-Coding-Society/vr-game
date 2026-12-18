@@ -347,6 +347,7 @@
             "RamProblem": {
               "accepts": "ram",
               "name": "Problem 1: beeps, no picture",
+              "stuck": "Swap the dead RAM stick for the spare one.",
               "hint": "Beeping with no picture is the start-up memory test failing: nothing can run without working RAM.",
               "role": "The new RAM passes the memory test. The computer starts... but now the screen says \"No boot device found\".",
               "probe": {
@@ -361,6 +362,7 @@
             "DriveProblem": {
               "accepts": "storage",
               "name": "Problem 2: \"No boot device found\"",
+              "stuck": "Swap the dead SSD for the spare one.",
               "requires": [
                 "RamProblem"
               ],
@@ -500,6 +502,7 @@
                 "Case/PsuBay"
               ],
               "name": "power button",
+              "stuck": "Press the power button with the finger.",
               "hint": "Press the power button with the finger once every part is in.",
               "role": "Power on!"
             }
@@ -544,6 +547,7 @@
             "Wrist": {
               "accepts": "wrist_strap",
               "name": "put on the wrist strap",
+              "stuck": "Put on the anti-static wrist strap.",
               "hint": "The wrist strap goes on your wrist: it keeps static away from the parts.",
               "role": "The strap is on: static from your body now goes to ground instead of into the parts."
             },
@@ -551,6 +555,7 @@
               "tool": "screwdriver",
               "capacity": 4,
               "name": "side panel screws out",
+              "stuck": "Undo the four side panel screws with the screwdriver.",
               "hint": "Use the screwdriver for that: four screws hold the side panel on."
             },
             "PanelSpot": {
@@ -560,6 +565,7 @@
                 "Case/PanelScrews"
               ],
               "name": "side panel off",
+              "stuck": "Take the side panel off and set it down.",
               "hint": "Put the side panel down here, out of the way.",
               "role": "The case is open. The drive is in its bay at the front."
             },
@@ -569,6 +575,7 @@
                 "PanelSpot"
               ],
               "name": "drive screw out",
+              "stuck": "Undo the screw that holds the drive.",
               "hint": "Use the screwdriver for that: one screw holds the drive in its bay."
             },
             "OldTray": {
@@ -577,6 +584,7 @@
                 "Case/DriveScrew"
               ],
               "name": "old SSD out",
+              "stuck": "Take the old SSD out and put it in the tray.",
               "hint": "The old drive goes in the tray for old parts."
             },
             "Case/DriveBay": {
@@ -585,6 +593,7 @@
                 "OldTray"
               ],
               "name": "new SSD in",
+              "stuck": "Put the new SSD in the drive bay.",
               "hint": "The new SSD goes in the drive bay, where the old one was.",
               "role": "The new SSD is in. Storage keeps your files even with the power off."
             },
@@ -594,6 +603,7 @@
                 "Case/DriveBay"
               ],
               "name": "drive screw back in",
+              "stuck": "Screw the new drive down with the screwdriver.",
               "hint": "Use the screwdriver for that: screw the new drive down so it can't shake loose."
             },
             "Case/CloseCase": {
@@ -602,6 +612,7 @@
                 "Case/ScrewDown"
               ],
               "name": "side panel back on",
+              "stuck": "Put the side panel back on the case.",
               "hint": "The side panel goes back on the case last, once the drive is screwed down."
             }
           }
@@ -651,6 +662,7 @@
               "tool": "screwdriver",
               "capacity": 2,
               "name": "cooler screws out",
+              "stuck": "Undo the two cooler screws with the screwdriver.",
               "hint": "Use the screwdriver for that: two screws hold the cooler down on the CPU."
             },
             "CoolerSpot": {
@@ -660,6 +672,7 @@
                 "CoolerScrews"
               ],
               "name": "cooler off",
+              "stuck": "Lift the cooler off and set it down.",
               "hint": "Put the cooler down here while you work on the CPU.",
               "role": "The cooler is off. The old paste on the CPU is dry and crumbly."
             },
@@ -669,6 +682,7 @@
                 "CoolerSpot"
               ],
               "name": "old paste wiped off",
+              "stuck": "Wipe the old paste off the CPU with the cloth.",
               "hint": "Use the cloth for that: wipe the old, dried paste off the top of the CPU.",
               "role": "Clean. The old paste has to come off, or the new paste can't spread thin."
             },
@@ -678,6 +692,7 @@
                 "WipePaste"
               ],
               "name": "new paste on",
+              "stuck": "Put a dot of new thermal paste on the CPU.",
               "hint": "Use the thermal paste for that: a pea-sized dot in the middle of the CPU.",
               "role": "A pea-sized dot is enough: the cooler presses it into a thin, even layer."
             },
@@ -687,6 +702,7 @@
                 "NewPaste"
               ],
               "name": "cooler back on",
+              "stuck": "Put the cooler back on the CPU.",
               "hint": "The cooler goes back on top of the CPU, once the new paste is on."
             },
             "CoolerFasten": {
@@ -696,6 +712,7 @@
                 "CoolerBack"
               ],
               "name": "cooler screws back in",
+              "stuck": "Screw the cooler back down with the screwdriver.",
               "hint": "Use the screwdriver for that: screw the cooler down so it presses on the CPU."
             },
             "FanHeader": {
@@ -704,6 +721,7 @@
                 "CoolerFasten"
               ],
               "name": "fan plugged into CPU_FAN",
+              "stuck": "Plug the cooler's fan into the CPU_FAN header.",
               "hint": "The cooler's fan plugs into the CPU_FAN header on the board, so the board can speed it up when the CPU gets hot.",
               "role": "The fan is plugged in: the board now spins it faster as the CPU warms up."
             }

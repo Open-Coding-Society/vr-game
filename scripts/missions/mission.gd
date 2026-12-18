@@ -14,6 +14,7 @@ extends Node3D
 const SnapZone := preload("res://scripts/snap_zone.gd")
 const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const InfoPanel := preload("res://scripts/ui/info_panel.gd")
+const StuckHints := preload("res://scripts/missions/stuck_hints.gd")
 ## Where "Back to menu" goes when the mission wasn't started from the menu.
 const MENU_SCENE := "res://scenes/menus/menu.tscn"
 ## The registry's shared text (data/modules.json "messages"), filled in.
@@ -418,6 +419,19 @@ static func name_list(names: Array, most := 3) -> String:
 	if names.size() <= most:
 		return ", ".join(names)
 	return "%s and %d more" % [", ".join(names.slice(0, most - 1)), names.size() - most + 1]
+
+
+# --- "I'm stuck" ---------------------------------------------------------------
+
+## The step the player is on, for the "I'm stuck" hints (the fields are in
+## scripts/missions/stuck_hints.gd): the first slot still to fill that can be
+## filled now, with the part for it. The network and Cloud scripts add their
+## goals' steps.
+func stuck_step() -> Dictionary:
+	for zone in goals:
+		if not zone.is_filled() and zone.is_unlocked():
+			return StuckHints.slot_step(self, zone)
+	return StuckHints.generic_step(self)
 
 
 func _problem(text: String) -> void:

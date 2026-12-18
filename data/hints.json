@@ -1,0 +1,162 @@
+{
+  "levels": [
+    "Next: {text}",
+    "Where: {text}",
+    "Why: {text}"
+  ],
+  "steps": {
+    "slot": {
+      "do": "Put the {part} in {slot}{more}.",
+      "where": "Pick up the {part} {side} and drop it on {slot}."
+    },
+    "own": {
+      "do": "{own}",
+      "where": "Pick up the {part} {side}. The glow shows where it goes."
+    },
+    "pass_through": {
+      "do": "Carry the {part} to {slot}.",
+      "where": "Pick up the {part} {side} and carry it to {slot}."
+    },
+    "tool": {
+      "do": "Use the {part} for this step: {step}{more}.",
+      "where": "Take the {part} {side} and drop it where the glow is."
+    },
+    "own_tool": {
+      "do": "{own}",
+      "where": "Take the {part} {side} and drop it where the glow is."
+    },
+    "fits": {
+      "do": "Put a {kind} that works with the parts already in into {slot}.",
+      "where": "Not every {kind} fits. For example: {problem} The {part} {side} fits."
+    },
+    "plug_port": {
+      "do": "Get {device} on the network.",
+      "where": "{device} has no cable yet. Plug a loose {plug} {side} into {port}."
+    },
+    "plug_other_end": {
+      "do": "Finish {device}'s cable.",
+      "where": "One end is in {port}. Plug the other end into {target}."
+    },
+    "plug_free": {
+      "do": "Join {device} to {toward}.",
+      "where": "Plug a loose {plug} {side} into {port}, then its other end into {target}."
+    },
+    "check_cable": {
+      "do": "Join {device} to {toward}.",
+      "where": "Something between {device} and {toward} isn't cabled. Follow {device}'s cable and look for a loose end."
+    },
+    "send": {
+      "do": "Send the message from {from} to {to}.",
+      "where": "Drop the {part} {side} in {slot}."
+    },
+    "wait_delivery": {
+      "do": "Watch the packets go from {from} to {to}.",
+      "where": "The packets are on their way. If they stop, look for a cable that came out between {from} and {to}."
+    },
+    "cut": {
+      "do": "Pull out the marked cable.",
+      "where": "Grab the plug in {port} and pull it out. Watch the packets stop."
+    },
+    "restore": {
+      "do": "Plug the cable back in.",
+      "where": "Put a plug back in {port}, so {from} and {to} are joined again."
+    },
+    "wait_flow": {
+      "do": "Watch the packets flow again.",
+      "where": "The path is back. The packets from {from} should reach {to} in a moment."
+    },
+    "second_path": {
+      "do": "Add a second path, so no single cable can split the network.",
+      "where": "If the cable from {link} breaks, it cuts off {cut_off}. Use the spare {plug} {side} to join {cut_off} to the others another way."
+    },
+    "testing": {
+      "do": "Wait while the game tests each cable.",
+      "where": "Each cable is cut in turn. The checklist shows which cuts split the network."
+    },
+    "job": {
+      "do": "Share the jobs out: {left} more to place.",
+      "where": "Drop a {part} {side} on {slot}. Spread them out so every machine helps."
+    },
+    "lookup": {
+      "do": "Look up the address before you send.",
+      "where": "Drop the {part} {side} in {slot}. DNS will write the server's address on it."
+    },
+    "follow": {
+      "do": "Send the packet and watch where it goes.",
+      "where": "Drop the {part} {side} in {slot} on {from}."
+    },
+    "watch_hops": {
+      "do": "Watch the packet hop to {to}.",
+      "where": "Each router passes it on. It's at {at} now; the next stop is {next}."
+    },
+    "wait_reroute": {
+      "do": "Watch the packets take the new path.",
+      "where": "There's a way from {from} to {to} again. {left} more packets to arrive."
+    },
+    "generic": {
+      "do": "{line}.",
+      "where": "Look at the highlighted step on this panel: that's the one to do now."
+    }
+  },
+  "sides": {
+    "left": "on your left",
+    "right": "on your right",
+    "middle": "in front of you"
+  },
+  "kinds": {
+    "cpu": "CPU",
+    "ram": "memory kit",
+    "storage": "drive",
+    "gpu": "graphics card",
+    "psu": "power supply",
+    "motherboard": "motherboard"
+  },
+  "why": {
+    "cpu": "The CPU (processor) runs every instruction of every program.",
+    "ram": "RAM holds what the CPU is working on right now, and forgets it when the power goes off.",
+    "storage": "Storage keeps files and programs even when the power is off.",
+    "drive": "Storage keeps the operating system and your files even when the power is off.",
+    "old_ssd": "A drive is replaced by taking the old one out first: one part per slot.",
+    "input": "An input device sends information from a person into the computer.",
+    "keyboard": "The keyboard is an input device: it sends what you type into the computer.",
+    "mouse": "The mouse is an input device: it sends your moves and clicks into the computer.",
+    "monitor": "The monitor is an output device: it shows what the computer is doing.",
+    "tower": "The tower is the computer itself: the processor, memory and storage are inside.",
+    "motherboard": "The motherboard connects every part so they can send data to each other.",
+    "psu": "The power supply turns wall power into the steady low voltages every part needs.",
+    "power_cable": "Nothing runs without power, so power goes in last, once every part is in.",
+    "power_plug": "Every device needs its own power: data cables carry signals, not power.",
+    "wall_plug": "Power comes from the wall, through the power supply, to every part.",
+    "gpu": "A graphics card has thousands of small cores that work at the same time.",
+    "serial_job": "Step-by-step work goes to the CPU, because each step needs the one before it.",
+    "parallel_job": "Work that splits into many same-sized pieces runs faster on many cores at once.",
+    "data": "Data moves from storage to memory to the CPU, and the result goes to an output device.",
+    "hdmi": "HDMI carries the picture from the computer out to the monitor, an output device.",
+    "usb": "USB brings input, like key presses and clicks, into the computer.",
+    "ethernet": "A network cable lets two devices send each other data.",
+    "wan": "The router's WAN port joins your local network to the internet.",
+    "rack_unit": "A server rack packs many computers into a small space, one per bay.",
+    "message": "A message is split into small packets that each travel the network on their own.",
+    "packet": "Data crosses the internet as small packets, each with the address it's going to.",
+    "job": "Splitting one big job across many machines finishes it sooner: that's distributed computing.",
+    "link": "Each link joins two routers; more links means more ways for packets to get through.",
+    "finger": "The computer only boots when every part is in and they all work together.",
+    "screwdriver": "Screws hold parts firmly in place, so they have to come out before a part can.",
+    "wrist_strap": "Static from your body can kill a chip, so the strap sends it to ground first.",
+    "thermal_paste": "Paste fills tiny gaps so heat moves from the CPU into the cooler.",
+    "cloth": "Old, dry paste stops heat moving, so it has to be cleaned off first.",
+    "cooler": "The cooler carries heat away from the CPU, so the CPU doesn't slow down or shut off.",
+    "fan_plug": "The motherboard controls the fan, spinning it faster as the CPU warms up.",
+    "side_panel": "The side panel protects the parts inside and keeps the air flowing the right way.",
+    "goal.connected": "A network is devices joined so they can share data. A switch joins many devices into one network.",
+    "goal.reach": "A router joins networks: it passes packets from your local network out to the internet.",
+    "goal.delivered": "Data travels as small packets. Each one finds its own way to the address it's going to.",
+    "goal.cut_then_restore": "When a link breaks, packets can't get through until there's a path again.",
+    "goal.survives_any_single_cut": "Redundancy: with two paths, the network keeps working when one cable breaks. That's what makes the internet fault tolerant.",
+    "goal.jobs_done": "Distributed computing: splitting a job across machines finishes it sooner than one machine alone.",
+    "goal.followed": "Routing: each router passes the packet one hop closer to where it's going.",
+    "goal.rerouted": "Fault tolerance: when one path breaks, routers can send packets another way.",
+    "dns": "DNS turns a name people remember into the IP address computers use.",
+    "generic": "Each step builds on the one before, just like the parts of a real computer or network."
+  }
+}
