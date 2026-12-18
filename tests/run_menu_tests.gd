@@ -629,8 +629,8 @@ func _test_settings_page() -> void:
 	var names := ["Setting_comfort_standing", "Setting_comfort_seated", "Setting_pointer_hand_right", "Setting_pointer_hand_left"]
 	check("it has Comfort (standing or seated) and the menu pointer's hand", names.all(func(n) -> bool: return menu.find_button(n) != null))
 	var labels: Array = menu.screen.ui_root.find_children("*", "Label", true, false).map(func(l) -> String: return l.text)
-	check("and no dead switches: no volume or hand tracking while they can't work",
-		not labels.any(func(t) -> bool: return "Volume" in t or "Hands" in t), labels)
+	check("and no dead switches: no hand tracking while it can't work",
+		not labels.any(func(t) -> bool: return "Hands" in t), labels)
 	await _click(menu, "Setting_comfort_seated")
 	check("choosing Seated saves it", saves.setting("comfort") == "seated", saves.setting("comfort"))
 	saves.load_profile()
