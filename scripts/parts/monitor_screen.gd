@@ -13,6 +13,9 @@ extends "res://scripts/ui/info_panel.gd"
 ## is up. The mission script hands that text over; the light listens to its
 ## slots, so none of it needs code of its own.
 
+## A boot has begun (the screen goes dark and the first line comes up). The
+## Sfx autoload plays the PC starting up and its fans on it.
+signal boot_started(screen)
 ## The boot lines have all been shown.
 signal boot_finished
 
@@ -106,6 +109,7 @@ func play_boot(boot_lines: PackedStringArray) -> void:
 	is_booting = true
 	visible = true
 	_style.bg_color = BOOT_COLOR
+	boot_started.emit(self)
 	var shown := PackedStringArray()
 	for i in boot_lines.size() - 1:
 		shown.append(boot_lines[i])

@@ -13,6 +13,8 @@ extends Node
 ##   SnapZone   snapped -> "snap" ("plug" for a cable's plug), rejected and
 ##              blocked -> "wrong", refused -> "refuse", removed -> "unplug",
 ##              probed -> "probe"
+##   MonitorScreen   boot_started -> "boot" and "fan"
+##   TrainingManager module_completed -> "done" (after the boot, if one plays)
 ##   any Button, and a mission's Back to menu plate   pressed -> "click"
 ## A cable's own `plugged` only fires once both ends are in, so each plug's
 ## click comes from the port (SnapZone) it goes into instead.
@@ -28,6 +30,7 @@ extends Node
 
 const SnapZone := preload("res://scripts/snap_zone.gd")
 const Cable := preload("res://scripts/parts/cable.gd")
+const MonitorScreen := preload("res://scripts/parts/monitor_screen.gd")
 const BackButton := preload("res://scripts/ui/back_button.gd")
 
 const BUS := &"Sfx"
@@ -139,6 +142,9 @@ var _last_frame := {}
 ## Snaps and plugs during the frame a scene loads are the scene setting
 ## itself up (a network that starts cabled), not the player: not heard.
 var _quiet_until := -1
+## "done" waits while the PC boots, and plays when the boot ends.
+var _done_waiting := false
+var _boot_frame := -1
 var _bus := -1
 ## No sound card (headless runs, the tests): the Dummy driver never mixes,
 ## so a started sound would never be cleared. Everything but the start runs.
@@ -168,6 +174,11 @@ func _ready() -> void:
 	if saves:
 		saves.profile_changed.connect(apply_saved_volume)
 	apply_saved_volume()
+	var manager := get_node_or_null("/root/TrainingManager")
+	if manager:
+		manager.module_completed.connect(_on_module_completed)
+		manager.mission_started.connect(_forget_done.unbind(1))
+		manager.mission_left.connect(_forget_done.unbind(1))
 	get_tree().node_added.connect(watch)
 	# Anything already in the tree (the first scene loads with the autoloads).
 	for node in get_tree().root.find_children("*", "", true, false):
@@ -252,6 +263,11 @@ func watch(node: Node) -> void:
 		zone.removed.connect(_on_removed)
 		zone.probed.connect(_on_probed)
 		_quiet_until = Engine.get_process_frames()
+	elif node is MonitorScreen:
+		var screen := node as MonitorScreen
+		if not screen.boot_started.is_connected(_on_boot_started):
+			screen.boot_started.connect(_on_boot_started)
+			screen.boot_finished.connect(_on_boot_finished)
 	elif node is BackButton:
 		var back := node as BackButton
 		if not back.pressed.is_connected(_on_button_pressed):
@@ -290,6 +306,36 @@ func _on_removed(zone: Area3D, _part: Node3D) -> void:
 
 func _on_probed(zone: Area3D, _part: Node3D) -> void:
 	play(&"probe", zone.global_position)
+
+
+func _on_boot_started(screen: Node3D) -> void:
+	_boot_frame = Engine.get_process_frames()
+	play(&"boot", screen.global_position)
+	play(&"fan", screen.global_position)
+
+
+func _on_boot_finished() -> void:
+	if _done_waiting:
+		_done_waiting = false
+		play(&"done")
+
+
+## A mission is over. Its monitor may start booting in the same frame (the
+## mission hears module_completed after this does), so wait for the frame's
+## end to see: then "done" plays now, or once the boot has finished.
+func _on_module_completed(_module_id: String, _score: int, _duration_s: int) -> void:
+	_done_waiting = true
+	_play_done_unless_booting.call_deferred(Engine.get_process_frames())
+
+
+func _play_done_unless_booting(frame: int) -> void:
+	if _done_waiting and _boot_frame < frame:
+		_done_waiting = false
+		play(&"done")
+
+
+func _forget_done() -> void:
+	_done_waiting = false
 
 
 func _pick_world() -> AudioStreamPlayer3D:
