@@ -18,7 +18,9 @@ extends Node
 ##
 ## Phase 16: when the player has signed in from the menu (the OcsAccount
 ## autoload), that account is used instead, so each player's scores go to their
-## own progress. The settings above remain for testing.
+## own progress. The settings above remain for testing. The signed-in login is
+## used through OcsAccount's own TrainingApi and never copied into this one, so
+## once the player signs out the account set up here is used again.
 
 const TrainingApi := preload("res://scripts/net/training_api.gd")
 const CONFIG_PATH := "user://ocsvr_api.cfg"
@@ -43,6 +45,12 @@ var retry_wait_s := 1.0
 var session_id := ""
 
 var _manager: Node
+## Who the mission's requests go to, chosen by _signed_in(): the signed-in
+## player's TrainingApi and uid, or this reporter's own.
+var _api: TrainingApi
+var _learner := ""
+## Who session_id was started for: a session is only completed by its learner.
+var _session_learner := ""
 var _starting := false
 signal _start_done
 
@@ -96,8 +104,9 @@ func _on_mission_started(module_id: String) -> void:
 		return
 	_starting = true
 	if await _signed_in() == "":
-		var session: Dictionary = await api.start_session(module_id, device_name())
+		var session: Dictionary = await _api.start_session(module_id, device_name())
 		session_id = session.get("session_id", "")
+		_session_learner = _learner
 	_starting = false
 	_start_done.emit()
 
@@ -121,11 +130,11 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 		# API ignores today, so Phase 16's backend can tell them apart.
 		"mode": _manager.play_mode if _manager.play_mode != "" else "free_play",
 	}
-	if session_id != "":
+	if session_id != "" and _session_learner == _learner:
 		result.session_id = session_id
 	var reply := {}
 	for attempt in max_tries:
-		reply = await api.complete_session(result)
+		reply = await _api.complete_session(result)
 		var code: int = reply.get("code", 200)
 		# Retry only when the server couldn't be reached or failed; a 4xx won't change.
 		if not reply.has("error") or (code != 0 and code < 500):
@@ -135,17 +144,19 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 	if reply.has("error"):
 		report_finished.emit(false, "Score not saved. " + reply.error)
 	else:
-		report_finished.emit(true, "Score saved to %s's progress." % reply.get("learner_id", uid))
+		report_finished.emit(true, "Score saved to %s's progress." % reply.get("learner_id", _learner))
 
 
-## Signs in if needed. Returns "" when signed in, or why not.
+## Picks who the scores go to, signing in if needed. Returns "" when signed
+## in, or why not.
 func _signed_in() -> String:
 	var account := _account()
 	if account:
-		api.base_url = account.api.base_url
-		api.token = account.api.token
-		uid = account.uid
+		_api = account.api
+		_learner = account.uid
 		return ""
+	_api = api
+	_learner = uid
 	if api.token != "":
 		return ""
 	return await api.sign_in(uid, password)

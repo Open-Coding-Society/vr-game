@@ -63,7 +63,7 @@ func _run() -> void:
 			_test_sign_out_goes_back_to_playing_locally, _test_default_server_is_the_live_backend,
 			_test_slow_save_made_while_one_goes_up, _test_slow_save_made_while_the_accounts_comes_down,
 			_test_slow_sign_out_while_the_save_comes_down, _test_slow_sign_out_while_a_save_goes_up,
-			_test_desk_line_up_stays_on_its_headset,
+			_test_scores_go_back_to_this_computers_account_after_sign_out, _test_desk_line_up_stays_on_its_headset,
 			_test_sync_refused_says_why]:
 		_reset()
 		await test.call()
@@ -468,6 +468,7 @@ func _test_default_server_is_the_live_backend() -> void:
 
 const DeskAnchor := preload("res://scripts/desk_anchor.gd")
 const SLOW := 0.3
+const CLASS_LOGIN := {"code": 200, "headers": ["Set-Cookie: jwt_python_flask=CLASS456; Path=/"], "body": {"message": "ok"}}
 
 
 ## Waits (up to `seconds`) until `done` is true.
@@ -584,6 +585,24 @@ func _test_slow_sign_out_while_a_save_goes_up() -> void:
 	await _until_synced()
 	check("slow server: signing out while a save goes up writes no sync file for nobody", not FileAccess.file_exists(TEST_SYNC % ""))
 	check("slow server: and the signed-out page doesn't say it saved", saves.cloud.status == "", saves.cloud.status)
+	await _account()
+
+
+func _test_scores_go_back_to_this_computers_account_after_sign_out() -> void:
+	var account := await _account()
+	await _signed_in_and_synced(account)
+	replies = [_session({"learner_id": "ada"}), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "ada", "status": "completed"}}]
+	await _play(MISSION, 0)
+	account.sign_out()
+	await process_frame
+	requests.clear()
+	reports.clear()
+	replies = [CLASS_LOGIN, _session(), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
+	await _play(MISSION, 0)
+	check("after signing out, scores go to the account set up on this computer, signed in as it",
+		_paths() == ["/api/authenticate", "/api/sessions/start", "/api/sessions/complete"] and requests[0].body.get("uid") == "hop"
+		and "Authorization: Bearer CLASS456" in requests[2].headers, _paths())
+	check("and the panel names that account", reports == [[true, "Score saved to hop's progress."]], reports)
 	await _account()
 
 
