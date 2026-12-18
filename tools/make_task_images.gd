@@ -17,7 +17,9 @@ const CREAM := Color("#F3ECDF")
 const BRONZE := Color("#8C6A3A")
 const MODEL := "res://models/ocs/%s/%s.glb"
 
-## image name -> {"parts": [[model, position, rotation degrees]], "tag": position}
+## image name -> {"parts": [[model, position, rotation degrees]], "tag": position},
+## plus "size" for a picture that isn't a task card (a mode tile is 860 x 680).
+## For Troubleshooting the bronze tag is a repair tag on the faulty part.
 const IMAGES := {
 	"task_build_challenges_gaming_800": {
 		"parts": [["gpu_mid", Vector3(0.0, 0.0, 0.0), Vector3(90, 0, 0)], ["cpu_starter", Vector3(0.15, 0.0, 0.07), Vector3(0, 20, 0)]],
@@ -30,6 +32,18 @@ const IMAGES := {
 		"parts": [["psu_starter", Vector3(-0.04, 0.0, -0.02), Vector3(0, 15, 0)], ["storage_starter", Vector3(0.12, 0.0, 0.05), Vector3(0, -10, 0)],
 			["cpu_starter", Vector3(0.12, 0.0, -0.04), Vector3(0, 0, 0)]],
 		"tag": Vector3(0.0, 0.0, 0.1)},
+	"task_troubleshoot_pc": {
+		"parts": [["psu_mid", Vector3(-0.05, 0.0, 0.0), Vector3(0, 15, 0)], ["ram_mid", Vector3(0.11, 0.0, -0.02), Vector3(0, 80, 20)],
+			["tool_multimeter", Vector3(0.12, 0.0, 0.09), Vector3(0, -20, 0)]],
+		"tag": Vector3(-0.06, 0.0, 0.12)},
+	"task_troubleshoot_network": {
+		"parts": [["net_switch", Vector3(-0.02, 0.0, 0.0), Vector3(0, 10, 0)], ["cable_ethernet", Vector3(0.05, 0.0, 0.12), Vector3(0, -30, 0)]],
+		"tag": Vector3(0.14, 0.0, 0.1)},
+	"mode_troubleshoot": {
+		"size": Vector2i(860, 680),
+		"parts": [["psu_mid", Vector3(-0.08, 0.0, -0.04), Vector3(0, 15, 0)], ["net_switch", Vector3(0.12, 0.0, -0.06), Vector3(0, 10, 0)],
+			["tool_multimeter", Vector3(0.06, 0.0, 0.1), Vector3(0, -20, 0)]],
+		"tag": Vector3(-0.1, 0.0, 0.12)},
 }
 ## How much of the card the parts fill (the finished art leaves a margin).
 const FILL := 0.78
@@ -48,8 +62,9 @@ func _run() -> void:
 
 
 func _render(image_name: String, spec: Dictionary) -> void:
+	var size: Vector2i = spec.get("size", SIZE)
 	var viewport := SubViewport.new()
-	viewport.size = SIZE * SUPERSAMPLE
+	viewport.size = size * SUPERSAMPLE
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	viewport.own_world_3d = true
 	viewport.msaa_3d = Viewport.MSAA_4X
@@ -93,14 +108,14 @@ func _render(image_name: String, spec: Dictionary) -> void:
 	var span := 0.0
 	for corner in 8:
 		var local: Vector3 = camera.global_transform.affine_inverse() * all.get_endpoint(corner)
-		span = maxf(span, maxf(absf(local.x) * float(SIZE.y) / SIZE.x, absf(local.y)))
+		span = maxf(span, maxf(absf(local.x) * float(size.y) / size.x, absf(local.y)))
 	camera.size = span * 2.0 / FILL
 	camera.make_current()
 	for i in 6:
 		await process_frame
 	await RenderingServer.frame_post_draw
 	var picture := viewport.get_texture().get_image()
-	picture.resize(SIZE.x, SIZE.y, Image.INTERPOLATE_LANCZOS)
+	picture.resize(size.x, size.y, Image.INTERPOLATE_LANCZOS)
 	var file := "res://ui/images/%s.png" % image_name
 	picture.save_png(ProjectSettings.globalize_path(file))
 	print("made ", file)
