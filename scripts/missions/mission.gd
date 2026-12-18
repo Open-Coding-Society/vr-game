@@ -15,6 +15,7 @@ const SnapZone := preload("res://scripts/snap_zone.gd")
 const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const InfoPanel := preload("res://scripts/ui/info_panel.gd")
 const StuckHints := preload("res://scripts/missions/stuck_hints.gd")
+const HintButton := preload("res://scripts/ui/hint_button.gd")
 ## Where "Back to menu" goes when the mission wasn't started from the menu.
 const MENU_SCENE := "res://scenes/menus/menu.tscn"
 ## The registry's shared text (data/modules.json "messages"), filled in.
@@ -42,6 +43,9 @@ var _result_lines := PackedStringArray()
 ## The success panel's numbers: [[name, value], ...] (score, time, mistakes).
 var _result_stats: Array = []
 var _save_message := ""
+## The "I'm stuck" button beside the panel, and its hints so far.
+var hint_button: HintButton
+var stuck := StuckHints.new()
 
 @onready var panel: InfoPanel = $InfoPanel
 @onready var manager: Node = get_node("/root/TrainingManager")
@@ -77,6 +81,7 @@ func _ready() -> void:
 		reporter.report_finished.connect(_on_report_finished)
 	panel.set_header(str(config.get("module_title", "")), str(config.get("image", "")))
 	panel.show_text(config.title, PackedStringArray(config.intro))
+	_add_hint_button()
 
 
 ## Gives the scene's parts and slots their registry data. The registry is the
@@ -379,7 +384,15 @@ func _show_result() -> void:
 ## A slot still waiting on another says so. `missed` marks the feedback as
 ## a mistake: the panel shows it for a moment with its icon (Phase 7).
 func _show_checklist(feedback: String, missed := false) -> void:
-	panel.show_steps(config.title, _status_lines(), feedback, missed, _current_hint())
+	panel.show_steps(config.title, _status_lines(), feedback, missed, _panel_hint())
+
+
+## The hint box: the "I'm stuck" hint while the player is still on its step,
+## else the step's own hint.
+func _panel_hint() -> String:
+	if stuck.level > 0 and not stuck.is_for(stuck_step()):
+		stuck.clear()
+	return stuck.text if stuck.level > 0 else _current_hint()
 
 
 ## The hint for the step the player is on: the first slot still to fill that
@@ -422,6 +435,37 @@ static func name_list(names: Array, most := 3) -> String:
 
 
 # --- "I'm stuck" ---------------------------------------------------------------
+
+## How far from the panel's edge the "I'm stuck" button sits (meters).
+const HINT_GAP := 0.02
+
+
+## Puts the "I'm stuck" button just right of the panel, level with its top,
+## or just left of it when a mission has moved Back to menu there.
+func _add_hint_button() -> void:
+	hint_button = HintButton.new()
+	hint_button.name = "HintButton"
+	panel.add_child(hint_button)
+	var room := $Room
+	var back: Vector3 = panel.to_local(room.back_button.global_position)
+	var side := -1.0 if back.x > 0.0 and absf(back.y) < panel.size.y else 1.0
+	hint_button.position = Vector3(side * (panel.size.x / 2.0 + HINT_GAP + HintButton.SIZE.x / 2.0),
+		panel.size.y / 2.0 - HintButton.SIZE.y / 2.0, 0.0)
+	hint_button.setup(room.camera, [room.get_node("XROrigin3D/LeftHand"), room.get_node("XROrigin3D/RightHand")] if room.in_vr else [])
+	hint_button.pressed.connect(ask_hint)
+
+
+## "I'm stuck": the next hint for the step the player is on, in the panel's
+## hint box, one level more specific each press. Returns the hint ("" when
+## the mission isn't being played).
+func ask_hint() -> String:
+	if manager.state != manager.State.INTRO and manager.state != manager.State.ACTIVE:
+		return ""
+	var step := stuck_step()
+	var text := stuck.next(step)
+	_show_checklist("")
+	return text
+
 
 ## The step the player is on, for the "I'm stuck" hints (the fields are in
 ## scripts/missions/stuck_hints.gd): the first slot still to fill that can be
