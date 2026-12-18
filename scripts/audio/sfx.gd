@@ -8,7 +8,13 @@ extends Node
 ## the game starts, never on the frame a sound first plays: building one sample
 ## by sample takes milliseconds, which would drop frames in the headset.
 ##
-## A sound plays with play(name), or play(name, where) for one in the world.
+## Nothing else calls this. It listens to signals that already exist, wiring
+## each node as it enters the tree:
+##   SnapZone   snapped -> "snap" ("plug" for a cable's plug), rejected and
+##              blocked -> "wrong", refused -> "refuse", removed -> "unplug",
+##              probed -> "probe"
+## A cable's own `plugged` only fires once both ends are in, so each plug's
+## click comes from the port (SnapZone) it goes into instead.
 ##
 ## Sounds in the world (snaps, cables, the boot) come from where they happen
 ## (AudioStreamPlayer3D); menu clicks and "done" are flat (AudioStreamPlayer).
@@ -18,6 +24,9 @@ extends Node
 ## Volume: everything plays on its own bus, "Sfx", whose level is the Settings
 ## page's "Sound volume" (SaveService setting "volume", 0 to 100 as text like
 ## "desk_height"). It is applied at start-up and whenever the save changes.
+
+const SnapZone := preload("res://scripts/snap_zone.gd")
+const Cable := preload("res://scripts/parts/cable.gd")
 
 const BUS := &"Sfx"
 ## The save's settings key, and its value on a fresh save (percent).
@@ -125,6 +134,9 @@ var _next_flat := 0
 ## The frame each sound last played on: the same sound twice in one frame
 ## (three parts sent home at once) is heard once.
 var _last_frame := {}
+## Snaps and plugs during the frame a scene loads are the scene setting
+## itself up (a network that starts cabled), not the player: not heard.
+var _quiet_until := -1
 var _bus := -1
 ## No sound card (headless runs, the tests): the Dummy driver never mixes,
 ## so a started sound would never be cleared. Everything but the start runs.
@@ -154,6 +166,10 @@ func _ready() -> void:
 	if saves:
 		saves.profile_changed.connect(apply_saved_volume)
 	apply_saved_volume()
+	get_tree().node_added.connect(watch)
+	# Anything already in the tree (the first scene loads with the autoloads).
+	for node in get_tree().root.find_children("*", "", true, false):
+		watch(node)
 
 
 ## Plays a sound by name. `at_position` (a Vector3) is where in the world it
@@ -211,6 +227,54 @@ func apply_saved_volume() -> void:
 static func saved_volume(saves) -> float:
 	var percent: String = str(saves.setting(SETTING, str(DEFAULT_VOLUME))) if saves else str(DEFAULT_VOLUME)
 	return clampf(float(percent) / 100.0, 0.0, 1.0) if percent.is_valid_float() else DEFAULT_VOLUME / 100.0
+
+
+## Hooks a node's existing signals to their sounds, if it has any. Called for
+## every node entering the tree.
+func watch(node: Node) -> void:
+	if node.get_script() == null:
+		return
+	if node is SnapZone:
+		var zone := node as SnapZone
+		if zone.snapped.is_connected(_on_snapped):
+			return
+		zone.snapped.connect(_on_snapped)
+		zone.rejected.connect(_on_wrong)
+		zone.blocked.connect(_on_wrong)
+		zone.refused.connect(_on_refused)
+		zone.removed.connect(_on_removed)
+		zone.probed.connect(_on_probed)
+		_quiet_until = Engine.get_process_frames()
+
+
+## True while the scene that just loaded is still setting itself up.
+func _settling() -> bool:
+	return Engine.get_process_frames() <= _quiet_until
+
+
+func _on_snapped(zone: Area3D, part: Node3D) -> void:
+	if _settling():
+		return
+	var parent := part.get_parent()
+	var is_plug := part.has_meta("cable") or (parent != null and parent is Cable)
+	play(&"plug" if is_plug else &"snap", zone.global_position)
+
+
+func _on_wrong(zone: Area3D, _part: Node3D) -> void:
+	play(&"wrong", zone.global_position)
+
+
+func _on_refused(zone: Area3D, _part: Node3D) -> void:
+	play(&"refuse", zone.global_position)
+
+
+func _on_removed(zone: Area3D, _part: Node3D) -> void:
+	if not _settling():
+		play(&"unplug", zone.global_position)
+
+
+func _on_probed(zone: Area3D, _part: Node3D) -> void:
+	play(&"probe", zone.global_position)
 
 
 func _pick_world() -> AudioStreamPlayer3D:
