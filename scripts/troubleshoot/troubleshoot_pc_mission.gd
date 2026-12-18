@@ -24,14 +24,14 @@ const PSU := "Case/PsuBay"
 const BUTTON := "Case/PowerButton"
 const WALL := "Wall/Socket"
 const HDMI_IN := "Monitor/HdmiIn"
-## Each cable's free plug, where it belongs, and where it lies when the
-## round has pulled it out: this far from its socket, still on the desk.
-const PLUGS := {"pc_power": ["PcPower/EndB", WALL, Vector3(0.0, 0.0, -0.13)],
-	"monitor_power": ["MonitorPower/EndB", WALL, Vector3(0.0, 0.0, -0.13)],
-	"hdmi": ["HdmiCable/EndB", HDMI_IN, Vector3(0.0, 0.0, 0.08)]}
-## A loose RAM stick sits this far above its slot, tipped this many degrees.
-const LOOSE_RAM_RISE := 0.025
-const LOOSE_RAM_TILT := 14.0
+## Each cable's free plug and where it belongs. A pulled plug lies at its
+## home (the cable's end_b_position in the scene), clear of every slot's
+## catch box, so it only goes in when the player puts it there.
+const PLUGS := {"pc_power": ["PcPower/EndB", WALL], "monitor_power": ["MonitorPower/EndB", WALL],
+	"hdmi": ["HdmiCable/EndB", HDMI_IN]}
+## A loose RAM kit has come out and lies flat beside its slots: this far
+## from the first slot, clear of the slots' catch box.
+const LOOSE_RAM := Vector3(0.1, 0.006, 0.0)
 
 ## Set before the scene is added (tests): the seed, and a fault to use
 ## instead of the seed's. -1 and "" pick at random.
@@ -68,7 +68,7 @@ func _process(_delta: float) -> void:
 
 ## Puts the registry's build together, as if each part had been dropped in
 ## its slot (a board first, so the slots move onto it). With loose_ram, the
-## memory is laid on its slot instead, not pushed in.
+## memory lies beside its slots instead.
 func _build() -> void:
 	var build: Dictionary = config.troubleshoot.get("build", {})
 	for slot in build:
@@ -78,9 +78,7 @@ func _build() -> void:
 			_problem('troubleshoot.build: "%s" -> "%s" isn\'t a slot and a part in the scene' % [slot, build[slot]])
 			continue
 		if slot == RAM and trouble.fault == "loose_ram":
-			var at := zone.snap_transform()
-			var tipped := Basis(at.basis.x.normalized(), deg_to_rad(LOOSE_RAM_TILT)) * at.basis
-			TroubleshootRound.lay_loose(part, Transform3D(tipped, at.origin + Vector3(0, LOOSE_RAM_RISE, 0)))
+			TroubleshootRound.lay_loose(part, Transform3D(part.global_basis, zone.snap_transform().origin + LOOSE_RAM))
 			continue
 		_aim_storage(part)
 		part.global_transform = zone.snap_transform()
@@ -100,7 +98,7 @@ func _break() -> void:
 			var zone := plug.installed_zone as SnapZone
 			if zone:
 				zone.remove(plug)
-			TroubleshootRound.lay_loose(plug, Transform3D(plug.global_basis, plug.global_position + PLUGS[trouble.fault][2]))
+			plug.return_home()
 
 
 ## A plug's name shows only while it's out of its socket, as on a network
