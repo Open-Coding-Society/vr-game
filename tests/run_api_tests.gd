@@ -6,6 +6,8 @@ extends SceneTree
 ## The fake replaces TrainingApi.transport, records every request, and answers
 ## from a script of replies, so sign-in, sessions, retries and failures can
 ## each be checked exactly. tests/run_live_api_test.gd does one real round trip.
+## Set `delay` and it answers that many seconds late, like the real server over
+## Wi-Fi, so a save or sign-out can happen while a request is on its way.
 
 const TrainingManagerScript := preload("res://scripts/training_manager.gd")
 const ScoreReporterScript := preload("res://scripts/net/score_reporter.gd")
@@ -22,6 +24,8 @@ var reporter: Node
 var requests: Array = []
 var replies: Array = []
 var reports: Array = []
+## Seconds the fake server waits before it answers (0: at once).
+var delay := 0.0
 
 
 func _initialize() -> void:
@@ -56,7 +60,9 @@ func _run() -> void:
 			_test_story_result_says_its_mode, _test_account_sign_in, _test_account_sign_in_refused, _test_account_kept_login_expired,
 			_test_scores_go_to_the_signed_in_account, _test_merge_keeps_both_devices, _test_sync_first_time_sends_the_save,
 			_test_sync_takes_the_accounts_save, _test_sync_merges_two_devices, _test_sync_after_a_save, _test_sync_offline,
-			_test_sign_out_goes_back_to_playing_locally, _test_default_server_is_the_live_backend]:
+			_test_sign_out_goes_back_to_playing_locally, _test_default_server_is_the_live_backend,
+			_test_slow_save_made_while_one_goes_up, _test_slow_save_made_while_the_accounts_comes_down,
+			_test_slow_sign_out_while_the_save_comes_down, _test_slow_sign_out_while_a_save_goes_up]:
 		_reset()
 		await test.call()
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
@@ -74,6 +80,7 @@ func _reset() -> void:
 	requests.clear()
 	replies.clear()
 	reports.clear()
+	delay = 0.0
 	reporter.api.token = ""
 	reporter.api.base_url = "http://test.local:8587"
 	reporter.uid = "hop"
@@ -84,6 +91,8 @@ func _reset() -> void:
 ## The fake transport: records the request, returns the next scripted reply.
 func _fake_server(method: int, url: String, headers: PackedStringArray, body: String) -> Dictionary:
 	requests.append({"method": method, "path": url.replace("http://test.local:8587", ""), "headers": headers, "body": JSON.parse_string(body), "raw": body})
+	if delay > 0.0:
+		await create_timer(delay).timeout
 	var reply: Dictionary = replies.pop_front() if not replies.is_empty() else {"code": 500, "headers": [], "body": null}
 	return {"code": reply.code, "headers": PackedStringArray(reply.headers), "body": reply.body}
 
@@ -241,7 +250,7 @@ func _account() -> Node:
 		account.sign_out()
 	account.api.token = ""
 	account.uid = ""
-	for f in [TEST_ACCOUNT, TEST_GUEST, TEST_LEARNER_SAVE % "ada", TEST_SYNC % "ada"]:
+	for f in [TEST_ACCOUNT, TEST_GUEST, TEST_LEARNER_SAVE % "ada", TEST_SYNC % "ada", TEST_SYNC % ""]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
 	saves.use_backend(LocalSaveBackend.new(TEST_GUEST))
 	requests.clear()
@@ -448,3 +457,128 @@ func _test_default_server_is_the_live_backend() -> void:
 	var preset := ConfigFile.new()
 	check("the Quest build may use the network (Android's INTERNET permission), or sign-in and saving can't work there",
 		preset.load("res://export_presets.cfg") == OK and preset.get_value("preset.0.options", "permissions/internet", false) == true)
+
+
+# --- Phase 16 fixes: a slow server, signing out mid-sync, two headsets ----------
+# The tests above answer at once, so a save or a sign-out never lands while a
+# request is on its way. These wait SLOW seconds per reply, as a server over
+# Wi-Fi does.
+
+const SLOW := 0.3
+
+
+## Waits (up to `seconds`) until `done` is true.
+func _until(done: Callable, seconds := 5.0) -> void:
+	var end := Time.get_ticks_msec() + int(seconds * 1000)
+	while not done.call() and Time.get_ticks_msec() < end:
+		await process_frame
+
+
+## Waits until a request with this method has gone out (its reply still on its way).
+func _until_sent(method: int) -> void:
+	await _until(func() -> bool: return requests.any(func(r) -> bool: return r.method == method))
+
+
+## Waits until the cloud sync has nothing left to do.
+func _until_synced() -> void:
+	var cloud: Node = root.get_node("SaveService").cloud
+	await _until(func() -> bool: return not cloud._busy)
+
+
+## A save file's data, or {} when it's missing or not JSON.
+func _read_json(path: String) -> Dictionary:
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	return data if typeof(data) == TYPE_DICTIONARY else {}
+
+
+func _puts() -> Array:
+	return requests.filter(func(r) -> bool: return r.method == HTTPClient.METHOD_PUT)
+
+
+func _kept_local(uid: String) -> String:
+	var file := ConfigFile.new()
+	file.load(TEST_SYNC % uid)
+	return str(file.get_value("sync", "local", ""))
+
+
+func _signed_in_and_synced(account: Node) -> void:
+	await _sign_in(account, [{"code": 404, "headers": [], "body": {}}, _profile_reply({}, "2026-12-10T10:00:00Z")])
+	await _until_synced()
+	requests.clear()
+
+
+func _test_slow_save_made_while_one_goes_up() -> void:
+	var account := await _account()
+	var saves := root.get_node("SaveService")
+	await _signed_in_and_synced(account)
+	delay = SLOW
+	replies = [_profile_reply({}, "2026-12-10T10:00:00Z"), _profile_reply({}, "2026-12-10T10:05:00Z"),
+		_profile_reply({}, "2026-12-10T10:05:00Z"), _profile_reply({}, "2026-12-10T10:06:00Z")]
+	saves.set_setting("comfort", "seated")
+	await _until_sent(HTTPClient.METHOD_PUT)
+	saves.set_setting("pointer_hand", "left")
+	await _until_synced()
+	var puts := _puts()
+	check("slow server: a save made while one is going up goes up next", puts.size() == 2
+		and puts[1].body.data.settings.get("pointer_hand") == "left" and puts[1].body.get("updated_at") == "2026-12-10T10:05:00Z", _paths())
+	check("slow server: the sync file remembers the save that went up, not a newer one",
+		_kept_local("ada") == str(saves.profile.updated_at), [_kept_local("ada"), saves.profile.updated_at])
+	await _account()
+
+
+func _test_slow_save_made_while_the_accounts_comes_down() -> void:
+	var account := await _account()
+	var saves := root.get_node("SaveService")
+	await _signed_in_and_synced(account)
+	var remote: Dictionary = saves.profile.duplicate(true)
+	remote.free_play["setup_pc.unbox"] = {"best_score": 50, "completed_at": "2026-12-11T00:00:00Z"}
+	remote.updated_at = "2026-12-11T00:00:00.000Z"
+	delay = SLOW
+	replies = [_profile_reply(remote, "2026-12-11T00:00:00Z"), _profile_reply({}, "2026-12-11T00:01:00Z"),
+		_profile_reply({}, "2026-12-11T00:01:00Z"), _profile_reply({}, "2026-12-11T00:02:00Z")]
+	saves.cloud.sync_now()
+	await _until_sent(HTTPClient.METHOD_GET)
+	saves.record_task_result(MISSION, 90, 60, 1)
+	await _until_synced()
+	var on_disk := _read_json(TEST_LEARNER_SAVE % "ada")
+	check("slow server: a save made while the account's save comes down isn't overwritten", saves.is_task_done(MISSION)
+		and on_disk.get("free_play", {}).has(MISSION), [saves.profile.free_play.keys(), _paths()])
+	check("slow server: it's merged with the account's save and sent", saves.is_task_done("setup_pc.unbox")
+		and _puts().any(func(r) -> bool: return r.body.data.free_play.has(MISSION) and r.body.data.free_play.has("setup_pc.unbox")), _paths())
+	await _account()
+
+
+func _test_slow_sign_out_while_the_save_comes_down() -> void:
+	var account := await _account()
+	var saves := root.get_node("SaveService")
+	await _signed_in_and_synced(account)
+	var remote: Dictionary = saves.profile.duplicate(true)
+	remote.free_play["setup_pc.unbox"] = {"best_score": 99, "completed_at": "2026-12-12T00:00:00Z"}
+	remote.updated_at = "2026-12-12T00:00:00.000Z"
+	delay = SLOW
+	replies = [_profile_reply(remote, "2026-12-12T00:00:00Z")]
+	saves.cloud.sync_now()
+	await _until_sent(HTTPClient.METHOD_GET)
+	account.sign_out()
+	await _until_synced()
+	var guest := _read_json(TEST_GUEST)
+	check("slow server: signing out while the account's save comes down keeps it out of the guest save",
+		saves.backend.path == TEST_GUEST and not saves.is_task_done("setup_pc.unbox") and saves.profile.learner_uid == null
+		and not guest.get("free_play", {}).has("setup_pc.unbox"), [saves.backend.path, saves.profile.free_play.keys(), guest.get("learner_uid")])
+	check("slow server: and writes no sync file for nobody", not FileAccess.file_exists(TEST_SYNC % ""))
+	await _account()
+
+
+func _test_slow_sign_out_while_a_save_goes_up() -> void:
+	var account := await _account()
+	var saves := root.get_node("SaveService")
+	await _signed_in_and_synced(account)
+	delay = SLOW
+	replies = [_profile_reply({}, "2026-12-10T10:00:00Z"), _profile_reply({}, "2026-12-10T10:05:00Z")]
+	saves.set_setting("comfort", "seated")
+	await _until_sent(HTTPClient.METHOD_PUT)
+	account.sign_out()
+	await _until_synced()
+	check("slow server: signing out while a save goes up writes no sync file for nobody", not FileAccess.file_exists(TEST_SYNC % ""))
+	check("slow server: and the signed-out page doesn't say it saved", saves.cloud.status == "", saves.cloud.status)
+	await _account()

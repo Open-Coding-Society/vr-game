@@ -18,6 +18,11 @@ extends Node
 ## send the merged save. A 409 from the server (a newer save came in meanwhile)
 ## merges that one and sends again. Can't reach the server: keep playing on the
 ## local save, and sync on the next save or sign-in.
+##
+## The game keeps playing while a request is on its way, so: this device's save
+## is looked at once the server's reply is in; what's remembered as sent is the
+## save as it was when it went; and a reply that comes after signing out (or
+## into another account) is dropped.
 
 const LocalSaveBackend := preload("res://scripts/save/local_save_backend.gd")
 
@@ -91,58 +96,71 @@ func sync_now() -> void:
 func _sync() -> void:
 	if _account == null or not _account.is_signed_in():
 		return
-	var kept := _kept()
-	var local: Dictionary = saves().profile
-	var local_changed: bool = str(local.get("updated_at", "")) != str(kept.local)
+	# The player can save, sign out or switch accounts while a request is on its
+	# way: whose sync this is, so it stops if that changes, and this device's
+	# save is read after the reply, so a save made meanwhile counts.
+	var uid: String = _account.uid
+	var kept := _kept(uid)
 	var remote: Dictionary = await _account.api.get_profile()
+	if not _still(uid):
+		return
 	if remote.has("error") and remote.get("code") != 404:
 		_say(false, "Saved on this device; can't reach your OCS account right now.")
 		return
+	var local: Dictionary = saves().profile
 	if remote.has("error"):
-		await _send(local, "")
+		await _send(uid, local, "")
 		return
+	var local_changed: bool = str(local.get("updated_at", "")) != str(kept.local)
 	var remote_changed: bool = str(remote.get("updated_at", "")) != str(kept.remote)
 	if remote_changed and not local_changed:
-		_take(remote)
+		_take(uid, remote)
 		_say(true, "Your saved game came from your OCS account.")
 	elif local_changed and not remote_changed:
-		await _send(local, str(remote.updated_at))
+		await _send(uid, local, str(remote.updated_at))
 	elif remote_changed and local_changed:
-		await _send(_merged(remote), str(remote.updated_at))
+		await _send(uid, _merged(uid, remote), str(remote.updated_at))
 	else:
 		_say(true, "Your game is saved to your OCS account.")
 
 
 ## Sends `data` with the server copy it was based on; a 409 merges the newer
-## save the server sends back and tries once more.
-func _send(data: Dictionary, seen: String, retry := true) -> void:
+## save the server sends back and tries once more. What's remembered as sent
+## is `data` as it was when it went (the game can save again before the reply),
+## and a save made meanwhile goes up next.
+func _send(uid: String, data: Dictionary, seen: String, retry := true) -> void:
 	var service = saves()
+	var sent: String = str(data.get("updated_at", ""))
 	var reply: Dictionary = await _account.api.put_profile(int(data.get("schema_version", service.SCHEMA_VERSION)), data, seen)
+	if not _still(uid):
+		return
 	if reply.has("newer") and retry:
-		await _send(_merged(reply.newer), str(reply.newer.get("updated_at", "")), false)
+		await _send(uid, _merged(uid, reply.newer), str(reply.newer.get("updated_at", "")), false)
 		return
 	if reply.has("error"):
 		_say(false, "Saved on this device; your OCS account didn't take it: %s" % reply.error)
 		return
-	_remember(str(reply.get("updated_at", "")), str(service.profile.get("updated_at", "")))
+	_remember(uid, str(reply.get("updated_at", "")), sent)
+	if str(service.profile.get("updated_at", "")) != sent:
+		_again = true
 	_say(true, "Your game is saved to your OCS account.")
 
 
 ## The server's save becomes this device's.
-func _take(remote: Dictionary) -> void:
+func _take(uid: String, remote: Dictionary) -> void:
 	var service = saves()
 	service.profile = service.upgrade(remote.get("data", {}))
-	service.profile.learner_uid = _account.uid
+	service.profile.learner_uid = uid
 	service.backend.save_data(service.profile)
 	service.profile_changed.emit()
-	_remember(str(remote.updated_at), str(service.profile.get("updated_at", "")))
+	_remember(uid, str(remote.updated_at), str(service.profile.get("updated_at", "")))
 
 
 ## Both changed: the merged save is kept here and returned to send.
-func _merged(remote: Dictionary) -> Dictionary:
+func _merged(uid: String, remote: Dictionary) -> Dictionary:
 	var service = saves()
 	service.profile = merge(service.profile, service.upgrade(remote.get("data", {})))
-	service.profile.learner_uid = _account.uid
+	service.profile.learner_uid = uid
 	service.save_profile(false)
 	return service.profile
 
@@ -195,18 +213,25 @@ static func _merge_results(a: Dictionary, b: Dictionary) -> Dictionary:
 
 
 ## The last time both sides matched: the server's updated_at, and this
-## device's updated_at, for the signed-in learner.
-func _kept() -> Dictionary:
+## device's updated_at, for the learner `uid`.
+func _kept(uid: String) -> Dictionary:
 	var file := ConfigFile.new()
-	file.load(sync_path_format % _account.uid)
+	file.load(sync_path_format % uid)
 	return {"remote": str(file.get_value("sync", "remote", "")), "local": str(file.get_value("sync", "local", ""))}
 
 
-func _remember(remote: String, local: String) -> void:
+func _remember(uid: String, remote: String, local: String) -> void:
 	var file := ConfigFile.new()
 	file.set_value("sync", "remote", remote)
 	file.set_value("sync", "local", local)
-	file.save(sync_path_format % _account.uid)
+	file.save(sync_path_format % uid)
+
+
+## Still signed in as `uid`. A reply that comes after signing out or switching
+## accounts is dropped: by then the save in use is someone else's (or the one
+## of playing without an account), and nothing of `uid`'s may be written there.
+func _still(uid: String) -> bool:
+	return _account != null and _account.is_signed_in() and _account.uid == uid
 
 
 func _say(ok: bool, message: String) -> void:
