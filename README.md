@@ -37,6 +37,8 @@ The work follows the team build plan (`OCSVR_Training_Plan.md` section 5 in the 
 | `scripts/net/training_api.gd` | The HTTP client for the backend's `/api/authenticate`, `/api/sessions/start`, `/api/sessions/complete` and `/api/learners/<uid>/progress`. Sends the login JWT as `Authorization: Bearer` |
 | `scripts/missions/mission.gd` | The script every mission scene uses (Build your own PC extends it): gives the scene's parts and slots their registry data and drives the panel |
 | `scripts/ui/info_panel.gd` | The in-mission instruction panel (SubViewport on a quad): a title row with the task's picture, act and step count; the checklist as steps with a hint box; misses that fade; the success screen |
+| `scripts/missions/stuck_hints.gd` | The "I'm stuck" hints: builds them from the step the player is on (no online AI), with the short templates and the "why" sentences in `data/hints.json`. See "I'm stuck" below |
+| `scripts/ui/hint_button.gd`, `scripts/ui/hint_pulse.gd` | The "I'm stuck" button beside every mission's panel, and the short glow round a part and its slot |
 | `scenes/build_computer/assemble_system.tscn` | Module 1, mission 3: mount the motherboard, PSU and SSD in a case, power last |
 | `scenes/build_computer/execute_task.tscn` | Module 1, mission 4: carry a photo file from the SSD to RAM, the CPU, then the screen |
 | `scenes/build_computer/add_capacity.tscn` | Module 1, mission 5 (advanced): install a GPU, then send step-by-step jobs to the CPU and parallel jobs to the GPU |
@@ -72,6 +74,18 @@ The VR rules from the build plan, and where they show up:
 7. **Model setup.** Each part is a body with logic and a simple collision shape, with its model as a child named `Mesh`. The real models live in `models/<part>/`; `tools/fit_models.gd` scales each to real size and writes `models/<part>/<part>_visual.tscn`, which the scenes use. Most models are CC BY 4.0, so **anyone who adds or swaps a model updates [CREDITS.md](CREDITS.md)**.
 8. **Origin at the snap point.** The RAM stick's origin is its bottom edge, and each SnapZone has a `SnapPoint` marker.
 
+## "I'm stuck"
+
+Every mission has an **I'm stuck** button just right of its instruction panel (master issue: AI tutor hints, as in the Qikr lesson). Each press shows a hint in the panel's hint box, more specific each time, and a new step starts again at the first:
+
+1. **Next:** what to do, in plain words ("Put the RAM stick in the RAM slot.")
+2. **Where:** the part and the slot by name and where they are; they glow for a moment
+3. **Why:** one sentence on the CSP idea ("RAM holds what the CPU is working on right now...")
+
+No online AI: the hints come from what the mission already knows. A slot mission uses the first slot still to fill, the part for it, and, in Build your own PC, the compatibility rule's own words for parts that don't fit. Network and Cloud missions use their goal: which device isn't cabled, the cable with a loose end, the cut that still splits the network, which machine gets the next job. The words are templates in `data/hints.json`, with one "why" sentence per part type and per kind of goal.
+
+Press it with the mouse or **H** on a laptop; in the headset, point at it and pull the trigger, touch it and pull the trigger, or press **A** or **X**. Each press is counted: the save keeps the total for each task (`hints`, added up like `attempts`), and the score report sends it as an extra field the training API ignores today. Hints never cost points.
+
 ## Sign in and save to the backend
 
 The game talks to the team's Flask backend ([Open-Coding-Society/vr-backend](https://github.com/Open-Coding-Society/vr-backend)). **Players sign in from the menu** (Home > Log in to your OCS account; Phase 16) with their own OCS user ID and password, typed on the panel's keyboard in the headset or the real one on a laptop:
@@ -104,6 +118,7 @@ Never commit a password. With nobody signed in and no account set up, the game s
 2. Put `scripts/missions/mission.gd` on the scene's root and set `mission_id` to `module.mission`.
 3. Add the mission to `data/modules.json`: its scene, `intro`, `success`, `scoring`, and every part (`type`, `name`) and slot (`accepts`, `name`, `hint`) by node path. Slots can also have:
    - `role`: what the part does, shown when it's installed
+   - `stuck`: what to do at this step in plain words, for the "I'm stuck" button's first hint, when the slot's `name` is a step ("side panel screws out") rather than a place
    - `requires`: other slots that must be filled first (a part dropped too early is a mistake, and the panel says what comes first)
    - `pass_through: true`: the part is placed here but stays free to move on, so it can go through several stages, like data moving through the computer
    - `capacity`: how many parts fill it (a job queue); they sit side by side along the SnapPoint's x axis
@@ -142,6 +157,7 @@ godot --headless --script res://tests/run_api_tests.gd   # score saving, against
 godot --headless --script res://tests/run_network_tests.gd     # Build a Network, the server rack, the Pi cluster
 godot --headless --script res://tests/run_tool_tests.gd        # tools, the tool rack, Swap in an SSD, Reseat the cooler
 godot --headless --script res://tests/run_open_world_tests.gd  # Open World: spawning, placing, the saved desk
+godot --headless --script res://tests/run_hint_tests.gd        # "I'm stuck": hints in every mission, the button, the count in the save
 godot --headless --script res://tools/e2e_menu_flow.gd         # the menus to every mode and back, with real scene changes
 ```
 
