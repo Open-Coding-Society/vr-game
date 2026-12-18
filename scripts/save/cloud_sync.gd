@@ -22,9 +22,15 @@ extends Node
 ## The game keeps playing while a request is on its way, so: this device's save
 ## is looked at once the server's reply is in; what's remembered as sent is the
 ## save as it was when it went; and a reply that comes after signing out (or
-## into another account) is dropped.
+## into another account) is dropped. Taking or merging the account's save never
+## changes this device's own settings (DEVICE_SETTINGS), like the desk line-up.
 
 const LocalSaveBackend := preload("res://scripts/save/local_save_backend.gd")
+const DeskAnchor := preload("res://scripts/desk_anchor.gd")
+## Settings about this device, not the player, so they never come from another
+## device's save: the desk line-up is two points in this headset's own tracking
+## space (desk_anchor.gd), which mean nothing on another headset.
+const DEVICE_SETTINGS := [DeskAnchor.SETTING]
 
 ## A sync finished: ok, and a line for the player ("Saved to your OCS account").
 signal synced(ok: bool, message: String)
@@ -146,10 +152,17 @@ func _send(uid: String, data: Dictionary, seen: String, retry := true) -> void:
 	_say(true, "Your game is saved to your OCS account.")
 
 
-## The server's save becomes this device's.
+## The server's save becomes this device's, except the settings that are about
+## this device (DEVICE_SETTINGS): those stay as they were here, or unset.
 func _take(uid: String, remote: Dictionary) -> void:
 	var service = saves()
+	var here: Dictionary = service.profile.get("settings", {})
 	service.profile = service.upgrade(remote.get("data", {}))
+	for key in DEVICE_SETTINGS:
+		if here.has(key):
+			service.profile.settings[key] = here[key]
+		else:
+			service.profile.settings.erase(key)
 	service.profile.learner_uid = uid
 	service.backend.save_data(service.profile)
 	service.profile_changed.emit()

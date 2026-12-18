@@ -62,7 +62,8 @@ func _run() -> void:
 			_test_sync_takes_the_accounts_save, _test_sync_merges_two_devices, _test_sync_after_a_save, _test_sync_offline,
 			_test_sign_out_goes_back_to_playing_locally, _test_default_server_is_the_live_backend,
 			_test_slow_save_made_while_one_goes_up, _test_slow_save_made_while_the_accounts_comes_down,
-			_test_slow_sign_out_while_the_save_comes_down, _test_slow_sign_out_while_a_save_goes_up]:
+			_test_slow_sign_out_while_the_save_comes_down, _test_slow_sign_out_while_a_save_goes_up,
+			_test_desk_line_up_stays_on_its_headset]:
 		_reset()
 		await test.call()
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
@@ -464,6 +465,7 @@ func _test_default_server_is_the_live_backend() -> void:
 # request is on its way. These wait SLOW seconds per reply, as a server over
 # Wi-Fi does.
 
+const DeskAnchor := preload("res://scripts/desk_anchor.gd")
 const SLOW := 0.3
 
 
@@ -581,4 +583,40 @@ func _test_slow_sign_out_while_a_save_goes_up() -> void:
 	await _until_synced()
 	check("slow server: signing out while a save goes up writes no sync file for nobody", not FileAccess.file_exists(TEST_SYNC % ""))
 	check("slow server: and the signed-out page doesn't say it saved", saves.cloud.status == "", saves.cloud.status)
+	await _account()
+
+
+## Two desk line-ups with the same corners (a saved one is read back as floats).
+func _same_anchor(a, b) -> bool:
+	var x := DeskAnchor.corners(a)
+	var y := DeskAnchor.corners(b)
+	return x.size() == 2 and y.size() == 2 and x[0].is_equal_approx(y[0]) and x[1].is_equal_approx(y[1])
+
+
+## The desk line-up is two points in this headset's own tracking space, so it
+## means nothing on another headset.
+func _test_desk_line_up_stays_on_its_headset() -> void:
+	var account := await _account()
+	var saves := root.get_node("SaveService")
+	await _signed_in_and_synced(account)
+	var here := DeskAnchor.to_setting(Vector3(-0.6, 0.75, -0.4), Vector3(0.6, 0.75, -0.4))
+	replies = [_profile_reply({}, "2026-12-10T10:00:00Z"), _profile_reply({}, "2026-12-10T10:01:00Z")]
+	saves.set_setting(DeskAnchor.SETTING, here)
+	await _until_synced()
+	var remote: Dictionary = saves.profile.duplicate(true)
+	remote.settings[DeskAnchor.SETTING] = DeskAnchor.to_setting(Vector3(1.0, 0.8, 2.0), Vector3(2.0, 0.8, 2.5))
+	remote.settings.comfort = "seated"
+	remote.free_play["setup_pc.unbox"] = {"best_score": 80, "completed_at": "2026-12-11T00:00:00Z"}
+	remote.updated_at = "2026-12-11T00:00:00.000Z"
+	replies = [_profile_reply(remote, "2026-12-11T00:00:00Z")]
+	await saves.cloud.sync_now()
+	var on_disk := _read_json(TEST_LEARNER_SAVE % "ada")
+	check("another headset's save comes in, but this headset keeps its own desk line-up", saves.is_task_done("setup_pc.unbox")
+		and _same_anchor(saves.setting(DeskAnchor.SETTING), here) and _same_anchor(on_disk.get("settings", {}).get(DeskAnchor.SETTING), here),
+		[saves.profile.settings, on_disk.get("settings")])
+	check("the player's other settings come along", saves.setting("comfort") == "seated", saves.profile.settings)
+	await _account()
+	await _sign_in(account, [_profile_reply(remote, "2026-12-11T00:00:00Z")])
+	check("a headset that was never lined up doesn't take another's line-up", saves.is_task_done("setup_pc.unbox")
+		and saves.setting(DeskAnchor.SETTING) == null, saves.profile.settings)
 	await _account()
