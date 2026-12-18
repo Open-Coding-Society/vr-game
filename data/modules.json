@@ -4265,6 +4265,205 @@
               "role": "Power flows from the wall to that device."
             }
           }
+        },
+        {
+          "id": "network",
+          "title": "Fix the network",
+          "description": "A working network has one secret fault. Ping, find the break and fix it against the clock.",
+          "topic": "Troubleshooting",
+          "difficulty": "Intermediate",
+          "image": "task_troubleshoot_network",
+          "scene": "res://scenes/troubleshoot/troubleshoot_network.tscn",
+          "intro": [
+            "This network worked yesterday. Today one thing is wrong with it.",
+            "Find the fault and fix it. The clock starts when you pick something up.",
+            "Test it: drop the ping card in PC A's Outbox."
+          ],
+          "success": [
+            "Fixed! PC A reaches the server again. Test, change one thing, test again: that's how network technicians find a fault."
+          ],
+          "scoring": {
+            "full": 80,
+            "per_mistake": 10
+          },
+          "goal": {
+            "reach": "server",
+            "from": [
+              "pc_a"
+            ]
+          },
+          "troubleshoot": {
+            "par_s": 90,
+            "speed_bonus": 20,
+            "hint": "Test it: drop the ping card in PC A's Outbox. Then follow the path from PC A to the server, and look at each port's light: a dark light means no working link.",
+            "ping_ok": "Reply from the server: the network works.",
+            "ping_failed": "Ping to the server: request timed out. PC A can reach: {reached}.",
+            "reached_nothing": "nothing at all",
+            "faults": {
+              "unplugged_link": {
+                "name": "Unplugged network cable",
+                "symptom": "PC A can't reach the server.",
+                "fixed": "A network cable had come out of its port. With only one path, one loose cable cuts off everything behind it."
+              },
+              "bad_cable": {
+                "name": "Broken network cable",
+                "symptom": "PC A can't reach the server.",
+                "fixed": "One cable was broken inside: it was plugged in at both ends, but its port lights stayed dark. A good cable fixed it."
+              }
+            }
+          },
+          "parts": {
+            "CableA/EndA": {
+              "type": "ethernet",
+              "name": "Ethernet plug"
+            },
+            "CableA/EndB": {
+              "type": "ethernet",
+              "name": "Ethernet plug"
+            },
+            "CableB/EndA": {
+              "type": "ethernet",
+              "name": "Ethernet plug"
+            },
+            "CableB/EndB": {
+              "type": "ethernet",
+              "name": "Ethernet plug"
+            },
+            "ServerCable/EndA": {
+              "type": "ethernet",
+              "name": "Ethernet plug"
+            },
+            "ServerCable/EndB": {
+              "type": "ethernet",
+              "name": "Ethernet plug"
+            },
+            "SpareCable/EndA": {
+              "type": "ethernet",
+              "name": "Ethernet plug"
+            },
+            "SpareCable/EndB": {
+              "type": "ethernet",
+              "name": "Ethernet plug"
+            },
+            "Ping": {
+              "type": "message",
+              "name": "ping card",
+              "to": "server",
+              "packets": 3,
+              "text": "ping"
+            }
+          },
+          "slots": {
+            "PcA/Eth0": {
+              "accepts": "ethernet",
+              "name": "PC A LAN port",
+              "hint": "A network cable joins this port to the next device. Its light is on when the cable works.",
+              "role": "The LAN port is how a PC sends and receives data over a cable.",
+              "optional": true,
+              "removable": true
+            },
+            "PcA/Power": {
+              "working": true,
+              "name": "PC A power socket",
+              "hint": "That's the power socket. The network cable goes in the LAN port beside it."
+            },
+            "PcA/Outbox": {
+              "accepts": "message",
+              "name": "PC A's Outbox",
+              "hint": "Drop the ping card in PC A's Outbox to test the network.",
+              "optional": true
+            },
+            "PcB/Eth0": {
+              "accepts": "ethernet",
+              "name": "PC B LAN port",
+              "hint": "A network cable joins this port to the next device. Its light is on when the cable works.",
+              "role": "The LAN port is how a PC sends and receives data over a cable.",
+              "optional": true,
+              "removable": true
+            },
+            "PcB/Power": {
+              "working": true,
+              "name": "PC B power socket",
+              "hint": "That's the power socket. The network cable goes in the LAN port beside it."
+            },
+            "Switch/Port1": {
+              "accepts": "ethernet",
+              "name": "Switch port 1",
+              "hint": "A switch joins the devices on one local network. Any free port works.",
+              "role": "Any free port works: the switch learns which device is on which port.",
+              "optional": true,
+              "removable": true
+            },
+            "Switch/Port2": {
+              "accepts": "ethernet",
+              "name": "Switch port 2",
+              "hint": "A switch joins the devices on one local network. Any free port works.",
+              "role": "Any free port works: the switch learns which device is on which port.",
+              "optional": true,
+              "removable": true
+            },
+            "Switch/Port3": {
+              "accepts": "ethernet",
+              "name": "Switch port 3",
+              "hint": "A switch joins the devices on one local network. Any free port works.",
+              "role": "Any free port works: the switch learns which device is on which port.",
+              "optional": true,
+              "removable": true
+            },
+            "Switch/Port4": {
+              "accepts": "ethernet",
+              "name": "Switch port 4",
+              "hint": "A switch joins the devices on one local network. Any free port works.",
+              "role": "Any free port works: the switch learns which device is on which port.",
+              "optional": true,
+              "removable": true
+            },
+            "Switch/Port5": {
+              "accepts": "ethernet",
+              "name": "Switch port 5",
+              "hint": "A switch joins the devices on one local network. Any free port works.",
+              "role": "Any free port works: the switch learns which device is on which port.",
+              "optional": true,
+              "removable": true
+            },
+            "Switch/Port6": {
+              "accepts": "ethernet",
+              "name": "Switch port 6",
+              "hint": "A switch joins the devices on one local network. Any free port works.",
+              "role": "Any free port works: the switch learns which device is on which port.",
+              "optional": true,
+              "removable": true
+            },
+            "Switch/Port7": {
+              "accepts": "ethernet",
+              "name": "Switch port 7",
+              "hint": "A switch joins the devices on one local network. Any free port works.",
+              "role": "Any free port works: the switch learns which device is on which port.",
+              "optional": true,
+              "removable": true
+            },
+            "Switch/Port8": {
+              "accepts": "ethernet",
+              "name": "Switch port 8",
+              "hint": "A switch joins the devices on one local network. Any free port works.",
+              "role": "Any free port works: the switch learns which device is on which port.",
+              "optional": true,
+              "removable": true
+            },
+            "Server/Eth0": {
+              "accepts": "ethernet",
+              "name": "Server LAN port",
+              "hint": "A network cable joins this port to the next device. Its light is on when the cable works.",
+              "role": "The server's LAN port is its only way into the network.",
+              "optional": true,
+              "removable": true
+            },
+            "Server/Power": {
+              "working": true,
+              "name": "Server power socket",
+              "hint": "That's the power socket. The network cable goes in the LAN port beside it."
+            }
+          }
         }
       ]
     }
