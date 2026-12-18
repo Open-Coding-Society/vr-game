@@ -1,0 +1,308 @@
+extends Node
+## The Sfx autoload: the game's sound effects (Aryan's idea in #51). A part
+## clicking into its slot, a cable plugging in, a wrong move, a task finished,
+## menu buttons, the PC booting and its fans spinning up.
+##
+## Every sound is made here from a few layers of tones and noise, so the game
+## carries no audio files (nothing to license). They are all built once, when
+## the game starts, never on the frame a sound first plays: building one sample
+## by sample takes milliseconds, which would drop frames in the headset.
+##
+## A sound plays with play(name), or play(name, where) for one in the world.
+##
+## Sounds in the world (snaps, cables, the boot) come from where they happen
+## (AudioStreamPlayer3D); menu clicks and "done" are flat (AudioStreamPlayer).
+## A few players are made up front and reused, so playing a sound makes no
+## nodes and allocates nothing.
+##
+## Volume: everything plays on its own bus, "Sfx", whose level is the Settings
+## page's "Sound volume" (SaveService setting "volume", 0 to 100 as text like
+## "desk_height"). It is applied at start-up and whenever the save changes.
+
+const BUS := &"Sfx"
+## The save's settings key, and its value on a fresh save (percent).
+const SETTING := "volume"
+const DEFAULT_VOLUME := 70
+const MIX_RATE := 22050
+## How many sounds can play at once, in the world and flat.
+const WORLD_PLAYERS := 6
+const FLAT_PLAYERS := 3
+## How far world sounds carry: full level within UNIT_SIZE meters.
+const UNIT_SIZE := 1.5
+const MAX_DISTANCE := 10.0
+
+## The sounds. Each is a list of layers that are added together:
+##   at, len      when it starts and how long it lasts (seconds)
+##   hz           [from, to]: a tone sliding between the two pitches
+##   noise        [from, to]: instead of a tone, soft noise with its top end
+##                (low-pass cutoff, Hz) sliding between the two
+##   gain         how loud (1 is full scale; every sound here stays quiet)
+##   attack       seconds to fade in (default 3 ms, so nothing clicks)
+##   fade         how fast it dies away after the attack: 2 drops quickly,
+##                1 evenly, under 1 holds then falls (default 2)
+##   buzz         adds odd harmonics, for a soft reedy tone instead of a
+##                pure one (the wrong move)
+const RECIPES := {
+	# A small, crisp tick for menu buttons.
+	"click": [
+		{"at": 0.0, "len": 0.03, "hz": [1700.0, 1300.0], "gain": 0.12, "attack": 0.001},
+		{"at": 0.0, "len": 0.012, "noise": [5000.0, 2500.0], "gain": 0.08, "attack": 0.0005},
+	],
+	# A part seating in its slot: a click on top of a small, low knock.
+	"snap": [
+		{"at": 0.0, "len": 0.012, "noise": [6000.0, 3000.0], "gain": 0.3, "attack": 0.0005},
+		{"at": 0.0, "len": 0.035, "hz": [2300.0, 1700.0], "gain": 0.12, "attack": 0.001},
+		{"at": 0.004, "len": 0.07, "hz": [210.0, 140.0], "gain": 0.28, "attack": 0.002},
+	],
+	# A plug going into a port: a dull push, then the latch catching.
+	"plug": [
+		{"at": 0.0, "len": 0.06, "hz": [170.0, 115.0], "gain": 0.26, "attack": 0.003},
+		{"at": 0.0, "len": 0.02, "noise": [1800.0, 900.0], "gain": 0.16},
+		{"at": 0.055, "len": 0.01, "noise": [7000.0, 4000.0], "gain": 0.26, "attack": 0.0005},
+		{"at": 0.055, "len": 0.03, "hz": [2600.0, 2200.0], "gain": 0.09, "attack": 0.001},
+	],
+	# A plug or part pulled back out: a soft, rising pop.
+	"unplug": [
+		{"at": 0.0, "len": 0.025, "noise": [2500.0, 4500.0], "gain": 0.14},
+		{"at": 0.0, "len": 0.06, "hz": [700.0, 1100.0], "gain": 0.1, "attack": 0.004},
+	],
+	# A wrong move: a short, soft, low buzz. Not an alarm.
+	"wrong": [
+		{"at": 0.0, "len": 0.22, "hz": [150.0, 128.0], "gain": 0.2, "attack": 0.015, "fade": 1.4, "buzz": true},
+		{"at": 0.0, "len": 0.22, "hz": [153.0, 131.0], "gain": 0.12, "attack": 0.015, "fade": 1.4},
+	],
+	# Turned away, but not a mistake (a machine that isn't ready yet): two soft
+	# low taps.
+	"refuse": [
+		{"at": 0.0, "len": 0.08, "hz": [330.0, 280.0], "gain": 0.16, "attack": 0.003},
+		{"at": 0.09, "len": 0.09, "hz": [262.0, 220.0], "gain": 0.16, "attack": 0.003},
+	],
+	# The multimeter's beep as it reads.
+	"probe": [
+		{"at": 0.0, "len": 0.11, "hz": [1480.0, 1480.0], "gain": 0.11, "attack": 0.004, "fade": 0.35},
+	],
+	# A task finished: four rising notes, like a small bell.
+	"done": [
+		{"at": 0.0, "len": 0.3, "hz": [523.25, 523.25], "gain": 0.13, "attack": 0.004},
+		{"at": 0.0, "len": 0.2, "hz": [1046.5, 1046.5], "gain": 0.03, "attack": 0.004},
+		{"at": 0.1, "len": 0.3, "hz": [659.25, 659.25], "gain": 0.13, "attack": 0.004},
+		{"at": 0.1, "len": 0.2, "hz": [1318.5, 1318.5], "gain": 0.03, "attack": 0.004},
+		{"at": 0.2, "len": 0.3, "hz": [783.99, 783.99], "gain": 0.13, "attack": 0.004},
+		{"at": 0.2, "len": 0.2, "hz": [1568.0, 1568.0], "gain": 0.03, "attack": 0.004},
+		{"at": 0.3, "len": 0.5, "hz": [1046.5, 1046.5], "gain": 0.15, "attack": 0.004, "fade": 1.6},
+		{"at": 0.3, "len": 0.35, "hz": [2093.0, 2093.0], "gain": 0.03, "attack": 0.004},
+	],
+	# The PC switching on: the power relay's thump, the start-up test's one
+	# short beep, then a soft, warm chord as it comes up.
+	"boot": [
+		{"at": 0.0, "len": 0.16, "hz": [95.0, 55.0], "gain": 0.3, "attack": 0.004},
+		{"at": 0.0, "len": 0.02, "noise": [1200.0, 600.0], "gain": 0.12},
+		{"at": 0.32, "len": 0.12, "hz": [1000.0, 1000.0], "gain": 0.07, "attack": 0.004, "fade": 0.4},
+		{"at": 0.55, "len": 0.85, "hz": [392.0, 392.0], "gain": 0.07, "attack": 0.25, "fade": 1.2},
+		{"at": 0.55, "len": 0.85, "hz": [587.33, 587.33], "gain": 0.05, "attack": 0.3, "fade": 1.2},
+		{"at": 0.55, "len": 0.85, "hz": [783.99, 783.99], "gain": 0.04, "attack": 0.35, "fade": 1.2},
+	],
+	# The fans spinning up: a low hum rising in pitch with a soft rush of air,
+	# then easing off so it doesn't drone.
+	"fan": [
+		{"at": 0.0, "len": 1.4, "hz": [35.0, 105.0], "gain": 0.16, "attack": 0.7, "fade": 1.0},
+		{"at": 0.0, "len": 1.4, "hz": [70.0, 210.0], "gain": 0.05, "attack": 0.7, "fade": 1.0},
+		{"at": 0.0, "len": 1.4, "noise": [250.0, 1400.0], "gain": 0.12, "attack": 0.8, "fade": 1.0},
+	],
+}
+## A sound started: its name, and where (a Vector3) or null when flat. For
+## tests and debugging; nothing in the game needs it.
+signal played(sound: StringName, at)
+
+## The volume, 0 (silent) to 1, as on the Settings page.
+var volume := DEFAULT_VOLUME / 100.0
+
+var _streams := {}
+var _world: Array[AudioStreamPlayer3D] = []
+var _flat: Array[AudioStreamPlayer] = []
+var _next_world := 0
+var _next_flat := 0
+## The frame each sound last played on: the same sound twice in one frame
+## (three parts sent home at once) is heard once.
+var _last_frame := {}
+var _bus := -1
+## No sound card (headless runs, the tests): the Dummy driver never mixes,
+## so a started sound would never be cleared. Everything but the start runs.
+var _silent := false
+
+
+func _ready() -> void:
+	_silent = AudioServer.get_driver_name() == "Dummy"
+	for sound in RECIPES:
+		_streams[StringName(sound)] = build(RECIPES[sound])
+	_bus = _make_bus()
+	for i in WORLD_PLAYERS:
+		var p := AudioStreamPlayer3D.new()
+		p.name = "World%d" % i
+		p.bus = BUS
+		p.unit_size = UNIT_SIZE
+		p.max_distance = MAX_DISTANCE
+		add_child(p)
+		_world.append(p)
+	for i in FLAT_PLAYERS:
+		var p := AudioStreamPlayer.new()
+		p.name = "Flat%d" % i
+		p.bus = BUS
+		add_child(p)
+		_flat.append(p)
+	var saves := get_node_or_null("/root/SaveService")
+	if saves:
+		saves.profile_changed.connect(apply_saved_volume)
+	apply_saved_volume()
+
+
+## Plays a sound by name. `at_position` (a Vector3) is where in the world it
+## comes from; leave it out for a flat sound. Returns false when nothing
+## plays: an unknown name (never an error), the volume at 0, or the same
+## sound already started this frame.
+func play(sound: StringName, at_position = null) -> bool:
+	var stream: AudioStreamWAV = _streams.get(sound)
+	if stream == null or volume <= 0.0:
+		return false
+	var frame := Engine.get_process_frames()
+	if _last_frame.get(sound, -1) == frame:
+		return false
+	_last_frame[sound] = frame
+	if at_position is Vector3 and is_inside_tree():
+		var p := _pick_world()
+		p.stream = stream
+		p.global_position = at_position
+		if not _silent:
+			p.play()
+	elif is_inside_tree():
+		var p := _pick_flat()
+		p.stream = stream
+		if not _silent:
+			p.play()
+	played.emit(sound, at_position)
+	return true
+
+
+## Every sound's name.
+func names() -> Array:
+	return _streams.keys()
+
+
+## A sound's audio (built at start-up), or null when there is no such sound.
+func stream_for(sound: StringName) -> AudioStreamWAV:
+	return _streams.get(sound)
+
+
+## Sets the volume, 0 to 1, on the Sfx bus. Not saved: the Settings page saves
+## it when the slider is let go.
+func set_volume(value: float) -> void:
+	volume = clampf(value, 0.0, 1.0)
+	if _bus >= 0:
+		AudioServer.set_bus_volume_db(_bus, linear_to_db(maxf(volume, 0.0001)))
+		AudioServer.set_bus_mute(_bus, volume <= 0.0)
+
+
+## Applies the saved volume (start-up, and whenever the save changes).
+func apply_saved_volume() -> void:
+	set_volume(saved_volume(get_node_or_null("/root/SaveService")))
+
+
+## The volume in a save, 0 to 1 (DEFAULT_VOLUME when it has none).
+static func saved_volume(saves) -> float:
+	var percent: String = str(saves.setting(SETTING, str(DEFAULT_VOLUME))) if saves else str(DEFAULT_VOLUME)
+	return clampf(float(percent) / 100.0, 0.0, 1.0) if percent.is_valid_float() else DEFAULT_VOLUME / 100.0
+
+
+func _pick_world() -> AudioStreamPlayer3D:
+	for i in _world.size():
+		var p := _world[(_next_world + i) % _world.size()]
+		if not p.playing:
+			_next_world = (_next_world + i + 1) % _world.size()
+			return p
+	var oldest := _world[_next_world]
+	_next_world = (_next_world + 1) % _world.size()
+	return oldest
+
+
+func _pick_flat() -> AudioStreamPlayer:
+	for i in _flat.size():
+		var p := _flat[(_next_flat + i) % _flat.size()]
+		if not p.playing:
+			_next_flat = (_next_flat + i + 1) % _flat.size()
+			return p
+	var oldest := _flat[_next_flat]
+	_next_flat = (_next_flat + 1) % _flat.size()
+	return oldest
+
+
+## The Sfx bus, made on first use and sent to Master. Returns its index.
+static func _make_bus() -> int:
+	var at := AudioServer.get_bus_index(BUS)
+	if at == -1:
+		at = AudioServer.bus_count
+		AudioServer.add_bus(at)
+		AudioServer.set_bus_name(at, BUS)
+		AudioServer.set_bus_send(at, &"Master")
+	return at
+
+
+## Turns a recipe (layers, see RECIPES) into audio: 16-bit mono at MIX_RATE.
+## Layers are added together; the whole is kept under full scale so it never
+## crackles, and every layer fades in and out so nothing clicks.
+static func build(layers: Array) -> AudioStreamWAV:
+	var seconds := 0.0
+	for layer in layers:
+		seconds = maxf(seconds, float(layer.at) + float(layer.len))
+	var count := int(ceil(seconds * MIX_RATE))
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	# Noise from a fixed seed, so a sound is the same every time.
+	var rng := 22222
+	for layer in layers:
+		var first := int(float(layer.at) * MIX_RATE)
+		var length := mini(int(float(layer.len) * MIX_RATE), count - first)
+		var gain := float(layer.gain)
+		var attack := maxf(float(layer.get("attack", 0.003)) * MIX_RATE, 1.0)
+		var fade := float(layer.get("fade", 2.0))
+		var release := 0.004 * MIX_RATE
+		var is_noise: bool = layer.has("noise")
+		var sweep: Array = layer.noise if is_noise else layer.hz
+		var buzz: bool = layer.get("buzz", false)
+		var phase := 0.0
+		var low := 0.0
+		for i in length:
+			var along := float(i) / float(length)
+			var shape := minf(float(i) / attack, 1.0)
+			if float(i) > attack:
+				shape *= pow(1.0 - (float(i) - attack) / (float(length) - attack), fade)
+			shape *= minf(float(length - 1 - i) / release, 1.0)
+			var hz := lerpf(float(sweep[0]), float(sweep[1]), along)
+			var value: float
+			if is_noise:
+				rng = (rng * 1103515245 + 12345) & 0x7fffffff
+				var white := float(rng) / 1073741823.5 - 1.0
+				# One-pole low-pass: the cutoff sets how bright the noise is,
+				# and the noise is scaled back up so a dull one isn't fainter.
+				var a := 1.0 - exp(-TAU * hz / MIX_RATE)
+				low += a * (white - low)
+				value = low * sqrt((2.0 - a) / a) * 0.5
+			else:
+				phase = fmod(phase + TAU * hz / MIX_RATE, TAU)
+				value = sin(phase)
+				if buzz:
+					value += 0.3 * sin(3.0 * phase) + 0.12 * sin(5.0 * phase)
+			samples[first + i] += value * shape * gain
+	var peak := 0.0
+	for value in samples:
+		peak = maxf(peak, absf(value))
+	var scale := 0.95 / peak if peak > 0.95 else 1.0
+	var bytes := PackedByteArray()
+	bytes.resize(count * 2)
+	for i in count:
+		bytes.encode_s16(i * 2, int(clampf(samples[i] * scale, -1.0, 1.0) * 32767.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = MIX_RATE
+	stream.stereo = false
+	stream.data = bytes
+	return stream
