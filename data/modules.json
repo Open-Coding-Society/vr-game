@@ -4067,6 +4067,206 @@
           }
         }
       ]
+    },
+    {
+      "id": "troubleshoot",
+      "title": "Troubleshooting",
+      "category": "troubleshoot",
+      "missions": [
+        {
+          "id": "pc",
+          "title": "Fix the PC",
+          "description": "A working PC has one secret fault. Test it, find it and fix it against the clock.",
+          "topic": "Troubleshooting",
+          "difficulty": "Intermediate",
+          "image": "task_troubleshoot_pc",
+          "scene": "res://scenes/troubleshoot/troubleshoot_pc.tscn",
+          "intro": [
+            "This PC worked yesterday. Today one thing is wrong with it.",
+            "Find the fault and fix it. The clock starts when you pick something up.",
+            "Test it: press the power button with the finger, or drop the multimeter on the power supply."
+          ],
+          "success": [
+            "Fixed! Test, change one thing, test again: that's how technicians find a fault."
+          ],
+          "scoring": {
+            "full": 80,
+            "per_mistake": 10
+          },
+          "catalog_parts": true,
+          "on_complete": "boot",
+          "boot_lines": [
+            "POST: checking CPU, memory, storage... OK",
+            "BIOS: boot drive found",
+            "Starting the operating system...",
+            "Desktop ready"
+          ],
+          "troubleshoot": {
+            "par_s": 90,
+            "speed_bonus": 20,
+            "hint": "Test it: press the power button with the finger. Check what you can see: every cable, and every part in its slot. The multimeter tests the power supply.",
+            "missing": "Nothing starts: the {slot} is empty.",
+            "build": {
+              "Case/BoardTray": "Boards/Mid",
+              "Case/CpuSocket": "Shelf/Mid/Cpu",
+              "Case/RamSlots": "Shelf/Mid/Ram",
+              "Case/StorageBay": "Shelf/Mid/Storage",
+              "Case/GpuSlot": "Shelf/Mid/Gpu",
+              "Case/PsuBay": "Shelf/Mid/Psu"
+            },
+            "faults": {
+              "loose_ram": {
+                "name": "Loose memory",
+                "symptom": "The PC beeps when it starts, and there's no picture.",
+                "test": "The fans spin and the PC beeps three times, but the monitor says \"No signal\".",
+                "screen": "No signal",
+                "fixed": "The memory had come loose from its slot. With no working memory the start-up test (POST) fails, so the PC beeps and never sends a picture."
+              },
+              "dead_psu": {
+                "name": "Dead power supply",
+                "symptom": "The PC won't turn on.",
+                "test": "Nothing happens: no fans, no lights, no beeps.",
+                "screen": "No signal",
+                "probe": {
+                  "reads": "0.0 V",
+                  "means": "The PC's power cable is in the wall, but this power supply gives out nothing: it's dead."
+                },
+                "fixed": "The power supply had died, so no part got any power. A working one from the shelf brought the PC back."
+              },
+              "pc_power": {
+                "name": "Unplugged power cable",
+                "symptom": "The PC won't turn on.",
+                "test": "Nothing happens: no fans, no lights, no beeps.",
+                "screen": "No signal",
+                "probe": {
+                  "reads": "0.0 V",
+                  "means": "No power is reaching the power supply at all. Follow its cable: where does it go?"
+                },
+                "fixed": "The PC's power cable was out of the wall. Check the plug first: it's the easiest fix there is."
+              },
+              "monitor_power": {
+                "name": "Unplugged monitor",
+                "symptom": "The PC turns on, but the monitor stays dark.",
+                "test": "The fans spin and the PC starts without a beep, but the monitor stays completely dark: not even its power light is on.",
+                "screen": "",
+                "fixed": "The monitor's own power cable was out of the wall. A monitor needs power of its own: HDMI carries the picture, not power."
+              },
+              "hdmi": {
+                "name": "Unplugged HDMI cable",
+                "symptom": "The PC turns on, but the monitor says \"No signal\".",
+                "test": "The fans spin and the PC starts without a beep, but the monitor says \"No signal\": it has power, but no picture reaches it.",
+                "screen": "No signal",
+                "fixed": "The HDMI cable was out of the monitor, so the picture never reached it."
+              }
+            }
+          },
+          "parts": {
+            "Finger": {
+              "type": "finger",
+              "name": "finger"
+            },
+            "PcPower/EndB": {
+              "type": "wall_plug",
+              "name": "PC's wall plug"
+            },
+            "MonitorPower/EndB": {
+              "type": "wall_plug",
+              "name": "monitor's wall plug"
+            },
+            "HdmiCable/EndB": {
+              "type": "hdmi",
+              "name": "HDMI plug"
+            }
+          },
+          "slots": {
+            "Case/BoardTray": {
+              "accepts": "motherboard",
+              "swappable": true,
+              "name": "motherboard tray",
+              "hint": "This tray holds the motherboard. Every other part has its own place on the board or beside it.",
+              "role": "The motherboard joins every part together."
+            },
+            "Case/CpuSocket": {
+              "accepts": "cpu",
+              "compat": "cpu_socket",
+              "swappable": true,
+              "requires": [
+                "Case/BoardTray"
+              ],
+              "name": "CPU socket",
+              "hint": "The socket takes the processor (CPU): it runs every instruction.",
+              "role": "The CPU runs every instruction."
+            },
+            "Case/RamSlots": {
+              "accepts": "ram",
+              "compat": "ram_type",
+              "swappable": true,
+              "requires": [
+                "Case/BoardTray"
+              ],
+              "name": "memory slots",
+              "hint": "The long slots take memory (RAM): it holds what the CPU is working on right now.",
+              "role": "The memory is seated in its slot."
+            },
+            "Case/StorageBay": {
+              "accepts": "storage",
+              "compat": "storage_slot",
+              "swappable": true,
+              "requires": [
+                "Case/BoardTray"
+              ],
+              "name": "storage slot",
+              "hint": "Storage goes here: it keeps your files when the power is off.",
+              "role": "Storage keeps the operating system and your files."
+            },
+            "Case/GpuSlot": {
+              "accepts": "gpu",
+              "swappable": true,
+              "requires": [
+                "Case/BoardTray"
+              ],
+              "name": "graphics card slot",
+              "hint": "The long slot takes the graphics card: it makes the picture.",
+              "role": "The graphics card makes the picture."
+            },
+            "Case/PsuBay": {
+              "accepts": "psu",
+              "swappable": true,
+              "requires": [
+                "Case/BoardTray"
+              ],
+              "name": "power supply",
+              "hint": "The power supply goes here: it feeds every part.",
+              "role": "The new power supply is in.",
+              "probe": {
+                "reads": "12.1 V",
+                "means": "The power supply gives a steady 12 V: it's working."
+              }
+            },
+            "Case/PowerButton": {
+              "accepts": "finger",
+              "name": "power button",
+              "hint": "Press the power button with the finger to test the PC.",
+              "role": "Power on!"
+            },
+            "Monitor/HdmiIn": {
+              "accepts": "hdmi",
+              "removable": true,
+              "name": "HDMI port on the monitor",
+              "hint": "The HDMI cable from the PC goes in here: it carries the picture.",
+              "role": "The picture has a way to the monitor again."
+            },
+            "Wall/Socket": {
+              "accepts": "wall_plug",
+              "capacity": 2,
+              "removable": true,
+              "name": "wall socket",
+              "hint": "The PC and the monitor each need a plug in the wall.",
+              "role": "Power flows from the wall to that device."
+            }
+          }
+        }
+      ]
     }
   ]
 }
