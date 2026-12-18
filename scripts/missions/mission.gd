@@ -16,6 +16,7 @@ const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const InfoPanel := preload("res://scripts/ui/info_panel.gd")
 const StuckHints := preload("res://scripts/missions/stuck_hints.gd")
 const HintButton := preload("res://scripts/ui/hint_button.gd")
+const HintPulse := preload("res://scripts/ui/hint_pulse.gd")
 ## Where "Back to menu" goes when the mission wasn't started from the menu.
 const MENU_SCENE := "res://scenes/menus/menu.tscn"
 ## The registry's shared text (data/modules.json "messages"), filled in.
@@ -456,13 +457,15 @@ func _add_hint_button() -> void:
 
 
 ## "I'm stuck": the next hint for the step the player is on, in the panel's
-## hint box, one level more specific each press. Returns the hint ("" when
-## the mission isn't being played).
+## hint box. From the second press on, the part and the slot glow. Returns
+## the hint ("" when the mission isn't being played).
 func ask_hint() -> String:
 	if manager.state != manager.State.INTRO and manager.state != manager.State.ACTIVE:
 		return ""
 	var step := stuck_step()
 	var text := stuck.next(step)
+	if stuck.level >= 2:
+		HintPulse.show_on(step.get("targets", []), self)
 	_show_checklist("")
 	return text
 
