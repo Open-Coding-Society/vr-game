@@ -32,6 +32,9 @@ var score := 0
 var duration_s := 0
 ## Tries the student needed: 1 plus the mistakes. The API's `attempts` field.
 var attempts := 1
+## Times the player pressed "I'm stuck" in this mission. Saved with the
+## result and sent with the score; it doesn't change the score.
+var hints := 0
 ## Overridable clock (milliseconds), so tests can control time.
 var now_ms: Callable = Time.get_ticks_msec
 ## After a mission ends, open the next one in the registry's order on its own.
@@ -85,6 +88,7 @@ func begin(full_id: String) -> Dictionary:
 	mistakes = 0
 	bonus = 0
 	attempts = 1
+	hints = 0
 	duration_s = 0
 	score = mission.scoring.full
 	_set_state(State.INTRO)
@@ -115,6 +119,12 @@ func note_mistake() -> void:
 	mistakes += 1
 	attempts = mistakes + 1
 	_update_score()
+
+
+## The player asked for a hint ("I'm stuck"), before the end.
+func note_hint() -> void:
+	if state == State.INTRO or state == State.ACTIVE:
+		hints += 1
 
 
 ## A mission gives extra points for something done well (e.g. a balanced PC

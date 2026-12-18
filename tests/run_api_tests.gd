@@ -53,7 +53,7 @@ func _run() -> void:
 	for test in [_test_jwt_from_cookie, _test_full_round_trip, _test_retries_when_unreachable,
 			_test_no_retry_on_client_error, _test_not_configured, _test_practice_not_sent,
 			_test_sign_in_refused, _test_start_failed_still_completes, _test_panel_shows_save_status,
-			_test_story_result_says_its_mode, _test_account_sign_in, _test_account_sign_in_refused, _test_account_kept_login_expired,
+			_test_story_result_says_its_mode, _test_hints_are_sent, _test_account_sign_in, _test_account_sign_in_refused, _test_account_kept_login_expired,
 			_test_scores_go_to_the_signed_in_account, _test_merge_keeps_both_devices, _test_sync_first_time_sends_the_save,
 			_test_sync_takes_the_accounts_save, _test_sync_merges_two_devices, _test_sync_after_a_save, _test_sync_offline,
 			_test_sign_out_goes_back_to_playing_locally, _test_default_server_is_the_live_backend]:
@@ -128,7 +128,7 @@ func _test_full_round_trip() -> void:
 		"Authorization: Bearer TOKEN123" in requests[1].headers and "Authorization: Bearer TOKEN123" in requests[2].headers)
 	check("start sends the mission and device", requests[1].body == {"module": MISSION, "device": "desktop"}, requests[1].body)
 	var expected := {"session_id": "abc-123", "module": MISSION, "score": 90, "duration_s": 184, "attempts": 2, "device": "desktop",
-		"mode": "free_play"}
+		"mode": "free_play", "hints": 0}
 	# Parsed JSON numbers come back as floats, so compare through JSON both ways.
 	check("complete sends the API's fields with the session_id",
 		requests[2].body == JSON.parse_string(JSON.stringify(expected)), requests[2].body)
@@ -214,6 +214,23 @@ func _test_story_result_says_its_mode() -> void:
 	manager.story_chapter = ""
 	check("a mission played in Story Mode is sent with mode \"story\"",
 		requests.size() == 3 and requests[2].body.get("mode") == "story", requests.map(func(r): return r.body))
+
+
+## "I'm stuck" presses go with the score, as an extra field.
+func _test_hints_are_sent() -> void:
+	replies = [LOGIN_OK, _session(), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
+	manager.now_ms = func() -> int: return 0
+	manager.begin(MISSION)
+	await process_frame
+	manager.note_hint()
+	manager.note_grab()
+	manager.note_hint()
+	manager.complete()
+	for i in 5:
+		await process_frame
+	check("the result is sent with how many hints were used",
+		requests.size() == 3 and int(requests[2].body.get("hints", -1)) == 2 and '"hints":2' in requests[2].raw,
+		requests.map(func(r): return r.raw))
 
 
 # --- Phase 16: the player's own OCS account and the saved game ------------------
