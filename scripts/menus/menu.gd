@@ -87,6 +87,8 @@ func show_page(name: String, arg := "") -> void:
 			content = _story_page()
 		"roadmap":
 			content = _roadmap_page(arg if arg != "" else "irl")
+		"troubleshoot":
+			content = _troubleshoot_page()
 		"settings":
 			content = _settings_page()
 		"desk_lineup":
@@ -327,6 +329,8 @@ func _modes_page() -> Control:
 		func(): show_page("story")))
 	cards.add_child(_card("OpenWorldCard", "mode_open_world", "Open World",
 		"Your own desk and room, with every part and tool.", [], open_world))
+	cards.add_child(_card("TroubleshootCard", "mode_troubleshoot", "Troubleshoot",
+		"Find and fix a secret fault against the clock.", [], func(): show_page("troubleshoot")))
 	column.add_child(cards)
 	return column
 
@@ -689,7 +693,7 @@ func _free_play_page(category: String) -> Control:
 ## when it's done, then ✔ Done and "Start ›". A clear layer on top ("Task_<id>")
 ## makes the whole tile one target, and the tile grows a little while it's
 ## pointed at.
-func _task_row(task: Dictionary, return_page: String) -> Control:
+func _task_row(task: Dictionary, return_page: String, label := "Free Play") -> Control:
 	var card := PanelContainer.new()
 	card.name = "TaskCard_" + task.full_id.replace(".", "_")
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -719,6 +723,11 @@ func _task_row(task: Dictionary, return_page: String) -> Control:
 		var best := MenuTheme.label("Best score %d" % progress.best_score, MenuTheme.SIZE_SMALL, MenuTheme.MUTED)
 		best.name = "BestScore"
 		inside.add_child(best)
+		if task.category == "troubleshoot" and int(progress.get("best_time_s", 0)) > 0:
+			var fastest := MenuTheme.label("Best time %d:%02d" % [progress.best_time_s / 60, progress.best_time_s % 60],
+				MenuTheme.SIZE_SMALL, MenuTheme.MUTED)
+			fastest.name = "BestTime"
+			inside.add_child(fastest)
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
 	if not progress.is_empty():
@@ -733,10 +742,35 @@ func _task_row(task: Dictionary, return_page: String) -> Control:
 	_ignore_mouse(inside)
 	card.add_child(inside)
 	var layer := MenuTheme.click_layer("Task_" + task.full_id.replace(".", "_"))
-	layer.pressed.connect(func(): launch_task(task.full_id, return_page, "Free Play"))
+	layer.pressed.connect(func(): launch_task(task.full_id, return_page, label))
 	MenuTheme.lift_on_hover(card, layer)
 	card.add_child(layer)
 	return card
+
+
+## Troubleshooting: a working PC or network gets one secret fault (scripts/
+## troubleshoot/). One tile per round, from the registry's "troubleshoot"
+## list, and Surprise me, which picks the round too. Results are kept like
+## Free Play's, with the best time on the tile.
+func _troubleshoot_page() -> Control:
+	var column := _page_column("Troubleshooting", "modes")
+	column.add_child(MenuTheme.label("Each round starts from something that works, with one thing secretly broken. Test it, find the fault and fix it: the faster, the more points.",
+		MenuTheme.SIZE_BODY, MenuTheme.MUTED))
+	var manager := _manager()
+	var rounds: Array = manager.registry.missions_in("troubleshoot") if manager else []
+	var grid := GridContainer.new()
+	grid.columns = MenuTheme.TASK_COLUMNS
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", MenuTheme.SPACE_MD)
+	for task in rounds:
+		grid.add_child(_task_row(task, "troubleshoot", "Troubleshooting"))
+	if not rounds.is_empty():
+		var surprise := _button("SurpriseButton", MenuTheme.primary_button("Surprise me"),
+			func(): launch_task(rounds.pick_random().full_id, "troubleshoot", "Troubleshooting"))
+		surprise.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		grid.add_child(surprise)
+	column.add_child(grid)
+	return column
 
 
 func _story_page() -> Control:
@@ -882,7 +916,7 @@ const HEADER_SIDE := 230
 ## screen and Log in) have no rail.
 const RAIL_SECTION := {
 	"modes": "home", "free_play": "free_play", "story": "story", "roadmap": "story",
-	"settings": "settings", "desk_lineup": "settings", "coming_soon": "home",
+	"settings": "settings", "desk_lineup": "settings", "coming_soon": "home", "troubleshoot": "troubleshoot",
 }
 
 
@@ -898,7 +932,8 @@ func _rail(section: String) -> Control:
 	rail.add_child(brand)
 	rail.add_child(_spacer(MenuTheme.SPACE_LG))
 	for item in [["home", "Home", func(): show_page("modes")], ["free_play", "Free Play", func(): show_page("free_play", "computer")],
-			["story", "Story Mode", func(): show_page("story")], ["open_world", "Open World", open_world],
+			["story", "Story Mode", func(): show_page("story")], ["troubleshoot", "Troubleshooting", func(): show_page("troubleshoot")],
+			["open_world", "Open World", open_world],
 			["settings", "Settings", func(): show_page("settings")]]:
 		var b := MenuTheme.nav_item("Nav_" + item[0], item[1], item[0] == section)
 		b.pressed.connect(item[2])
