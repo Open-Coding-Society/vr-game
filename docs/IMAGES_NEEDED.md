@@ -51,6 +51,9 @@ Every image below has a file name. Save the finished image as **`ui/images/<name
 | `task_build_challenges_gaming_800.png` | Free Play: "Challenge: 60 fps for $800" | 460 × 300 | A graphics card and a CPU with a bronze price tag. |
 | `task_build_challenges_editing_1500.png` | Free Play: "Challenge: a video editing PC for $1,500" | 460 × 300 | A high-end CPU and two memory sticks with a bronze price tag. |
 | `task_build_challenges_cheapest.png` | Free Play: "Challenge: a working PC for $400" | 460 × 300 | The starter power supply, SATA drive and CPU with a bronze price tag. |
+| `mode_troubleshoot.png` | Mode picker: Troubleshoot card | 860 × 680 | A power supply, a switch and a multimeter with a bronze repair tag. |
+| `task_troubleshoot_pc.png` | Troubleshooting: "Fix the PC" | 460 × 300 | A power supply, a memory stick and a multimeter with a bronze repair tag. |
+| `task_troubleshoot_network.png` | Troubleshooting: "Fix the network" | 460 × 300 | A switch with a network cable and a bronze repair tag. |
 
 Every image above is the finished art now (Phase 9). The three Build Challenges' pictures (Phase 13) are rendered from the OCS models in the same look by `tools/make_task_images.gd`: the parts in a 3/4 view on the cream tile, with a bronze price tag as the accent. Add a new task's picture there the same way (a list of models and where they sit).
 

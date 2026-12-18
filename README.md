@@ -10,7 +10,7 @@ The work follows the team build plan (`OCSVR_Training_Plan.md` section 5 in the 
 
 1. Install **Godot 4.7.2 standard** (not .NET). Setup guides with the exact versions are in the team Drive: `OCSVR_Godot_Setup_Windows.md` and `OCSVR_Godot_Setup_macOS.md`.
 2. Clone this repo and open `project.godot` from Godot's project manager (**Import**).
-3. Press **Play** (F5). The home menu opens: choose **Play locally**, then **Free Play** (any task) or **Story Mode** (tasks in order). A finished mission goes back to the menu after 6 seconds. To play one mission on its own, open its scene and press F6.
+3. Press **Play** (F5). The home menu opens: choose **Play locally**, then **Free Play** (any task), **Story Mode** (tasks in order) or **Troubleshoot** (find and fix one secret fault against the clock). A finished mission goes back to the menu after 6 seconds. To play one mission on its own, open its scene and press F6.
 
 ## Status
 
@@ -58,6 +58,8 @@ The work follows the team build plan (`OCSVR_Training_Plan.md` section 5 in the 
 | `tests/run_mode_tests.gd` | Headless checks for the cables, Set up a pre-built PC and Build your own PC |
 | `scripts/tools/tool.gd` | A tool (screwdriver, wrist strap, thermal paste, multimeter, cloth): a part you use, not install. A slot with `"tool"` in the registry is a tool step |
 | `scenes/tools/` | One scene per tool, and the tool rack that holds one of each |
+| `scripts/troubleshoot/` | **Troubleshooting mode** (master issue #51): `troubleshoot_round.gd` picks one secret fault from a seed and runs the clock and speed bonus; `troubleshoot_pc_mission.gd` (Fix the PC: loose RAM, dead PSU, PC or monitor power unplugged, HDMI unplugged) and `troubleshoot_network_mission.gd` (Fix the network: an unplugged or broken cable) break a working setup and check the fix. The faults' text is the `"troubleshoot"` field in `data/modules.json` |
+| `scenes/troubleshoot/` | The two rounds' scenes: Build your own PC's desk with the PC built and cabled, and Interrupt a connection's network with a spare cable and a ping card |
 | `scripts/open_world/open_world.gd` | Open World: the spawn panel, parts that stay where they're put, and the desk saved through `SaveService` |
 | `tools/make_phase5_scenes.gd` | Writes Phase 5's placeholder scenes (the tools, the rack, Swap in an SSD, Reseat the cooler, Open World, the server rack) from code |
 
@@ -142,6 +144,7 @@ godot --headless --script res://tests/run_api_tests.gd   # score saving, against
 godot --headless --script res://tests/run_network_tests.gd     # Build a Network, the server rack, the Pi cluster
 godot --headless --script res://tests/run_tool_tests.gd        # tools, the tool rack, Swap in an SSD, Reseat the cooler
 godot --headless --script res://tests/run_open_world_tests.gd  # Open World: spawning, placing, the saved desk
+godot --headless --script res://tests/run_troubleshoot_tests.gd  # Troubleshooting: every fault, its symptom and its fix, seeds
 godot --headless --script res://tools/e2e_menu_flow.gd         # the menus to every mode and back, with real scene changes
 ```
 
