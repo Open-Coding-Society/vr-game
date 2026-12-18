@@ -1,0 +1,400 @@
+extends SceneTree
+## Sound checks: the Sfx autoload (scripts/audio/sfx.gd), the sounds it
+## builds, the signals it listens to, and Settings' volume slider
+## (scripts/ui/volume_row.gd). Headless Godot has no sound card (a dummy
+## driver), so these check what plays, not how it sounds.
+##
+##   godot --headless --script res://tests/run_sound_tests.gd
+
+const Sfx := preload("res://scripts/audio/sfx.gd")
+const SnapZone := preload("res://scripts/snap_zone.gd")
+const MonitorScreen := preload("res://scripts/parts/monitor_screen.gd")
+const BackButton := preload("res://scripts/ui/back_button.gd")
+const VolumeRow := preload("res://scripts/ui/volume_row.gd")
+const LocalSaveBackend := preload("res://scripts/save/local_save_backend.gd")
+const CableScene := preload("res://scenes/parts/cable.tscn")
+const Workbench := preload("res://scenes/workbench.tscn")
+const MenuScene := preload("res://scenes/menus/menu.tscn")
+
+const TEST_SAVE := "user://test_ocsvr_sound_save.json"
+
+var _failures: Array[String] = []
+var sfx: Node
+var saves: Node
+## What the autoload played, as [name, where] pairs (the spy).
+var heard: Array = []
+var _made: Array[Node] = []
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	sfx = root.get_node_or_null("Sfx")
+	saves = root.get_node_or_null("SaveService")
+	var manager := root.get_node_or_null("TrainingManager")
+	if manager:
+		manager.auto_advance = false
+		manager.scene_opener = func(_path: String) -> void: pass
+	if sfx == null or saves == null:
+		check("the Sfx and SaveService autoloads are loaded", false)
+	else:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
+		saves.use_backend(LocalSaveBackend.new(TEST_SAVE))
+		sfx.played.connect(func(sound: StringName, at) -> void: heard.append([sound, at]))
+		for test in [_test_every_sound_exists, _test_sounds_are_short_and_quiet, _test_built_at_start_up,
+				_test_play, _test_players_are_reused, _test_volume_saved_and_applied,
+				_test_volume_at_start_up, _test_snap_zone_hooks, _test_cable_plug_hook, _test_scene_setup_is_quiet,
+				_test_real_drop_plays_snap, _test_buttons_click, _test_boot_and_fans, _test_done_after_boot,
+				_test_settings_volume_slider, _test_slider_lets_go_off_screen]:
+			heard.clear()
+			await test.call()
+			await _clean()
+		saves.set_setting(Sfx.SETTING, str(Sfx.DEFAULT_VOLUME))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
+	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
+	quit(0 if _failures.is_empty() else 1)
+
+
+func check(label: String, ok: bool, detail = "") -> void:
+	var why := str(detail)
+	print(("PASS  " if ok else "FAIL  ") + label + ("" if ok or why == "" else "   [%s]" % why))
+	if not ok:
+		_failures.append(label)
+
+
+func _add(node: Node) -> Node:
+	root.add_child(node)
+	_made.append(node)
+	return node
+
+
+func _clean() -> void:
+	for node in _made:
+		if is_instance_valid(node):
+			node.queue_free()
+	_made.clear()
+	await process_frame
+	await process_frame
+
+
+## Waits out the frame a scene loads in, when snaps are the scene setting up.
+func _settle() -> void:
+	for i in 3:
+		await process_frame
+
+
+func _names() -> Array:
+	return heard.map(func(h) -> StringName: return h[0])
+
+
+# ---------------------------------------------------------------- the sounds
+
+func _test_every_sound_exists() -> void:
+	var wanted := [&"click", &"snap", &"plug", &"unplug", &"wrong", &"refuse", &"probe", &"done", &"boot", &"fan"]
+	var missing := wanted.filter(func(s) -> bool: return not sfx.names().has(s))
+	check("every named sound exists (snap, plug, wrong, done, click, boot, fan, ...)", missing.is_empty(), missing)
+	var empty := []
+	for sound in sfx.names():
+		var stream: AudioStreamWAV = sfx.stream_for(sound)
+		if stream == null or stream.data.size() < 200 or stream.format != AudioStreamWAV.FORMAT_16_BITS:
+			empty.append(sound)
+	check("every sound is real audio, not empty", empty.is_empty(), empty)
+
+
+func _test_sounds_are_short_and_quiet() -> void:
+	var problems := []
+	for sound in sfx.names():
+		var stream: AudioStreamWAV = sfx.stream_for(sound)
+		var peak := 0
+		for i in range(0, stream.data.size(), 2):
+			peak = maxi(peak, absi(stream.data.decode_s16(i)))
+		var last := absi(stream.data.decode_s16(stream.data.size() - 2))
+		var longest := 1.5 if sound in [&"boot", &"fan"] else (0.9 if sound == &"done" else 0.3)
+		if stream.get_length() > longest:
+			problems.append("%s is %.2f s (at most %.1f)" % [sound, stream.get_length(), longest])
+		# Quiet: well under full scale (about -6 dB at most), but audible.
+		if peak > 16000:
+			problems.append("%s is loud (peak %d)" % [sound, peak])
+		if peak < 2500:
+			problems.append("%s is too quiet to hear (peak %d)" % [sound, peak])
+		if last > 300:
+			problems.append("%s ends with a click (%d)" % [sound, last])
+	check("sounds are short (boot and fans under 1.5 s, the rest mostly under 0.3 s), quiet and end cleanly",
+		problems.is_empty(), problems)
+	var wrong: Array = Sfx.RECIPES.wrong
+	check("a wrong move is a low buzz, not an alarm (under 200 Hz)", wrong.all(func(l) -> bool: return l.hz[0] < 200.0))
+
+
+func _test_built_at_start_up() -> void:
+	var before: AudioStreamWAV = sfx.stream_for(&"boot")
+	check("every sound is already built when the game starts (before any play)",
+		before != null and sfx.names().size() == Sfx.RECIPES.size(), sfx.names().size())
+	sfx.play(&"boot")
+	check("playing reuses the built sound instead of making it again", sfx.stream_for(&"boot") == before)
+
+
+# ---------------------------------------------------------------- playing
+
+func _test_play() -> void:
+	check("a flat sound plays", sfx.play(&"click"))
+	check("an unknown name is quietly skipped, no crash", not sfx.play(&"kazoo") and not sfx.play(&""))
+	check("a sound in the world plays where it happens", sfx.play(&"snap", Vector3(0.2, 0.9, -0.3)))
+	check("the spy hears both, with where", heard.size() == 2 and heard[0] == [&"click", null]
+		and heard[1] == [&"snap", Vector3(0.2, 0.9, -0.3)], heard)
+	check("the same sound twice in one frame is heard once", not sfx.play(&"click"))
+	await process_frame
+	check("and again on the next frame", sfx.play(&"click"))
+
+
+func _test_players_are_reused() -> void:
+	var before: int = sfx.get_child_count()
+	for i in 20:
+		sfx.play(&"snap", Vector3(i * 0.1, 1, 0))
+		sfx.play(&"done")
+		await process_frame
+	check("many sounds make no new players (a fixed pool)", sfx.get_child_count() == before
+		and before == Sfx.WORLD_PLAYERS + Sfx.FLAT_PLAYERS, [before, sfx.get_child_count()])
+	var world := sfx.get_children().filter(func(c) -> bool: return c is AudioStreamPlayer3D)
+	var flat := sfx.get_children().filter(func(c) -> bool: return c is AudioStreamPlayer)
+	check("world sounds are positional, menu sounds flat", world.size() == Sfx.WORLD_PLAYERS and flat.size() == Sfx.FLAT_PLAYERS)
+	check("every player is on the Sfx bus", sfx.get_children().all(func(c) -> bool: return c.bus == Sfx.BUS))
+
+
+# ---------------------------------------------------------------- volume
+
+func _bus_db() -> float:
+	return AudioServer.get_bus_volume_db(AudioServer.get_bus_index(Sfx.BUS))
+
+
+func _test_volume_saved_and_applied() -> void:
+	check("the Sfx bus exists and goes to Master", AudioServer.get_bus_index(Sfx.BUS) > 0
+		and AudioServer.get_bus_send(AudioServer.get_bus_index(Sfx.BUS)) == &"Master")
+	check("a fresh save has the default volume", is_equal_approx(sfx.volume, Sfx.DEFAULT_VOLUME / 100.0), sfx.volume)
+	saves.set_setting(Sfx.SETTING, "40")
+	check("a saved volume is applied straight away", is_equal_approx(sfx.volume, 0.4)
+		and is_equal_approx(_bus_db(), linear_to_db(0.4)), [sfx.volume, _bus_db()])
+	saves.load_profile()
+	check("and it is in the save file", saves.setting(Sfx.SETTING) == "40", saves.setting(Sfx.SETTING))
+	saves.set_setting(Sfx.SETTING, "0")
+	check("at 0 the bus is muted and nothing plays", AudioServer.is_bus_mute(AudioServer.get_bus_index(Sfx.BUS))
+		and not sfx.play(&"click") and heard.is_empty(), heard)
+	saves.set_setting(Sfx.SETTING, "loud")
+	check("a broken value falls back to the default", is_equal_approx(sfx.volume, Sfx.DEFAULT_VOLUME / 100.0), sfx.volume)
+	saves.set_setting(Sfx.SETTING, "250")
+	check("the volume stays between 0 and 100", is_equal_approx(sfx.volume, 1.0), sfx.volume)
+	saves.set_setting(Sfx.SETTING, "70")
+	check("turned up again, it is unmuted", not AudioServer.is_bus_mute(AudioServer.get_bus_index(Sfx.BUS)))
+
+
+func _test_volume_at_start_up() -> void:
+	saves.set_setting(Sfx.SETTING, "35")
+	# A second Sfx, as the game makes one when it starts with this save.
+	var fresh: Node = Sfx.new()
+	fresh.name = "SfxAtStart"
+	_add(fresh)
+	check("at start-up the saved volume is applied", is_equal_approx(fresh.volume, 0.35)
+		and is_equal_approx(_bus_db(), linear_to_db(0.35)), fresh.volume)
+	saves.set_setting(Sfx.SETTING, "70")
+
+
+# ---------------------------------------------------------------- hooks
+
+func _zone() -> SnapZone:
+	var zone := SnapZone.new()
+	zone.position = Vector3(0.3, 0.9, -0.2)
+	_add(zone)
+	return zone
+
+
+func _test_snap_zone_hooks() -> void:
+	var zone := _zone()
+	var part := _add(Node3D.new())
+	await _settle()
+	zone.snapped.emit(zone, part)
+	check("a zone's snapped plays the snap sound, from the zone", heard.size() == 1 and heard[0][0] == &"snap"
+		and heard[0][1].is_equal_approx(zone.global_position), heard)
+	for pair in [["rejected", &"wrong"], ["blocked", &"wrong"], ["refused", &"refuse"], ["removed", &"unplug"], ["probed", &"probe"]]:
+		heard.clear()
+		await process_frame
+		zone.emit_signal(pair[0], zone, part)
+		check("a zone's %s plays %s" % pair, _names() == [pair[1]], _names())
+	heard.clear()
+	await process_frame
+	zone.swapped.emit(zone, part)
+	check("swapped plays nothing of its own (the snap after it does)", heard.is_empty(), heard)
+
+
+func _test_cable_plug_hook() -> void:
+	var zone := _zone()
+	var cable: Node3D = CableScene.instantiate()
+	_add(cable)
+	await _settle()
+	zone.snapped.emit(zone, cable.get_node("EndA"))
+	check("a cable's plug going into a port plays the plug sound, not the snap", _names() == [&"plug"], _names())
+
+
+func _test_scene_setup_is_quiet() -> void:
+	var zone := _zone()
+	var part := _add(Node3D.new())
+	# The same frame the zone arrived in: a scene putting its parts in place.
+	zone.snapped.emit(zone, part)
+	check("snaps while a scene is loading are not heard", heard.is_empty(), heard)
+	await _settle()
+	zone.snapped.emit(zone, part)
+	check("but the player's are", _names() == [&"snap"], _names())
+
+
+func _test_real_drop_plays_snap() -> void:
+	var bench: Node3D = Workbench.instantiate()
+	_add(bench)
+	await _settle()
+	for i in 3:
+		await physics_frame
+	var ram = bench.get_node("RamStick")
+	var slot: Node3D = bench.get_node("Motherboard/RamSlot")
+	ram.grab()
+	ram.global_position = slot.global_position + Vector3(0, 0.05, 0)
+	for i in 3:
+		await physics_frame
+	ram.drop()
+	for i in 3:
+		await physics_frame
+	check("dropping the RAM into its slot in the practice mission clicks it in", ram.is_installed and _names().has(&"snap"), _names())
+
+
+func _test_buttons_click() -> void:
+	var button := Button.new()
+	_add(button)
+	button.pressed.emit()
+	check("any button's press clicks", _names() == [&"click"], _names())
+	heard.clear()
+	await process_frame
+	var back: Node3D = BackButton.new()
+	_add(back)
+	back.pressed.emit()
+	check("a mission's Back to menu plate clicks too", _names() == [&"click"], _names())
+
+
+func _monitor() -> Node3D:
+	var screen: Node3D = MonitorScreen.new()
+	screen.name = "MonitorScreen"
+	screen.line_seconds = 0.0
+	screen.position = Vector3(0, 1.1, -0.5)
+	_add(screen)
+	return screen
+
+
+func _test_boot_and_fans() -> void:
+	var screen := _monitor()
+	await _settle()
+	await screen.play_boot(PackedStringArray(["POST... OK", "Desktop"]))
+	check("a PC booting plays the boot sound and its fans spinning up, at the monitor",
+		_names().has(&"boot") and _names().has(&"fan")
+		and heard.all(func(h) -> bool: return h[1] is Vector3 and h[1].is_equal_approx(screen.global_position)), heard)
+
+
+func _test_done_after_boot() -> void:
+	var manager := root.get_node("TrainingManager")
+	check("the Sfx listens to the TrainingManager's module_completed", manager.module_completed.is_connected(sfx._on_module_completed))
+	sfx._on_module_completed("build_computer.identify_components", 100, 30)
+	await process_frame
+	check("a task finished with no boot plays done", _names() == [&"done"], _names())
+	heard.clear()
+	var screen := _monitor()
+	await _settle()
+	screen.line_seconds = 0.05
+	# As a boot mission ends: module_completed, then its monitor boots.
+	sfx._on_module_completed("setup_pc.power_on", 100, 30)
+	screen.play_boot(PackedStringArray(["POST... OK", "BIOS", "Desktop"]))
+	await process_frame
+	await process_frame
+	check("in a boot mission, done waits while the PC boots", _names().has(&"boot") and not _names().has(&"done"), _names())
+	await screen.boot_finished
+	check("and plays when the boot is over", _names().back() == &"done", _names())
+
+
+# ---------------------------------------------------------------- settings
+
+func _menu_on_settings() -> Node3D:
+	var menu: Node3D = MenuScene.instantiate()
+	_add(menu)
+	await physics_frame
+	await process_frame
+	menu.show_page("settings")
+	await process_frame
+	await process_frame
+	return menu
+
+
+## The volume slider, scrolled into view (the settings list scrolls).
+func _slider(menu: Node3D) -> HSlider:
+	var slider := menu.screen.ui_root.find_child("VolumeSlider", true, false) as HSlider
+	var list := menu.screen.ui_root.find_child("SettingsList", true, false) as ScrollContainer
+	if slider and list:
+		list.ensure_control_visible(slider)
+		await process_frame
+		await process_frame
+		check("the slider is in view", list.get_global_rect().has_point(_on_slider(menu, slider, 0.05)) and list.get_global_rect().has_point(_on_slider(menu, slider, 0.95)), [list.get_global_rect(), slider.get_global_rect()])
+	return slider
+
+
+## A UI pixel on the slider at `ratio` of its width, through the screen.
+func _on_slider(menu: Node3D, slider: HSlider, ratio: float) -> Vector2:
+	var rect := slider.get_global_rect()
+	return Vector2(rect.position.x + rect.size.x * ratio, rect.get_center().y)
+
+
+func _test_settings_volume_slider() -> void:
+	saves.set_setting(Sfx.SETTING, "70")
+	var menu := await _menu_on_settings()
+	var slider := await _slider(menu)
+	check("Settings has a Sound volume slider", slider != null and menu.screen.ui_root.find_child("SettingRow_volume", true, false) != null)
+	if slider == null:
+		return
+	check("it starts at the saved volume", is_equal_approx(slider.value, 70.0), slider.value)
+	var value_label: Label = menu.screen.ui_root.find_child("VolumeValue", true, false)
+	check("and says it", value_label.text == "70%", value_label.text)
+	var screen = menu.screen
+	screen.pointer_move(_on_slider(menu, slider, 0.7))
+	screen.pointer_button(_on_slider(menu, slider, 0.7), true)
+	await process_frame
+	for ratio in [0.6, 0.45, 0.3]:
+		screen.pointer_move(_on_slider(menu, slider, ratio))
+		await process_frame
+	check("sliding changes the volume live", sfx.volume < 0.5 and is_equal_approx(sfx.volume, slider.value / 100.0), [sfx.volume, slider.value])
+	check("but doesn't save on every step", saves.setting(Sfx.SETTING) == "70", saves.setting(Sfx.SETTING))
+	heard.clear()
+	screen.pointer_button(_on_slider(menu, slider, 0.3), false)
+	await process_frame
+	check("letting go saves it", saves.setting(Sfx.SETTING) == str(roundi(slider.value)) and slider.value < 50.0,
+		[saves.setting(Sfx.SETTING), slider.value])
+	check("and clicks at the new level so you hear it", _names().has(&"click"), _names())
+	check("the row says it was saved", "Saved" in (menu.screen.ui_root.find_child("VolumeHelp", true, false) as Label).text)
+	check("the label follows", value_label.text == "%d%%" % roundi(slider.value), value_label.text)
+	slider.value = 0
+	check("at 0 it says Off, and that is saved", value_label.text == "Off" and saves.setting(Sfx.SETTING) == "0", [value_label.text, saves.setting(Sfx.SETTING)])
+	saves.set_setting(Sfx.SETTING, "70")
+
+
+func _test_slider_lets_go_off_screen() -> void:
+	saves.set_setting(Sfx.SETTING, "70")
+	var menu := await _menu_on_settings()
+	var slider := await _slider(menu)
+	var screen = menu.screen
+	screen.pointer_move(_on_slider(menu, slider, 0.5))
+	screen.pointer_button(_on_slider(menu, slider, 0.5), true)
+	await process_frame
+	screen.pointer_move(_on_slider(menu, slider, 0.4))
+	await process_frame
+	var before := slider.value
+	# The ray slides off the screen, and the trigger is let go out there.
+	screen.pointer_exit()
+	await process_frame
+	check("leaving the screen mid-slide keeps the volume where it was", is_equal_approx(slider.value, before), [before, slider.value])
+	check("and ends the slide, saving it", saves.setting(Sfx.SETTING) == str(roundi(before)), saves.setting(Sfx.SETTING))
+	screen.pointer_move(_on_slider(menu, slider, 0.9))
+	await process_frame
+	check("pointing back at the screen doesn't drag the slider", is_equal_approx(slider.value, before), slider.value)
+	saves.set_setting(Sfx.SETTING, "70")
