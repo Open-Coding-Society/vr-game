@@ -13,6 +13,7 @@ extends Node
 ##   SnapZone   snapped -> "snap" ("plug" for a cable's plug), rejected and
 ##              blocked -> "wrong", refused -> "refuse", removed -> "unplug",
 ##              probed -> "probe"
+##   any Button, and a mission's Back to menu plate   pressed -> "click"
 ## A cable's own `plugged` only fires once both ends are in, so each plug's
 ## click comes from the port (SnapZone) it goes into instead.
 ##
@@ -27,6 +28,7 @@ extends Node
 
 const SnapZone := preload("res://scripts/snap_zone.gd")
 const Cable := preload("res://scripts/parts/cable.gd")
+const BackButton := preload("res://scripts/ui/back_button.gd")
 
 const BUS := &"Sfx"
 ## The save's settings key, and its value on a fresh save (percent).
@@ -232,6 +234,11 @@ static func saved_volume(saves) -> float:
 ## Hooks a node's existing signals to their sounds, if it has any. Called for
 ## every node entering the tree.
 func watch(node: Node) -> void:
+	if node is BaseButton:
+		var button := node as BaseButton
+		if not button.pressed.is_connected(_on_button_pressed):
+			button.pressed.connect(_on_button_pressed)
+		return
 	if node.get_script() == null:
 		return
 	if node is SnapZone:
@@ -245,11 +252,19 @@ func watch(node: Node) -> void:
 		zone.removed.connect(_on_removed)
 		zone.probed.connect(_on_probed)
 		_quiet_until = Engine.get_process_frames()
+	elif node is BackButton:
+		var back := node as BackButton
+		if not back.pressed.is_connected(_on_button_pressed):
+			back.pressed.connect(_on_button_pressed)
 
 
 ## True while the scene that just loaded is still setting itself up.
 func _settling() -> bool:
 	return Engine.get_process_frames() <= _quiet_until
+
+
+func _on_button_pressed() -> void:
+	play(&"click")
 
 
 func _on_snapped(zone: Area3D, part: Node3D) -> void:
