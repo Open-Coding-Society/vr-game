@@ -56,6 +56,7 @@ The work follows the team build plan (`OCSVR_Training_Plan.md` section 5 in the 
 | `scripts/missions/build_pc_mission.gd` | What only Build your own PC does, on top of `mission.gd`: the reason on the monitor, the balanced bonus, the build on the results card |
 | `tests/run_tests.gd` | Headless checks (below) |
 | `tests/run_mode_tests.gd` | Headless checks for the cables, Set up a pre-built PC and Build your own PC |
+| `scripts/audio/sfx.gd` | **The `Sfx` autoload**: the sound effects (a part clicking in, a cable plugging in, a wrong move, a task finished, menu clicks, the PC booting and its fans), made in code at start-up, so there are no audio files. It listens to the SnapZone, MonitorScreen, TrainingManager and button signals, so nothing else calls it. Settings' "Sound volume" slider (`scripts/ui/volume_row.gd`) sets its bus |
 | `scripts/tools/tool.gd` | A tool (screwdriver, wrist strap, thermal paste, multimeter, cloth): a part you use, not install. A slot with `"tool"` in the registry is a tool step |
 | `scenes/tools/` | One scene per tool, and the tool rack that holds one of each |
 | `scripts/open_world/open_world.gd` | Open World: the spawn panel, parts that stay where they're put, and the desk saved through `SaveService` |
@@ -142,6 +143,7 @@ godot --headless --script res://tests/run_api_tests.gd   # score saving, against
 godot --headless --script res://tests/run_network_tests.gd     # Build a Network, the server rack, the Pi cluster
 godot --headless --script res://tests/run_tool_tests.gd        # tools, the tool rack, Swap in an SSD, Reseat the cooler
 godot --headless --script res://tests/run_open_world_tests.gd  # Open World: spawning, placing, the saved desk
+godot --headless --script res://tests/run_sound_tests.gd       # the sound effects, their hooks and the volume setting
 godot --headless --script res://tools/e2e_menu_flow.gd         # the menus to every mode and back, with real scene changes
 ```
 
