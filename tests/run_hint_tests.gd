@@ -78,7 +78,7 @@ func _tests() -> Array:
 	return [_test_fill_leaves_no_gaps, _test_every_kind_has_a_first_hint, _test_every_mission_has_a_first_hint,
 		_test_hints_escalate, _test_hint_follows_the_step, _test_network_hint_follows_the_cable,
 		_test_tool_step_uses_its_own_words, _test_build_your_own_names_a_part_that_fits,
-		_test_second_hint_glows, _test_glow_without_motion, _test_button_beside_the_panel,
+		_test_second_hint_glows, _test_slot_glow_sits_on_the_slot, _test_glow_without_motion, _test_button_beside_the_panel,
 		_test_button_clear_of_back_to_menu, _test_button_by_mouse_and_key, _test_button_by_pointing, _test_no_hint_after_the_end,
 		_test_hint_count_saves, _test_merge_keeps_hint_count, _test_registry_checks_stuck]
 
@@ -255,6 +255,55 @@ func _test_second_hint_glows() -> void:
 		func(g) -> bool: return not g.is_queued_for_deletion()).size() == 2)
 	await create_timer(HintPulse.SECONDS + 0.3).timeout
 	check("the glows go by themselves", root.get_tree().get_nodes_in_group(HintPulse.GROUP).is_empty())
+
+
+## How far a slot's SnapPoint is outside the slot's glow (0 when it's in):
+## the glow should stand on the SnapPoint, where the part will sit, not on
+## the slot's taller catch area. Also how far the glow's middle is from it.
+func _slot_glow_gap(mission: Node3D, zone: Node3D, part: Node3D) -> Vector2:
+	var glows: Array = HintPulse.show_on([part, zone] if part else [zone], mission)
+	var glow: MeshInstance3D = glows.back()
+	_last_glow_sizes = [glow.mesh.size, glows[0].mesh.size if part else Vector3.ZERO]
+	var point: Vector3 = zone.snap_transform().origin
+	var local := glow.global_transform.affine_inverse() * point
+	var half: Vector3 = glow.mesh.size / 2.0
+	var outside := Vector3(maxf(0, absf(local.x) - half.x), maxf(0, absf(local.y) - half.y), maxf(0, absf(local.z) - half.z))
+	return Vector2(outside.length(), glow.global_position.distance_to(point))
+
+
+## The last slot glow's size and its part's glow's size, from _slot_glow_gap.
+var _last_glow_sizes := []
+
+
+func _test_slot_glow_sits_on_the_slot() -> void:
+	var off := []
+	var wrong_size := []
+	for id in ["build_computer.identify_components", "build_computer.assemble_system", "build_computer.add_capacity",
+			"build_computer.diagnose_failure", "build_computer.swap_ssd", "setup_pc.connect_peripherals",
+			"setup_pc.power_on", "build_network.connect_two", "build_network.server_rack", "cloud_internet.addresses_dns"]:
+		var mission := await _mission(id)
+		var zones: Array = mission.goals.duplicate()
+		for zone in mission.zones:
+			if not zone.working and not zones.has(zone) and zones.size() < 12:
+				zones.append(zone)  # the network ports, which are optional slots
+		for zone in zones:
+			var fits: Array = StuckHints.parts_for(mission, zone)
+			var gap := _slot_glow_gap(mission, zone, fits[0] if not fits.is_empty() else null)
+			# On the SnapPoint, and centred on it unless the part is big (a PSU, a rack server).
+			if gap.x > 0.01 or gap.y > 0.1:
+				off.append("%s %s: %.3f m outside, middle %.3f m away" % [id, mission.get_path_to(zone), gap.x, gap.y])
+			var is_tool: bool = not fits.is_empty() and fits[0].get("tool_type") != null
+			if not fits.is_empty() and not is_tool and not _last_glow_sizes[0].is_equal_approx(_last_glow_sizes[1]):
+				wrong_size.append("%s %s: %s, part %s" % [id, mission.get_path_to(zone), _last_glow_sizes[0], _last_glow_sizes[1]])
+	check("every slot's glow stands on its SnapPoint, where the part goes", off.is_empty(), off)
+	check("and is the size of the part that goes there, not the slot's catch area", wrong_size.is_empty(), wrong_size)
+	var mission := await _mission("build_computer.identify_components")
+	var socket: Node3D = mission.get_node("Motherboard/CpuSocket")
+	var glows: Array = HintPulse.show_on([mission.get_node("Cpu"), socket], mission)
+	var size: Vector3 = glows[1].mesh.size
+	check("the CPU socket's glow is CPU sized and low, not the 12 cm tall catch box", size.y < 0.04 and size.x < 0.07, size)
+	check("and it's on the socket", glows[1].global_position.distance_to(socket.snap_transform().origin) < 0.02,
+		glows[1].global_position - socket.snap_transform().origin)
 
 
 func _test_glow_without_motion() -> void:
