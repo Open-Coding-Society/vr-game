@@ -198,9 +198,11 @@ func _on_probed(zone: SnapZone, meter: GrabbablePart) -> void:
 		return
 	var reading: Dictionary = config.slots[PSU].probe
 	var wrong := faults_now()
-	if wrong.has("pc_power"):
+	if not zone.is_filled():
+		reading = trouble.spec.empty_probe
+	elif wrong.has("pc_power"):
 		reading = trouble.spec.faults.pc_power.probe
-	elif wrong.has("dead_psu") and zone.is_filled():
+	elif wrong.has("dead_psu"):
 		reading = trouble.spec.faults.dead_psu.probe
 	if meter.has_method("show_reading"):
 		meter.show_reading(reading.reads)

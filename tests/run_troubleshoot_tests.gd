@@ -69,7 +69,7 @@ func _run() -> void:
 func _tests() -> Array:
 	return [_test_registry, _test_seed_gives_the_same_fault, _test_every_fault_comes_up,
 		_test_no_fault_twice_in_a_row, _test_clock_is_clear_of_the_panel,
-		_test_pc_faults, _test_power_supply_on_the_multimeter, _test_pc_wrong_part_is_a_mistake,
+		_test_pc_faults, _test_power_supply_on_the_multimeter, _test_multimeter_on_an_empty_bay, _test_wall_plugs_never_share_a_socket, _test_pc_wrong_part_is_a_mistake,
 		_test_pc_second_fault_keeps_it_broken, _test_slow_fix_misses_the_bonus,
 		_test_network_unplugged_link, _test_network_bad_cable, _test_network_seed_picks_the_cable,
 		_test_result_is_saved, _test_menu_lists_troubleshooting]
@@ -277,6 +277,29 @@ func _test_power_supply_on_the_multimeter() -> void:
 	check("an unplugged PC reads 0 V too, and points at the cable",
 		"0.0 V" in readings.pc_power and "Follow its cable" in readings.pc_power, readings.pc_power)
 	check("a working power supply reads 12 V", "12.1 V" in readings.hdmi, readings.hdmi)
+
+
+## Another board sends every part home. The meter on the empty bay says so,
+## not the working supply's 12 V.
+func _test_multimeter_on_an_empty_bay() -> void:
+	var mission := await _pc("hdmi")
+	manager.note_grab()
+	var bay: Node3D = mission.get_node("Case/PsuBay")
+	bay.remove(bay.installed_part)
+	await _drag(mission, "Multimeter", _over(mission, "Case/PsuBay"))
+	check("the multimeter on an empty bay reads nothing, and says why", "no power supply" in mission.panel.text()
+		and not "12" in mission.panel.text(), mission.panel.text())
+
+
+## The strip has two sockets: a plug put back takes the empty one, whichever
+## of the two came out.
+func _test_wall_plugs_never_share_a_socket() -> void:
+	for fault in ["pc_power", "monitor_power"]:
+		var mission := await _pc(fault)
+		await _drag(mission, PC_FAULTS[fault].fix[0], _over(mission, "Wall/Socket"))
+		var plugs: Array = mission.get_node("Wall/Socket").installed_parts
+		var apart: float = plugs[0].global_position.distance_to(plugs[1].global_position) if plugs.size() == 2 else 0.0
+		check("%s: both plugs are in the strip, side by side" % fault, absf(apart - 0.06) < 0.002, apart)
 
 
 func _test_pc_wrong_part_is_a_mistake() -> void:
