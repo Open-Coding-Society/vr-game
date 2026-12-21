@@ -4,9 +4,9 @@ extends Node
 ## menu buttons, the PC booting and its fans spinning up.
 ##
 ## Every sound is made here from a few layers of tones and noise, so the game
-## carries no audio files (nothing to license). They are all built once, when
-## the game starts, never on the frame a sound first plays: building one sample
-## by sample takes milliseconds, which would drop frames in the headset.
+## carries no audio files (nothing to license). They are all built once, on
+## another thread as the game starts: sample by sample takes a tenth of a
+## second on a laptop and longer in the headset, too long for one frame.
 ##
 ## Nothing else calls this. It listens to signals that already exist, wiring
 ## each node as it enters the tree:
@@ -132,6 +132,8 @@ signal played(sound: StringName, at)
 var volume := DEFAULT_VOLUME / 100.0
 
 var _streams := {}
+## The thread's task building the sounds (-1 once they're all there).
+var _building := -1
 var _world: Array[AudioStreamPlayer3D] = []
 var _flat: Array[AudioStreamPlayer] = []
 var _next_world := 0
@@ -153,8 +155,7 @@ var _silent := false
 
 func _ready() -> void:
 	_silent = AudioServer.get_driver_name() == "Dummy"
-	for sound in RECIPES:
-		_streams[StringName(sound)] = build(RECIPES[sound])
+	_building = WorkerThreadPool.add_task(_build_all, false, "Sfx sounds")
 	_bus = _make_bus()
 	for i in WORLD_PLAYERS:
 		var p := AudioStreamPlayer3D.new()
@@ -185,13 +186,33 @@ func _ready() -> void:
 		watch(node)
 
 
+func _exit_tree() -> void:
+	_finish_building()
+
+
+## Runs on another thread; nothing reads _streams until _finish_building().
+func _build_all() -> void:
+	for sound in RECIPES:
+		_streams[StringName(sound)] = build(RECIPES[sound])
+
+
+## Waits for the sounds if they're still being built (a click in the game's
+## first moments). After that it does nothing.
+func _finish_building() -> void:
+	if _building != -1:
+		WorkerThreadPool.wait_for_task_completion(_building)
+		_building = -1
+
+
 ## Plays a sound by name. `at_position` (a Vector3) is where in the world it
 ## comes from; leave it out for a flat sound. Returns false when nothing
 ## plays: an unknown name (never an error), the volume at 0, or the same
 ## sound already started this frame.
 func play(sound: StringName, at_position = null) -> bool:
-	var stream: AudioStreamWAV = _streams.get(sound)
-	if stream == null or volume <= 0.0:
+	if volume <= 0.0:
+		return false
+	var stream := stream_for(sound)
+	if stream == null:
 		return false
 	var frame := Engine.get_process_frames()
 	if _last_frame.get(sound, -1) == frame:
@@ -214,11 +235,12 @@ func play(sound: StringName, at_position = null) -> bool:
 
 ## Every sound's name.
 func names() -> Array:
-	return _streams.keys()
+	return RECIPES.keys().map(func(sound) -> StringName: return StringName(sound))
 
 
 ## A sound's audio (built at start-up), or null when there is no such sound.
 func stream_for(sound: StringName) -> AudioStreamWAV:
+	_finish_building()
 	return _streams.get(sound)
 
 

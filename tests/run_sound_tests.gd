@@ -129,7 +129,7 @@ func _test_sounds_are_short_and_quiet() -> void:
 
 func _test_built_at_start_up() -> void:
 	var before: AudioStreamWAV = sfx.stream_for(&"boot")
-	check("every sound is already built when the game starts (before any play)",
+	check("every sound is there from the first play, with no waiting for one to be built",
 		before != null and sfx.names().size() == Sfx.RECIPES.size(), sfx.names().size())
 	sfx.play(&"boot")
 	check("playing reuses the built sound instead of making it again", sfx.stream_for(&"boot") == before)
