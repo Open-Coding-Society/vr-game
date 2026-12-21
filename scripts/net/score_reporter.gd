@@ -45,13 +45,10 @@ var retry_wait_s := 1.0
 var session_id := ""
 
 var _manager: Node
-## Who the mission's requests go to, chosen by _signed_in(): the signed-in
-## player's TrainingApi and uid, or this reporter's own.
-var _api: TrainingApi
-var _learner := ""
-## Who session_id was started for: a session is only completed by its learner.
-var _session_learner := ""
-var _starting := false
+## The mission being played: who its session was started for, the session, and
+## whether the server has still to answer. Each mission has its own, so a slow
+## answer for the last mission never lands on this one.
+var _run := {}
 signal _start_done
 
 
@@ -100,14 +97,19 @@ static func device_name() -> String:
 
 func _on_mission_started(module_id: String) -> void:
 	session_id = ""
+	var run := {"learner": "", "session_id": "", "starting": false}
+	_run = run
 	if _is_practice() or not is_configured():
 		return
-	_starting = true
-	if await _signed_in() == "":
-		var session: Dictionary = await _api.start_session(module_id, device_name())
-		session_id = session.get("session_id", "")
-		_session_learner = _learner
-	_starting = false
+	run.starting = true
+	var who := await _signed_in()
+	if who.problem == "":
+		var session: Dictionary = await who.api.start_session(module_id, device_name())
+		run.session_id = str(session.get("session_id", ""))
+		run.learner = who.learner
+		if is_same(run, _run):
+			session_id = run.session_id
+	run.starting = false
 	_start_done.emit()
 
 
@@ -117,12 +119,9 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 	if not is_configured():
 		report_finished.emit(false, "Score not saved: no account is set up on this computer.")
 		return
-	if _starting:
-		await _start_done
-	var problem := await _signed_in()
-	if problem != "":
-		report_finished.emit(false, "Score not saved. " + problem)
-		return
+	# Everything about this mission is read now: by the time the server has
+	# answered, the player can be in the next one.
+	var run := _run
 	var result := {
 		"module": module_id, "score": score, "duration_s": duration_s,
 		"attempts": _manager.attempts, "device": device_name(),
@@ -130,11 +129,20 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 		# API ignores today, so Phase 16's backend can tell them apart.
 		"mode": _manager.play_mode if _manager.play_mode != "" else "free_play",
 	}
-	if session_id != "" and _session_learner == _learner:
-		result.session_id = session_id
+	while run.get("starting", false):
+		await _start_done
+	var who := await _signed_in()
+	if who.problem != "":
+		report_finished.emit(false, "Score not saved. " + who.problem)
+		return
+	if run.get("session_id", "") != "" and run.learner == who.learner:
+		result.session_id = run.session_id
 	var reply := {}
 	for attempt in max_tries:
-		reply = await _api.complete_session(result)
+		if not _still(who):
+			report_finished.emit(false, "Score not saved: %s signed out before it was sent." % who.learner)
+			return
+		reply = await who.api.complete_session(result)
 		var code: int = reply.get("code", 200)
 		# Retry only when the server couldn't be reached or failed; a 4xx won't change.
 		if not reply.has("error") or (code != 0 and code < 500):
@@ -144,22 +152,24 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 	if reply.has("error"):
 		report_finished.emit(false, "Score not saved. " + reply.error)
 	else:
-		report_finished.emit(true, "Score saved to %s's progress." % reply.get("learner_id", _learner))
+		report_finished.emit(true, "Score saved to %s's progress." % reply.get("learner_id", who.learner))
 
 
-## Picks who the scores go to, signing in if needed. Returns "" when signed
-## in, or why not.
-func _signed_in() -> String:
+## Who the scores go to, signing in if needed: {api, learner, problem}, with
+## the problem "" when signed in, or why not.
+func _signed_in() -> Dictionary:
 	var account := _account()
 	if account:
-		_api = account.api
-		_learner = account.uid
-		return ""
-	_api = api
-	_learner = uid
-	if api.token != "":
-		return ""
-	return await api.sign_in(uid, password)
+		return {"api": account.api, "learner": account.uid, "problem": ""}
+	var problem := "" if api.token != "" else await api.sign_in(uid, password)
+	return {"api": api, "learner": uid, "problem": problem}
+
+
+## Still the same learner. OcsAccount has one TrainingApi whose login changes
+## with the player, so a retry after signing out would go to the wrong one.
+func _still(who: Dictionary) -> bool:
+	var account := _account()
+	return account.uid == who.learner if account else who.api == api
 
 
 func _is_practice() -> bool:
