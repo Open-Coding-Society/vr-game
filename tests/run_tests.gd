@@ -625,6 +625,7 @@ func _test_board_slots_match_the_board_model() -> void:
 		[ExecuteTask, "Board/RamStick", "snap_ram_1"], [ExecuteTask, "Board/SsdCard", "snap_m2_1"],
 		[AddCapacity, "Board/CpuChip", "snap_cpu"], [AddCapacity, "Board/RamStick", "snap_ram_1"],
 		[CoolerPaste, "Motherboard/Cpu", "snap_cpu"],
+		[AssembleSystem, "Motherboard/Cpu", "snap_cpu"], [AssembleSystem, "Motherboard/Ram", "snap_ram_1"],
 	]:
 		var scene := await _fresh(row[0])
 		await _settle()

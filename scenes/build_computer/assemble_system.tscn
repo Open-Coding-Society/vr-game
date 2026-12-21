@@ -199,10 +199,10 @@ script = ExtResource("3_part")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0015, 0)
 
 [node name="Cpu" parent="Motherboard" instance=ExtResource("v_cpu")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.056, 0.0045000000000000005, 0.008)
+transform = Transform3D(-0.851659, 0, 0, 0, 0.851659, 0, 0, 0, -0.851659, -0.005429, 0.002699, 0.049423)
 
 [node name="Ram" parent="Motherboard" instance=ExtResource("v_ram")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.059, 0.006, 0.06)
+transform = Transform3D(0, 0, -0.800531, 0, 0.800531, 0, 0.800531, 0, 0, -0.051898, 0.002874, 0.048465)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Motherboard"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
