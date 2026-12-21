@@ -39,7 +39,7 @@ func _run() -> void:
 			_test_categories_come_from_the_catalog, _test_category_tabs, _test_desk_tools, _test_wrist_menu,
 			_test_pointing_shows_what_it_connects_to,
 			# Phase 8: everything connects
-			_test_parts_snap_into_boards, _test_snaps_line_up_with_the_models, _test_wrong_parts_say_why,
+			_test_parts_snap_into_boards, _test_snaps_line_up_with_the_models, _test_a_drive_shows_under_its_heatsink, _test_wrong_parts_say_why,
 			_test_snapped_parts_move_with_their_board, _test_parts_pull_out_again, _test_boards_and_psus_snap_into_cases,
 			_test_drop_through_the_mouse_snaps, _test_power_cables, _test_data_cables, _test_power_on_boots,
 			_test_power_on_says_whats_missing, _test_network_links_and_ping, _test_connections_are_saved_and_loaded,
@@ -460,6 +460,29 @@ func _test_snaps_line_up_with_the_models() -> void:
 	await _drop_on(world, cooler, _port(board, "cooler_1"))
 	check("a cooler sits on the CPU, 6.2 mm up (the model notes)",
 		cooler.is_installed and absf((cooler.global_position - socket.global_position).length() - 0.0062) < 0.0003)
+
+
+## A drive goes in under the board's heatsink: the heatsink comes off while
+## it's in, and only that one.
+func _test_a_drive_shows_under_its_heatsink() -> void:
+	for board_id in ["board_mid", "board_high"]:
+		var world := await _world()
+		var board = world.place(board_id, Transform3D(Basis(), Vector3(0, 0.9, 0.1)))
+		var covers := [1, 2].map(func(n) -> Node3D: return board.find_child("*_m2_heatsink_%d" % n, true, false))
+		for port_n in [1, 2]:
+			var drive = world.place("storage_mid", Transform3D(Basis(), Vector3(0.35, 0.9, 0.2)))
+			var before: Array = covers.map(func(c) -> bool: return c.visible)
+			await _drop_on(world, drive, _port(board, "m2_%d" % port_n))
+			var during: Array = covers.map(func(c) -> bool: return c.visible)
+			var was_in: bool = drive.is_installed
+			_port(board, "m2_%d" % port_n).remove(drive)
+			await _settle()
+			var after: Array = covers.map(func(c) -> bool: return c.visible)
+			check("%s: the heatsink comes off while a drive is in M.2 slot %d" % [board_id, port_n],
+				was_in and before == [true, true] and during == [port_n != 1, port_n != 2] and after == [true, true],
+				[was_in, before, during, after])
+			world.remove_item(drive)
+			await _settle()
 
 
 func _test_wrong_parts_say_why() -> void:
