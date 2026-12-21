@@ -115,6 +115,8 @@ var prerequisites: Array[Area3D] = []
 ## Parts installed here, oldest first; `installed_part` is the latest.
 var installed_parts: Array[GrabbablePart] = []
 var installed_part: GrabbablePart = null
+## Which place along the stack each installed part took (part -> 0, 1, 2...).
+var _places := {}
 
 @onready var _snap_point: Node3D = get_node_or_null("SnapPoint")
 
@@ -180,7 +182,9 @@ func judge(part: GrabbablePart) -> void:
 			installed_part = installed_parts.back() if not installed_parts.is_empty() else null
 			old.uninstall()
 			swapped.emit(self, old)
-		var at := snap_transform() * Transform3D(Basis(), Vector3(stack_spacing * installed_parts.size(), 0, 0))
+		var place := _free_place()
+		_places[part] = place
+		var at := snap_transform() * Transform3D(Basis(), Vector3(stack_spacing * place, 0, 0))
 		installed_parts.append(part)
 		installed_part = part
 		if pass_through:
@@ -194,6 +198,16 @@ func judge(part: GrabbablePart) -> void:
 		rejected.emit(self, part)
 	elif not is_filled():
 		blocked.emit(self, part)
+
+
+## The first place along the stack no installed part has. With one of two
+## plugs pulled out, the next goes where it was, not on top of the other.
+func _free_place() -> int:
+	var taken := installed_parts.map(func(p) -> int: return _places.get(p, 0))
+	var place := 0
+	while place in taken:
+		place += 1
+	return place
 
 
 ## What the `compat` rule says about a part going in here, given the parts in
