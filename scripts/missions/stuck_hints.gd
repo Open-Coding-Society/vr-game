@@ -128,7 +128,7 @@ static func side_of(node: Node3D) -> String:
 static func slot_step(mission: Node, zone: Area3D) -> Dictionary:
 	var slot: Dictionary = mission.config.slots.get(str(mission.get_path_to(zone)), {})
 	var fits := parts_for(mission, zone)
-	var part: Node3D = fits[0] if not fits.is_empty() else null
+	var part: Node3D = mission.hint_part(zone, fits)
 	var is_tool: bool = zone.required_tool != &""
 	var left: int = zone.capacity - zone.installed_parts.size()
 	var values := {
@@ -157,7 +157,10 @@ static func slot_step(mission: Node, zone: Area3D) -> Dictionary:
 	var targets: Array = [zone]
 	if part:
 		targets.push_front(part)
-	return {"id": "slot:%s:%d" % [mission.get_path_to(zone), zone.installed_parts.size()], "key": key,
+	# The part itself is in the id (its name isn't enough: every tier has a
+	# "Cpu"): with another board in, another CPU fits, and a hint that named
+	# the old one is out of date.
+	return {"id": "slot:%s:%d:%d" % [mission.get_path_to(zone), zone.installed_parts.size(), part.get_instance_id() if part else 0], "key": key,
 		"values": values, "why": str(zone.required_tool if is_tool else zone.accepts),
 		"why_text": zone.role if zone.role != "" else zone.hint, "targets": targets}
 

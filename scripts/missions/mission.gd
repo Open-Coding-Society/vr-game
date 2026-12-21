@@ -453,6 +453,7 @@ func _add_hint_button() -> void:
 	hint_button.position = Vector3(side * (panel.size.x / 2.0 + HINT_GAP + HintButton.SIZE.x / 2.0),
 		panel.size.y / 2.0 - HintButton.SIZE.y / 2.0, 0.0)
 	hint_button.setup(room.camera, [room.get_node("XROrigin3D/LeftHand"), room.get_node("XROrigin3D/RightHand")] if room.in_vr else [])
+	hint_button.grabber = room.grabber
 	hint_button.pressed.connect(ask_hint)
 
 
@@ -481,6 +482,12 @@ func stuck_step() -> Dictionary:
 		if not zone.is_filled() and zone.is_unlocked():
 			return StuckHints.slot_step(self, zone)
 	return StuckHints.generic_step(self)
+
+
+## Which of the parts that fit a slot a hint names (Build your own PC picks one
+## that works out for the whole build). Null when none is free.
+func hint_part(_zone: SnapZone, fits: Array) -> GrabbablePart:
+	return fits[0] if not fits.is_empty() else null
 
 
 func _problem(text: String) -> void:

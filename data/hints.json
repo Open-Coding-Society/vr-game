@@ -29,6 +29,14 @@
       "do": "Put a {kind} that works with the parts already in into {slot}.",
       "where": "Not every {kind} fits. For example: {problem} The {part} {side} fits."
     },
+    "power_swap": {
+      "do": "Don't press the power button yet. {problem}",
+      "where": "Swap a part: drop the {part} {side} on {slot}, and it takes the place of the {old}."
+    },
+    "power_problem": {
+      "do": "Don't press the power button yet. {problem}",
+      "where": "Swap the power supply or the graphics card, so the two work together."
+    },
     "plug_port": {
       "do": "Get {device} on the network.",
       "where": "{device} has no cable yet. Plug a loose {plug} {side} into {port}."
