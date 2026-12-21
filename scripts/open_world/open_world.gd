@@ -244,7 +244,7 @@ func _on_part_dropped(part) -> void:
 		_note(_why_not(part, zone), part.global_position)
 		# Turned away: back where it was picked up from, as in the missions,
 		# not left inside whatever it was dropped on.
-		var picked = part.get_meta("picked_from", null)
+		var picked = part.get_meta("picked_from") if part.has_meta("picked_from") else null
 		if picked != null:
 			part.move_home(picked)
 			_changed()
