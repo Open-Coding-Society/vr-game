@@ -68,6 +68,7 @@ func _run() -> void:
 
 func _tests() -> Array:
 	return [_test_registry, _test_seed_gives_the_same_fault, _test_every_fault_comes_up,
+		_test_no_fault_twice_in_a_row, _test_clock_is_clear_of_the_panel,
 		_test_pc_faults, _test_power_supply_on_the_multimeter, _test_pc_wrong_part_is_a_mistake,
 		_test_pc_second_fault_keeps_it_broken, _test_slow_fix_misses_the_bonus,
 		_test_network_unplugged_link, _test_network_bad_cable, _test_network_seed_picks_the_cable,
@@ -195,6 +196,36 @@ func _test_every_fault_comes_up() -> void:
 
 
 # --- Fix the PC ----------------------------------------------------------------
+
+## Rounds that pick their own seed: the PC's five faults never repeat back to
+## back; the network's two may, or the second would be known beforehand.
+func _test_no_fault_twice_in_a_row() -> void:
+	var repeats := 0
+	var last := ""
+	for i in 200:
+		var now := TroubleshootRound.fault_for(TroubleshootRound._fresh_seed("test.pc", PcRound.FAULTS), PcRound.FAULTS)
+		repeats += int(now == last)
+		last = now
+	check("the PC never has the same fault two rounds in a row (200 rounds)", repeats == 0, repeats)
+	var same := 0
+	for i in 200:
+		var now := TroubleshootRound.fault_for(TroubleshootRound._fresh_seed("test.net", NetworkRound.FAULTS), NetworkRound.FAULTS)
+		same += int(now == last)
+		last = now
+	check("the network's two faults can repeat, so the next one can't be guessed", same > 20 and same < 180, same)
+
+
+## The clock can be read: over the panel's top edge, inside its width.
+func _test_clock_is_clear_of_the_panel() -> void:
+	for of in ["pc", "network"]:
+		var mission: Node3D = await _pc("hdmi") if of == "pc" else await _network("bad_cable")
+		var panel: Node3D = mission.get_node("InfoPanel")
+		var clock: Label3D = panel.get_node("RoundClock")
+		var box: AABB = clock.transform * clock.get_aabb()
+		check("%s: the clock is just above the panel, right edge to right edge" % mission.name,
+			box.position.y >= panel.size.y / 2.0 and box.position.y < panel.size.y / 2.0 + 0.04
+			and absf(box.end.x - panel.size.x / 2.0) < 0.01 and box.position.x > -panel.size.x / 2.0, box)
+
 
 func _test_pc_faults() -> void:
 	for fault in PC_FAULTS:

@@ -22,11 +22,15 @@ extends RefCounted
 ##                 round script knows, with the round's own fields
 
 ## How high the clock's letters are (pixels at pixel_size), and where it sits:
-## beside the panel's top right corner, where nothing on the desk is behind it.
+## just above the panel's top right corner. Beside the panel is where missions
+## put their buttons.
 const CLOCK_FONT := 56
 const CLOCK_PIXEL := 0.0004
-const CLOCK_GAP := 0.02
-const CLOCK_DROP := 0.03
+const CLOCK_GAP := 0.012
+
+## The last fault each mission picked on its own, so the next round there is a
+## new one to find.
+static var _last := {}
 
 ## The mission script running the round.
 var mission: Node
@@ -56,7 +60,7 @@ func _init(owner: Node, known: Array, wanted_seed := -1, wanted_fault := "") -> 
 	mission = owner
 	spec = owner.config.get("troubleshoot", {})
 	problems = check(spec, known)
-	round_seed = wanted_seed if wanted_seed >= 0 else randi()
+	round_seed = wanted_seed if wanted_seed >= 0 else _fresh_seed(str(owner.mission_id), known)
 	rng.seed = round_seed
 	fault = pick(rng, known)
 	if wanted_fault != "":
@@ -67,6 +71,17 @@ func _init(owner: Node, known: Array, wanted_seed := -1, wanted_fault := "") -> 
 	info = spec.get("faults", {}).get(fault, {})
 	owner.manager.state_changed.connect(_on_state_changed)
 	_add_clock()
+
+
+## A random seed whose fault isn't the one this mission had last. With only
+## two faults that would make every other round's fault known beforehand, so
+## those may repeat.
+static func _fresh_seed(of: String, known: Array) -> int:
+	var out := randi()
+	while known.size() > 2 and fault_for(out, known) == _last.get(of, ""):
+		out = randi()
+	_last[of] = fault_for(out, known)
+	return out
 
 
 ## The fault a seeded random picks from `known`. Takes one number from `rng`.
@@ -177,8 +192,8 @@ static func clock_text(seconds: int) -> String:
 	return "%d:%02d" % [seconds / 60, seconds % 60]
 
 
-## Lays a part down loose at `at`, and makes that its home, so a drop that misses brings it back there (a plug pulled out
-## of its socket, a RAM stick sitting loose).
+## Lays a part down loose at `at` (a plug pulled out of its socket, a RAM
+## stick), and makes that its home, so a drop that misses brings it back there.
 static func lay_loose(part: Node3D, at: Transform3D) -> void:
 	part.global_transform = at
 	part.home_transform = at
@@ -190,7 +205,7 @@ func _on_state_changed(state) -> void:
 	update_clock()
 
 
-## The clock: a small label beside the panel's top right corner. It counts up
+## The clock: a small label over the panel's top right corner. It counts up
 ## while the round runs (the round script calls update_clock() each frame)
 ## and keeps the time it was fixed in.
 func _add_clock() -> void:
@@ -202,9 +217,12 @@ func _add_clock() -> void:
 	clock.pixel_size = CLOCK_PIXEL
 	clock.font_size = CLOCK_FONT
 	clock.outline_size = 12
-	clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	clock.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	# The label's corner sits on its position, so it grows left and up.
+	clock.offset = Vector2.ZERO
 	var half: Vector2 = panel.size / 2.0
-	clock.position = Vector3(half.x + CLOCK_GAP, half.y - CLOCK_DROP, 0.002)
+	clock.position = Vector3(half.x, half.y + CLOCK_GAP, 0.002)
 	panel.add_child(clock)
 	update_clock()
 
