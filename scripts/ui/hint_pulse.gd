@@ -8,9 +8,10 @@ extends MeshInstance3D
 ## own collision shape is its catch area, taller and wider than the slot, so
 ## it would glow beside the socket rather than on it. A slot with no part to
 ## measure (or a tool step) gets a flat box on its SnapPoint, as wide as its
-## catch area. It breathes in and out a
-## few times, then frees itself. With Reduce motion on it doesn't breathe:
-## it shows steadily for the same time, then goes.
+## catch area.
+##
+## It breathes in and out a few times, then frees itself. With Reduce motion
+## on it doesn't breathe: it shows steadily for the same time, then goes.
 
 const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
 
@@ -21,13 +22,12 @@ const BREATHS := 3
 const PAD := 0.012
 ## The glow's colour: the theme's accent, see-through.
 const COLOR := Color(0.498, 0.698, 1.0, 0.45)
-const GROUP := &"hint_pulses"
-const SCRIPT_PATH := "res://scripts/ui/hint_pulse.gd"
-
-
-## A slot's flat glow, when there's no part to size it by (meters).
+## A slot's flat glow, when there's no part to size it by: how thick, and how
+## wide at most (meters).
 const FLAT := 0.012
 const FLAT_MAX := 0.12
+const GROUP := &"hint_pulses"
+const SCRIPT_PATH := "res://scripts/ui/hint_pulse.gd"
 
 
 ## Makes every target in `targets` glow. Old glows are cleared first, so
