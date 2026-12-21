@@ -138,6 +138,11 @@ func fit_slots_to(board: Node3D) -> void:
 		if mark:
 			# The board model shows the real slot now.
 			mark.visible = false
+	# The heatsink over the first M.2 slot comes off, so the drive that goes
+	# there can be seen.
+	var cover := model.find_child("*_m2_heatsink_1", true, false) as Node3D
+	if cover:
+		cover.visible = false
 	var m2 := _first_empty(model, M2_SNAPS)
 	_m2_at = Transform3D(m2.global_basis.orthonormalized(), m2.global_position) if m2 else null
 	var bay := get_node_or_null(STORAGE) as Area3D
