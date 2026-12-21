@@ -211,6 +211,10 @@ func stuck_step() -> Dictionary:
 	var goal: Dictionary = config.get("goal", {})
 	if goal.has("followed"):
 		var want: Dictionary = goal.followed
+		var join := _join_step([want.from], str(want.to))
+		if not join.is_empty():
+			join.why = "goal.followed"
+			return join
 		if hops_seen.is_empty():
 			var step := _first_slot_step()
 			if not step.is_empty():

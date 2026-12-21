@@ -674,6 +674,10 @@ func _cut_step() -> Dictionary:
 		values.port = StuckHints.the(empty[0].display_name) if not empty.is_empty() else ""
 		return _goal_step("restore", values, empty)
 	if not stream.is_empty():
+		# Back in place, but another cable on the way can be out too.
+		var join := _join_step([stream.from], str(stream.to))
+		if not join.is_empty():
+			return join
 		values = {"from": _name(str(stream.from)), "to": _name(str(stream.to))}
 	return _goal_step("wait_flow", values, [])
 
