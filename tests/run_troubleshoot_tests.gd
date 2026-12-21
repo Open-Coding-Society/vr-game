@@ -215,16 +215,19 @@ func _test_no_fault_twice_in_a_row() -> void:
 	check("the network's two faults can repeat, so the next one can't be guessed", same > 20 and same < 180, same)
 
 
-## The clock can be read: over the panel's top edge, inside its width.
+## The clock can be read: beside the panel, clear of its top corner (where a
+## mission puts a button), and in the desktop camera's view.
 func _test_clock_is_clear_of_the_panel() -> void:
 	for of in ["pc", "network"]:
 		var mission: Node3D = await _pc("hdmi") if of == "pc" else await _network("bad_cable")
 		var panel: Node3D = mission.get_node("InfoPanel")
 		var clock: Label3D = panel.get_node("RoundClock")
 		var box: AABB = clock.transform * clock.get_aabb()
-		check("%s: the clock is just above the panel, right edge to right edge" % mission.name,
-			box.position.y >= panel.size.y / 2.0 and box.position.y < panel.size.y / 2.0 + 0.04
-			and absf(box.end.x - panel.size.x / 2.0) < 0.01 and box.position.x > -panel.size.x / 2.0, box)
+		check("%s: the clock is beside the panel, below its corner" % mission.name,
+			box.position.x >= panel.size.x / 2.0 and box.end.y < panel.size.y / 2.0 - 0.06, box)
+		var camera: Camera3D = mission.get_node("Room/Camera3D")
+		check("%s: the desktop player can see the whole clock" % mission.name,
+			range(8).all(func(i) -> bool: return camera.is_position_in_frustum(panel.global_transform * box.get_endpoint(i))))
 
 
 func _test_pc_faults() -> void:

@@ -22,11 +22,13 @@ extends RefCounted
 ##                 round script knows, with the round's own fields
 
 ## How high the clock's letters are (pixels at pixel_size), and where it sits:
-## just above the panel's top right corner. Beside the panel is where missions
-## put their buttons.
+## beside the panel, a little below its top right corner. The corner itself is
+## where a mission puts a button, and over the panel is out of the desktop
+## camera's view.
 const CLOCK_FONT := 56
 const CLOCK_PIXEL := 0.0004
-const CLOCK_GAP := 0.012
+const CLOCK_GAP := 0.02
+const CLOCK_DROP := 0.085
 
 ## The last fault each mission picked on its own, so the next round there is a
 ## new one to find.
@@ -205,7 +207,7 @@ func _on_state_changed(state) -> void:
 	update_clock()
 
 
-## The clock: a small label over the panel's top right corner. It counts up
+## The clock: a small label beside the panel. It counts up
 ## while the round runs (the round script calls update_clock() each frame)
 ## and keeps the time it was fixed in.
 func _add_clock() -> void:
@@ -217,12 +219,9 @@ func _add_clock() -> void:
 	clock.pixel_size = CLOCK_PIXEL
 	clock.font_size = CLOCK_FONT
 	clock.outline_size = 12
-	clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	clock.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	# The label's corner sits on its position, so it grows left and up.
-	clock.offset = Vector2.ZERO
+	clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var half: Vector2 = panel.size / 2.0
-	clock.position = Vector3(half.x, half.y + CLOCK_GAP, 0.002)
+	clock.position = Vector3(half.x + CLOCK_GAP, half.y - CLOCK_DROP, 0.002)
 	panel.add_child(clock)
 	update_clock()
 
