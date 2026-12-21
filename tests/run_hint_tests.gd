@@ -78,6 +78,9 @@ func _tests() -> Array:
 	return [_test_fill_leaves_no_gaps, _test_every_kind_has_a_first_hint, _test_every_mission_has_a_first_hint,
 		_test_hints_escalate, _test_hint_follows_the_step, _test_network_hint_follows_the_cable,
 		_test_tool_step_uses_its_own_words, _test_build_your_own_names_a_part_that_fits,
+		_test_following_every_build_hint_scores_full, _test_hint_before_a_power_button_that_fails,
+		_test_hint_follows_a_swapped_board, _test_interrupt_hint_sees_the_other_cable, _test_packet_hint_sees_a_missing_link,
+		_test_a_trigger_that_grabs_is_no_hint,
 		_test_second_hint_glows, _test_slot_glow_sits_on_the_slot, _test_glow_without_motion, _test_button_beside_the_panel,
 		_test_button_clear_of_back_to_menu, _test_button_by_mouse_and_key, _test_button_by_pointing, _test_no_hint_after_the_end,
 		_test_hint_count_saves, _test_merge_keeps_hint_count, _test_registry_checks_stuck]
@@ -236,6 +239,136 @@ func _test_build_your_own_names_a_part_that_fits() -> void:
 	var where: String = mission.ask_hint()
 	check("build your own: and it says why some don't, with the compatibility rule's own words",
 		"socket" in where and "doesn't match the motherboard" in where, where)
+
+
+## Drops a part on a slot the way a grabber does (the camera can't see every
+## slot in the case).
+func _put(part: GrabbablePart, zone: Node3D) -> void:
+	part.grab()
+	part.global_position = (zone.get_node("CollisionShape3D") as Node3D).global_position
+	await _settle()
+	part.drop()
+	await _settle()
+
+
+func _pull(part: GrabbablePart) -> void:
+	part.installed_zone.remove(part)
+	part.return_home()
+	await _settle()
+
+
+## Doing just what each hint says, from an empty case: every build ends with
+## no mistake and its bonus (the challenge met, or a balanced build).
+func _test_following_every_build_hint_scores_full() -> void:
+	for id in ["build_computer.build_your_own", "build_challenges.gaming_800", "build_challenges.editing_1500", "build_challenges.cheapest"]:
+		var mission := await _mission(id)
+		manager.note_grab()
+		var slowest := 0
+		for i in 12:
+			if manager.state != manager.State.ACTIVE:
+				break
+			var from := Time.get_ticks_usec()
+			var step: Dictionary = mission.stuck_step()
+			slowest = maxi(slowest, Time.get_ticks_usec() - from)
+			if step.targets.size() < 2:
+				break
+			await _put(step.targets[0], step.targets[1])
+		check("%s: following the hints builds it with no mistake and the bonus" % id,
+			manager.state == manager.State.SUCCESS and manager.mistakes == 0 and manager.score == 100,
+			[manager.state, manager.mistakes, manager.score, mission.panel.text()])
+		print("      slowest hint: %.1f ms" % (slowest / 1000.0))
+
+
+## Every part in, but the supply can't run the card: the hint is the swap, not
+## the power button (which would cost points).
+func _test_hint_before_a_power_button_that_fails() -> void:
+	var mission := await _mission("build_computer.build_your_own")
+	manager.note_grab()
+	for pair in [["Boards/Mid", "BoardTray"], ["Shelf/Mid/Cpu", "CpuSocket"], ["Shelf/Mid/Ram", "RamSlots"],
+			["Shelf/Mid/Storage", "StorageBay"], ["Shelf/High/Gpu", "GpuSlot"], ["Shelf/Mid/Psu", "PsuBay"]]:
+		await _put(mission.get_node(pair[0]), mission.get_node("Case/" + pair[1]))
+	var first: String = mission.ask_hint()
+	var where: String = mission.ask_hint()
+	check("a build that won't start: the hint says why, not to press the button", "Don't press the power button yet" in first
+		and mission.get_node("Case/PowerButton").is_unlocked(), first)
+	var step: Dictionary = mission.stuck_step()
+	check("and names a part to swap", step.key == "power_swap" and "takes the place of the" in where, where)
+	await _put(step.targets[0], step.targets[1])
+	step = mission.stuck_step()
+	check("after the swap it's the power button", step.targets.size() == 2 and step.targets[1] == mission.get_node("Case/PowerButton"), step.key)
+	await _put(step.targets[0], step.targets[1])
+	check("and the PC starts with no mistake", manager.state == manager.State.SUCCESS and manager.mistakes == 0, manager.mistakes)
+
+
+## Another board in the tray: a hint for the old board's CPU goes away.
+func _test_hint_follows_a_swapped_board() -> void:
+	var mission := await _mission("build_computer.build_your_own")
+	manager.note_grab()
+	await _put(mission.get_node("Boards/Mid"), mission.get_node("Case/BoardTray"))
+	mission.ask_hint()
+	var old: String = mission.ask_hint()
+	await _put(mission.get_node("Boards/Starter"), mission.get_node("Case/BoardTray"))
+	check("swapping the board takes the old CPU hint off the panel", mission.stuck.level == 0 and not mission.panel.hint == old, mission.panel.hint)
+	mission.ask_hint()
+	var now: String = mission.ask_hint()
+	check("and the next Where names a CPU that fits the new one", now.begins_with("Where: ") and now != old
+		and mission.get_node("Case/CpuSocket").compat_problem(mission.stuck_step().targets[0]) == "", now)
+
+
+## Interrupt, with PC A's own cable pulled by mistake too: once the marked one
+## is back, the hint is PC A's cable, not to wait for packets.
+func _test_interrupt_hint_sees_the_other_cable() -> void:
+	var mission := await _mission("build_network.interrupt")
+	manager.note_grab()
+	var other: GrabbablePart = mission.get_node("CableA/EndA")
+	var home: Node3D = other.installed_zone
+	await _pull(other)
+	var marked: GrabbablePart = mission.get_node("MarkedCable/EndA")
+	var port: Node3D = marked.installed_zone
+	await _pull(marked)
+	await _put(marked, port)
+	var hint: String = mission.ask_hint()
+	check("interrupt: PC A's own cable is out, so the hint is to finish it", mission.restored and "PC A" in hint + mission.ask_hint()
+		and not "Watch the packets" in hint, hint)
+	await _put(other, home)
+	check("and once it's in, the hint is to watch the packets", mission.stuck_step().key == "wait_flow" or manager.state == manager.State.SUCCESS,
+		mission.stuck_step().key)
+
+
+func _test_packet_hint_sees_a_missing_link() -> void:
+	var mission := await _mission("cloud_internet.follow_a_packet")
+	manager.note_grab()
+	check("follow a packet: with every link in, the hint is to send it", mission.stuck_step().key == "follow", mission.stuck_step().key)
+	var broken := false
+	for cable in mission.cables:
+		var end: GrabbablePart = cable.get_node("EndA")
+		if not end.is_installed or not end.installed_zone.removable:
+			continue
+		await _pull(end)
+		if mission.followed_route().is_empty():
+			broken = true
+			break
+	var key: String = mission.stuck_step().key
+	check("with a link out, the hint is the link, not the packet", broken and key in ["plug_other_end", "plug_free", "plug_port", "check_cable"], [broken, key])
+
+
+## In the headset one trigger pull does one thing: if it picked a part up, it
+## didn't also press the button.
+func _test_a_trigger_that_grabs_is_no_hint() -> void:
+	var mission := await _mission("build_computer.identify_components")
+	var button: Node3D = mission.hint_button
+	var hand := XRController3D.new()
+	mission.add_child(hand)
+	hand.global_position = button.global_position
+	var grabber: Node = preload("res://scripts/input/vr_grabber.gd").new()
+	mission.add_child(grabber)
+	button.grabber = grabber
+	grabber._holding_hand = hand
+	button._on_hand_pressed("trigger_click", hand)
+	check("a trigger that holds a part isn't a hint too", mission.stuck.level == 0, mission.stuck.level)
+	grabber._holding_hand = null
+	button._on_hand_pressed("trigger_click", hand)
+	check("an empty hand's trigger at the button is", mission.stuck.level == 1, mission.stuck.level)
 
 
 func _test_second_hint_glows() -> void:
