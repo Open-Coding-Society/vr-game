@@ -24,6 +24,10 @@ const AIM_REACH := 3.0
 ## True while a controller or the mouse points at the plate.
 var hovered := false
 
+## The headset's grabber (scripts/input/vr_grabber.gd): a trigger that picked
+## a part up isn't a press as well.
+var grabber: Node = null
+
 var _plate_material: StandardMaterial3D
 
 
@@ -63,6 +67,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _on_hand_pressed(action: String, hand: XRController3D) -> void:
 	if action in HINT_ACTIONS:
 		press()
+	elif grabber and grabber.has_method("hand_holding") and grabber.hand_holding() == hand:
+		return
 	elif action in POKE_ACTIONS and (hand.global_position.distance_to(global_position) <= POKE_REACH or aimed_at_by(hand)):
 		press()
 
