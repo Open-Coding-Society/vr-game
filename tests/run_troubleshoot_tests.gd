@@ -218,6 +218,9 @@ func _test_no_fault_twice_in_a_row() -> void:
 ## The clock can be read: beside the panel, clear of its top corner (where a
 ## mission puts a button), and in the desktop camera's view.
 func _test_clock_is_clear_of_the_panel() -> void:
+	# Headless Godot's window is a small square; look through the game's own.
+	root.size = Vector2i(ProjectSettings.get_setting("display/window/size/viewport_width"),
+		ProjectSettings.get_setting("display/window/size/viewport_height"))
 	for of in ["pc", "network"]:
 		var mission: Node3D = await _pc("hdmi") if of == "pc" else await _network("bad_cable")
 		var panel: Node3D = mission.get_node("InfoPanel")
