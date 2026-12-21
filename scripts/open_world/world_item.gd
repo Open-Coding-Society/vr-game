@@ -128,6 +128,23 @@ static func _add_ports(part: GrabbablePart, look: Node3D, ports: Array) -> void:
 			for zone in made.get(port.id, []):
 				for needed in made.get(port.requires, []):
 					zone.prerequisites.append(needed)
+	_lift_covers(look, made.get("m2", []))
+
+
+## A board's M.2 heatsinks sit on top of its drives. Each comes off while a
+## drive is under it, so the player can see the drive and take it out: the
+## first covers M.2 slot 1, the second every other slot.
+static func _lift_covers(look: Node3D, zones: Array) -> void:
+	for n in [1, 2]:
+		var cover := look.find_child("*_m2_heatsink_%d" % n, true, false) as Node3D
+		var under := zones.slice(0, 1) if n == 1 else zones.slice(1)
+		if cover == null:
+			continue
+		var show_cover := func(_zone, _part) -> void:
+			cover.visible = not under.any(func(zone) -> bool: return zone.is_filled())
+		for zone in under:
+			zone.snapped.connect(show_cover)
+			zone.removed.connect(show_cover)
 
 
 ## A network device's ports: live SnapZones for Ethernet plugs, moved onto

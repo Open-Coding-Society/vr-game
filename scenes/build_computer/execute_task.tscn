@@ -15,7 +15,7 @@
 size = Vector3(0.305, 0.004, 0.244)
 
 [sub_resource type="BoxShape3D" id="R2"]
-size = Vector3(0.17, 0.12, 0.03)
+size = Vector3(0.05, 0.12, 0.15)
 
 [sub_resource type="BoxShape3D" id="R3"]
 size = Vector3(0.06, 0.12, 0.05)
@@ -61,30 +61,30 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 shape = SubResource("R1")
 
 [node name="CpuChip" parent="Board" instance=ExtResource("v_cpu")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.056, 0.0045, 0.008)
+transform = Transform3D(-0.851659, 0, 0, 0, 0.851659, 0, 0, 0, -0.851659, -0.005429, 0.001199, 0.049423)
 
 [node name="RamStick" parent="Board" instance=ExtResource("v_ram")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.059, 0.006, 0.06)
+transform = Transform3D(0, 0, -0.800531, 0, 0.800531, 0, 0.800531, 0, 0, -0.051898, 0.001374, 0.048465)
 
 [node name="SsdCard" parent="Board" instance=ExtResource("v_ssd_m2")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.014, 0.003, -0.029)
+transform = Transform3D(0, 0, 0.8014, 0, 0.8014, 0, -0.8014, 0, 0, 0.027386, 0.000975, -0.008463)
 
 [node name="Monitor" parent="." instance=ExtResource("v_monitor")]
 transform = Transform3D(0.8192, 0, -0.5736, 0, 1, 0, 0.5736, 0, 0.8192, 0.45, 0.9, -0.1)
 
 [node name="MemoryStage" type="Area3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.059, 0.9035, 0.009999999999999995)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.051898, 0.903374, -0.001535)
 script = ExtResource("4_zone")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="MemoryStage"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.011, 0.06, 0)
 shape = SubResource("R2")
 
 [node name="SnapPoint" type="Marker3D" parent="MemoryStage"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
 
 [node name="CpuStage" type="Area3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.056, 0.9035, -0.042)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.005429, 0.903199, -0.000577)
 script = ExtResource("4_zone")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="CpuStage"]
@@ -92,7 +92,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
 shape = SubResource("R3")
 
 [node name="SnapPoint" type="Marker3D" parent="CpuStage"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.006, 0)
 
 [node name="ScreenStage" type="Area3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.28, 0.906, 0.14)
@@ -117,7 +117,7 @@ font_size = 48
 outline_size = 8
 
 [node name="PhotoFile" type="RigidBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.014, 0.9065, -0.079)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.027386, 0.905975, -0.058463)
 script = ExtResource("3_part")
 
 [node name="Mesh" type="MeshInstance3D" parent="PhotoFile"]

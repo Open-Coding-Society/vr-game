@@ -6,7 +6,7 @@
 
 [node name="BoardVisual" type="Node3D" unique_id=785079296]
 script = ExtResource("1_hek4v")
-hide_nodes = PackedStringArray("Cube_027_MATb_0")
+hide_nodes = PackedStringArray("Cube_027_MATb_0", "board_mid_m2_heatsink_1")
 
 [node name="Sketchfab_Scene" type="Node3D" parent="." unique_id=1981544640 instance=ExtResource("2_enmpc")]
 visible = false

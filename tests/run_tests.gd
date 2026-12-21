@@ -14,6 +14,7 @@ const AssembleSystem := preload("res://scenes/build_computer/assemble_system.tsc
 const ExecuteTask := preload("res://scenes/build_computer/execute_task.tscn")
 const AddCapacity := preload("res://scenes/build_computer/add_capacity.tscn")
 const DiagnoseFailure := preload("res://scenes/build_computer/diagnose_failure.tscn")
+const CoolerPaste := preload("res://scenes/build_computer/cooler_paste.tscn")
 const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const ModuleRegistry := preload("res://scripts/module_registry.gd")
 const TrainingManagerScript := preload("res://scripts/training_manager.gd")
@@ -54,6 +55,7 @@ func _run() -> void:
 		_test_execute_task_data_flow, _test_registry_checks_capacity_and_working,
 		_test_add_capacity_routes_jobs, _test_diagnose_failure, _test_diagnose_with_the_multimeter,
 		_test_registry_checks_probes, _test_registry_messages, _test_success_panel_order, _test_feedback_reads_the_same,
+		_test_board_slots_match_the_board_model,
 	]:
 		manager.use_registry(ModuleRegistry.load_from())
 		manager.now_ms = Time.get_ticks_msec
@@ -591,3 +593,68 @@ func _test_diagnose_failure() -> void:
 	await _place(mission, "Ssd", _above(mission, "DriveProblem"))
 	check("the new SSD fixes problem 2 and finishes the mission",
 		manager.state == manager.State.SUCCESS and not mission.get_node("DriveProblem/Replaced").visible and manager.score == 80, str(manager.score))
+
+
+## The missions' slots are placed by hand, so a new board model can leave them
+## behind (it did: the CPU landed beside its socket). Every part has to end up
+## on the board model's own snap_* empty, facing the way the socket does.
+func _test_board_slots_match_the_board_model() -> void:
+	# [scene, zone, part, socket]
+	for row in [
+		[Workbench, "Motherboard/RamSlot", "RamStick", "snap_ram_1"],
+		[IdentifyComponents, "Motherboard/CpuSocket", "Cpu", "snap_cpu"],
+		[IdentifyComponents, "Motherboard/RamSlot", "Ram", "snap_ram_1"],
+		[IdentifyComponents, "Motherboard/M2Slot", "Ssd", "snap_m2_1"],
+		[DiagnoseFailure, "RamProblem", "Ram", "snap_ram_1"],
+		[DiagnoseFailure, "DriveProblem", "Ssd", "snap_m2_1"],
+		[DiagnoseFailure, "CpuCheck", "Cpu", "snap_cpu"],
+		[AddCapacity, "GpuSlot", "Gpu", "snap_pcie_x16_1"],
+	]:
+		var scene := await _fresh(row[0])
+		await _settle()
+		var part: Node3D = scene.get_node(row[2])
+		var model: Node3D = part.find_child("OcsModel", true, false)
+		var snap: Node3D = scene.get_node(row[1]).get_node("SnapPoint")
+		var seated := snap.global_transform * part.global_transform.affine_inverse() * model.global_transform
+		var off := _off_socket(scene, seated, row[3])
+		check("%s: a part dropped in %s sits in the board's socket" % [scene.name, row[1]], off == "", off)
+	# Parts that are already on the board: [scene, node, socket]
+	for row in [
+		[DiagnoseFailure, "RamProblem/Replaced", "snap_ram_1"], [DiagnoseFailure, "DriveProblem/Replaced", "snap_m2_1"],
+		[DiagnoseFailure, "CpuCheck/Chip", "snap_cpu"], [ExecuteTask, "Board/CpuChip", "snap_cpu"],
+		[ExecuteTask, "Board/RamStick", "snap_ram_1"], [ExecuteTask, "Board/SsdCard", "snap_m2_1"],
+		[AddCapacity, "Board/CpuChip", "snap_cpu"], [AddCapacity, "Board/RamStick", "snap_ram_1"],
+		[CoolerPaste, "Motherboard/Cpu", "snap_cpu"],
+		[AssembleSystem, "Motherboard/Cpu", "snap_cpu"], [AssembleSystem, "Motherboard/Ram", "snap_ram_1"],
+	]:
+		var scene := await _fresh(row[0])
+		await _settle()
+		var model: Node3D = scene.get_node(row[1]).find_child("OcsModel", true, false)
+		var off := _off_socket(scene, model.global_transform, row[2])
+		check("%s: %s sits in the board's socket" % [scene.name, row[1]], off == "", off)
+	# Places above a socket: [scene, node, socket]
+	for row in [
+		[ExecuteTask, "MemoryStage", "snap_ram_1"], [ExecuteTask, "CpuStage", "snap_cpu"],
+		[CoolerPaste, "CoolerScrews", "snap_cpu"], [CoolerPaste, "WipePaste", "snap_cpu"],
+		[CoolerPaste, "NewPaste", "snap_cpu"], [CoolerPaste, "CoolerBack/SnapPoint", "snap_cpu"],
+		[CoolerPaste, "CoolerFasten", "snap_cpu"], [CoolerPaste, "Cooler", "snap_cpu"],
+		[CoolerPaste, "FanHeader/SnapPoint", "snap_cpu_fan"],
+	]:
+		var scene := await _fresh(row[0])
+		await _settle()
+		var gap: Vector3 = scene.get_node(row[1]).global_position - _socket(scene, row[2]).origin
+		gap.y = 0.0
+		check("%s: %s is over the board's %s" % [scene.name, row[1], row[2]], gap.length() < 0.003,
+			"%.0f mm away" % (gap.length() * 1000.0))
+
+
+func _socket(scene: Node3D, socket: String) -> Transform3D:
+	return (scene.find_child(socket, true, false) as Node3D).global_transform
+
+
+## "" when a model stands in the socket (2 mm, 2 degrees), else how far off.
+func _off_socket(scene: Node3D, model: Transform3D, socket: String) -> String:
+	var want := _socket(scene, socket)
+	var gap := model.origin.distance_to(want.origin)
+	var turn := rad_to_deg(model.basis.get_rotation_quaternion().angle_to(want.basis.get_rotation_quaternion()))
+	return "" if gap < 0.002 and turn < 2.0 else "%.0f mm and %.0f degrees off" % [gap * 1000.0, turn]

@@ -12,7 +12,7 @@
 size = Vector3(0.305, 0.004, 0.244)
 
 [sub_resource type="BoxShape3D" id="R2"]
-size = Vector3(0.17, 0.12, 0.03)
+size = Vector3(0.05, 0.12, 0.15)
 
 [sub_resource type="BoxShape3D" id="R3"]
 size = Vector3(0.133, 0.0314, 0.012)
@@ -33,21 +33,22 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 shape = SubResource("R1")
 
 [node name="RamSlot" type="Area3D" parent="Motherboard"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.059, 0.0015, 0.06)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.051898, 0.001374, 0.048465)
 script = ExtResource("4_zone")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Motherboard/RamSlot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.011, 0.06, 0)
 shape = SubResource("R2")
 
 [node name="SnapPoint" type="Marker3D" parent="Motherboard/RamSlot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0045000000000000005, 0)
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 0, 0, 0)
 
 [node name="RamStick" type="RigidBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.35, 0.9, 0.15)
 script = ExtResource("3_part")
 
 [node name="Mesh" parent="RamStick" instance=ExtResource("v_ram")]
+transform = Transform3D(0.800531, 0, 0, 0, 0.800531, 0, 0, 0, 0.800531, 0, 0, 0)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="RamStick"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0157, 0)

@@ -14,7 +14,7 @@
 size = Vector3(0.305, 0.004, 0.244)
 
 [sub_resource type="BoxShape3D" id="R2"]
-size = Vector3(0.05, 0.12, 0.1)
+size = Vector3(0.2, 0.12, 0.05)
 
 [sub_resource type="StandardMaterial3D" id="R3"]
 albedo_color = Color(0.25, 0.35, 0.55, 1)
@@ -39,7 +39,7 @@ size = Vector3(0.12, 0.002, 0.08)
 size = Vector3(0.14, 0.12, 0.1)
 
 [sub_resource type="BoxShape3D" id="R9"]
-size = Vector3(0.152, 0.044, 0.24)
+size = Vector3(0.106, 0.034, 0.17)
 
 [sub_resource type="StandardMaterial3D" id="R10"]
 albedo_color = Color(0.95, 0.75, 0.2, 1)
@@ -113,13 +113,13 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 shape = SubResource("R1")
 
 [node name="CpuChip" parent="Board" instance=ExtResource("v_cpu")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.056, 0.0045, 0.008)
+transform = Transform3D(-0.851659, 0, 0, 0, 0.851659, 0, 0, 0, -0.851659, -0.005429, 0.001199, 0.049423)
 
 [node name="RamStick" parent="Board" instance=ExtResource("v_ram")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.059, 0.006, 0.06)
+transform = Transform3D(0, 0, -0.800531, 0, 0.800531, 0, 0.800531, 0, 0, -0.051898, 0.001374, 0.048465)
 
 [node name="GpuSlot" type="Area3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.181, 0.9035, -0.11)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.125009, 0.904173, -0.10531)
 script = ExtResource("4_zone")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="GpuSlot"]
@@ -127,7 +127,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
 shape = SubResource("R2")
 
 [node name="SnapPoint" type="Marker3D" parent="GpuSlot"]
-transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0.022, 0.085, 0)
+transform = Transform3D(0, 0, -1, 1, 0, 0, 0, -1, 0, -0.00378, 0.044712, 0.003034)
 
 [node name="CpuJobs" type="Area3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.12, 0.9, -0.12)
@@ -178,9 +178,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.36, 0.9, 0.2)
 script = ExtResource("3_part")
 
 [node name="Mesh" parent="Gpu" instance=ExtResource("v_gpu")]
+transform = Transform3D(0.700057, 0, 0, 0, 0.700057, 0, 0, 0, 0.700057, 0, 0, 0)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Gpu"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.017, 0)
 shape = SubResource("R9")
 
 [node name="Name" type="Label3D" parent="Gpu"]
