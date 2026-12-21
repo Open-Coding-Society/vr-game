@@ -54,10 +54,10 @@ func _run() -> void:
 		root.add_child(reporter)
 	reporter.api.transport = _fake_server
 	reporter.retry_wait_s = 0.0
-	reporter.report_finished.connect(func(ok, message): reports.append([ok, message]))
+	reporter.report_finished.connect(func(ok, message, _id): reports.append([ok, message]))
 	for test in [_test_jwt_from_cookie, _test_full_round_trip, _test_retries_when_unreachable,
 			_test_no_retry_on_client_error, _test_not_configured, _test_practice_not_sent,
-			_test_sign_in_refused, _test_start_failed_still_completes, _test_panel_shows_save_status,
+			_test_sign_in_refused, _test_start_failed_still_completes, _test_panel_shows_save_status, _test_a_late_result_stays_off_the_next_panel,
 			_test_story_result_says_its_mode, _test_account_sign_in, _test_account_sign_in_refused, _test_account_kept_login_expired,
 			_test_scores_go_to_the_signed_in_account, _test_merge_keeps_both_devices, _test_sync_first_time_sends_the_save,
 			_test_sync_takes_the_accounts_save, _test_sync_merges_two_devices, _test_sync_after_a_save, _test_sync_offline,
@@ -215,6 +215,26 @@ func _test_panel_shows_save_status() -> void:
 		await process_frame
 	check("the success panel ends with the save result",
 		mission.panel.lines[-1] == "Score saved to hop's progress." and not mission.panel.lines.has("Saving your score..."), mission.panel.text())
+	mission.queue_free()
+
+
+## A slow score from the last mission, answered while the player is in the
+## next one, doesn't show on the next one's panel.
+func _test_a_late_result_stays_off_the_next_panel() -> void:
+	reporter.api.token = "TOKEN123"
+	replies = [_session()]
+	var mission := IdentifyComponents.instantiate()
+	root.add_child(mission)
+	for i in 3:
+		await physics_frame
+	manager.note_grab()
+	reporter.report_finished.emit(false, "Score not saved. The last mission's.", OTHER_MISSION)
+	replies = [{"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
+	check("another mission's save result isn't kept for this one's panel", mission._save_message == "", mission._save_message)
+	manager.complete()
+	for i in 5:
+		await process_frame
+	check("this mission's own result still shows", mission.panel.lines[-1] == "Score saved to hop's progress.", mission.panel.text())
 	mission.queue_free()
 
 

@@ -33,7 +33,7 @@ const DEFAULT_URL := "https://vr-backend.opencodingsociety.com"
 const LOCAL_URL := "http://127.0.0.1:8587"
 
 ## Emitted after each report: ok, plus a line for the student.
-signal report_finished(ok: bool, message: String)
+signal report_finished(ok: bool, message: String, module_id: String)
 
 var api: TrainingApi
 var uid := ""
@@ -117,7 +117,7 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 	if _is_practice():
 		return
 	if not is_configured():
-		report_finished.emit(false, "Score not saved: no account is set up on this computer.")
+		report_finished.emit(false, "Score not saved: no account is set up on this computer.", module_id)
 		return
 	# Everything about this mission is read now: by the time the server has
 	# answered, the player can be in the next one.
@@ -133,14 +133,14 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 		await _start_done
 	var who := await _signed_in()
 	if who.problem != "":
-		report_finished.emit(false, "Score not saved. " + who.problem)
+		report_finished.emit(false, "Score not saved. " + who.problem, module_id)
 		return
 	if run.get("session_id", "") != "" and run.learner == who.learner:
 		result.session_id = run.session_id
 	var reply := {}
 	for attempt in max_tries:
 		if not _still(who):
-			report_finished.emit(false, "Score not saved: %s signed out before it was sent." % who.learner)
+			report_finished.emit(false, "Score not saved: %s signed out before it was sent." % who.learner, module_id)
 			return
 		reply = await who.api.complete_session(result)
 		var code: int = reply.get("code", 200)
@@ -150,9 +150,9 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 		if attempt < max_tries - 1 and retry_wait_s > 0:
 			await get_tree().create_timer(retry_wait_s * (attempt + 1)).timeout
 	if reply.has("error"):
-		report_finished.emit(false, "Score not saved. " + reply.error)
+		report_finished.emit(false, "Score not saved. " + reply.error, module_id)
 	else:
-		report_finished.emit(true, "Score saved to %s's progress." % reply.get("learner_id", who.learner))
+		report_finished.emit(true, "Score saved to %s's progress." % reply.get("learner_id", who.learner), module_id)
 
 
 ## Who the scores go to, signing in if needed: {api, learner, problem}, with
