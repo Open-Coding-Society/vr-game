@@ -16,6 +16,7 @@ const TrainingApi := preload("res://scripts/net/training_api.gd")
 const IdentifyComponents := preload("res://scenes/build_computer/identify_components.tscn")
 
 const MISSION := "build_computer.identify_components"
+const OTHER_MISSION := "build_computer.execute_task"
 const LOGIN_OK := {"code": 200, "headers": ["Content-Type: application/json", "Set-Cookie: jwt_python_flask=TOKEN123; Expires=Thu, 26 Nov 2026 00:00:00 GMT; HttpOnly; Path=/"], "body": {"message": "ok"}}
 
 var _failures: Array[String] = []
@@ -63,7 +64,9 @@ func _run() -> void:
 			_test_sign_out_goes_back_to_playing_locally, _test_default_server_is_the_live_backend,
 			_test_slow_save_made_while_one_goes_up, _test_slow_save_made_while_the_accounts_comes_down,
 			_test_slow_sign_out_while_the_save_comes_down, _test_slow_sign_out_while_a_save_goes_up,
-			_test_scores_go_back_to_this_computers_account_after_sign_out, _test_desk_line_up_stays_on_its_headset,
+			_test_scores_go_back_to_this_computers_account_after_sign_out,
+			_test_a_slow_start_never_lands_on_the_next_mission, _test_a_result_is_read_when_the_mission_ends,
+			_test_a_retry_never_goes_to_another_account, _test_desk_line_up_stays_on_its_headset,
 			_test_sync_refused_says_why]:
 		_reset()
 		await test.call()
@@ -603,6 +606,70 @@ func _test_scores_go_back_to_this_computers_account_after_sign_out() -> void:
 		_paths() == ["/api/authenticate", "/api/sessions/start", "/api/sessions/complete"] and requests[0].body.get("uid") == "hop"
 		and "Authorization: Bearer CLASS456" in requests[2].headers, _paths())
 	check("and the panel names that account", reports == [[true, "Score saved to hop's progress."]], reports)
+	await _account()
+
+
+## Leaving a mission while its "start" is still on its way, and playing another:
+## the late answer is for the first one, so the second isn't saved into it.
+func _test_a_slow_start_never_lands_on_the_next_mission() -> void:
+	reporter.api.token = "TOKEN123"
+	# The first request is answered late, so the second takes the first reply.
+	replies = [_session({"session_id": "second", "module": OTHER_MISSION}), _session({"session_id": "first"})]
+	manager.now_ms = func() -> int: return 0
+	delay = SLOW
+	manager.begin(MISSION)
+	await process_frame
+	manager.leave()
+	delay = 0.0
+	manager.begin(OTHER_MISSION)
+	await create_timer(SLOW * 2.0).timeout
+	replies = [{"code": 200, "headers": [], "body": {"session_id": "second", "learner_id": "hop", "status": "completed"}}]
+	manager.note_grab()
+	manager.complete()
+	await _until(func() -> bool: return not reports.is_empty())
+	var sent: Dictionary = requests.back().body
+	check("a late answer for the last mission isn't used for this one", _paths().back() == "/api/sessions/complete"
+		and sent.module == OTHER_MISSION and sent.get("session_id") == "second", sent)
+
+
+## A mission that ends while its "start" is still on its way is sent with its
+## own mistakes and mode, though the player is in the next one by then.
+func _test_a_result_is_read_when_the_mission_ends() -> void:
+	reporter.api.token = "TOKEN123"
+	replies = [_session(), _session({"session_id": "second"}),
+		{"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
+	delay = SLOW
+	manager.play_mode = "story"
+	manager.begin(MISSION)
+	manager.note_grab()
+	manager.note_mistake()
+	manager.note_mistake()
+	manager.complete()
+	manager.play_mode = "free_play"
+	manager.begin(OTHER_MISSION)
+	await _until(func() -> bool: return not reports.is_empty())
+	manager.play_mode = ""
+	manager.leave()
+	var sent: Dictionary = requests.filter(func(r) -> bool: return r.path == "/api/sessions/complete")[0].body
+	check("a result is sent as it was when the mission ended", sent.module == MISSION and sent.attempts == 3
+		and sent.mode == "story" and sent.get("session_id") == "abc-123", sent)
+
+
+## A score still being retried when the player signs out is dropped, not sent
+## as whoever is there next.
+func _test_a_retry_never_goes_to_another_account() -> void:
+	var account := await _account()
+	await _signed_in_and_synced(account)
+	replies = [_session({"learner_id": "ada"}), {"code": 0, "headers": [], "body": null}, {"code": 0, "headers": [], "body": null}]
+	reporter.retry_wait_s = 0.1
+	await _play(MISSION, 0)
+	var before: int = _paths().count("/api/sessions/complete")
+	account.sign_out()
+	await _until(func() -> bool: return not reports.is_empty())
+	reporter.retry_wait_s = 0.0
+	check("signing out while a score is retried stops the retries", before >= 1
+		and _paths().count("/api/sessions/complete") == before, _paths())
+	check("and the panel says so", reports == [[false, "Score not saved: ada signed out before it was sent."]], reports)
 	await _account()
 
 
