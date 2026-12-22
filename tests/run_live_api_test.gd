@@ -34,7 +34,7 @@ func _run() -> void:
 		quit(0)
 		return
 	var reports := []
-	reporter.report_finished.connect(func(ok, message): reports.append([ok, message]))
+	reporter.report_finished.connect(func(ok, message, _id): reports.append([ok, message]))
 
 	var before: Dictionary = await _progress(reporter)
 	var completed_before: int = before.get("summary", {}).get("sessions_completed", 0)

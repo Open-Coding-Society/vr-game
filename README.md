@@ -76,12 +76,12 @@ The VR rules from the build plan, and where they show up:
 
 The game talks to the team's Flask backend ([Open-Coding-Society/vr-backend](https://github.com/Open-Coding-Society/vr-backend)). **Players sign in from the menu** (Home > Log in to your OCS account; Phase 16) with their own OCS user ID and password, typed on the panel's keyboard in the headset or the real one on a laptop:
 - **Scores:** every finished mission goes to their progress (`POST /api/sessions/...`). It shows in `GET /api/learners/<uid>/progress`, on the Log in page and on the pages site's `/vr/progress/`.
-- **The saved game** (Story and Free Play progress, settings, the Open World desk) is kept in step with their account (`GET` and `PUT /api/vr/profile`), so it follows them to any headset or laptop.
+- **The saved game** (Story and Free Play progress, settings, the Open World desk) is kept in step with their account (`GET` and `PUT /api/vr/profile`), so it follows them to any headset or laptop. The desk line-up (Real desk mode) stays on the headset it was made on.
   - The game still reads and writes the save on the device, so it plays the same offline and syncs on the next save.
   - Saves from two devices are merged, keeping the best of each.
 - **Staying signed in:** the login token (never the password) is kept on the device until Sign out.
 
-Which server: the default is the team's live backend, `https://vr-backend.opencodingsociety.com`, so a headset needs no setup. To test against a laptop's own backend, use `http://127.0.0.1:8587` instead. For testing, a configured account still works when nobody has signed in. Set either with environment variables:
+Which server: the default is the team's live backend, `https://vr-backend.opencodingsociety.com`, so a headset needs no setup. To test against a laptop's own backend, use `http://127.0.0.1:8587` instead. For testing, a configured account still works when nobody has signed in, and again once the player signs out. Set either with environment variables:
 
 ```bash
 OCSVR_API_URL=http://127.0.0.1:8587 OCSVR_UID=hop OCSVR_PASSWORD=... godot --path .

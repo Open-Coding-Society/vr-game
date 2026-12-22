@@ -6,6 +6,8 @@ extends SceneTree
 ## The fake replaces TrainingApi.transport, records every request, and answers
 ## from a script of replies, so sign-in, sessions, retries and failures can
 ## each be checked exactly. tests/run_live_api_test.gd does one real round trip.
+## Set `delay` and it answers that many seconds late, like the real server over
+## Wi-Fi, so a save or sign-out can happen while a request is on its way.
 
 const TrainingManagerScript := preload("res://scripts/training_manager.gd")
 const ScoreReporterScript := preload("res://scripts/net/score_reporter.gd")
@@ -14,6 +16,7 @@ const TrainingApi := preload("res://scripts/net/training_api.gd")
 const IdentifyComponents := preload("res://scenes/build_computer/identify_components.tscn")
 
 const MISSION := "build_computer.identify_components"
+const OTHER_MISSION := "build_computer.execute_task"
 const LOGIN_OK := {"code": 200, "headers": ["Content-Type: application/json", "Set-Cookie: jwt_python_flask=TOKEN123; Expires=Thu, 26 Nov 2026 00:00:00 GMT; HttpOnly; Path=/"], "body": {"message": "ok"}}
 
 var _failures: Array[String] = []
@@ -22,6 +25,8 @@ var reporter: Node
 var requests: Array = []
 var replies: Array = []
 var reports: Array = []
+## Seconds the fake server waits before it answers (0: at once).
+var delay := 0.0
 
 
 func _initialize() -> void:
@@ -49,14 +54,20 @@ func _run() -> void:
 		root.add_child(reporter)
 	reporter.api.transport = _fake_server
 	reporter.retry_wait_s = 0.0
-	reporter.report_finished.connect(func(ok, message): reports.append([ok, message]))
+	reporter.report_finished.connect(func(ok, message, _id): reports.append([ok, message]))
 	for test in [_test_jwt_from_cookie, _test_full_round_trip, _test_retries_when_unreachable,
 			_test_no_retry_on_client_error, _test_not_configured, _test_practice_not_sent,
-			_test_sign_in_refused, _test_start_failed_still_completes, _test_panel_shows_save_status,
+			_test_sign_in_refused, _test_start_failed_still_completes, _test_panel_shows_save_status, _test_a_late_result_stays_off_the_next_panel,
 			_test_story_result_says_its_mode, _test_account_sign_in, _test_account_sign_in_refused, _test_account_kept_login_expired,
 			_test_scores_go_to_the_signed_in_account, _test_merge_keeps_both_devices, _test_sync_first_time_sends_the_save,
 			_test_sync_takes_the_accounts_save, _test_sync_merges_two_devices, _test_sync_after_a_save, _test_sync_offline,
-			_test_sign_out_goes_back_to_playing_locally, _test_default_server_is_the_live_backend]:
+			_test_sign_out_goes_back_to_playing_locally, _test_default_server_is_the_live_backend,
+			_test_slow_save_made_while_one_goes_up, _test_slow_save_made_while_the_accounts_comes_down,
+			_test_slow_sign_out_while_the_save_comes_down, _test_slow_sign_out_while_a_save_goes_up,
+			_test_scores_go_back_to_this_computers_account_after_sign_out,
+			_test_a_slow_start_never_lands_on_the_next_mission, _test_a_result_is_read_when_the_mission_ends,
+			_test_a_retry_never_goes_to_another_account, _test_desk_line_up_stays_on_its_headset,
+			_test_sync_refused_says_why]:
 		_reset()
 		await test.call()
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
@@ -74,6 +85,7 @@ func _reset() -> void:
 	requests.clear()
 	replies.clear()
 	reports.clear()
+	delay = 0.0
 	reporter.api.token = ""
 	reporter.api.base_url = "http://test.local:8587"
 	reporter.uid = "hop"
@@ -84,6 +96,8 @@ func _reset() -> void:
 ## The fake transport: records the request, returns the next scripted reply.
 func _fake_server(method: int, url: String, headers: PackedStringArray, body: String) -> Dictionary:
 	requests.append({"method": method, "path": url.replace("http://test.local:8587", ""), "headers": headers, "body": JSON.parse_string(body), "raw": body})
+	if delay > 0.0:
+		await create_timer(delay).timeout
 	var reply: Dictionary = replies.pop_front() if not replies.is_empty() else {"code": 500, "headers": [], "body": null}
 	return {"code": reply.code, "headers": PackedStringArray(reply.headers), "body": reply.body}
 
@@ -204,6 +218,26 @@ func _test_panel_shows_save_status() -> void:
 	mission.queue_free()
 
 
+## A slow score from the last mission, answered while the player is in the
+## next one, doesn't show on the next one's panel.
+func _test_a_late_result_stays_off_the_next_panel() -> void:
+	reporter.api.token = "TOKEN123"
+	replies = [_session()]
+	var mission := IdentifyComponents.instantiate()
+	root.add_child(mission)
+	for i in 3:
+		await physics_frame
+	manager.note_grab()
+	reporter.report_finished.emit(false, "Score not saved. The last mission's.", OTHER_MISSION)
+	replies = [{"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
+	check("another mission's save result isn't kept for this one's panel", mission._save_message == "", mission._save_message)
+	manager.complete()
+	for i in 5:
+		await process_frame
+	check("this mission's own result still shows", mission.panel.lines[-1] == "Score saved to hop's progress.", mission.panel.text())
+	mission.queue_free()
+
+
 ## Phase 9: a result says which mode it was played in, as an extra field.
 func _test_story_result_says_its_mode() -> void:
 	replies = [LOGIN_OK, _session(), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
@@ -241,7 +275,7 @@ func _account() -> Node:
 		account.sign_out()
 	account.api.token = ""
 	account.uid = ""
-	for f in [TEST_ACCOUNT, TEST_GUEST, TEST_LEARNER_SAVE % "ada", TEST_SYNC % "ada"]:
+	for f in [TEST_ACCOUNT, TEST_GUEST, TEST_LEARNER_SAVE % "ada", TEST_SYNC % "ada", TEST_SYNC % ""]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
 	saves.use_backend(LocalSaveBackend.new(TEST_GUEST))
 	requests.clear()
@@ -448,3 +482,261 @@ func _test_default_server_is_the_live_backend() -> void:
 	var preset := ConfigFile.new()
 	check("the Quest build may use the network (Android's INTERNET permission), or sign-in and saving can't work there",
 		preset.load("res://export_presets.cfg") == OK and preset.get_value("preset.0.options", "permissions/internet", false) == true)
+
+
+# --- Phase 16 fixes: a slow server, signing out mid-sync, two headsets ----------
+# The tests above answer at once, so a save or a sign-out never lands while a
+# request is on its way. These wait SLOW seconds per reply, as a server over
+# Wi-Fi does.
+
+const DeskAnchor := preload("res://scripts/desk_anchor.gd")
+const SLOW := 0.3
+const CLASS_LOGIN := {"code": 200, "headers": ["Set-Cookie: jwt_python_flask=CLASS456; Path=/"], "body": {"message": "ok"}}
+
+
+## Waits (up to `seconds`) until `done` is true.
+func _until(done: Callable, seconds := 5.0) -> void:
+	var end := Time.get_ticks_msec() + int(seconds * 1000)
+	while not done.call() and Time.get_ticks_msec() < end:
+		await process_frame
+
+
+## Waits until a request with this method has gone out (its reply still on its way).
+func _until_sent(method: int) -> void:
+	await _until(func() -> bool: return requests.any(func(r) -> bool: return r.method == method))
+
+
+## Waits until the cloud sync has nothing left to do.
+func _until_synced() -> void:
+	var cloud: Node = root.get_node("SaveService").cloud
+	await _until(func() -> bool: return not cloud._busy)
+
+
+## A save file's data, or {} when it's missing or not JSON.
+func _read_json(path: String) -> Dictionary:
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	return data if typeof(data) == TYPE_DICTIONARY else {}
+
+
+func _puts() -> Array:
+	return requests.filter(func(r) -> bool: return r.method == HTTPClient.METHOD_PUT)
+
+
+func _kept_local(uid: String) -> String:
+	var file := ConfigFile.new()
+	file.load(TEST_SYNC % uid)
+	return str(file.get_value("sync", "local", ""))
+
+
+func _signed_in_and_synced(account: Node) -> void:
+	await _sign_in(account, [{"code": 404, "headers": [], "body": {}}, _profile_reply({}, "2026-12-10T10:00:00Z")])
+	await _until_synced()
+	requests.clear()
+
+
+func _test_slow_save_made_while_one_goes_up() -> void:
+	var account := await _account()
+	var saves := root.get_node("SaveService")
+	await _signed_in_and_synced(account)
+	delay = SLOW
+	replies = [_profile_reply({}, "2026-12-10T10:00:00Z"), _profile_reply({}, "2026-12-10T10:05:00Z"),
+		_profile_reply({}, "2026-12-10T10:05:00Z"), _profile_reply({}, "2026-12-10T10:06:00Z")]
+	saves.set_setting("comfort", "seated")
+	await _until_sent(HTTPClient.METHOD_PUT)
+	saves.set_setting("pointer_hand", "left")
+	await _until_synced()
+	var puts := _puts()
+	check("slow server: a save made while one is going up goes up next", puts.size() == 2
+		and puts[1].body.data.settings.get("pointer_hand") == "left" and puts[1].body.get("updated_at") == "2026-12-10T10:05:00Z", _paths())
+	check("slow server: the sync file remembers the save that went up, not a newer one",
+		_kept_local("ada") == str(saves.profile.updated_at), [_kept_local("ada"), saves.profile.updated_at])
+	await _account()
+
+
+func _test_slow_save_made_while_the_accounts_comes_down() -> void:
+	var account := await _account()
+	var saves := root.get_node("SaveService")
+	await _signed_in_and_synced(account)
+	var remote: Dictionary = saves.profile.duplicate(true)
+	remote.free_play["setup_pc.unbox"] = {"best_score": 50, "completed_at": "2026-12-11T00:00:00Z"}
+	remote.updated_at = "2026-12-11T00:00:00.000Z"
+	delay = SLOW
+	replies = [_profile_reply(remote, "2026-12-11T00:00:00Z"), _profile_reply({}, "2026-12-11T00:01:00Z"),
+		_profile_reply({}, "2026-12-11T00:01:00Z"), _profile_reply({}, "2026-12-11T00:02:00Z")]
+	saves.cloud.sync_now()
+	await _until_sent(HTTPClient.METHOD_GET)
+	saves.record_task_result(MISSION, 90, 60, 1)
+	await _until_synced()
+	var on_disk := _read_json(TEST_LEARNER_SAVE % "ada")
+	check("slow server: a save made while the account's save comes down isn't overwritten", saves.is_task_done(MISSION)
+		and on_disk.get("free_play", {}).has(MISSION), [saves.profile.free_play.keys(), _paths()])
+	check("slow server: it's merged with the account's save and sent", saves.is_task_done("setup_pc.unbox")
+		and _puts().any(func(r) -> bool: return r.body.data.free_play.has(MISSION) and r.body.data.free_play.has("setup_pc.unbox")), _paths())
+	await _account()
+
+
+func _test_slow_sign_out_while_the_save_comes_down() -> void:
+	var account := await _account()
+	var saves := root.get_node("SaveService")
+	await _signed_in_and_synced(account)
+	var remote: Dictionary = saves.profile.duplicate(true)
+	remote.free_play["setup_pc.unbox"] = {"best_score": 99, "completed_at": "2026-12-12T00:00:00Z"}
+	remote.updated_at = "2026-12-12T00:00:00.000Z"
+	delay = SLOW
+	replies = [_profile_reply(remote, "2026-12-12T00:00:00Z")]
+	saves.cloud.sync_now()
+	await _until_sent(HTTPClient.METHOD_GET)
+	account.sign_out()
+	await _until_synced()
+	var guest := _read_json(TEST_GUEST)
+	check("slow server: signing out while the account's save comes down keeps it out of the guest save",
+		saves.backend.path == TEST_GUEST and not saves.is_task_done("setup_pc.unbox") and saves.profile.learner_uid == null
+		and not guest.get("free_play", {}).has("setup_pc.unbox"), [saves.backend.path, saves.profile.free_play.keys(), guest.get("learner_uid")])
+	check("slow server: and writes no sync file for nobody", not FileAccess.file_exists(TEST_SYNC % ""))
+	await _account()
+
+
+func _test_slow_sign_out_while_a_save_goes_up() -> void:
+	var account := await _account()
+	var saves := root.get_node("SaveService")
+	await _signed_in_and_synced(account)
+	delay = SLOW
+	replies = [_profile_reply({}, "2026-12-10T10:00:00Z"), _profile_reply({}, "2026-12-10T10:05:00Z")]
+	saves.set_setting("comfort", "seated")
+	await _until_sent(HTTPClient.METHOD_PUT)
+	account.sign_out()
+	await _until_synced()
+	check("slow server: signing out while a save goes up writes no sync file for nobody", not FileAccess.file_exists(TEST_SYNC % ""))
+	check("slow server: and the signed-out page doesn't say it saved", saves.cloud.status == "", saves.cloud.status)
+	await _account()
+
+
+func _test_scores_go_back_to_this_computers_account_after_sign_out() -> void:
+	var account := await _account()
+	await _signed_in_and_synced(account)
+	replies = [_session({"learner_id": "ada"}), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "ada", "status": "completed"}}]
+	await _play(MISSION, 0)
+	account.sign_out()
+	await process_frame
+	requests.clear()
+	reports.clear()
+	replies = [CLASS_LOGIN, _session(), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
+	await _play(MISSION, 0)
+	check("after signing out, scores go to the account set up on this computer, signed in as it",
+		_paths() == ["/api/authenticate", "/api/sessions/start", "/api/sessions/complete"] and requests[0].body.get("uid") == "hop"
+		and "Authorization: Bearer CLASS456" in requests[2].headers, _paths())
+	check("and the panel names that account", reports == [[true, "Score saved to hop's progress."]], reports)
+	await _account()
+
+
+## Leaving a mission while its "start" is still on its way, and playing another:
+## the late answer is for the first one, so the second isn't saved into it.
+func _test_a_slow_start_never_lands_on_the_next_mission() -> void:
+	reporter.api.token = "TOKEN123"
+	# The first request is answered late, so the second takes the first reply.
+	replies = [_session({"session_id": "second", "module": OTHER_MISSION}), _session({"session_id": "first"})]
+	manager.now_ms = func() -> int: return 0
+	delay = SLOW
+	manager.begin(MISSION)
+	await process_frame
+	manager.leave()
+	delay = 0.0
+	manager.begin(OTHER_MISSION)
+	await create_timer(SLOW * 2.0).timeout
+	replies = [{"code": 200, "headers": [], "body": {"session_id": "second", "learner_id": "hop", "status": "completed"}}]
+	manager.note_grab()
+	manager.complete()
+	await _until(func() -> bool: return not reports.is_empty())
+	var sent: Dictionary = requests.back().body
+	check("a late answer for the last mission isn't used for this one", _paths().back() == "/api/sessions/complete"
+		and sent.module == OTHER_MISSION and sent.get("session_id") == "second", sent)
+
+
+## A mission that ends while its "start" is still on its way is sent with its
+## own mistakes and mode, though the player is in the next one by then.
+func _test_a_result_is_read_when_the_mission_ends() -> void:
+	reporter.api.token = "TOKEN123"
+	replies = [_session(), _session({"session_id": "second"}),
+		{"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
+	delay = SLOW
+	manager.play_mode = "story"
+	manager.begin(MISSION)
+	manager.note_grab()
+	manager.note_mistake()
+	manager.note_mistake()
+	manager.complete()
+	manager.play_mode = "free_play"
+	manager.begin(OTHER_MISSION)
+	await _until(func() -> bool: return not reports.is_empty())
+	manager.play_mode = ""
+	manager.leave()
+	var sent: Dictionary = requests.filter(func(r) -> bool: return r.path == "/api/sessions/complete")[0].body
+	check("a result is sent as it was when the mission ended", sent.module == MISSION and sent.attempts == 3
+		and sent.mode == "story" and sent.get("session_id") == "abc-123", sent)
+
+
+## A score still being retried when the player signs out is dropped, not sent
+## as whoever is there next.
+func _test_a_retry_never_goes_to_another_account() -> void:
+	var account := await _account()
+	await _signed_in_and_synced(account)
+	replies = [_session({"learner_id": "ada"}), {"code": 0, "headers": [], "body": null}, {"code": 0, "headers": [], "body": null}]
+	reporter.retry_wait_s = 0.1
+	await _play(MISSION, 0)
+	var before: int = _paths().count("/api/sessions/complete")
+	account.sign_out()
+	await _until(func() -> bool: return not reports.is_empty())
+	reporter.retry_wait_s = 0.0
+	check("signing out while a score is retried stops the retries", before >= 1
+		and _paths().count("/api/sessions/complete") == before, _paths())
+	check("and the panel says so", reports == [[false, "Score not saved: ada signed out before it was sent."]], reports)
+	await _account()
+
+
+## Two desk line-ups with the same corners (a saved one is read back as floats).
+func _same_anchor(a, b) -> bool:
+	var x := DeskAnchor.corners(a)
+	var y := DeskAnchor.corners(b)
+	return x.size() == 2 and y.size() == 2 and x[0].is_equal_approx(y[0]) and x[1].is_equal_approx(y[1])
+
+
+## The desk line-up is two points in this headset's own tracking space, so it
+## means nothing on another headset.
+func _test_desk_line_up_stays_on_its_headset() -> void:
+	var account := await _account()
+	var saves := root.get_node("SaveService")
+	await _signed_in_and_synced(account)
+	var here := DeskAnchor.to_setting(Vector3(-0.6, 0.75, -0.4), Vector3(0.6, 0.75, -0.4))
+	replies = [_profile_reply({}, "2026-12-10T10:00:00Z"), _profile_reply({}, "2026-12-10T10:01:00Z")]
+	saves.set_setting(DeskAnchor.SETTING, here)
+	await _until_synced()
+	var remote: Dictionary = saves.profile.duplicate(true)
+	remote.settings[DeskAnchor.SETTING] = DeskAnchor.to_setting(Vector3(1.0, 0.8, 2.0), Vector3(2.0, 0.8, 2.5))
+	remote.settings.comfort = "seated"
+	remote.free_play["setup_pc.unbox"] = {"best_score": 80, "completed_at": "2026-12-11T00:00:00Z"}
+	remote.updated_at = "2026-12-11T00:00:00.000Z"
+	replies = [_profile_reply(remote, "2026-12-11T00:00:00Z")]
+	await saves.cloud.sync_now()
+	var on_disk := _read_json(TEST_LEARNER_SAVE % "ada")
+	check("another headset's save comes in, but this headset keeps its own desk line-up", saves.is_task_done("setup_pc.unbox")
+		and _same_anchor(saves.setting(DeskAnchor.SETTING), here) and _same_anchor(on_disk.get("settings", {}).get(DeskAnchor.SETTING), here),
+		[saves.profile.settings, on_disk.get("settings")])
+	check("the player's other settings come along", saves.setting("comfort") == "seated", saves.profile.settings)
+	await _account()
+	await _sign_in(account, [_profile_reply(remote, "2026-12-11T00:00:00Z")])
+	check("a headset that was never lined up doesn't take another's line-up", saves.is_task_done("setup_pc.unbox")
+		and saves.setting(DeskAnchor.SETTING) == null, saves.profile.settings)
+	await _account()
+
+
+func _test_sync_refused_says_why() -> void:
+	var account := await _account()
+	var saves := root.get_node("SaveService")
+	await _sign_in(account, [{"code": 403, "headers": [], "body": {"message": "Forbidden"}}])
+	check("an account the server won't keep a saved game for (403, a guest account) is told so",
+		saves.cloud.status.contains("can't save progress online") and not saves.cloud.status.contains("can't reach"), saves.cloud.status)
+	await _account()
+	await _sign_in(account, [{"code": 401, "headers": [], "body": {"message": "Token expired"}}])
+	check("a sign-in the server no longer takes (401) says to sign in again",
+		saves.cloud.status.contains("sign in again") and not saves.cloud.status.contains("can't reach"), saves.cloud.status)
+	await _account()
