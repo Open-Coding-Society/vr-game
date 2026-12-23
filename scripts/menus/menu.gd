@@ -514,15 +514,17 @@ func _lineup_page() -> Control:
 
 ## A touched corner (tracking space: the dot's place under the XROrigin3D).
 ## The second one checks and saves the desk, then goes back to Settings; a
-## corner pair that isn't a desk says why and starts again.
+## corner pair that isn't a desk says why and starts again. Touched right
+## corner first, they're put in order: the player is in front of the desk.
 func lineup_point(point: Vector3) -> void:
 	_lineup_points.append(point)
 	if _lineup_points.size() < 2:
 		_lineup_message = ""
 		show_page("desk_lineup")
 		return
-	var left: Vector3 = _lineup_points[0]
-	var right: Vector3 = _lineup_points[1]
+	var pair := DeskAnchor.in_order(_lineup_points[0], _lineup_points[1], $XROrigin3D/XRCamera3D.transform)
+	var left: Vector3 = pair[0]
+	var right: Vector3 = pair[1]
 	var why := DeskAnchor.problem(left, right)
 	_lineup_points.clear()
 	if why != "":

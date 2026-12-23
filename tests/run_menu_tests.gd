@@ -70,7 +70,7 @@ func _tests() -> Array:
 		_test_settings_resets_ask_first, _test_menu_images_are_linked, _test_image_tool_keeps_the_art,
 		_test_room_kit_closes, _test_room_fixtures_on_their_snaps, _test_room_lighting,
 		_test_desk_anchor_math, _test_room_on_the_real_desk, _test_every_scene_follows_the_anchor, _test_desk_lineup_in_settings,
-		_test_vr_lineup_can_be_left, _test_vr_lineup_takes_the_dot, _test_vr_menu_is_in_front, _test_every_task_has_its_own_picture, _test_login_page_signs_in, _test_onscreen_keyboard_types]
+		_test_vr_lineup_can_be_left, _test_vr_lineup_takes_the_dot, _test_lineup_in_the_wrong_order, _test_vr_menu_is_in_front, _test_every_task_has_its_own_picture, _test_login_page_signs_in, _test_onscreen_keyboard_types]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1917,6 +1917,32 @@ func _test_vr_lineup_takes_the_dot() -> void:
 		and _near(kept[0], REAL_LEFT, 0.001) and _near(kept[1], _real_right(), 0.001), kept)
 	check("off the page the dots are gone", menu.page == "settings" and (menu.get_node_or_null("XROrigin3D/RightHand/CornerDot") == null
 		or not menu.get_node("XROrigin3D/RightHand/CornerDot").visible))
+	saves.set_setting(DeskAnchor.SETTING, null)
+	menu.queue_free()
+	await process_frame
+	rig.stop()
+
+
+## Right corner first: the desk still ends up in front of the player.
+func _test_lineup_in_the_wrong_order() -> void:
+	var saves := root.get_node("SaveService")
+	saves.set_setting(DeskAnchor.SETTING, null)
+	var rig := HeadsetRig.new(self)
+	rig.start()
+	var menu := await _menu()
+	var out := Basis(Vector3.UP, deg_to_rad(REAL_TURN)) * Vector3.BACK
+	var middle := (REAL_LEFT + _real_right()) / 2.0
+	for stand in [["standing back from the desk", 0.4], ["leaning over it", -0.15]]:
+		var head: Vector3 = middle + out * stand[1]
+		rig.put_head(Vector3(head.x, 1.6, head.z), REAL_TURN)
+		await process_frame
+		for pair in [[REAL_LEFT, _real_right()], [_real_right(), REAL_LEFT]]:
+			menu.start_desk_lineup()
+			menu.lineup_point(pair[0])
+			menu.lineup_point(pair[1])
+			var kept: Array = DeskAnchor.corners(saves.setting(DeskAnchor.SETTING))
+			check("%s, %s corner first: the left one is saved as the left" % [stand[0], "left" if pair[0] == REAL_LEFT else "right"],
+				kept.size() == 2 and _near(kept[0], REAL_LEFT, 0.001), kept)
 	saves.set_setting(DeskAnchor.SETTING, null)
 	menu.queue_free()
 	await process_frame
