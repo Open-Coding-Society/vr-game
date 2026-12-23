@@ -63,7 +63,7 @@ func _tests() -> Array:
 		_test_dns_send_too_early, _test_dns_perfect_run,
 		_test_routing_broken_ports_take_nothing, _test_routing_perfect_run,
 		_test_rebuild_one_link_is_not_enough, _test_rebuild_perfect_run,
-		_test_split_job_needs_a_link, _test_split_job_even_run]
+		_test_split_job_needs_a_link, _test_split_job_even_run, _test_plugged_links_can_be_pulled_out, _test_pulled_link_looks_pulled]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -350,3 +350,56 @@ func _test_split_job_even_run() -> void:
 		await _drag(mission, "Jobs/Job%d" % (i + 1), _over(mission, "Server%d/Job" % (i % 4 + 1)))
 	check("split: linking Server 4 and spreading 3 each earns the bonus: 100", manager.state == manager.State.SUCCESS
 		and manager.score == 100, [manager.score, mission.job_counts])
+
+
+# --- What the player aims at is where they see it -----------------------------
+
+const PortChecks := preload("res://tests/port_checks.gd")
+
+
+## Carries a part to a slot as a hand does.
+func _put(mission: Node3D, part_path: String, slot_path: String) -> void:
+	var part: GrabbablePart = mission.get_node(part_path)
+	part.grab()
+	part.global_position = _over(mission, slot_path)
+	await _settle()
+	part.drop()
+	await _settle()
+
+
+## One wrong link must not end the level: whatever port of a tower the player
+## can see, the mouse can take the link out of it again.
+func _test_plugged_links_can_be_pulled_out() -> void:
+	for row in [[ROUTING, "SpareLink/EndA", ["RouterC/Port2", "RouterC/Port3", "RouterB/Port3", "RouterD/Port3", "Server/Port2"]],
+			[REBUILD, "SpareA/EndA", ["RouterA/Port3", "RouterC/Port2", "RouterC/Port3", "RouterB/Port3", "Server/Port3"]],
+			[SPLIT, "SpareLink/EndA", ["Router/Port3", "Server4/Port1", "Server4/Port3"]]]:
+		var stuck := []
+		for port in row[2]:
+			var mission := await _mission(row[0])
+			var end: GrabbablePart = mission.get_node(row[1])
+			await _put(mission, row[1], port)
+			var camera: Camera3D = mission.get_node("Room/Camera3D")
+			var taken = mission.get_node("Room/MouseGrabber").try_grab_at(camera.unproject_position(end.global_position))
+			if taken != end:
+				stuck.append("%s (got %s)" % [port, taken])
+		check("%s: a link plugged into a tower can be pulled out again with the mouse" % row[0].get_file().get_basename(), stuck.is_empty(), stuck)
+
+
+func _test_pulled_link_looks_pulled() -> void:
+	for id in TASKS:
+		var mission := await _mission(TASKS[id])
+		var ports := []
+		for device in mission.devices.values():
+			ports.append_array(device.ports())
+		var fooled := []
+		for part in mission.parts:
+			if not part.is_installed:
+				continue
+			part.grab()
+			part.global_position = Vector3(0.0, 1.3, 0.45)
+			await _settle()
+			part.drop()
+			for port in ports:
+				if not part.is_installed and part.global_position.distance_to(port.snap_transform().origin) < 0.05:
+					fooled.append("%s at %s" % [mission.get_path_to(part), mission.get_path_to(port)])
+		check("%s: a link pulled out and let go of doesn't look plugged in" % id, fooled.is_empty(), fooled)

@@ -43,6 +43,11 @@ const PANEL_SIZE := Vector2(0.62, 0.34)
 ## out), scaled: Port1 right (+X), Port2 left, Port3 front (+Z), Port4 back.
 const PORT_H := 0.9 * S
 const PORT_OUT := 0.33 * S
+## A tower's body, side to side (0.6 m, scaled).
+const BODY := 0.6 * S
+## Where a link's end goes when it's pulled out of the port it started in: on
+## the platform, this far out from the port, so it plainly isn't plugged in.
+const LOOSE_OUT := 0.085
 const PORTS := {"Port1": Vector3(1, 0, 0), "Port2": Vector3(-1, 0, 0), "Port3": Vector3(0, 0, 1), "Port4": Vector3(0, 0, -1)}
 
 var SCENES := {
@@ -102,7 +107,9 @@ func _tower(node_name: String, model: PackedScene, height: float, kind: String, 
 	m.name = "Model"
 	m.scale = Vector3.ONE * S
 	look.add_child(m)
-	_shape(device, Vector3(0.14, height, 0.14), Vector3(0, height / 2.0, 0))
+	# As wide as the model's body and no wider: a link's end in a port sticks
+	# out of it, so the mouse can take hold of it and pull it out again.
+	_shape(device, Vector3(BODY, height, BODY), Vector3(0, height / 2.0, 0))
 	var tag := _label(device, "Label", title, Vector3(0, height + 0.055, 0), 44)
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	var address := _label(device, "Address", "", Vector3(0, height + 0.025, 0), 36)
@@ -402,12 +409,20 @@ func _link_between(root: Node3D, node_name: String, port_a: String, port_b: Stri
 	link.name = node_name
 	var a := root.get_node(port_a) as Node3D
 	var b := root.get_node(port_b) as Node3D
-	link.end_a_position = a.position + a.get_parent().position
-	link.end_b_position = b.position + b.get_parent().position
+	link.end_a_position = _beside(a)
+	link.end_b_position = _beside(b)
 	var ports: Array[NodePath] = [NodePath("../" + port_a), NodePath("../" + port_b)]
 	link.start_ports = ports
 	root.add_child(link)
 	return link
+
+
+## The place on the platform in front of a port (see LOOSE_OUT).
+func _beside(port: Node3D) -> Vector3:
+	var device := port.get_parent() as Node3D
+	var out := Vector3(port.position.x, 0, port.position.z)
+	var at := device.position + out + out.normalized() * LOOSE_OUT
+	return Vector3(at.x, TOP + 0.016, at.z)
 
 
 ## A spare link lying on the platform, its two ends at `a` and `b`.
