@@ -67,6 +67,7 @@ func _tests() -> Array:
 		_test_room_kit_closes, _test_room_fixtures_on_their_snaps, _test_room_lighting,
 		_test_desk_anchor_math, _test_room_on_the_real_desk, _test_every_scene_follows_the_anchor, _test_desk_lineup_in_settings,
 		_test_every_task_has_its_own_picture, _test_double_click_is_one_click, _test_reset_needs_two_real_presses,
+		_test_account_settings_apply_at_once,
 		_test_login_page_signs_in, _test_onscreen_keyboard_types]
 
 
@@ -1949,6 +1950,33 @@ func _test_reset_needs_two_real_presses() -> void:
 	await _click_again(menu, at)
 	check("a second press after a moment resets", not saves.is_task_done("build_computer.install_ram"))
 	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
+## A learner's save can arrive after the menu opened: its settings apply then,
+## not after the next scene.
+func _test_account_settings_apply_at_once() -> void:
+	var saves := root.get_node("SaveService")
+	var was = saves.backend
+	for s in [["reduce_motion", "off"], ["reduce_transparency", "off"], ["pointer_hand", "right"], ["comfort", "standing"]]:
+		saves.set_setting(s[0], s[1])
+	var menu := await _menu()
+	check("this device's own settings: glass, motion, right hand", not MenuTheme.solid and not MenuTheme.reduce_motion
+		and menu.pointer.hand == menu.get_node("XROrigin3D/RightHand"))
+	var theirs = preload("res://scripts/save/local_save_backend.gd").new("user://test_ocsvr_save_theirs.json")
+	var data: Dictionary = saves.profile.duplicate(true)
+	data.settings.merge({"reduce_motion": "on", "reduce_transparency": "on", "pointer_hand": "left", "comfort": "seated"}, true)
+	theirs.save_data(data)
+	saves.use_backend(theirs)
+	await process_frame
+	check("another save coming in applies its look straight away", MenuTheme.solid and MenuTheme.reduce_motion, [MenuTheme.solid, MenuTheme.reduce_motion])
+	check("and its menu pointer and comfort", menu.pointer.hand == menu.get_node("XROrigin3D/LeftHand")
+		and is_equal_approx(menu.get_node("XROrigin3D").position.y, 0.2), menu.get_node("XROrigin3D").position.y)
+	saves.use_backend(was)
+	await process_frame
+	check("and going back to this device's save puts them back", not MenuTheme.solid and not MenuTheme.reduce_motion)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_ocsvr_save_theirs.json"))
 	menu.queue_free()
 	await process_frame
 

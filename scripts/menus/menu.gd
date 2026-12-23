@@ -26,6 +26,7 @@ var story = null
 
 
 func _ready() -> void:
+	_follow_the_settings()
 	_dress_room()
 	var xr := XRServer.find_interface("OpenXR")
 	in_vr = xr != null and xr.is_initialized()
@@ -358,8 +359,21 @@ const SETTINGS := [
 ]
 
 
-## Settings: one row per setting, its choices as buttons (the chosen one
-## filled). Choices are saved through SaveService straight away.
+## The settings come from the save in use, and that can change while the menu is
+## open: a learner's own save comes in after the first page, or somebody signs
+## in or out. Whatever changes it, what it says applies at once.
+func _follow_the_settings() -> void:
+	var saves := get_node_or_null("/root/SaveService")
+	if saves:
+		saves.profile_changed.connect(func() -> void:
+			apply_pointer_hand()
+			apply_look()
+			apply_comfort()
+			apply_background())
+
+
+## Settings: one row per setting, its choices as buttons (the chosen one in
+## the accent). Choices are saved through SaveService straight away.
 func _settings_page() -> Control:
 	var column := _page_column("Settings", "modes")
 	column.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
@@ -616,17 +630,13 @@ func press_reset(which: String) -> void:
 	show_page("settings")
 
 
-## Saves a setting, applies it, and shows the page again with it chosen.
+## Saves a setting, and shows the page again with it chosen.
 func choose_setting(key: String, value: String) -> void:
 	_confirm_reset = ""
 	_remember_settings_scroll()
 	var saves := get_node_or_null("/root/SaveService")
 	if saves:
-		saves.set_setting(key, value)
-	apply_pointer_hand()
-	apply_look()
-	apply_comfort()
-	apply_background()
+		saves.set_setting(key, value)  # which applies it (_follow_the_settings)
 	for s in SETTINGS:
 		if s.key == key:
 			for option in s.options:
