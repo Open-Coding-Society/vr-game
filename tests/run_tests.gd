@@ -18,6 +18,7 @@ const CoolerPaste := preload("res://scenes/build_computer/cooler_paste.tscn")
 const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const ModuleRegistry := preload("res://scripts/module_registry.gd")
 const TrainingManagerScript := preload("res://scripts/training_manager.gd")
+const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
 
 ## Nodes under the root that stay between tests.
 const AUTOLOADS := [&"TrainingManager", &"ScoreReporter"]
@@ -66,6 +67,7 @@ func _run() -> void:
 		_test_add_capacity_routes_jobs, _test_diagnose_failure, _test_diagnose_with_the_multimeter,
 		_test_registry_checks_probes, _test_registry_messages, _test_success_panel_order, _test_feedback_reads_the_same,
 		_test_board_slots_match_the_board_model,
+		_test_a_mistake_is_announced, _test_a_row_of_stars,
 	]:
 		manager.use_registry(ModuleRegistry.load_from())
 		manager.now_ms = Time.get_ticks_msec
@@ -256,6 +258,41 @@ func _test_manager_flow() -> void:
 	check("module_completed fires once with (module_id, score, duration_s)",
 		done == [["build_computer.identify_components", 90, 60]], str(done))
 	check("attempts is 1 plus the mistakes", manager.attempts == 2)
+
+
+## What the sounds and the vibration listen to: one signal for every kind of
+## mistake, with how many there have been.
+func _test_a_mistake_is_announced() -> void:
+	var counts := []
+	var note := func(count: int) -> void: counts.append([count, manager.score])
+	if manager.has_signal("mistake_noted"):
+		manager.connect("mistake_noted", note)
+	manager.begin("build_computer.identify_components")
+	manager.note_mistake()
+	check("a mistake before the first grab isn't announced", counts.is_empty(), str(counts))
+	manager.note_grab()
+	manager.note_mistake()
+	manager.note_mistake()
+	check("each mistake is announced once, with the count, after it's scored", counts == [[1, 90], [2, 80]], str(counts))
+	manager.complete()
+	manager.note_mistake()
+	check("nor is one after the end", counts.size() == 2, str(counts))
+	var mission := await _fresh(IdentifyComponents)
+	counts.clear()
+	await _place(mission, "Keyboard", _above(mission, "Motherboard/CpuSocket"))
+	check("a wrong part announces one, though it covers three slots", counts.size() == 1 and manager.mistakes == 1, str(counts, manager.mistakes))
+	if manager.has_signal("mistake_noted"):
+		manager.disconnect("mistake_noted", note)
+
+
+## The stars on a mission: always three, as many lit as were earned.
+func _test_a_row_of_stars() -> void:
+	for t in [[0, 0], [1, 1], [3, 3], [5, 3], [-1, 0]]:
+		var row: Control = MenuTheme.star_row(t[0], 40)
+		check("star_row(%d) lights %d of 3" % t, row.get_meta("stars") == t[1], str(row.get_meta("stars")))
+		check("and is as tall as asked, wide enough for three, and lets clicks through", row.custom_minimum_size.y == 40.0
+			and row.custom_minimum_size.x >= 120.0 and row.mouse_filter == Control.MOUSE_FILTER_IGNORE, str(row.custom_minimum_size))
+		row.free()
 
 
 # ---- Step 1: snap mechanics, on the install_ram practice mission ----
