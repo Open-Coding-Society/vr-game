@@ -70,7 +70,7 @@ func _tests() -> Array:
 		_test_settings_resets_ask_first, _test_menu_images_are_linked, _test_image_tool_keeps_the_art,
 		_test_room_kit_closes, _test_room_fixtures_on_their_snaps, _test_room_lighting,
 		_test_desk_anchor_math, _test_room_on_the_real_desk, _test_every_scene_follows_the_anchor, _test_desk_lineup_in_settings,
-		_test_vr_lineup_can_be_left, _test_vr_menu_is_in_front, _test_every_task_has_its_own_picture, _test_login_page_signs_in, _test_onscreen_keyboard_types]
+		_test_vr_lineup_can_be_left, _test_vr_lineup_takes_the_dot, _test_vr_menu_is_in_front, _test_every_task_has_its_own_picture, _test_login_page_signs_in, _test_onscreen_keyboard_types]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1809,10 +1809,10 @@ func _test_desk_lineup_in_settings() -> void:
 	var step := func() -> String: return (menu.screen.ui_root.find_child("LineupStep", true, false) as Label).text
 	check("the line-up page asks for the left corner first", menu.page == "desk_lineup" and step.call().contains("LEFT"), step.call())
 	var hand: XRController3D = menu.get_node("XROrigin3D/LeftHand")
-	hand.position = REAL_LEFT
+	hand.position = REAL_LEFT - menu.get_node("XROrigin3D/LeftHand/CornerDot").position
 	hand.button_pressed.emit("trigger_click")
 	await process_frame
-	check("a trigger pull takes the controller's place as the corner, then asks for the right one", step.call().contains("RIGHT"), step.call())
+	check("a trigger pull takes the dot's place as the corner, then asks for the right one", step.call().contains("RIGHT"), step.call())
 	menu.lineup_point(REAL_LEFT + Vector3(0.05, 0, 0))
 	await process_frame
 	var problem := menu.screen.ui_root.find_child("LineupProblem", true, false) as Label
@@ -1879,6 +1879,45 @@ func _test_vr_lineup_can_be_left() -> void:
 	await process_frame
 	rig.let_go(rig.left, "by_button")
 	check("so does B or Y on either controller", menu.page == "settings", menu.page)
+	menu.queue_free()
+	await process_frame
+	rig.stop()
+
+
+## The corner that's saved is where the dot is, however the controller is held.
+func _test_vr_lineup_takes_the_dot() -> void:
+	var saves := root.get_node("SaveService")
+	saves.set_setting(DeskAnchor.SETTING, null)
+	var rig := HeadsetRig.new(self)
+	rig.start()
+	var menu := await _menu()
+	menu.start_desk_lineup()
+	await process_frame
+	var dot := menu.get_node_or_null("XROrigin3D/RightHand/CornerDot") as Node3D
+	check("each controller has a dot at its tip while lining up", dot != null and dot.is_visible_in_tree()
+		and menu.get_node_or_null("XROrigin3D/LeftHand/CornerDot") != null)
+	var words: String = (menu.screen.ui_root.find_child("LineupStep", true, false) as Label).text
+	check("and the page says to put it on the corner", "dot" in words, words)
+	var o: Transform3D = menu.get_node("XROrigin3D").global_transform
+	var tilts := [Vector3(0.2, -1, -0.4), Vector3(0, -0.4, -1)]
+	var corners := [REAL_LEFT, _real_right()]
+	for i in 2:
+		# Hold the controller at a slant with its dot on the corner.
+		var hold := rig.aimed(Vector3.ZERO, tilts[i])
+		var ahead: Vector3 = dot.position if dot else Vector3.ZERO
+		rig.put(rig.right, o * Transform3D(hold.basis, corners[i] - hold.basis * ahead))
+		for f in 2:
+			await physics_frame
+		rig.press(rig.right, "trigger_click")
+		await process_frame
+		rig.let_go(rig.right, "trigger_click")
+		await process_frame
+	var kept: Array = DeskAnchor.corners(saves.setting(DeskAnchor.SETTING))
+	check("the saved corners are where the dot was, not the hand", dot != null and dot.position.length() > 0.02 and kept.size() == 2
+		and _near(kept[0], REAL_LEFT, 0.001) and _near(kept[1], _real_right(), 0.001), kept)
+	check("off the page the dots are gone", menu.page == "settings" and (menu.get_node_or_null("XROrigin3D/RightHand/CornerDot") == null
+		or not menu.get_node("XROrigin3D/RightHand/CornerDot").visible))
+	saves.set_setting(DeskAnchor.SETTING, null)
 	menu.queue_free()
 	await process_frame
 	rig.stop()
