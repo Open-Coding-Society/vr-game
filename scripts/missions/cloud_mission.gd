@@ -137,7 +137,27 @@ func _look_up(zone: SnapZone, part: GrabbablePart, entry: Dictionary) -> void:
 	looked_up[part] = str(dns[host])
 	_label_packet(part, entry)
 	_changed()
-	_show_checklist("DNS: %s is at %s. Now the routers know where to send it." % [host, dns[host]])
+	_show_checklist(say("dns_answer", {"host": host, "ip": dns[host]}))
+
+
+## A device's name; one that shares it with others (three servers) is told
+## apart by its IP address.
+func _name(id: String) -> String:
+	var said := super(id)
+	var address: String = str(config.get("addresses", {}).get(id, ""))
+	if address != "" and devices.keys().any(func(other) -> bool: return other != id and devices[other].display_name == said):
+		return "%s %s" % [said, address]
+	return said
+
+
+## A packet addressed by name goes to that name. Its IP address is the answer
+## the player looks up, so it only shows once they have.
+func _destination_text(id: String) -> String:
+	var dns: Dictionary = config.get("dns", {})
+	for host in dns:
+		if device_with_address(str(dns[host])) == id:
+			return "%s (%s)" % [host, dns[host]] if looked_up.values().has(str(dns[host])) else host
+	return super(id)
 
 
 func _on_packet_hopped(from_id: String, to_id: String, _index: int, at_id: String) -> void:
@@ -184,20 +204,32 @@ func _status_lines() -> PackedStringArray:
 	var out := PackedStringArray()
 	if goal.has("followed"):
 		var want: Dictionary = goal.followed
-		out.append(_tick(not hops_seen.is_empty()) + "Send the packet from %s" % _name(str(want.from)))
+		out.append(_tick(not hops_seen.is_empty()) + say("goal_send", {"from": _in_text(str(want.from))}))
 		for id in followed_route():
 			if id == want.from:
 				continue
-			var verb := "Arrives at" if id == want.to else "Passes"
-			out.append(_tick(hops_seen.has(id)) + "%s %s" % [verb, _name(id)])
+			out.append(_tick(hops_seen.has(id)) + say("goal_arrive" if id == want.to else "goal_pass", {"name": _in_text(id)}))
 		return out
 	if goal.has("rerouted"):
 		var r: Dictionary = goal.rerouted
-		out.append(_tick(not graph.path(str(r.from), str(r.to)).is_empty()) + "A path from %s to %s" % [_name(str(r.from)), _name(str(r.to))])
-		out.append(_tick(rerouted_arrived >= int(r.get("packets", 1))) + "Packets get through (%d of %d)" % [mini(rerouted_arrived, int(r.get("packets", 1))), int(r.get("packets", 1))])
+		out.append(_tick(not graph.path(str(r.from), str(r.to)).is_empty()) + say("goal_path", {"from": _in_text(str(r.from)), "to": _in_text(str(r.to))}))
+		var need := int(r.get("packets", 1))
+		out.append(_tick(rerouted_arrived >= need) + say("goal_through", {"done": mini(rerouted_arrived, need), "total": need}))
 		return out
 	if goal.has("delivered") and not goals.is_empty():
 		# Steps first (look up the address, then send), then the delivery.
-		out.append_array(_slot_lines())
+		out.append_array(_step_lines())
 	out.append_array(super._status_lines())
+	return out
+
+
+## The steps before a delivery, as things to do rather than the slots' names.
+func _step_lines() -> PackedStringArray:
+	var out := PackedStringArray()
+	for zone in goals:
+		var device: String = zone.get_parent().device_id
+		if config.slots[str(get_path_to(zone))].get("lookup", false):
+			out.append(_tick(zone.is_filled()) + say("goal_lookup", {"host": config.dns.keys()[0], "dns": _in_text(device)}))
+		else:
+			out.append(_tick(zone.is_filled()) + say("goal_send", {"from": _in_text(device)}))
 	return out

@@ -12,12 +12,21 @@ extends Node3D
 ##   each machine its work (they get it at the same time).
 ## e.g. 12 tiles on 4 machines: "Sequential: 12 s -> Parallel: 3.5 s".
 
+const ModuleRegistry := preload("res://scripts/module_registry.gd")
+
 ## Seconds one machine takes for one tile.
 @export var tile_s := 1.0
 ## Seconds the network takes to send a machine its work.
 @export var network_s := 0.5
 ## Metres of bar for each second.
 @export var bar_m_per_s := 0.02
+
+## Fills in the shared text (data/modules.json "messages"). The mission gives
+## it its own say(), so the board uses the mission's words: tiles or blocks.
+var say: Callable = func(key: String, values: Dictionary) -> String:
+	return ModuleRegistry.MESSAGE_DEFAULTS[key].format(values)
+## What the machines are called, e.g. "Machines" or "Servers".
+var machines_word := "Machines"
 
 @onready var _panel: Node = get_node_or_null("TimeBar")
 @onready var _sequential_bar: Node3D = get_node_or_null("SequentialBar")
@@ -60,8 +69,8 @@ static func machines_used(counts: Array) -> int:
 ## The time bar's one line, e.g. "Sequential: 12 s -> Parallel: 3.5 s  Speedup 3.4x".
 func summary(tiles: int, counts: Array) -> String:
 	if parallel_s(counts) == 0.0:
-		return "Sequential: %s" % _secs(sequential_s(tiles))
-	return "Sequential: %s → Parallel: %s · Speedup %.1f×" % [_secs(sequential_s(tiles)), _secs(parallel_s(counts)), speedup(tiles, counts)]
+		return say.call("board_one", {"time": _secs(sequential_s(tiles))})
+	return say.call("board_split", {"time": _secs(sequential_s(tiles)), "split": _secs(parallel_s(counts)), "speedup": "%.1f" % speedup(tiles, counts)})
 
 
 ## Shows the job's times for `tiles` tiles spread as `counts`. Until they are
@@ -72,9 +81,9 @@ func show_times(tiles: int, counts: Array) -> void:
 	var done: int = counts.reduce(func(sum, c) -> int: return sum + c, 0)
 	var compared := done if done > 0 else tiles
 	var lines := PackedStringArray([summary(compared, counts)])
-	lines.append("Handed out: %d of %d · Machines: %d" % [done, tiles, machines_used(counts)])
+	lines.append(say.call("board_handed", {"done": done, "total": tiles, "kind": machines_word, "used": machines_used(counts)}))
 	if _panel:
-		_panel.show_text("Time for the job" if compared == tiles else "Time so far", lines)
+		_panel.show_text(say.call("board_title" if compared == tiles else "board_title_part", {}), lines)
 	_set_bar(_sequential_bar, sequential_s(compared))
 	_set_bar(_parallel_bar, parallel_s(counts))
 

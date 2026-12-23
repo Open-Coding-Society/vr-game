@@ -66,6 +66,8 @@ func _tests() -> Array:
 		_test_rebuild_needs_two_ways_to_the_server,
 		_test_rebuild_takes_any_second_path, _test_rebuild_perfect_run,
 		_test_split_job_needs_a_link,
+		_test_cloud_says_what_the_cloud_has,
+		_test_cloud_names_read_well,
 		_test_split_job_one_block_is_no_speedup, _test_split_job_even_run]
 
 
@@ -238,7 +240,7 @@ func _test_follow_a_packet() -> void:
 	await _plug(mission, "Packet", "Laptop/Outbox")
 	check("follow: dropped in the Outbox, it's sent: the tray is empty again", not mission.get_node("Packet").visible)
 	check("follow: and one packet is on its way", flow.live.size() + flow.queued.size() == 1)
-	check("follow: the checklist ticks sending it", _panel_text(mission).contains("[x] Send the packet from Your laptop"), mission.panel.lines)
+	check("follow: the checklist ticks sending it", _panel_text(mission).contains("[x] Send the packet from your laptop"), mission.panel.lines)
 	await _run_flow(flow, func() -> bool: return mission.hops_seen.has("router_b"))
 	check("follow: the hops are ticked as it gets there", mission.hops_seen.slice(0, 3) == ["laptop", "router_a", "router_b"]
 		and not mission.hops_seen.has("server") and manager.state == manager.State.ACTIVE, mission.hops_seen)
@@ -388,6 +390,41 @@ func _test_split_job_needs_a_link() -> void:
 	await _plug(mission, "SpareLink/EndB", "Server4/Port1")
 	await _drag(mission, "Jobs/Job1", _over(mission, "Server4/Job"))
 	check("split: linked, it takes work", mission.get_node("Jobs/Job1").is_installed and mission.job_counts.server_4 == 1, mission.job_counts)
+
+
+func _test_cloud_says_what_the_cloud_has() -> void:
+	var mission := await _mission(SPLIT)
+	await _drag(mission, "Jobs/Job1", _over(mission, "Server4/Job"))
+	check("split: Server 4 says to link it to the router; there's no switch here", _panel_text(mission).contains("the router")
+		and not _panel_text(mission).contains("switch"), mission.panel.lines)
+	for i in 12:
+		await _drag(mission, "Jobs/Job%d" % (i + 1), _over(mission, "Server%d/Job" % (i % 3 + 1)))
+	check("split: the bonus tip is about blocks and servers", _panel_text(mission).contains("blocks") and _panel_text(mission).contains("servers")
+		and not _panel_text(mission).contains("tiles") and not _panel_text(mission).contains("machines"), mission.panel.lines)
+	var board: String = "\n".join(mission.job_board.get_node("TimeBar").lines)
+	check("split: so is the time panel", board.contains("Servers: 3") and not board.contains("Machines"), board)
+	mission = await _mission(REBUILD)
+	mission.cut_step_s = 5.0
+	await _plug(mission, "SpareA/EndA", "RouterA/Port3")
+	await _hand_plug(mission, "SpareA/EndB", "Server/Port3")
+	mission._show_checklist("")
+	check("rebuild: the test cuts links, between the routers and the server", _panel_text(mission).contains("any one link between the routers and the server")
+		and not _panel_text(mission).contains("cable"), mission.panel.lines)
+
+
+func _test_cloud_names_read_well() -> void:
+	var mission := await _mission(DNS)
+	mission._show_checklist("")
+	check("dns: the steps are things to do, not places", _panel_text(mission).contains("Look up ocs.cloud at the DNS server")
+		and _panel_text(mission).contains("Send the packet from your laptop"), mission.panel.lines)
+	check("dns: the goal doesn't give the address away", _panel_text(mission).contains("The packet gets from your laptop to ocs.cloud")
+		and not _panel_text(mission).contains("10.0.0.2"), mission.panel.lines)
+	await _plug(mission, "Packet", "Dns/Lookup")
+	mission._show_checklist("")
+	check("dns: looked up, it says which server that is", _panel_text(mission).contains("ocs.cloud (10.0.0.2)"), mission.panel.lines)
+	mission = await _mission(ROUTING)
+	mission._show_checklist("")
+	check("routing: names fit in the sentence", _panel_text(mission).contains("from your laptop to the server"), mission.panel.lines)
 
 
 func _test_split_job_one_block_is_no_speedup() -> void:

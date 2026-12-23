@@ -62,16 +62,19 @@ func _tests() -> Array:
 		_test_device_ports, _test_device_port_ids, _test_device_port_lights, _test_device_other_slots,
 		_test_pc_has_a_screen, _test_cat6_cable,
 		_test_goal_connected, _test_goal_reach, _test_goal_delivered, _test_goal_cut_then_restore,
-		_test_goal_survives_any_single_cut, _test_registry_checks_between, _test_goal_jobs_done, _test_registry_checks_goals,
+		_test_goal_survives_any_single_cut, _test_registry_checks_between,
+		_test_registry_checks_words, _test_goal_jobs_done, _test_registry_checks_goals,
 		_test_registry_optional_slots, _test_optional_slot_is_not_needed, _test_old_mission_finishes_the_old_way,
 		_test_goal_mission_ignores_full_slots, _test_cable_start_ports,
 		_test_build_network_is_in_the_registry, _test_network_scenes_load, _test_connect_two, _test_mission_panels_use_the_theme,
 		_test_connect_two_power_socket_is_a_mistake, _test_unplugging_in_a_mission, _test_switch_any_ports,
-		_test_router_starts_cabled, _test_router_wan_lan_swapped, _test_router_perfect_run,
+		_test_router_starts_cabled,
+		_test_router_list_reads_well, _test_router_wan_lan_swapped, _test_router_perfect_run,
 		_test_packet_is_cheap, _test_send_packets_scene, _test_packets_follow_the_path, _test_packets_reordered,
 		_test_packets_pause_at_switch, _test_packet_cap, _test_message_needs_the_outbox, _test_registry_checks_messages,
 		_test_interrupt_scene, _test_interrupt_cut_and_restore, _test_interrupt_other_cable_is_not_the_cut,
 		_test_message_waits_for_a_cut_link, _test_redundancy_scene, _test_redundancy_second_path,
+		_test_redundancy_says_between_the_switches,
 		_test_redundancy_loop_on_one_switch_fails,
 		_test_redundancy_needs_a_path_between_the_switches, _test_redundancy_really_cuts, _test_redundancy_ring_and_line,
 		_test_server_rack_scene, _test_server_rack_ports_wait_for_the_rack, _test_server_rack_perfect_run,
@@ -613,6 +616,11 @@ func _test_registry_checks_between() -> void:
 	check("registry: between needs two or more devices", r.errors.size() == 1 and r.errors[0].contains("between"), r.errors)
 
 
+func _test_registry_checks_words() -> void:
+	var r = _registry_with({"goal": {"connected": ["a", "b"]}, "words": {"cabel": "link"}})
+	check("registry: a word the game doesn't use is an error", r.errors.size() == 1 and r.errors[0].contains("words"), r.errors)
+
+
 func _test_goal_jobs_done() -> void:
 	var m := _goal_mission({"jobs_done": 12, "min_machines": 3}, _star())
 	m.job_counts = {"mini_a": 6, "mini_b": 6}
@@ -864,6 +872,12 @@ func _test_router_starts_cabled() -> void:
 	check("router: and starting cabled is no mistake and doesn't start the clock", manager.mistakes == 0 and manager.state == manager.State.INTRO)
 
 
+func _test_router_list_reads_well() -> void:
+	var mission := await _mission(MISSIONS_1_3["build_network.router"])
+	mission._show_checklist("")
+	check("router: the steps say the internet", "PC A reaches the internet" in mission.panel.text(), mission.panel.text())
+
+
 func _test_router_wan_lan_swapped() -> void:
 	var mission := await _mission(MISSIONS_1_3["build_network.router"])
 	await _plug(mission, "InternetCable/EndA", "Router/Lan1")
@@ -1111,6 +1125,13 @@ func _test_redundancy_second_path() -> void:
 	check("redundancy: the test cut both switch-to-switch cables", mission.cut_report.size() == 2, mission.cut_report)
 	check("redundancy: and says every PC stayed connected", Array(mission.cut_report).all(func(l) -> bool: return l.ends_with("still connected")), mission.cut_report)
 	check("redundancy: it names the cables", mission.cut_report[0].contains("Switch 1 port 8") and mission.cut_report[0].contains("Switch 2 port 8"), mission.cut_report)
+
+
+func _test_redundancy_says_between_the_switches() -> void:
+	var mission := await _redundancy_mission()
+	mission._show_checklist("")
+	check("redundancy: the step is about the cables between the switches (a PC's own cable has no backup)",
+		"any one cable between the switches" in mission.panel.text(), mission.panel.text())
 
 
 func _test_redundancy_loop_on_one_switch_fails() -> void:

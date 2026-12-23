@@ -11,6 +11,35 @@
     "too_early": "Not yet. First finish: {first}. {hint}",
     "strap_first": "Put on the anti-static wrist strap first: a spark of static from your hand can kill a part you touch.",
     "probe": "Multimeter on the {slot}: {reads}. {means}",
+    "goal_connected": "{names} can reach each other",
+    "goal_reach": "{name} reaches {target}",
+    "goal_delivered": "The {message} gets from {from} to {to}",
+    "goal_cut": "Pull out the marked {cable}",
+    "goal_restored": "Plug it back in, or make another way through",
+    "goal_flowing": "Packets flow again",
+    "goal_joined": "{names} are connected",
+    "goal_survives": "They stay connected when any one {cable} between {between} is cut",
+    "goal_jobs": "Jobs done: {done} of {total}",
+    "goal_machines": "At least {need} {machines} at work ({used} now)",
+    "goal_lookup": "Look up {host} at {dns}",
+    "goal_send": "Send the packet from {from}",
+    "goal_pass": "Passes {name}",
+    "goal_arrive": "Arrives at {name}",
+    "goal_path": "A path from {from} to {to}",
+    "goal_through": "Packets get through ({done} of {total})",
+    "cut_testing": "Testing: cutting each {cable} in turn...",
+    "cut_ok": "still connected",
+    "cut_lost": "{names} cut off",
+    "cut_split": "One cut still splits the network. Add a second path around it.",
+    "off_network": "{name} isn't on the network. Connect it to {host} first, then it can take work.",
+    "dns_answer": "DNS: {host} is at {ip}. Now the routers know where to send it.",
+    "board_title": "Time for the job",
+    "board_title_part": "Time so far",
+    "board_one": "Sequential: {time}",
+    "board_split": "Sequential: {time} → Parallel: {split} · Speedup {speedup}×",
+    "board_handed": "Handed out: {done} of {total} · {kind}: {used}",
+    "bonus_even": "Spread evenly across every {machine}",
+    "bonus_share": "Share the {tiles} evenly between all the {machines}",
     "result_title": "Mission complete!",
     "result_score": "Score: {score}   Time: {time}   Mistakes: {mistakes}",
     "stat_score": "Score",
@@ -2459,6 +2488,10 @@
             "per_mistake": 10,
             "balanced_bonus": 10
           },
+          "words": {
+            "machine": "Pi",
+            "machines": "Pis"
+          },
           "goal": {
             "jobs_done": 12,
             "min_machines": 4
@@ -2799,6 +2832,10 @@
             "full": 100,
             "per_mistake": 10
           },
+          "words": {
+            "message": "packet",
+            "cable": "link"
+          },
           "goal": {
             "followed": {
               "from": "laptop",
@@ -3010,6 +3047,10 @@
           "scoring": {
             "full": 100,
             "per_mistake": 10
+          },
+          "words": {
+            "message": "packet",
+            "cable": "link"
           },
           "goal": {
             "delivered": {
@@ -3322,6 +3363,9 @@
             "full": 100,
             "per_mistake": 10
           },
+          "words": {
+            "cable": "link"
+          },
           "goal": {
             "rerouted": {
               "from": "laptop",
@@ -3573,6 +3617,10 @@
             "full": 100,
             "per_mistake": 10
           },
+          "words": {
+            "cable": "link",
+            "between": "the routers and the server"
+          },
           "goal": {
             "survives_any_single_cut": [
               "laptop",
@@ -3784,6 +3832,12 @@
             "full": 90,
             "per_mistake": 10,
             "balanced_bonus": 10
+          },
+          "words": {
+            "cable": "link",
+            "tiles": "blocks",
+            "machine": "server",
+            "machines": "servers"
           },
           "goal": {
             "jobs_done": 12,

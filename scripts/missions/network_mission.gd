@@ -66,6 +66,12 @@ var job_zones: Dictionary = {}
 @export var job_host := "switch"
 
 
+## The shared text with this mission's own words in it ("words" in its
+## registry entry): a link in the Cloud where the desk has a cable.
+func say(key: String, values := {}) -> String:
+	return super(key, values.merged(manager.registry.words_for(config)))
+
+
 func _ready() -> void:
 	super._ready()
 	if config.is_empty():
@@ -77,12 +83,15 @@ func _ready() -> void:
 		flow.packet_arrived.connect(func(from_id, to_id, _i) -> void: note_packet_arrived(from_id, to_id))
 		flow.message_delivered.connect(func(from_id, to_id, packets, _text) -> void: note_delivered(from_id, to_id, packets))
 	job_board = find_child("JobBoard", true, false)
+	if job_board:
+		job_board.say = say
+		job_board.machines_word = _first_up(manager.registry.words_for(config).machines)
 	for id in devices:
 		var job := devices[id].get_node_or_null("Job") as SnapZone
 		if job and zones.has(job):
 			job_zones[id] = job
 			job.gate = func(_part) -> String: return "" if _on_network(id) else \
-				"%s isn't on the network. Cable it to the switch first, then it can take work." % _name(id)
+				say("off_network", {"name": _name(id), "host": _in_text(job_host)})
 	for cable in cables:
 		cable.plug_in_start_ports()
 	var stream: Dictionary = config.get("stream", {})
@@ -278,9 +287,9 @@ func _result_extras() -> PackedStringArray:
 	if job_board and not job_zones.is_empty():
 		out.append(job_board.summary(int(config.goal.jobs_done), job_counts.values()))
 		if job_board.is_even(_all_job_counts()):
-			out.append(say("bonus", {"why": "Spread evenly across every machine", "points": config.scoring.balanced_bonus}))
+			out.append(say("bonus", {"why": say("bonus_even"), "points": config.scoring.balanced_bonus}))
 		else:
-			out.append(say("bonus_missed", {"how": "Spread the tiles evenly across all the machines", "points": config.scoring.balanced_bonus}))
+			out.append(say("bonus_missed", {"how": say("bonus_share"), "points": config.scoring.balanced_bonus}))
 	return out
 
 
@@ -313,10 +322,10 @@ func _test_cuts(ids: Array) -> void:
 		_show_port(result.b, "cut")
 		# The PCs that lost their way; the switches only when no PC did.
 		var lost: Array = result.cut_off.filter(func(id) -> bool: return id in config.goal.survives_any_single_cut)
-		var what := "still connected" if result.ok else "%s cut off" % _names(lost if not lost.is_empty() else result.cut_off)
+		var what := say("cut_ok") if result.ok else say("cut_lost", {"names": _names(lost if not lost.is_empty() else result.cut_off)})
 		cut_report.append("%s %s: %s" % ["[x]" if result.ok else "[  ]", _link_name(result.a, result.b), what])
 		passed = passed and result.ok
-		_show_checklist("Testing: cutting each cable in turn...")
+		_show_checklist(say("cut_testing"))
 		if cut_step_s > 0.0:
 			await get_tree().create_timer(cut_step_s).timeout
 			if not is_inside_tree():
@@ -334,7 +343,7 @@ func _test_cuts(ids: Array) -> void:
 	if passed:
 		_finish()
 	else:
-		_cut_note = "One cut still splits the network. Add a second path around it."
+		_cut_note = say("cut_split")
 		_show_checklist(_cut_note)
 
 
@@ -419,21 +428,21 @@ func _status_lines() -> PackedStringArray:
 	if goal.has("connected"):
 		# Slots that must be filled first (a rack's bays) come before the goal.
 		out.append_array(super._status_lines())
-		out.append(_tick(_goal_connected(goal.connected)) + "%s can reach each other" % _names(goal.connected))
+		out.append(_tick(_goal_connected(goal.connected)) + _first_up(say("goal_connected", {"names": _names(goal.connected)})))
 	elif goal.has("reach"):
 		for id in goal.from:
-			out.append(_tick(_goal_reach(goal.reach, [id])) + "%s reaches the %s" % [_name(id), _name(goal.reach)])
+			out.append(_tick(_goal_reach(goal.reach, [id])) + _first_up(say("goal_reach", {"name": _in_text(id), "target": _in_text(goal.reach)})))
 	elif goal.has("delivered"):
 		var d: Dictionary = goal.delivered
-		out.append(_tick(_goal_delivered(d)) + "The message gets from %s to %s" % [_name(d.from), _name(d.to)])
+		out.append(_tick(_goal_delivered(d)) + say("goal_delivered", {"from": _in_text(d.from), "to": _destination_text(d.to)}))
 	elif goal.has("cut_then_restore"):
-		out.append(_tick(was_cut) + "Pull out the marked cable")
-		out.append(_tick(restored) + "Plug it back in")
-		out.append(_tick(_goal_cut_then_restore()) + "Packets flow again")
+		out.append(_tick(was_cut) + say("goal_cut"))
+		out.append(_tick(restored) + say("goal_restored"))
+		out.append(_tick(_goal_cut_then_restore()) + say("goal_flowing"))
 	elif goal.has("survives_any_single_cut"):
 		var ids: Array = goal.survives_any_single_cut
-		out.append(_tick(graph.all_connected(ids)) + "%s are connected" % _names(ids))
-		out.append(_tick(finished) + "They stay connected when any one cable is cut")
+		out.append(_tick(graph.all_connected(ids)) + _first_up(say("goal_joined", {"names": _names(ids)})))
+		out.append(_tick(finished) + say("goal_survives"))
 		out.append_array(cut_report)
 	elif goal.has("jobs_done"):
 		var total := 0
@@ -442,8 +451,8 @@ func _status_lines() -> PackedStringArray:
 			total += job_counts[id]
 			used += 1 if job_counts[id] > 0 else 0
 		var need_machines: int = goal.get("min_machines", 1)
-		out.append(_tick(total >= goal.jobs_done) + "Jobs done: %d of %d" % [total, goal.jobs_done])
-		out.append(_tick(used >= need_machines) + "Machines working: %d (at least %d)" % [used, need_machines])
+		out.append(_tick(total >= goal.jobs_done) + say("goal_jobs", {"done": total, "total": int(goal.jobs_done)}))
+		out.append(_tick(used >= need_machines) + say("goal_machines", {"need": need_machines, "used": used}))
 	return out
 
 
@@ -501,9 +510,31 @@ func _name(id: String) -> String:
 	return device.display_name if device and device.display_name != "" else id
 
 
-## "PC A and PC B", "PC A, PC B and PC C".
+## A device's name in the middle of a sentence: "PC A" and "Switch 1" as they
+## are, "your laptop", and "the server" for one that's the only one.
+func _in_text(id: String) -> String:
+	var said := _name(id)
+	var last := said.get_slice(" ", said.get_slice_count(" ") - 1)
+	if last.length() == 1 or last.left(1).is_valid_int():
+		return said
+	if said.begins_with("Your "):
+		return "your " + said.substr(5)
+	var first := said.get_slice(" ", 0)
+	return "the " + (said if first == first.to_upper() else said.left(1).to_lower() + said.substr(1))
+
+
+## Where a message is going, as the checklist says it.
+func _destination_text(id: String) -> String:
+	return _in_text(id)
+
+
+static func _first_up(text: String) -> String:
+	return text.left(1).to_upper() + text.substr(1)
+
+
+## "PC A and PC B", "PC A, PC B and PC C", "your laptop and the server".
 func _names(ids: Array) -> String:
-	var names := ids.map(func(id) -> String: return _name(id))
+	var names := ids.map(func(id) -> String: return _in_text(id))
 	if names.size() <= 1:
 		return "".join(names)
 	return "%s and %s" % [", ".join(names.slice(0, names.size() - 1)), names.back()]
