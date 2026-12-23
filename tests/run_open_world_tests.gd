@@ -58,7 +58,7 @@ func _run() -> void:
 			_test_a_dead_pc_never_finishes_starting, _test_several_pcs_are_counted, _test_every_graphics_card_is_checked,
 			_test_link_lights_sit_on_their_ports, _test_only_live_ports_have_names, _test_everything_in_the_case_fits,
 			_test_labels_say_where_a_drive_goes, _test_check_network_leads_with_the_failures,
-			_test_a_big_desk_changes_once_a_frame, _test_a_category_loads_ahead]:
+			_test_a_big_desk_changes_once_a_frame, _test_a_category_loads_ahead, _test_the_label_goes_with_its_part]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -1533,3 +1533,22 @@ func _network_stays_put(world: Node3D) -> bool:
 	world.place("cpu_mid", _spot(0.0, 0.2))
 	await _settle()
 	return world.graph == before
+
+
+func _test_the_label_goes_with_its_part() -> void:
+	var world := await _world()
+	var gpu = world.spawn("gpu_mid")
+	await _settle()
+	_mouse_move(_seen(world, _middle(gpu)))
+	check("pointing at a part shows its label", world.hover_label.visible)
+	world.undo()
+	await _settle()
+	check("undo takes the label with the part", not world.hover_label.visible)
+	var board = world.place("board_mid", _spot(0.0, 0.0))
+	var cpu = world.place("cpu_mid", _spot(0.3, 0.2))
+	var cooler = world.place("cooler_starter", _spot(0.35, 0.0))
+	await _settle()
+	world.try_install(cpu, _port(board, "cpu_1"))
+	world.try_install(cooler, _port(board, "cooler_1"))
+	world._changed()
+	check("a CPU under its cooler says to take the cooler off first", "cooler off first" in world.describe(cpu), world.describe(cpu))

@@ -68,6 +68,8 @@ const AUTOSAVE_SECONDS := 1.5
 ## Positions are saved to this (meters): finer than anyone can see, and it
 ## keeps a big desk small enough to sync.
 const SAVE_STEP := 0.0001
+## Why a CPU under its cooler can't be pulled out.
+const COOLER_FIRST := "Take the cooler off first."
 ## How long Clear the desk waits for the second press (seconds).
 const CLEAR_SECONDS := 6.0
 ## How long a note about a part that didn't fit stays up (seconds).
@@ -1012,7 +1014,9 @@ func _changed() -> void:
 		var cooled := not WorldPower.installed(board, "cooler").is_empty()
 		for zone in WorldPower.ports(board, "cpu"):
 			zone.locked = cooled
-	if hovered and is_instance_valid(hovered):
+	if not is_instance_valid(hovered) or hovered.is_queued_for_deletion():
+		hover(null)
+	else:
 		hover_label.text = describe(hovered)
 	_update_power()
 
@@ -1241,6 +1245,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and not pointer.in_vr and room.camera:
 		var from: Vector3 = room.camera.project_ray_origin(event.position)
 		hover(_item_hit(from, room.camera.project_ray_normal(event.position)))
+	elif event is InputEventMouseButton and event.pressed and is_instance_valid(hovered) \
+			and hovered.is_installed and hovered.installed_zone.locked:
+		_note(COOLER_FIRST, hovered.global_position)
 
 
 func _process(delta: float) -> void:
@@ -1273,7 +1280,8 @@ func _item_hit(from: Vector3, direction: Vector3) -> Node3D:
 
 ## Shows the name of what the pointer is on and what it connects to.
 func hover(target: Node3D) -> void:
-	if target == hovered:
+	# An item that was just taken away is null by now: its label goes too.
+	if target == hovered and (target != null or not hover_label.visible):
 		return
 	hovered = target
 	hover_label.visible = target != null
@@ -1298,6 +1306,8 @@ func describe(part: Node3D) -> String:
 	if part.is_installed:
 		var host := WorldPower.owner_of(part.installed_zone)
 		lines.append("In: %s, %s" % [_name_of(host), part.installed_zone.display_name] if host else "Plugged in")
+		if part.installed_zone.locked:
+			lines.append(COOLER_FIRST)
 	if part.part_type == &"device":
 		var reach := reachable_names(part)
 		lines.append("Reaches: " + (", ".join(reach) if not reach.is_empty() else "nothing yet"))
