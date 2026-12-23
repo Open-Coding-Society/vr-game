@@ -26,6 +26,8 @@ func _ready() -> void:
 func type(text: String) -> void:
 	if target == null:
 		return
+	if target.has_selection():
+		target.delete_text(target.get_selection_from_column(), target.get_selection_to_column())
 	target.insert_text_at_caret(text.to_upper() if shifted else text)
 	target.text_changed.emit(target.text)
 	if shifted:
@@ -36,7 +38,10 @@ func type(text: String) -> void:
 func backspace() -> void:
 	if target and target.text != "":
 		var at := target.caret_column
-		if at > 0:
+		if target.has_selection():
+			target.delete_text(target.get_selection_from_column(), target.get_selection_to_column())
+			target.text_changed.emit(target.text)
+		elif at > 0:
 			target.text = target.text.substr(0, at - 1) + target.text.substr(at)
 			target.caret_column = at - 1
 			target.text_changed.emit(target.text)

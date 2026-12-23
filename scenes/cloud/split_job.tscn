@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scripts/missions/cloud_mission.gd" id="1_slkey"]
-[ext_resource type="PackedScene" path="res://scenes/room.tscn" id="2_53cop"]
+[ext_resource type="PackedScene" path="res://scenes/room_base.tscn" id="2_53cop"]
 [ext_resource type="Script" path="res://scripts/room.gd" id="3_wb8a6"]
 [ext_resource type="PackedScene" path="res://scenes/cloud/cloud_world.tscn" id="4_2h5a2"]
 [ext_resource type="Script" path="res://scripts/cloud/cloud_space.gd" id="5_bp7c3"]

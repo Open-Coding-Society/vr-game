@@ -278,7 +278,7 @@ From `OCSVR_Phase10_Plan.md` in the team Drive and issue #42. Aryan's phase. The
 |---|---|---|
 | 1 | **The room kit** (`models/ocs/room_*`): 2.4 m modules tiled to a 7.2 × 4.8 m computer lab (3 × 2 modules) with a 3 m suspended ceiling. The back wall is 1.2 m behind the desk's middle, with a window on the left wall beside the desk and a door behind the player. Each wall module sits on the last one's `snap_next`, and the window's glass gets a see-through material. | `run_menu_tests.gd`: the floor covers the room, the walls close round it with no gaps, the ceiling's height and size, the window and door, the glass |
 | 2 | **Furniture on the models' snap points:** the rack corner with the server rack (back left), the Ethernet wall jack on the back wall behind the desk (`snap_jack`), a wall shelf on the right wall (`snap_shelf`), the parts shelf standing beside the desk, a power strip under the desk, and the tool board (pegboard) on the back wall | The rack, jack and shelf are on their snaps; the parts shelf is on the floor beside the desk; the board is on the wall |
-| 3 | **Light:** the two LED panels over the desk are the ceiling lights, and the window's light is the one shadow light. Its shadow only reaches the work area (4 m, orthogonal), and the walls, floor and ceiling cast none, so it stays cheap. The info panels are unshaded, so nothing glares on them. | One shadow light; the ceiling lights are on the LED panels; the window light's direction and cost |
+| 3 | **Light:** the ceiling's LED panels glow by their material, and the window's light is the only real light, with the only shadow. (Two real ceiling lights took a third of the GPU's time, so the Dec 23 polish removed them.) Its shadow only reaches the work area (4 m, orthogonal), and the walls, floor and ceiling cast none, so it stays cheap. The info panels are unshaded, so nothing glares on them. | One shadow light; the ceiling lights are on the LED panels; the window light's direction and cost |
 | 4 | **Passthrough and Desk height:** the walls, floor, ceiling and furniture are the virtual room (`Room.VIRTUAL_ROOM`), so the real room hides them and Desk height moves them with the floor. The desk and the lights stay. The Cloud hides the whole workshop (`Room.workshop()`). | `run_menu_tests.gd` (background, desk height), `run_cloud_tests.gd` |
 | 5 | **Nothing in the way:** `tools/check_overlaps.gd` now checks the parts shelf and power strip against every mission's things too; none overlap | `tools/check_overlaps.gd` |
 | 6 | **Speed:** `tools/measure_room_fps.gd` measures the laptop's GPU time for a mission's view and for the whole room | See below |
@@ -291,11 +291,11 @@ Laptop GPU time a frame (1280 × 720, the same laptop), before → after:
 | Build your own PC | 2.67 → 2.77 ms | 1.58 → 2.55 ms |
 | Mini server rack | 1.24 → 1.55 ms | 0.75 → 1.80 ms |
 
-The room adds 0.1 to 0.3 ms in the view a player works in. Without the window shadow it adds nothing measurable, so the shadow is the first thing to turn off if the Quest misses 72 fps.
+The room adds 0.1 to 0.3 ms in the view a player works in. Without the window shadow it adds nothing measurable, so the shadow is the first thing to turn off if the Quest misses 72 fps. `tools/measure_scenes.gd` measures every scene at the headset's size (Dec 23).
 
 Where Phase 10 differs from its plan:
 - **The tool board is on the back wall, not the desk's back edge.** On the desk it ran into the monitors and boards several missions keep at the back corners, and a seated player couldn't reach it anyway (#42's note). The missions' tools stay on their tray on the desk, in reach standing or seated. Moving them onto the board needs distance grab, which is left for later.
-- **The light isn't baked.** Baking needs the editor, and the room is lit by two ceiling lights and one cheap shadow instead, which costs about the same on the laptop.
+- **The light isn't baked.** Baking needs the editor, and the room is lit by the sky's soft light and one cheap shadow instead.
 - **The power strip and wall jack are fixtures.** Missions keep their own sockets and ports where their cables plug in. Open World's power strip and wall jack items plug in as before.
 - **Room size:** 3 × 2 modules (7.2 × 4.8 m), plenty of room to stand and turn. #42 left it to Aryan. Changing it is a change to `room.tscn`'s module lists and `Room.ROOM_SIZE`.
 
