@@ -842,7 +842,7 @@ func _test_shelf_parts_load_their_specs() -> void:
 	check("each part is drawn in its tier's colour", colors.is_empty(), str(colors))
 	var psu: GrabbablePart = shelf.get_node("High/Psu")
 	check("for example the high-end power supply",
-		psu.display_name == "Antec HCP 1300 W" and psu.spec.watts == 1300 and psu.spec.plugs == ["pcie8", "12v2x6"]
+		psu.display_name == "Antec NE1300G M ATX 3.1" and psu.spec.watts == 1300 and psu.spec.plugs == ["pcie8", "12v2x6"]
 			and _part_color(psu).is_equal_approx(Color("3FB950")), str(psu.spec))
 
 
@@ -1301,7 +1301,7 @@ func _test_build_results_card() -> void:
 	check("a name that ends in a plus sign still reads clearly",
 		"ASRock H110 Pro BTC+, 500 W Bronze" in Compatibility.summary(_tier_build("starter")), Compatibility.summary(_tier_build("starter")))
 	check("the rules and the catalog share one list of tiers", Compatibility.TIERS == PartsCatalog.TIERS)
-	check("a part that is missing is left out", Compatibility.summary([_spec("psu_high"), _spec("cpu_starter")]) == "Intel Core i5-6500, Antec HCP 1300 W")
+	check("a part that is missing is left out", Compatibility.summary([_spec("psu_high"), _spec("cpu_starter")]) == "Intel Core i5-6500, Antec NE1300G M ATX 3.1")
 	var mission := await _build_mission()
 	await _fit_all(mission, "mid")
 	await _press_power(mission)
@@ -1313,7 +1313,7 @@ func _test_build_results_card() -> void:
 	await _fit_all(mission, "mid", {"storage": "starter", "psu": "high"})
 	await _press_power(mission)
 	check("a build with no bonus lists its parts and its score only",
-		"Your build: AMD Ryzen 5 7600, RTX 4060 Ti, DDR5-5600 2x16 GB, Samsung 860 EVO 250 GB (SATA), B650, Antec HCP 1300 W" in mission.panel.text()
+		"Your build: AMD Ryzen 5 7600, RTX 4060 Ti, DDR5-5600 2x16 GB, Samsung 860 EVO 250 GB (SATA), B650, Antec NE1300G M ATX 3.1" in mission.panel.text()
 			and not "Balanced build" in mission.panel.text() and "Score: 90" in mission.panel.text(), mission.panel.text())
 	var other := await _fresh(Unbox.instantiate())
 	check("other missions add nothing of their own to the success panel", other._result_extras().is_empty())

@@ -347,7 +347,7 @@ func _test_category_tabs() -> void:
 		and not world.find_button("Spawn_cpu_mid").is_visible_in_tree(), world.menus.category)
 	var tile: Button = world.find_button("Spawn_psu_high")
 	var words: Array = tile.find_children("*", "Label", true, false).map(func(l) -> String: return l.text)
-	check("a tile shows the part's name and tier", "Antec HCP 1300 W" in words and "High-end" in words, words)
+	check("a tile shows the part's name and tier", "Antec NE1300G M ATX 3.1" in words and "High-end" in words, words)
 	check("and a picture: the part's own model render (ui/images/part_psu_high.png)", tile.find_child("Image_part_psu_high", true, false) != null)
 	var catalog = PartsCatalog.shared()
 	var without: Array = catalog.items.keys().filter(func(id) -> bool:

@@ -18,7 +18,7 @@
     "storage_high": {"type": "storage", "tier": "high", "name": "4 TB NVMe Gen5", "bus": "m2", "category": "core", "price": 350, "read_mbs": 14000},
     "psu_starter": {"type": "psu", "tier": "starter", "name": "500 W Bronze", "watts": 500, "plugs": ["pcie8"], "category": "power", "ports": "psu_fixed", "price": 45},
     "psu_mid": {"type": "psu", "tier": "mid", "name": "EVGA SuperNOVA 850 P2", "watts": 850, "plugs": ["pcie8"], "category": "power", "ports": "psu_modular", "price": 130},
-    "psu_high": {"type": "psu", "tier": "high", "name": "Antec HCP 1300 W", "watts": 1300, "plugs": ["pcie8", "12v2x6"], "category": "power", "ports": "psu_modular", "price": 300}
+    "psu_high": {"type": "psu", "tier": "high", "name": "Antec NE1300G M ATX 3.1", "watts": 1300, "plugs": ["pcie8", "12v2x6"], "category": "power", "ports": "psu_modular", "price": 300}
   },
   "_world_comment": "Open World (Phase 8). categories: the spawn menu's tabs, in order. world_items: what Open World spawns besides the parts above (coolers, the case, cables, network devices, tools); every item, parts included, says its category. An item's look is models/ocs/<model>/<model>.glb at real scale (model defaults to the id), or a Phase 3 device scene; its tile picture is ui/images/part_<id>.png, made from that model's render (tools/make_part_images.gd). ports: name a set in port_sets, the places other things snap or plug into, each made at the model's own snap_* empties.",
   "categories": [
