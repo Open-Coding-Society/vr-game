@@ -502,6 +502,16 @@ func _show_checklist(feedback: String, missed := false) -> void:
 	super(feedback if feedback != "" else _standing_note(), missed)
 
 
+## The goal's hint, as long as there is something to do about it: not while the
+## packets are on their way or the links are being tested, nor when something
+## else has to be put right first (the note says what).
+func _current_hint() -> String:
+	var note := _standing_note()
+	if testing_cuts or restored or not _on_the_way().is_empty() or (note != "" and note != _cut_note):
+		return ""
+	return super()
+
+
 ## What the player should know about the network as it is now ("" when all is
 ## well). It stays on the panel until it's put right.
 func _standing_note() -> String:

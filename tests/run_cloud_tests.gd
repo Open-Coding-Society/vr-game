@@ -62,7 +62,8 @@ func _tests() -> Array:
 		_test_scenes_load, _test_cloud_space,
 		_test_follow_a_packet,
 		_test_follow_says_the_packet_is_stuck,
-		_test_follow_says_watch, _test_follow_wrong_drop_is_a_mistake,
+		_test_follow_says_watch,
+		_test_hint_goes_when_there_is_nothing_left_to_do, _test_follow_wrong_drop_is_a_mistake,
 		_test_dns_send_too_early, _test_dns_perfect_run,
 		_test_dns_says_the_packet_is_stuck,
 		_test_routing_broken_ports_take_nothing,
@@ -306,6 +307,25 @@ func _test_follow_says_watch() -> void:
 	var mission := await _mission(FOLLOW)
 	await _plug(mission, "Packet", "Laptop/Outbox")
 	check("follow: once sent, the panel says to watch where it goes", _panel_text(mission).to_lower().contains("watch where it goes"), mission.panel.lines)
+
+
+func _test_hint_goes_when_there_is_nothing_left_to_do() -> void:
+	var mission := await _mission(FOLLOW)
+	mission.get_node("Room/MouseGrabber").part_grabbed.emit(null)
+	check("follow: before sending, the hint says where the packet goes", mission.panel.hint_showing(), mission.panel.hint)
+	await _plug(mission, "Packet", "Laptop/Outbox")
+	check("follow: once it's sent there's only watching left, so no hint", not mission.panel.hint_showing() or mission.panel.hint == "", mission.panel.hint)
+	mission = await _mission(ROUTING)
+	mission.flow.set_process(false)
+	await _hand_plug(mission, "SpareLink/EndA", "RouterA/Port3")
+	check("routing: with one end in, the hint is still there", mission.panel.hint != "")
+	await _hand_plug(mission, "SpareLink/EndB", "RouterC/Port2")
+	check("routing: with the new path made, it goes", mission.panel.hint == "", mission.panel.hint)
+	mission = await _mission(REBUILD)
+	mission.cut_step_s = 0.0
+	await _hand_plug(mission, "SpareA/EndA", "RouterA/Port3")
+	await _hand_plug(mission, "SpareA/EndB", "RouterB/Port3")
+	check("rebuild: after a failed test the hint stays", mission.panel.hint != "")
 
 
 func _test_follow_wrong_drop_is_a_mistake() -> void:

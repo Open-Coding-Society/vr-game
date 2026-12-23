@@ -239,6 +239,14 @@ func _status_lines() -> PackedStringArray:
 	return out
 
 
+## With a path made, the stream does the rest.
+func _current_hint() -> String:
+	var want: Dictionary = config.get("goal", {}).get("rerouted", {})
+	if not want.is_empty() and not graph.path(str(want.from), str(want.to)).is_empty():
+		return ""
+	return super()
+
+
 ## The steps before a delivery, as things to do rather than the slots' names.
 func _step_lines() -> PackedStringArray:
 	var out := PackedStringArray()
