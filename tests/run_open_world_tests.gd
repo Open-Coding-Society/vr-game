@@ -19,6 +19,8 @@ const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService"]
 
 var _failures: Array[String] = []
 var _opened: Array = []
+## Every item's model, kept loaded for all the checks.
+var _models: Array = []
 var manager: Node
 var saves: Node
 
@@ -32,6 +34,13 @@ func _run() -> void:
 	saves.use_backend(preload("res://scripts/save/local_save_backend.gd").new("user://test_ocsvr_save.json"))
 	manager = root.get_node("TrainingManager")
 	manager.scene_opener = func(path: String) -> void: _opened.append(path)
+	# The checks wait for hundreds of physics ticks, and every one opens a new
+	# Open World: short ticks, and models kept between them, save minutes.
+	Engine.physics_ticks_per_second = 480
+	Engine.max_physics_steps_per_frame = 32
+	var catalog = PartsCatalog.shared()
+	for id in catalog.items:
+		_models.append(load(WorldItem.look_path(catalog.item(id))))
 	for test in [_test_spawn_panel_lists_everything, _test_spawn_puts_parts_on_the_desk, _test_parts_stay_where_dropped,
 			_test_parts_stay_on_the_desk, _test_layout_is_saved_and_loaded, _test_clear_the_desk,
 			_test_old_save_still_loads, _test_menu_opens_open_world,
@@ -1530,9 +1539,12 @@ func _test_a_big_desk_changes_once_a_frame() -> void:
 
 
 func _test_a_category_loads_ahead() -> void:
-	var world := await _world()
-	await _click(world, "Tab_tools")
+	# The checks keep every model loaded (_run), but not this one.
 	var path := "res://models/ocs/tool_crimper/tool_crimper.glb"
+	_models = _models.filter(func(m) -> bool: return m.resource_path != path)
+	var world := await _world()
+	check("a model isn't loaded before it's needed", not ResourceLoader.has_cached(path))
+	await _click(world, "Tab_tools")
 	for i in 600:
 		if ResourceLoader.has_cached(path) and world._to_load.is_empty() and world._loading_look == "":
 			break
