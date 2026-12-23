@@ -8,6 +8,8 @@ const SaveServiceScript := preload("res://scripts/save/save_service.gd")
 const LocalSaveBackend := preload("res://scripts/save/local_save_backend.gd")
 const TrainingManagerScript := preload("res://scripts/training_manager.gd")
 const ModuleRegistry := preload("res://scripts/module_registry.gd")
+const StoryMap := preload("res://scripts/menus/story_map.gd")
+const Progress := preload("res://scripts/progress/progress.gd")
 
 const TEST_PATH := "user://test_ocsvr_save.json"
 const MISSION := "build_computer.identify_components"
@@ -40,7 +42,9 @@ func _run() -> void:
 			_test_modes_kept_apart, _test_mission_end_records_its_mode, _test_v1_save_rebuilds_story,
 			_test_v2_save_not_upgraded_again, _test_each_reset_clears_its_own_mode,
 			_test_game_closed_while_saving, _test_odd_values_inside_a_save, _test_newer_save_keeps_its_version,
-			_test_failed_save_says_so, _test_desk_is_stamped_when_it_changes, _test_untouched_desk_keeps_the_newer_one]:
+			_test_failed_save_says_so, _test_desk_is_stamped_when_it_changes, _test_untouched_desk_keeps_the_newer_one,
+			_test_stars_come_from_the_best_score, _test_acts_say_how_far_they_are, _test_the_last_chapter_played,
+			_test_a_streak_counts_school_days, _test_a_streak_over_new_year_and_clock_changes]:
 		_clear()
 		saves.use_backend(LocalSaveBackend.new(TEST_PATH))
 		await test.call()
@@ -339,3 +343,105 @@ func _test_untouched_desk_keeps_the_newer_one() -> void:
 	check("an untouched desk doesn't replace the newer one that came in meanwhile", had == 1 and saves.load_world_layout().size() == 3, [had, saves.load_world_layout().size()])
 	world.queue_free()
 	await process_frame
+
+
+# --- progress: stars, acts and days, worked out from the save ----------------
+
+func _test_stars_come_from_the_best_score() -> void:
+	var got := [100, 90, 80, 79, 70, 0].map(func(score) -> int: return Progress.stars({"best_score": score}))
+	check("100 is three stars, 80 and up two, any finish one", got == [3, 2, 2, 1, 1, 1], got)
+	check("a task that was never finished has none", Progress.stars({}) == 0)
+	saves.record_task_result(STORY_TASK, 100, 60, 1, "story", "irl")
+	saves.record_task_result("setup_pc.power_on", 80, 60, 1, "story", "irl")
+	saves.record_task_result("setup_pc.go_online", 100, 60, 1)
+	check("a chapter adds up its Story stars, out of three for each of its 22 tasks", Progress.star_total(saves.profile, "irl") == [5, 66], Progress.star_total(saves.profile, "irl"))
+	check("planned tasks aren't counted", Progress.star_total(saves.profile, "cloud") == [0, 15], Progress.star_total(saves.profile, "cloud"))
+	check("a chapter that doesn't exist has none", Progress.star_total(saves.profile, "nope") == [0, 0])
+	# A save from before stars has them at once: they're only read from the scores.
+	var f := FileAccess.open(TEST_PATH, FileAccess.WRITE)
+	f.store_string('{"schema_version":2,"free_play":{},"story":{"irl":{"current":"","completed":["setup_pc.unbox"],"results":{"setup_pc.unbox":{"best_score":90}}}}}')
+	f.close()
+	saves.load_profile()
+	check("an old save shows its stars", Progress.star_total(saves.profile, "irl") == [2, 66], Progress.star_total(saves.profile, "irl"))
+
+
+func _test_acts_say_how_far_they_are() -> void:
+	var map = StoryMap.load_from(ModuleRegistry.load_from())
+	var acts := Progress.acts(map, saves.profile)
+	check("there are six acts to play: four in IRL, two in the Cloud", acts.map(func(a) -> Array: return [a.chapter, a.number]) ==
+		[["irl", 1], ["irl", 2], ["irl", 3], ["irl", 4], ["cloud", 1], ["cloud", 2]], acts)
+	check("none is done in a new save", not acts.any(func(a) -> bool: return a.done or a.date != "" or a.stars != 0) and acts[0].out_of == 12, acts[0])
+	var tasks: Array = map.chapter("irl").acts[0].tasks.map(func(t) -> String: return t.id)
+	for id in tasks:
+		saves.record_task_result(id, 100, 60, 1)
+	check("Free Play never finishes an act", not Progress.acts(map, saves.profile)[0].done)
+	for id in tasks.slice(0, 3):
+		saves.record_task_result(id, 100, 60, 1, "story", "irl")
+	acts = Progress.acts(map, saves.profile)
+	check("one task short isn't done, but has its stars", not acts[0].done and acts[0].stars == 9, acts[0])
+	saves.record_task_result(tasks[3], 90, 60, 1, "story", "irl")
+	saves.profile.story.irl.results[tasks[1]].completed_at = "2027-03-04T12:00:00.000Z"
+	for id in [tasks[0], tasks[2], tasks[3]]:
+		saves.profile.story.irl.results[id].completed_at = "2027-03-02T12:00:00.000Z"
+	acts = Progress.acts(map, saves.profile)
+	check("the last task finishes the act, with its stars and the newest day", acts[0].done and acts[0].stars == 11 and acts[0].out_of == 12
+		and acts[0].title == "Act 1: Set up a pre-built PC" and acts[0].date == Progress.local_date("2027-03-04T12:00:00.000Z"), acts[0])
+	check("the other acts stay as they were", not acts[1].done and acts[1].date == "")
+	# The save's times are UTC; the badge shows the player's own day.
+	check("an evening in California is still that day", Progress.local_date("2026-12-24T04:30:00.000Z", -480) == "2026-12-23", Progress.local_date("2026-12-24T04:30:00.000Z", -480))
+	check("a morning in India is already the next", Progress.local_date("2026-12-31T20:00:00Z", 330) == "2027-01-01", Progress.local_date("2026-12-31T20:00:00Z", 330))
+	check("no time gives no day", Progress.local_date("") == "" and Progress.local_date("yesterday, at noon") == "")
+
+
+func _test_the_last_chapter_played() -> void:
+	check("nobody has played a chapter yet", Progress.last_chapter(saves.profile) == "")
+	saves.record_task_result(MISSION, 100, 60, 1)
+	check("Free Play isn't a chapter", Progress.last_chapter(saves.profile) == "")
+	saves.record_task_result(STORY_TASK, 100, 60, 1, "story", "irl")
+	saves.record_task_result("cloud_internet.follow_a_packet", 100, 60, 1, "story", "cloud")
+	saves.profile.story.irl.results[STORY_TASK].completed_at = "2026-12-22T10:00:00.000Z"
+	check("it's the one with the newest finished task", Progress.last_chapter(saves.profile) == "cloud")
+	saves.profile.story.irl.results[STORY_TASK].completed_at = "2999-12-22T10:00:00.000Z"
+	check("whichever comes first in the save", Progress.last_chapter(saves.profile) == "irl")
+
+
+## December 23, 2026 is a Wednesday.
+func _test_a_streak_counts_school_days() -> void:
+	for t in [
+		["no days", [], "2026-12-23", 0],
+		["only today", ["2026-12-23"], "2026-12-23", 1],
+		["the same day twice", ["2026-12-23", "2026-12-23"], "2026-12-23", 1],
+		["three days in a row, in any order", ["2026-12-23", "2026-12-21", "2026-12-22"], "2026-12-23", 3],
+		["today not played yet", ["2026-12-21", "2026-12-22"], "2026-12-23", 2],
+		["yesterday missed", ["2026-12-20", "2026-12-21"], "2026-12-23", 0],
+		["Friday then Monday", ["2026-12-18", "2026-12-21"], "2026-12-21", 2],
+		["Thursday then Monday", ["2026-12-17", "2026-12-21"], "2026-12-21", 1],
+		["Friday, looked at on Sunday", ["2026-12-17", "2026-12-18"], "2026-12-20", 2],
+		["Friday, looked at on Monday before playing", ["2026-12-17", "2026-12-18"], "2026-12-21", 2],
+		["Friday, looked at on Tuesday", ["2026-12-17", "2026-12-18"], "2026-12-22", 0],
+		["a Saturday that was played counts", ["2026-12-18", "2026-12-19", "2026-12-21"], "2026-12-21", 3],
+		["a day from a wrong clock", ["2026-12-22", "2026-12-23", "2099-01-01"], "2026-12-23", 2],
+		["things that aren't dates", ["2026-12-23", "2026-13-40", "soon", 7, null, "2026-12-2x"], "2026-12-23", 1],
+		["a today that isn't a date", ["2026-12-23"], "", 0],
+	]:
+		var got: int = Progress.streak(t[1], t[2])
+		check("streak, %s: %d" % [t[0], t[3]], got == t[3], got)
+
+
+## Counted in calendar days: a new year, a leap day, or the 23 and 25 hour days
+## of a clock change neither break a streak nor add to it.
+func _test_a_streak_over_new_year_and_clock_changes() -> void:
+	for t in [
+		["New Year on a Friday, then Monday", ["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-04"], "2027-01-04", 4],
+		["Friday December 31, then Monday January 3", ["2027-12-31", "2028-01-03"], "2028-01-03", 2],
+		["the weekend clocks go forward (March 14, 2027)", ["2027-03-12", "2027-03-15"], "2027-03-15", 2],
+		["the weekend clocks go back (November 7, 2027)", ["2027-11-05", "2027-11-08"], "2027-11-08", 2],
+		["the weekend European clocks go forward (March 28, 2027)", ["2027-03-26", "2027-03-29"], "2027-03-29", 2],
+		["a leap day", ["2028-02-28", "2028-02-29", "2028-03-01"], "2028-03-01", 3],
+		["a Thursday missed over New Year", ["2026-12-30", "2027-01-01"], "2027-01-01", 1],
+	]:
+		var got: int = Progress.streak(t[1], t[2])
+		check("streak over %s: %d" % [t[0], t[3]], got == t[3], got)
+	check("each day is one more than the last, for 800 days", range(800).all(func(i) -> bool:
+		return Progress.day_number(Time.get_date_string_from_unix_time((20000 + i) * 86400)) == 20000 + i))
+	check("a day that never was isn't a date", Progress.day_number("2027-02-29") == 0 and Progress.day_number("2026-00-10") == 0 and Progress.day_number("2028-02-29") > 0)
