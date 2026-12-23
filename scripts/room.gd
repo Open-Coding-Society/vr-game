@@ -107,7 +107,7 @@ func _ready() -> void:
 	_shell_casts_no_shadows()
 	apply_comfort()
 	apply_background()
-	back_button.setup(camera, [$XROrigin3D/LeftHand, $XROrigin3D/RightHand] if in_vr else [])
+	back_button.setup(camera, [$XROrigin3D/LeftHand, $XROrigin3D/RightHand] if in_vr else [], vr_grabber if in_vr else null)
 	back_button.face(camera.global_position)
 
 

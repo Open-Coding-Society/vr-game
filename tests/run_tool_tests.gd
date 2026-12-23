@@ -580,7 +580,8 @@ var rig: HeadsetRig
 func _headset_tests() -> Array:
 	return [_test_vr_only_the_button_that_grabbed_lets_go, _test_vr_hand_to_hand, _test_vr_letting_go_near_a_wrist_is_free,
 		_test_vr_big_parts_by_their_edges, _test_vr_every_part_can_be_taken, _test_vr_not_through_a_closed_panel,
-		_test_vr_parts_on_a_board_dont_block_it, _test_vr_hands_feel_it, _test_vr_open_world_by_the_shell,
+		_test_vr_parts_on_a_board_dont_block_it, _test_vr_trigger_grabs_or_leaves_not_both, _test_vr_back_button_in_every_mission,
+		_test_vr_hands_feel_it, _test_vr_open_world_by_the_shell,
 		]
 
 
@@ -808,6 +809,44 @@ func _test_vr_parts_on_a_board_dont_block_it() -> void:
 	check("the CPU is in the board, held there", cpu.is_installed and not cpu.can_grab())
 	var over: Vector3 = _box_of(cpu)[0].origin + Vector3(0, 0.03, 0)
 	check("a hand over it lifts the board", hands.part_near(over) == board, hands.part_near(over))
+	await _headset_off()
+
+
+func _test_vr_trigger_grabs_or_leaves_not_both() -> void:
+	var mission := await _in_headset(PowerOn)
+	var hands = mission.get_node("Room").grabber
+	var back = mission.get_node("Room/BackButton")
+	var plug: GrabbablePart = mission.get_node("MonitorPower/EndB")
+	var left := [0]
+	back.pressed.connect(func() -> void: left[0] += 1)
+	await _reach(rig.right, plug.grab_position() + Vector3(0.02, 0.03, 0.04))
+	await _press(rig.right, "trigger_click")
+	check("the trigger beside the wall plug picks the plug up", hands.held == plug, hands.held)
+	check("and doesn't also leave the level", left[0] == 0 and manager.state == manager.State.ACTIVE, [left[0], manager.state])
+	await _let_go(rig.right, "trigger_click")
+	await _headset_off()
+
+
+## The plate can still be pressed by touching it, in every mission.
+func _test_vr_back_button_in_every_mission() -> void:
+	var dead := []
+	var scenes := {}
+	for id in manager.registry.missions:
+		scenes[manager.registry.mission(id).scene] = true
+	for path in scenes:
+		var mission := await _in_headset(load(path))
+		var back = mission.get_node("Room/BackButton")
+		var pressed := [0]
+		back.pressed.connect(func() -> void: pressed[0] += 1)
+		# On the face of the plate, at its middle or its far ends.
+		for x in [0.0, -0.06, 0.06]:
+			if pressed[0] == 0:
+				await _reach(rig.right, back.global_transform * Vector3(x, 0.02, 0.02))
+				await _press(rig.right, "trigger_click")
+				await _let_go(rig.right, "trigger_click")
+		if pressed[0] == 0:
+			dead.append(path.get_file())
+	check("touching Back to menu and pulling the trigger still leaves, in every mission", dead.is_empty(), dead)
 	await _headset_off()
 
 

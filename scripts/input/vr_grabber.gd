@@ -19,6 +19,10 @@ const WristZone := preload("res://scripts/tools/wrist_zone.gd")
 signal part_grabbed(part)
 signal part_dropped(part)
 
+## The menu pointer and the Back to menu button find the grabber by this, to
+## leave a trigger pull alone when it's for a part (see takes()).
+const GROUP := &"vr_grabber"
+
 ## The two controllers (set by room.gd).
 @export var left_hand: XRController3D
 @export var right_hand: XRController3D
@@ -53,6 +57,7 @@ var _offset := Vector3.ZERO
 
 
 func _ready() -> void:
+	add_to_group(GROUP)
 	for hand in [left_hand, right_hand]:
 		if hand:
 			hand.button_pressed.connect(_on_pressed.bind(hand))
@@ -82,6 +87,25 @@ func _on_released(action: String, hand: XRController3D) -> void:
 ## The hand carrying `held` (null when nothing is held).
 func hand_holding() -> XRController3D:
 	return _holding_hand
+
+
+## True when this button on this hand is for a part: it has just picked one up
+## (or passed it over), or is about to. One trigger pull does one thing, so
+## whatever else the trigger works (a panel, Back to menu) ignores it then.
+## The answer is the same whichever of them hears about the press first.
+func takes(hand: XRController3D, action: String) -> bool:
+	if not action in grab_actions:
+		return false
+	if held and hand == _holding_hand:
+		return action == _holding_action
+	return wants(hand)
+
+
+## True when a squeeze of this hand would pick something up right now.
+func wants(hand: XRController3D) -> bool:
+	if held:
+		return hand != _holding_hand and _in_reach(held, hand.global_position)
+	return part_near(hand.global_position) != null
 
 
 ## Picks up the part the hand is on, if there is one in reach. Returns it, or null.
