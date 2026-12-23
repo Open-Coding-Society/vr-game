@@ -1,0 +1,356 @@
+extends SceneTree
+## Headless checks that the game stays light enough for the Quest (72 frames a
+## second, 13.9 ms each). Run from the project folder:
+##
+##   godot --headless --script res://tests/run_perf_tests.gd
+##
+## A headless run draws nothing, so these count what makes the drawing heavy:
+## textures that aren't compressed, lights, and separate things to draw.
+## tools/measure_scenes.gd measures the real times, in a window.
+
+const MODEL_IMPORT := "res://tools/model_import.gd"
+const OPEN_WORLD := "res://scenes/open_world/open_world.tscn"
+
+## The most each scene may ask the Quest to draw: visible mesh surfaces, plus
+## things that cast a shadow (drawn twice), plus 3D labels. It counts the
+## whole scene, all the way round the player; what's in view at once is less.
+## If a change goes over, merge meshes or switch shadows off before raising it.
+const DRAWS_MOST := 170
+const CASTERS_MOST := 30
+
+## A picture up to this many pixels across may stay uncompressed.
+const SMALL := 256
+## The folders' pictures that must stay sharp.
+const UI := "res://ui"
+
+var _failures: Array[String] = []
+var manager: Node
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var saves := root.get_node("SaveService")
+	saves.use_backend(preload("res://scripts/save/local_save_backend.gd").new("user://test_ocsvr_perf_save.json"))
+	manager = root.get_node("TrainingManager")
+	manager.scene_opener = func(_path: String) -> void: pass
+	for test in [
+		_test_pieces_the_game_names_are_there, _test_model_textures_are_compressed, _test_flat_normal_maps_are_gone, _test_ui_pictures_stay_sharp,
+		_test_models_are_few_pieces, _test_joined_pieces_keep_their_shading, _test_every_scene_is_light, _test_the_cloud_loads_no_workshop,
+		_test_shared_scenes_stay_loaded,
+		_test_render_settings, _test_the_app_ships_only_what_it_uses,
+	]:
+		await test.call()
+	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
+	quit(0 if _failures.is_empty() else 1)
+
+
+func check(label: String, ok: bool, detail = "") -> void:
+	print(("PASS  " if ok else "FAIL  ") + label + ("" if ok or str(detail) == "" else "   [%s]" % str(detail).left(600)))
+	if not ok:
+		_failures.append(label)
+
+
+# --- What to look at ------------------------------------------------------------
+func _files(folder: String, ending: String) -> Array:
+	var out := []
+	for d in DirAccess.get_directories_at(folder):
+		out.append_array(_files(folder.path_join(d), ending))
+	for f in DirAccess.get_files_at(folder):
+		if f.ends_with(ending):
+			out.append(folder.path_join(f))
+	return out
+
+
+## Every model's materials: {material: model file name}.
+func _model_materials() -> Dictionary:
+	var out := {}
+	for path in _files("res://models", ".glb"):
+		var model: Node = load(path).instantiate()
+		for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			for i in mesh.mesh.get_surface_count():
+				if mesh.get_active_material(i) is BaseMaterial3D:
+					out[mesh.get_active_material(i)] = path.get_file()
+		model.free()
+	return out
+
+
+func _textures(material: BaseMaterial3D) -> Array:
+	var out := []
+	for i in BaseMaterial3D.TEXTURE_MAX:
+		var texture := material.get_texture(i)
+		if texture and not texture is ViewportTexture and not out.has(texture):
+			out.append(texture)
+	return out
+
+
+func _import_setting(path: String, key: String) -> Variant:
+	var file := ConfigFile.new()
+	return file.get_value("params", key, null) if file.load(path + ".import") == OK else null
+
+
+# --- Textures -------------------------------------------------------------------
+## An uncompressed 1024 texture takes 5.6 MB of the headset's memory and about
+## 20 ms to load; compressed, about a quarter. With every model uncompressed,
+## opening a mission froze the picture for 1 to 3 seconds.
+func _test_model_textures_are_compressed() -> void:
+	var big := []
+	var one_kind := []
+	var materials := _model_materials()
+	for material in materials:
+		for texture: Texture2D in _textures(material):
+			if maxi(texture.get_width(), texture.get_height()) <= SMALL:
+				continue
+			if texture is CompressedTexture2D and texture.get_format() < Image.FORMAT_DXT1:
+				big.append(texture.resource_path.get_file())
+			var file := ConfigFile.new()
+			file.load(texture.resource_path + ".import")
+			var kinds := Array(file.get_section_keys("remap") if file.has_section("remap") else []).filter(
+				func(key: String) -> bool: return key.begins_with("path."))
+			if not (kinds.any(func(k) -> bool: return k in ["path.s3tc", "path.bptc"])
+					and kinds.any(func(k) -> bool: return k in ["path.etc2", "path.astc"])):
+				one_kind.append(texture.resource_path.get_file())
+	check("every model's textures are compressed (if this fails, see \"Models look wrong or load slowly\" in SETUP.md)",
+		big.is_empty() and materials.size() > 90, "%d: %s" % [big.size(), big])
+	check("for the laptop and for the Quest", one_kind.is_empty(), "%d: %s" % [one_kind.size(), one_kind])
+
+
+func _test_flat_normal_maps_are_gone() -> void:
+	var flat := []
+	var materials := _model_materials()
+	for material: BaseMaterial3D in materials:
+		if material.normal_texture == null:
+			continue
+		var image := Image.load_from_file(ProjectSettings.globalize_path(material.normal_texture.resource_path))
+		image.convert(Image.FORMAT_RGB8)
+		image.resize(256, 256, Image.INTERPOLATE_NEAREST)
+		var data := image.get_data()
+		var low := [255, 255, 255]
+		var high := [0, 0, 0]
+		for i in data.size():
+			low[i % 3] = mini(low[i % 3], data[i])
+			high[i % 3] = maxi(high[i % 3], data[i])
+		if [0, 1, 2].all(func(c) -> bool: return high[c] - low[c] <= 3):
+			flat.append(materials[material])
+	check("no model carries a normal map that is one flat colour", flat.is_empty(), "%d: %s" % [flat.size(), flat])
+
+
+## Compression smears small text and thin lines, so the menus don't use it.
+func _test_ui_pictures_stay_sharp() -> void:
+	var soft := _files(UI, ".png").filter(func(path: String) -> bool: return _import_setting(path, "compress/mode") != 0)
+	soft.append_array(_files(UI, ".svg").filter(func(path: String) -> bool: return _import_setting(path, "compress/mode") != 0))
+	check("the menus' pictures and icons are lossless", soft.is_empty() and _files(UI, ".png").size() > 50, soft)
+
+
+# --- Draw calls -----------------------------------------------------------------
+## Each mesh is one draw call, two with its shadow. The models come as up to 18
+## pieces that share one material; the import joins them (tools/model_import.gd).
+func _test_models_are_few_pieces() -> void:
+	var many := []
+	for path in _files("res://models/ocs", ".glb") + _files("res://models/cloud", ".glb"):
+		var model: Node = load(path).instantiate()
+		var loose := {}
+		for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+			if mesh.mesh.get_surface_count() == 1 and mesh.get_child_count() == 0 and not _is_kept(mesh.name):
+				var key := [mesh.get_parent(), mesh.get_active_material(0)]
+				loose[key] = loose.get(key, 0) + 1
+		if loose.values().any(func(n: int) -> bool: return n > 1):
+			many.append("%s: %d" % [path.get_file(), loose.values().max()])
+		model.free()
+	check("a model's pieces that share a material and never move are one mesh", many.is_empty(), "%d: %s" % [many.size(), many])
+
+
+## A piece that's hidden, moved or looked up by name must not be joined into
+## another: hiding it would do nothing. Its name goes in the import script's KEEP.
+func _test_pieces_the_game_names_are_there() -> void:
+	var gone := []
+	for path in _files("res://scenes", ".tscn") + _files("res://models", ".tscn"):
+		if not 'hide_nodes = PackedStringArray("' in FileAccess.get_file_as_string(path):
+			continue
+		var scene: Node = load(path).instantiate()
+		for node in scene.find_children("*", "Node3D", true, false) + [scene]:
+			if not "hide_nodes" in node or node.hide_nodes.is_empty():
+				continue
+			# Only what's left to see matters: a hidden name that isn't there is
+			# fine when the mesh it was joined into is hidden too.
+			var names := Array(node.hide_nodes)
+			if not names.any(func(n: String) -> bool: return node.find_child(n, true, false) != null):
+				gone.append("%s: %s" % [path.get_file(), names])
+		scene.free()
+	var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/parts_catalog.json"))
+	var items: Dictionary = catalog.parts.merged(catalog.world_items)
+	for id in items:
+		var item: Dictionary = items[id]
+		var model := "res://models/ocs/%s/%s.glb" % [item.get("model", id), item.get("model", id)]
+		var named: Array = item.get("see_through", {}).get("nodes", []) + item.get("radiator", {}).get("pieces", []) + item.get("radiator", {}).get("hoses", [])
+		if named.is_empty() or not ResourceLoader.exists(model):
+			continue
+		var look: Node = load(model).instantiate()
+		for piece in named:
+			if look.find_child(piece, true, false) == null:
+				gone.append("%s: %s" % [id, piece])
+		look.free()
+	check("every piece the game hides or moves by name is its own mesh", gone.is_empty(), gone)
+	for row in [["case", ["case_chassis", "case_panel_left", "case_panel_right", "case_panel_screws"]],
+			["cooler_starter", ["cooler_starter_fan_plug", "cooler_starter_fan"]], ["cooler_high", ["cooler_high_radiator"]],
+			["tool_multimeter", ["tool_multimeter_lcd"]]]:
+		var model: Node = load("res://models/ocs/%s/%s.glb" % [row[0], row[0]]).instantiate()
+		check("%s: the pieces the game uses on their own are separate" % row[0],
+			row[1].all(func(n: String) -> bool: return model.find_child(n, true, false) is MeshInstance3D))
+		model.free()
+
+
+## Joining turned a few corners' normals round (the multimeter's holster had
+## black corners). The artist's own file has a few corners that face inward;
+## the joined model may not have more.
+func _test_joined_pieces_keep_their_shading() -> void:
+	var wrong := []
+	for path in _files("res://models/ocs", ".glb"):
+		var model: Node = load(path).instantiate()
+		var inward := _inward_corners(model)
+		model.free()
+		if inward == 0:
+			continue
+		var state := GLTFState.new()
+		state.handle_binary_image_mode = GLTFState.HANDLE_BINARY_IMAGE_MODE_DISCARD_TEXTURES
+		var file := GLTFDocument.new()
+		file.append_from_file(path, state)
+		var original := file.generate_scene(state)
+		if inward > _inward_corners(original):
+			wrong.append("%s: %d" % [path.get_file(), inward])
+		original.free()
+	check("joined pieces keep the shading the artist gave them", wrong.is_empty(), wrong)
+
+
+## How many triangles have a corner whose normal faces into the model.
+func _inward_corners(model: Node) -> int:
+	var count := 0
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var arrays := mesh.mesh.surface_get_arrays(0)
+		var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var corners: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		for i in range(0, corners.size(), 3):
+			var a := points[corners[i]]
+			var faces := (points[corners[i + 2]] - a).cross(points[corners[i + 1]] - a)
+			if faces.length() > 1e-7 and [0, 1, 2].any(func(k) -> bool: return normals[corners[i + k]].dot(faces.normalized()) < -0.1):
+				count += 1
+	return count
+
+
+## The import script can only be loaded where the editor's classes are.
+func _is_kept(piece: String) -> bool:
+	return ClassDB.class_exists("EditorScenePostImport") and load(MODEL_IMPORT).is_kept(piece)
+
+
+func _missions() -> Array:
+	var out := []
+	for module in manager.registry.modules:
+		out.append_array(module.mission_ids)
+	return out
+
+
+func _open(path: String) -> Node3D:
+	var scene: Node3D = load(path).instantiate()
+	root.add_child(scene)
+	for i in 4:
+		await process_frame
+	return scene
+
+
+func _weigh(scene: Node3D) -> Dictionary:
+	var out := {"surfaces": 0, "casters": 0, "labels": 0, "lights": 0, "shadow_lights": 0}
+	for node: VisualInstance3D in scene.find_children("*", "VisualInstance3D", true, false):
+		if not node.is_visible_in_tree():
+			continue
+		if node is Light3D:
+			out.lights += 1
+			out.shadow_lights += int(node.shadow_enabled)
+		elif node is Label3D:
+			out.labels += 1
+		elif node is MeshInstance3D and node.mesh:
+			out.surfaces += node.mesh.get_surface_count()
+			out.casters += node.mesh.get_surface_count() if node.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else 0
+		elif node is MultiMeshInstance3D:
+			out.surfaces += 1
+	if out.shadow_lights == 0:
+		out.casters = 0
+	out.draws = out.surfaces + out.casters + out.labels
+	return out
+
+
+func _test_every_scene_is_light() -> void:
+	var rows := {"open world": OPEN_WORLD}
+	for id in _missions():
+		rows[id] = manager.registry.mission(id).scene
+	for id in rows:
+		var scene := await _open(rows[id])
+		var w := _weigh(scene)
+		check("%s: at most %d things to draw (%d), %d with a shadow (%d), 1 light (%d)" % [id, DRAWS_MOST, w.draws, CASTERS_MOST, w.casters, w.lights],
+			w.draws <= DRAWS_MOST and w.casters <= CASTERS_MOST and w.lights <= 1 and w.shadow_lights <= 1, w)
+		scene.queue_free()
+		await process_frame
+
+
+## The Cloud hid the workshop but still loaded all its textures.
+func _test_the_cloud_loads_no_workshop() -> void:
+	for id in _missions().filter(func(m: String) -> bool: return m.begins_with("cloud_")):
+		var scene := await _open(manager.registry.mission(id).scene)
+		var room := scene.get_node("Room")
+		var there := ["Floor", "Ceiling", "BackWall", "RackCorner", "PartsShelf", "ToolBoard", "Desk"].filter(
+			func(n: String) -> bool: return room.has_node(n))
+		check("%s: the Cloud doesn't load the workshop" % id, there.is_empty(), there)
+		scene.queue_free()
+		await process_frame
+
+
+## Every mission uses the room, and every Cloud task the towers and links:
+## loading them again each time made each opening slower.
+func _test_shared_scenes_stay_loaded() -> void:
+	for id in ["build_computer.install_ram", "cloud_internet.follow_a_packet"]:
+		(await _open(manager.registry.mission(id).scene)).queue_free()
+		await process_frame
+		await process_frame
+	for path in ["res://scenes/room.tscn", "res://scenes/cloud/tower.tscn", "res://scenes/cloud/link.tscn"]:
+		check("%s stays loaded for the next mission" % path.get_file(), ResourceLoader.has_cached(path))
+
+
+# --- Settings and the app -------------------------------------------------------
+func _test_render_settings() -> void:
+	check("edges are smoothed (MSAA)", int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d", 0)) > 0)
+	check("new models go through the import script",
+		ProjectSettings.get_setting("importer_defaults/scene", {}).get("import_script/path", "") == MODEL_IMPORT)
+
+
+## Everything left out of the app: the filter's folders and files must cover
+## what only we use, and nothing the game names.
+func _test_the_app_ships_only_what_it_uses() -> void:
+	var presets := ConfigFile.new()
+	presets.load("res://export_presets.cfg")
+	var left_out := []
+	for part: String in String(presets.get_value("preset.0", "exclude_filter", "")).split(","):
+		left_out.append(part.strip_edges())
+	for part in ["build/*", "tests/*", "tools/*", "*_thumbnail.png"]:
+		check("the app leaves out %s" % part, left_out.has(part), left_out)
+	var text := ""
+	for folder in ["res://scenes", "res://scripts", "res://data"]:
+		for ending in [".tscn", ".gd", ".json"]:
+			for path in _files(folder, ending):
+				text += FileAccess.get_file_as_string(path)
+	text = RegEx.create_from_string("(?m)#.*$").sub(text, "", true)  # a comment doesn't use a model
+	for path in _files("res://models", ".tscn"):
+		text += FileAccess.get_file_as_string(path)
+	var missing := []
+	var unused := []
+	for path in _files("res://models/ocs", ".glb") + _files("res://models/cloud", ".glb"):
+		var id: String = path.get_file().get_basename()
+		var used := RegEx.create_from_string("\\b%s\\b" % id).search(text) != null
+		var skipped: bool = left_out.any(func(pattern: String) -> bool: return path.trim_prefix("res://").match(pattern))
+		if used and skipped:
+			missing.append(id)
+		elif not used and not skipped:
+			unused.append(id)
+	check("no model the game names is left out of the app", missing.is_empty(), missing)
+	check("and no model it doesn't name is packed into it (add it to exclude_filter in export_presets.cfg)", unused.is_empty(), unused)

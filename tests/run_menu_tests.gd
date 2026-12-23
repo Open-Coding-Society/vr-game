@@ -1723,14 +1723,14 @@ func _test_room_lighting() -> void:
 	var room := await _room()
 	var lights := room.find_children("*", "Light3D", true, false)
 	var shadowed := lights.filter(func(l) -> bool: return l.shadow_enabled)
-	check("one light casts shadows at most: the window's", shadowed.size() == 1 and shadowed[0].name == "Sun", shadowed.map(func(l): return l.name))
-	var leds := []
-	for tile in room.get_node("Ceiling").get_children():
-		for n in ["snap_light_1", "snap_light_2"]:
-			leds.append(_snap(tile, n).global_position)
-	var off_panel := room.get_node("CeilingLights").get_children().filter(func(l) -> bool:
-		return not leds.any(func(p: Vector3) -> bool: return Vector2(p.x, p.z).distance_to(Vector2(l.global_position.x, l.global_position.z)) < 0.01))
-	check("the ceiling lights are the LED panels over the desk", off_panel.is_empty() and room.get_node("CeilingLights").get_child_count() == 2, off_panel)
+	check("the window's light is the only one, and it casts the shadows", lights.size() == 1 and shadowed.size() == 1
+		and shadowed[0].name == "Sun", lights.map(func(l): return l.name))
+	# Two real lights on the ceiling took a third of every frame on the
+	# headset's kind of GPU, so the panels only look lit.
+	var panels := room.get_node("Ceiling").find_children("room_ceiling_led", "MeshInstance3D", true, false)
+	check("the ceiling's LED panels glow by themselves", panels.size() == 6 and panels.all(func(p: MeshInstance3D) -> bool:
+		var glow := p.material_override as StandardMaterial3D
+		return glow != null and glow.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED and glow.albedo_color.get_luminance() > 0.9), panels.size())
 	var sun := room.get_node("Sun") as DirectionalLight3D
 	var shines: Vector3 = -sun.global_transform.basis.z
 	check("the window's light comes in from the left, the window's side, and down", shines.x > 0.5 and shines.y < -0.3, shines)

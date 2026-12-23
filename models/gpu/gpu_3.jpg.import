@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://3liqriq8g7q7"
-path="res://.godot/imported/gpu_3.jpg-1c130410972afe5817989a65b81b3190.ctex"
+path.s3tc="res://.godot/imported/gpu_3.jpg-1c130410972afe5817989a65b81b3190.s3tc.ctex"
+path.etc2="res://.godot/imported/gpu_3.jpg-1c130410972afe5817989a65b81b3190.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "67f41d6f9d6a057516d8ad1a76289dec"
@@ -14,21 +16,21 @@ generator_parameters={
 [deps]
 
 source_file="res://models/gpu/gpu_3.jpg"
-dest_files=["res://.godot/imported/gpu_3.jpg-1c130410972afe5817989a65b81b3190.ctex"]
+dest_files=["res://.godot/imported/gpu_3.jpg-1c130410972afe5817989a65b81b3190.s3tc.ctex", "res://.godot/imported/gpu_3.jpg-1c130410972afe5817989a65b81b3190.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=2
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
-roughness/mode=0
+roughness/mode=1
 roughness/src_normal=""
 process/channel_remap/red=0
 process/channel_remap/green=1
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0
