@@ -5,8 +5,12 @@ extends Node3D
 ## "ethernet", or "power_plug" and "wall_plug" for the two ends of a power
 ## cable) and a port is a SnapZone that accepts that type.
 ##
-## This script only looks after the wire, stretching it between the two ends
-## every frame, and puts the ends where the mission scene wants them.
+## This script only looks after the wire, bending it between the two ends as
+## they move, and puts the ends where the mission scene wants them.
+##
+## The wire hangs a little and bows to one side, each cable by its own amount,
+## and a second cable between the same two devices bows further: two paths look
+## like two. wire_point() is the curve, for whatever travels along it (packets).
 ##
 ## It also tells whoever listens (a network mission) when the cable joins two
 ## ports: `plugged` once both ends are in, `unplugged` when either comes out.
@@ -46,6 +50,17 @@ signal unplugged(cable, port_a, port_b)
 ## the ports, SnapZones, its EndA and EndB start in. The mission calls
 ## plug_in_start_ports() once it has given the ports their types.
 @export var start_ports: Array[NodePath] = []
+## Every cable is in this group.
+const GROUP := &"cables"
+## How much the wire's middle bows to the side: a little for every cable, and
+## this much more for each one that joins the same two devices already (meters).
+const BOW := 0.003
+const BESIDE := 0.028
+## How much of its length it hangs, at most: it never dips below its lower end.
+const HANG := 0.1
+## The wire's mesh: how many straight pieces, and how many sides.
+const PIECES := 10
+const SIDES := 6
 ## A plug let go over nothing lies at least this far from any port (meters), so
 ## it can't be taken for plugged in.
 const CLEAR_OF_PORTS := 0.05
@@ -62,6 +77,14 @@ var _placed := false
 ## The ports the two ends are in right now (null when an end is free).
 var port_a: Area3D = null
 var port_b: Area3D = null
+
+## The wire as last drawn: its two ends and the bend between them.
+var _drawn := PackedVector3Array()
+## Half the wire's width and half its height (a Cloud link is a flat band).
+var _radius := Vector2(0.004, 0.004)
+var _number := 0
+## How many cables between the same two devices this one goes around.
+var _beside := 0
 
 @onready var wire: MeshInstance3D = $Wire
 
@@ -84,6 +107,9 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
+	_number = get_tree().get_nodes_in_group(GROUP).size()
+	add_to_group(GROUP)
+	_take_wire_look()
 	_from = get_node_or_null(fixed_end if not fixed_end.is_empty() else NodePath("EndA")) as Node3D
 	_to = get_node_or_null(fixed_end_b if not fixed_end_b.is_empty() else NodePath("EndB")) as Node3D
 	for end in [get_node_or_null("EndA"), get_node_or_null("EndB")]:
@@ -121,6 +147,7 @@ func _on_end_installed(end: Node, zone: Area3D) -> void:
 	else:
 		port_b = zone
 	if is_plugged():
+		_beside = _first_free_way()
 		plugged.emit(self, port_a, port_b)
 
 
@@ -133,8 +160,28 @@ func _on_end_removed(end: Node, zone: Area3D) -> void:
 		port_a = null
 	else:
 		port_b = null
+	_beside = 0
 	if was:
 		unplugged.emit(self, a, b)
+
+
+## The two devices a plugged cable joins.
+func _joins() -> Array:
+	return [port_a.get_parent(), port_b.get_parent()] if is_plugged() else []
+
+
+## How many ways between its two devices are taken by other cables, up to the
+## first free one.
+func _first_free_way() -> int:
+	var mine := _joins()
+	var taken := []
+	for other in get_tree().get_nodes_in_group(GROUP):
+		if other != self and other.is_plugged() and other._joins().all(func(d) -> bool: return d in mine) and mine.all(func(d) -> bool: return d in other._joins()):
+			taken.append(other._beside)
+	var way := 0
+	while way in taken:
+		way += 1
+	return way
 
 
 ## A plug that started in its port may have nowhere else to go home to, or a
@@ -214,21 +261,85 @@ func lead_out(plug: Node3D, at: Node3D) -> void:
 		_to = at
 
 
+## The point at `t` along the wire, from EndA's side (0) to EndB's (1), in
+## world space. Straight on from wire_ends() when the cable has no ends.
+func wire_point(t: float) -> Vector3:
+	var ends := wire_ends()
+	return _bend(ends[0], ends[1], _hang(ends[0], ends[1]), t) if not ends.is_empty() else global_position
+
+
+static func _bend(a: Vector3, b: Vector3, hang: Vector3, t: float) -> Vector3:
+	return a.lerp(b, t) + hang * (4.0 * t * (1.0 - t))
+
+
+## How far the middle of the wire is from the straight line between its ends.
+func _hang(a: Vector3, b: Vector3) -> Vector3:
+	var along := b - a
+	var flat := Vector3(along.x, 0.0, along.z)
+	var down := Vector3.DOWN * minf(along.length() * HANG, absf(along.y) * 0.25)
+	if flat.length() < 0.001:
+		return down
+	# To the side, the same side whichever way round the cable is. Seen end on
+	# there's no telling the sides apart, so there it goes over the top instead,
+	# and nothing jumps as the player carries the end round.
+	var heading := flat.normalized()
+	var across := clampf(heading.x / 0.35, -1.0, 1.0) * PI / 2.0
+	var bow := Vector3(-heading.z, 0.0, heading.x) * sin(across) + Vector3.UP * cos(across)
+	return down + bow * (BOW * (_number % 3) + BESIDE * _beside) * minf(1.0, flat.length() / 0.15)
+
+
+## The wire's thickness and colour come from the scene's (or Open World's)
+## 1 m of straight wire, before the curve takes its place.
+func _take_wire_look() -> void:
+	var look := wire.mesh
+	if look:
+		_radius = Vector2(look.get_aabb().size.x, look.get_aabb().size.z) * 0.5
+	if look and wire.material_override == null:
+		wire.material_override = wire.get_active_material(0)
+	wire.mesh = ArrayMesh.new()
+
+
+## Draws the wire again if one of its ends has moved.
 func _stretch() -> void:
 	var ends := wire_ends()
 	if ends.is_empty() or ends[0].distance_to(ends[1]) < 0.001:
 		wire.visible = false
 		return
 	wire.visible = true
-	# The wire's mesh is a cylinder 1 m tall along its y axis: point y from one
-	# end to the other and make it as long as the gap.
-	var along := ends[1] - ends[0]
-	var up := along.normalized()
-	var side := up.cross(Vector3.FORWARD)
-	if side.length() < 0.01:
-		side = up.cross(Vector3.RIGHT)
-	side = side.normalized()
-	wire.global_transform = Transform3D(Basis(side, along, side.cross(up)), (ends[0] + ends[1]) * 0.5)
+	var now := PackedVector3Array([ends[0], ends[1], _hang(ends[0], ends[1])])
+	if _drawn.size() == 3 and now[0].is_equal_approx(_drawn[0]) and now[1].is_equal_approx(_drawn[1]) and now[2].is_equal_approx(_drawn[2]):
+		return
+	_drawn = now
+	var middle := (now[0] + now[1]) * 0.5
+	wire.global_transform = Transform3D(Basis(), middle)
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+	var side := Vector3.ZERO
+	for i in PIECES + 1:
+		var t := float(i) / PIECES
+		var at := _bend(now[0], now[1], now[2], t)
+		var ahead := (_bend(now[0], now[1], now[2], t + 0.01) - _bend(now[0], now[1], now[2], t - 0.01)).normalized()
+		if i == 0:
+			side = ahead.cross(Vector3.UP if absf(ahead.y) < 0.9 else Vector3.RIGHT)
+		side = (side - ahead * side.dot(ahead)).normalized()
+		var top := side.cross(ahead)
+		for j in SIDES:
+			var turn := TAU * j / SIDES
+			points.append(at - middle + side * cos(turn) * _radius.x + top * sin(turn) * _radius.y)
+			normals.append((side * cos(turn) / _radius.x + top * sin(turn) / _radius.y).normalized())
+			if i < PIECES:
+				var a := i * SIDES + j
+				var b := i * SIDES + (j + 1) % SIDES
+				indices.append_array([a, b, a + SIDES, b, b + SIDES, a + SIDES])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := wire.mesh as ArrayMesh
+	mesh.clear_surfaces()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 
 
 ## Gives each end the plug its type calls for (PLUG_LOOKS). Ends with no

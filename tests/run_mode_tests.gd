@@ -57,7 +57,7 @@ func _run() -> void:
 
 
 func _tests() -> Array:
-	return [_test_cable_wire_follows_its_ends, _test_wire_leaves_a_plug_by_its_back, _test_wire_can_end_beside_its_plug, _test_cable_end_fits_its_port_only,
+	return [_test_cable_wire_follows_its_ends, _test_wire_leaves_a_plug_by_its_back, _test_wire_can_end_beside_its_plug, _test_two_cables_are_two_lines, _test_cable_end_fits_its_port_only,
 		_test_cable_requires_order, _test_cable_fixed_to_a_device,
 		_test_setup_pc_is_in_the_registry, _test_unbox_perfect_run, _test_unbox_wrong_spot,
 		_test_connect_perfect_run, _test_connect_wrong_ports, _test_long_title_fits_the_panel,
@@ -191,16 +191,84 @@ func _test_cable_wire_follows_its_ends() -> void:
 	await process_frame
 	var wire: MeshInstance3D = cable.get_node("Wire")
 	var ends: Array = cable.wire_ends()
-	check("the wire sits halfway between the two plugs", wire.global_position.is_equal_approx((ends[0] + ends[1]) * 0.5), wire.global_position)
-	check("and is as long as the gap between them", is_equal_approx(wire.global_transform.basis.y.length(), 0.4), wire.global_transform.basis.y.length())
+	check("the wire runs from one plug to the other", cable.wire_point(0.0).is_equal_approx(ends[0]) and cable.wire_point(1.0).is_equal_approx(ends[1])
+		and _wire_reaches(wire, ends), "%s %s" % [wire.global_position, wire.get_aabb()])
+	var drawn := [0]
+	wire.mesh.changed.connect(func() -> void: drawn[0] += 1)
+	for i in 3:
+		await process_frame
+	check("a cable that lies still isn't drawn again", drawn[0] == 0, drawn[0])
 	b.grab()
 	b.global_position = Vector3(0.2, 0.3, 0.4)
 	await process_frame
 	await process_frame
 	check("carrying one plug stretches the wire after it",
-		is_equal_approx(wire.global_transform.basis.y.length(), a.global_position.distance_to(b.global_position)),
-		wire.global_transform.basis.y.length())
+		drawn[0] > 0 and _wire_reaches(wire, cable.wire_ends()), wire.get_aabb())
 	b.drop()
+
+
+## True when the wire's mesh starts and ends at these two points (its corners
+## are a wire's thickness off).
+func _wire_reaches(wire: MeshInstance3D, ends: Array) -> bool:
+	var box := wire.global_transform * wire.get_aabb()
+	return ends.all(func(at) -> bool: return box.grow(0.001).has_point(at)) and box.get_longest_axis_size() < ends[0].distance_to(ends[1]) + 0.02
+
+
+## Two cables between the same two devices are two lines, whichever way they
+## run; and carrying one end round never makes the wire jump.
+func _test_two_cables_are_two_lines() -> void:
+	var bench := Node3D.new()
+	bench.name = "Bench"
+	var cables := []
+	for i in 3:
+		var cable := Cable.instantiate()
+		cable.end_a_position = Vector3(-0.2, 0.0, 0.3 + 0.1 * i)
+		cable.end_b_position = Vector3(0.2, 0.0, 0.3 + 0.1 * i)
+		bench.add_child(cable)
+		cables.append(cable)
+	await _fresh(bench)
+	for cable in cables:
+		cable.get_node("EndA").part_type = &"hdmi"
+		cable.get_node("EndB").part_type = &"hdmi"
+	var left := Node3D.new()
+	var right := Node3D.new()
+	bench.add_child(left)
+	bench.add_child(right)
+	var close := []
+	for turn in [0, 30, 60, 90, 135, 180, 270]:
+		var ports := []
+		for i in 3:
+			# All on one line, as on two switches side by side.
+			ports.append(_port(left, "A%d" % i, "hdmi", Vector3(-0.2 - 0.02 * i, 0, 0)))
+			ports.append(_port(right, "B%d" % i, "hdmi", Vector3(0.2 + 0.02 * i, 0, 0)))
+		bench.rotation_degrees.y = turn
+		await _settle()
+		for i in 3:
+			# One of them the other way round.
+			ports[i * 2 + (1 if i == 1 else 0)].judge(cables[i].get_node("EndA"))
+			ports[i * 2 + (0 if i == 1 else 1)].judge(cables[i].get_node("EndB"))
+		for i in 3:
+			for j in i:
+				var gap: float = cables[i].wire_point(0.5).distance_to(cables[j].wire_point(0.5))
+				if not cables[i].is_plugged() or gap < 0.02:
+					close.append("%d and %d at %d degrees: %.0f mm" % [i, j, turn, gap * 1000.0])
+		for port in ports:
+			port.eject_all()
+			port.free()
+	check("cables between the same two devices are at least 2 cm apart in the middle", close.is_empty(), "; ".join(close))
+	bench.rotation_degrees.y = 0
+	var b: GrabbablePart = cables[1].get_node("EndB")
+	var jumped := 0.0
+	cables[1]._beside = 1
+	b.global_position = Vector3(0.2, 0.0, 0.0)
+	var last: Vector3 = cables[1].wire_point(0.5) - b.global_position * 0.5
+	for degree in 360:
+		b.global_position = cables[1].get_node("EndA").global_position + Vector3(0.3, 0, 0).rotated(Vector3.UP, deg_to_rad(degree))
+		var now: Vector3 = cables[1].wire_point(0.5) - b.global_position * 0.5
+		if degree > 0:
+			jumped = maxf(jumped, now.distance_to(last))
+		last = now
+	check("carried round in a circle, the wire's bow never jumps", jumped < 0.004, jumped)
 
 
 func _test_wire_leaves_a_plug_by_its_back() -> void:

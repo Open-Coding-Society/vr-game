@@ -65,6 +65,7 @@ func _tests() -> Array:
 		_test_registry_optional_slots, _test_optional_slot_is_not_needed, _test_old_mission_finishes_the_old_way,
 		_test_goal_mission_ignores_full_slots, _test_cable_start_ports,
 		_test_tiles_never_share_a_place, _test_a_full_slot_says_so, _test_a_pulled_plug_lies_in_the_open,
+		_test_redundancy_shows_two_cables,
 		_test_build_network_is_in_the_registry, _test_network_scenes_load, _test_connect_two, _test_mission_panels_use_the_theme,
 		_test_connect_two_power_socket_is_a_mistake, _test_unplugging_in_a_mission, _test_switch_any_ports,
 		_test_router_starts_cabled, _test_router_wan_lan_swapped, _test_router_perfect_run,
@@ -786,6 +787,15 @@ func _test_a_pulled_plug_lies_in_the_open() -> void:
 			if grabber.part_at(camera.unproject_position((part.get_node("CollisionShape3D") as Node3D).global_position)) != part:
 				bad.append(where + " can't be picked up")
 		check("%s: every pulled plug lies loose, in the open" % full_id, bad.is_empty(), "; ".join(bad))
+
+
+func _test_redundancy_shows_two_cables() -> void:
+	var mission := await _mission("res://scenes/network/redundancy.tscn")
+	mission.cut_step_s = 0.0
+	await _plug(mission, "Spare/EndA", "Sw1/Port7")
+	await _plug(mission, "Spare/EndB", "Sw2/Port6")
+	var gap: float = mission.get_node("Spare").wire_point(0.5).distance_to(mission.get_node("Link").wire_point(0.5))
+	check("the second path is a second line, not hidden on the first", mission.get_node("Spare").is_plugged() and gap >= 0.02, gap)
 
 
 # --- Step 5: missions 1-3 -----------------------------------------------------
