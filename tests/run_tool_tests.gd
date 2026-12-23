@@ -583,7 +583,7 @@ func _headset_tests() -> Array:
 		_test_vr_parts_on_a_board_dont_block_it, _test_vr_trigger_grabs_or_leaves_not_both, _test_vr_back_button_in_every_mission,
 		_test_vr_hands_feel_it, _test_vr_physics_keeps_up_with_the_headset, _test_vr_player_is_put_at_the_desk,
 		_test_vr_real_desk_stays_on_the_desk, _test_vr_open_world_trigger_does_one_thing, _test_vr_open_world_by_the_shell,
-		_test_headset_picture_settings]
+		_test_clock_stops_while_paused, _test_vr_headset_off_stops_the_clock, _test_headset_picture_settings]
 
 
 ## Puts the stand-in headset on, then loads the scene, as a Quest would.
@@ -1030,6 +1030,49 @@ func _test_vr_open_world_by_the_shell() -> void:
 			if hands.part_near(side + (side - c).normalized() * 0.01) != part:
 				stuck.append("%s %s" % [id, side - c])
 	check("every Open World item can be taken by its top, sides or front", stuck.is_empty(), stuck)
+	await _headset_off()
+
+
+## A break isn't playing time: the clock stops while the app is paused.
+func _test_clock_stops_while_paused() -> void:
+	var now := [1000]
+	manager.now_ms = func() -> int: return now[0]
+	manager.begin("build_computer.install_ram")
+	manager.note_grab()
+	now[0] += 10000
+	root.propagate_notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	now[0] += 600000
+	root.propagate_notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	now[0] += 20000
+	manager.complete()
+	check("30 s of play around a ten minute pause counts 30 s", manager.duration_s == 30, manager.duration_s)
+	manager.leave()
+	manager.begin("build_computer.install_ram")
+	root.propagate_notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	now[0] += 5000
+	root.propagate_notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	manager.note_grab()
+	now[0] += 7000
+	manager.complete()
+	check("a pause before the first grab takes nothing off", manager.duration_s == 7, manager.duration_s)
+	manager.leave()
+
+
+func _test_vr_headset_off_stops_the_clock() -> void:
+	await _in_headset(Workbench)
+	var now := [1000]
+	manager.now_ms = func() -> int: return now[0]
+	manager.note_grab()
+	now[0] += 10000
+	rig.xr.user_presence_changed.emit(false)
+	rig.xr.session_visible.emit()
+	now[0] += 300000
+	rig.xr.session_focussed.emit()
+	now[0] += 60000
+	rig.xr.user_presence_changed.emit(true)
+	now[0] += 5000
+	manager.complete()
+	check("with the headset off, the clock waits until it's back on", manager.duration_s == 15, manager.duration_s)
 	await _headset_off()
 
 

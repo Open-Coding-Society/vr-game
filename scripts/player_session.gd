@@ -12,6 +12,9 @@ extends Node
 ##   camera motion), and on a lined-up real desk the desk decides instead.
 ## - In the headset, how often the game steps: as often as the headset draws,
 ##   so a part in the hand doesn't stutter.
+## - Breaks: the headset taken off, the Meta menu open or the app in the
+##   background stop the mission's clock, and Open World's desk is saved, as it
+##   is when the window closes. The app may never come back from any of them.
 
 ## room.gd sets this meta on the XROrigin3D when the real desk places it.
 const ON_REAL_DESK := &"on_real_desk"
@@ -24,6 +27,8 @@ var _xr: XRInterface = null
 
 
 func _ready() -> void:
+	# A break can come while the tree is paused too.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().scene_changed.connect(_place_new_player)
 	follow_headset()
 
@@ -38,6 +43,17 @@ func follow_headset() -> void:
 	_listen("session_begun", _match_refresh_rate)
 	_listen("refresh_rate_changed", func(_rate: float) -> void: _match_refresh_rate())
 	_listen("pose_recentered", place_player)
+	# Focus is lost to the Meta menu, and while the headset is off.
+	_listen("session_visible", take_break.bind("focus"))
+	_listen("session_stopping", take_break.bind("focus"))
+	_listen("session_focussed", end_break.bind("focus"))
+	# A new session starts with the headset on, and doesn't say so.
+	_listen("session_begun", end_break.bind("headset off"))
+	_listen("user_presence_changed", func(there: bool) -> void:
+		if there:
+			end_break("headset off")
+		else:
+			take_break("headset off"))
 	_match_refresh_rate()
 	# With the project's foveation level: less detail at the edges of the view.
 	get_viewport().vrs_mode = Viewport.VRS_XR
@@ -108,3 +124,26 @@ func _head_pose() -> XRPose:
 	var head := XRServer.get_tracker(&"head") as XRPositionalTracker
 	var pose := head.get_pose(&"default") if head else null
 	return pose if pose and pose.has_tracking_data else null
+
+
+# ---------------------------------------------------------------- breaks
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED:
+			take_break("app")
+		NOTIFICATION_APPLICATION_RESUMED:
+			end_break("app")
+
+
+## The player is away, for `why`. The clock waits until every reason is over.
+func take_break(why: String) -> void:
+	var manager := get_node_or_null("/root/TrainingManager")
+	if manager:
+		manager.pause_clock(why)
+
+
+func end_break(why: String) -> void:
+	var manager := get_node_or_null("/root/TrainingManager")
+	if manager:
+		manager.resume_clock(why)
