@@ -39,6 +39,7 @@ func _run() -> void:
 	for test in [
 		_test_model_textures_are_compressed, _test_flat_normal_maps_are_gone, _test_ui_pictures_stay_sharp,
 		_test_models_are_few_pieces, _test_joined_pieces_keep_their_shading, _test_every_scene_is_light, _test_the_cloud_loads_no_workshop,
+		_test_shared_scenes_stay_loaded,
 		_test_render_settings, _test_the_app_ships_only_what_it_uses,
 	]:
 		await test.call()
@@ -263,6 +264,17 @@ func _test_the_cloud_loads_no_workshop() -> void:
 		check("%s: the Cloud doesn't load the workshop" % id, there.is_empty(), there)
 		scene.queue_free()
 		await process_frame
+
+
+## Every mission uses the room, and every Cloud task the towers and links:
+## loading them again each time made each opening slower.
+func _test_shared_scenes_stay_loaded() -> void:
+	for id in ["build_computer.install_ram", "cloud_internet.follow_a_packet"]:
+		(await _open(manager.registry.mission(id).scene)).queue_free()
+		await process_frame
+		await process_frame
+	for path in ["res://scenes/room.tscn", "res://scenes/cloud/tower.tscn", "res://scenes/cloud/link.tscn"]:
+		check("%s stays loaded for the next mission" % path.get_file(), ResourceLoader.has_cached(path))
 
 
 # --- Settings and the app -------------------------------------------------------

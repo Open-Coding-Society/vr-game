@@ -96,10 +96,15 @@ var in_vr := false
 var on_real_desk := false
 ## The XROrigin3D's place in the scene, before anything moves it.
 var _origin_home := Transform3D()
+## The room's models, sky and glass, kept from the first mission on: every
+## mission uses them, and loading them again each time made opening one slower.
+static var _kept := {}
 
 
 func _ready() -> void:
 	_origin_home = xr_origin.transform
+	if ResourceLoader.exists(scene_file_path):
+		_kept[scene_file_path] = load(scene_file_path)
 	# Placed and aimed once, then never moved by the game (VR rule 6).
 	camera.position.y = EYE_HEIGHT
 	camera.look_at(focus)
@@ -208,7 +213,7 @@ func _tint_the_shell() -> void:
 
 ## The same tile many times over is one draw call, not one each. The tiles
 ## stay in the scene, hidden, for their snap points; the drawing goes in an
-## internal child, so it moves and hides with its wall and nothing counts it.
+## internal child, so it moves and hides with its wall.
 func _draw_tiles_at_once() -> void:
 	for n in TILED:
 		var group := get_node_or_null(n) as Node3D
@@ -240,12 +245,15 @@ func _draw_tiles_at_once() -> void:
 ## whatever is added to it later (packets, Open World's items).
 func _small_things_cast_no_shadows() -> void:
 	get_tree().node_added.connect(_on_node_added)
+	_trim_shadows.call_deferred()
+
+
+func _trim_shadows() -> void:
 	var scene: Node = self
 	while scene.get_parent() and scene.get_parent() != get_tree().root:
 		scene = scene.get_parent()
-	(func() -> void:
-		for node in scene.find_children("*", "GeometryInstance3D", true, false):
-			_trim_shadow(node)).call_deferred()
+	for node in scene.find_children("*", "GeometryInstance3D", true, false):
+		_trim_shadow(node)
 
 
 func _on_node_added(node: Node) -> void:
@@ -277,13 +285,15 @@ func _wall_mount_tool_board() -> void:
 
 ## The window's panes get a glass material, so the sky shows through.
 func _see_through_glass() -> void:
-	for pane in find_children("*window_glass*", "MeshInstance3D", true, false):
+	if not _kept.has("glass"):
 		var glass := StandardMaterial3D.new()
 		glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		glass.albedo_color = GLASS_COLOR
 		glass.roughness = 0.05
 		glass.metallic_specular = 0.6
-		(pane as MeshInstance3D).material_override = glass
+		_kept.glass = glass
+	for pane in find_children("*window_glass*", "MeshInstance3D", true, false):
+		(pane as MeshInstance3D).material_override = _kept.glass
 
 
 ## Applies the Comfort and Desk height settings (SaveService).

@@ -19,6 +19,11 @@ const CloudStyle := preload("res://scripts/cloud/cloud_style.gd")
 const Tower := preload("res://models/cloud/cloud_server_tower.glb")
 const DataStore := preload("res://models/cloud/cloud_data_store.glb")
 
+## Scenes every Cloud task uses, kept from the first one on: their glowing and
+## see-through materials take a fifth of a second to make ready again.
+const SHARED := ["res://scenes/cloud/tower.tscn", "res://scenes/cloud/link.tscn", "res://scenes/cloud/laptop.tscn"]
+static var _kept := []
+
 ## The platform's top is the desk's height (scripts/room.gd TABLE_TOP).
 const PLATFORM_TOP := 0.9
 ## How big the platform is (meters, x by z), and where its middle is.
@@ -38,6 +43,8 @@ const SCENERY_ANGLES := [-70.0, -42.0, -18.0, 16.0, 40.0, 66.0, 110.0, 150.0, 21
 
 
 func _ready() -> void:
+	if _kept.is_empty():
+		_kept = SHARED.map(func(path: String) -> PackedScene: return load(path))
 	var room := get_node_or_null(room_path) as Node3D
 	_build_environment(room)
 	_build_floor()
