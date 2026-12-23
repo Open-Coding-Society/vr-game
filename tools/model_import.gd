@@ -10,8 +10,9 @@ extends EditorScenePostImport
 ##   ones leave a faint green or pink tint on big light surfaces.
 ## - Normal maps that are one flat colour are taken off their materials.
 ## - Pieces that share a material and never move on their own become one mesh,
-##   so a PC tower is 2 draw calls and not 18. Pieces a script moves, hides or
-##   lights stay separate: add their name to KEEP.
+##   so a PC tower is 2 draw calls and not 18. The joined mesh has the name of
+##   its biggest piece. Pieces a script or scene moves, hides or lights stay
+##   separate: add their name to KEEP.
 ##
 ## Pictures in ui/ don't go through here: they stay lossless and sharp.
 ## A model imported before this script keeps its old settings until its
@@ -22,6 +23,8 @@ const KEEP := [
 	"*_end_a", "*_end_b",  # cable plugs, moved apart (scripts/parts/cable.gd)
 	"*_m2_heatsink_*", "Cube_027_MATb_0",  # come off when a drive goes in
 	"ocs_monitor_screen", "*_window_glass", "case_panel_left", "pc_tower_panel_left",  # their own material
+	"case_panel_right", "case_panel_screws", "*_fan_plug",  # come off or hang loose
+	"tool_multimeter_lcd",  # the reading is placed on it
 	"desk_top", "desk_base", "desk_riser", "tool_rack_brackets",  # moved or hidden
 	"*_fan", "*_fan_1", "*_fan_2", "*_fan_rotor", "*_radiator", "*_tubes", "*_tube_fittings", "*_fans", "*_fan_rotors",  # can turn or move
 	"*_led", "*_leds", "*_lightbar",  # can light up
@@ -179,6 +182,8 @@ static func _anchor(node: Node3D, scene: Node) -> Node3D:
 func _merge(scene: Node, anchor: Node3D, material: Material, pieces: Array) -> void:
 	var tool := SurfaceTool.new()
 	var merged: Array[Node] = []
+	var biggest := 0.0
+	var piece_name := ""
 	for piece: MeshInstance3D in pieces:
 		var at := Transform3D()
 		var up: Node = piece
@@ -189,6 +194,10 @@ func _merge(scene: Node, anchor: Node3D, material: Material, pieces: Array) -> v
 			continue  # mirrored: its triangles would face the wrong way
 		tool.append_from(piece.mesh, 0, at)
 		merged.append(piece)
+		var size := (at * piece.mesh.get_aabb()).size.length()
+		if size > biggest:
+			biggest = size
+			piece_name = piece.name
 	if merged.size() < 2:
 		return
 	var mesh := ImporterMesh.new()
@@ -196,12 +205,12 @@ func _merge(scene: Node, anchor: Node3D, material: Material, pieces: Array) -> v
 		Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
 	mesh.generate_lods(LOD_MERGE, LOD_SPLIT, [])
 	var one := MeshInstance3D.new()
-	one.name = String(anchor.name if anchor != scene else get_source_file().get_file().get_basename()) + "_merged"
 	one.mesh = mesh.get_mesh()
 	for piece in merged:
 		piece.get_parent().remove_child(piece)
 		piece.free()
-	anchor.add_child(one, true)
+	anchor.add_child(one)
+	one.name = piece_name
 	one.owner = scene
 
 

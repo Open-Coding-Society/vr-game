@@ -37,7 +37,7 @@ func _run() -> void:
 	manager = root.get_node("TrainingManager")
 	manager.scene_opener = func(_path: String) -> void: pass
 	for test in [
-		_test_model_textures_are_compressed, _test_flat_normal_maps_are_gone, _test_ui_pictures_stay_sharp,
+		_test_pieces_the_game_names_are_there, _test_model_textures_are_compressed, _test_flat_normal_maps_are_gone, _test_ui_pictures_stay_sharp,
 		_test_models_are_few_pieces, _test_joined_pieces_keep_their_shading, _test_every_scene_is_light, _test_the_cloud_loads_no_workshop,
 		_test_shared_scenes_stay_loaded,
 		_test_render_settings, _test_the_app_ships_only_what_it_uses,
@@ -160,6 +160,46 @@ func _test_models_are_few_pieces() -> void:
 			many.append("%s: %d" % [path.get_file(), loose.values().max()])
 		model.free()
 	check("a model's pieces that share a material and never move are one mesh", many.is_empty(), "%d: %s" % [many.size(), many])
+
+
+## A piece that's hidden, moved or looked up by name must not be joined into
+## another: hiding it would do nothing. Its name goes in the import script's KEEP.
+func _test_pieces_the_game_names_are_there() -> void:
+	var gone := []
+	for path in _files("res://scenes", ".tscn") + _files("res://models", ".tscn"):
+		if not 'hide_nodes = PackedStringArray("' in FileAccess.get_file_as_string(path):
+			continue
+		var scene: Node = load(path).instantiate()
+		for node in scene.find_children("*", "Node3D", true, false) + [scene]:
+			if not "hide_nodes" in node or node.hide_nodes.is_empty():
+				continue
+			# Only what's left to see matters: a hidden name that isn't there is
+			# fine when the mesh it was joined into is hidden too.
+			var names := Array(node.hide_nodes)
+			if not names.any(func(n: String) -> bool: return node.find_child(n, true, false) != null):
+				gone.append("%s: %s" % [path.get_file(), names])
+		scene.free()
+	var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/parts_catalog.json"))
+	var items: Dictionary = catalog.parts.merged(catalog.world_items)
+	for id in items:
+		var item: Dictionary = items[id]
+		var model := "res://models/ocs/%s/%s.glb" % [item.get("model", id), item.get("model", id)]
+		var named: Array = item.get("see_through", {}).get("nodes", []) + item.get("radiator", {}).get("pieces", []) + item.get("radiator", {}).get("hoses", [])
+		if named.is_empty() or not ResourceLoader.exists(model):
+			continue
+		var look: Node = load(model).instantiate()
+		for piece in named:
+			if look.find_child(piece, true, false) == null:
+				gone.append("%s: %s" % [id, piece])
+		look.free()
+	check("every piece the game hides or moves by name is its own mesh", gone.is_empty(), gone)
+	for row in [["case", ["case_chassis", "case_panel_left", "case_panel_right", "case_panel_screws"]],
+			["cooler_starter", ["cooler_starter_fan_plug", "cooler_starter_fan"]], ["cooler_high", ["cooler_high_radiator"]],
+			["tool_multimeter", ["tool_multimeter_lcd"]]]:
+		var model: Node = load("res://models/ocs/%s/%s.glb" % [row[0], row[0]]).instantiate()
+		check("%s: the pieces the game uses on their own are separate" % row[0],
+			row[1].all(func(n: String) -> bool: return model.find_child(n, true, false) is MeshInstance3D))
+		model.free()
 
 
 ## Joining turned a few corners' normals round (the multimeter's holster had
