@@ -232,11 +232,12 @@ func _on_removed(_zone: SnapZone, _part: GrabbablePart) -> void:
 		_show_checklist("")
 
 
-## A slot's gate turned a part away for now (a machine that isn't on the
-## network yet). Not the player's mistake: the panel just says why.
+## A slot turned a part away for now: its gate said no (a machine that isn't on
+## the network yet), or it's full. Not the player's mistake: the panel just says
+## why.
 func _on_refused(zone: SnapZone, _part: GrabbablePart) -> void:
 	if manager.state == manager.State.ACTIVE:
-		_show_checklist(zone.last_problem)
+		_show_checklist(zone.last_problem if zone.last_problem != "" else say("slot_full", {"slot": zone.display_name, "count": zone.capacity}))
 
 
 ## The slots the multimeter can test, with their registry entries.
@@ -270,8 +271,22 @@ func _on_blocked(zone: SnapZone, part: GrabbablePart) -> void:
 	if manager.state != manager.State.ACTIVE:
 		return
 	manager.note_mistake()
-	var first := zone.missing_prerequisites().map(func(z) -> String: return z.display_name)
-	_show_checklist(say("too_early", {"first": name_list(first), "hint": zone.hint}), true)
+	# What to do first is about the part's next step, which can be another slot:
+	# a side panel that's still screwed on has to come off before it goes back on.
+	var step := _next_step_for(part)
+	if step == null or zone.missing_prerequisites().has(step):
+		step = zone
+	var first := [step.display_name] if step != zone and step.is_unlocked() else \
+		step.missing_prerequisites().map(func(z) -> String: return z.display_name)
+	_show_checklist(say("too_early", {"first": name_list(first), "hint": step.hint}), true)
+
+
+## The first slot still to fill that takes this kind of part, or null.
+func _next_step_for(part: GrabbablePart) -> SnapZone:
+	for goal in goals:
+		if goal.accepts == part.part_type and not goal.is_filled():
+			return goal
+	return null
 
 
 func _on_module_completed(_module_id: String, score: int, duration_s: int) -> void:
