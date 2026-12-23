@@ -54,6 +54,7 @@ var let_go_at := Vector3.ZERO
 ## Where it was when it was picked up, and the slot it was pulled out of.
 var picked_from: Transform3D
 var _pulled_from: Area3D = null
+var _pulled_place := -1
 ## Whether its name showed before it went into a slot.
 var _name_shown := false
 
@@ -115,6 +116,7 @@ func grab() -> bool:
 		return false
 	picked_from = global_transform
 	_pulled_from = installed_zone if is_installed else null
+	_pulled_place = installed_zone.installed_parts.find(self) if is_installed else -1
 	if is_installed:
 		# Pulled out of a removable slot: the slot is empty again.
 		installed_zone.remove(self)
@@ -183,7 +185,7 @@ func cancel_grab() -> void:
 		zones_under.assign([_pulled_from] if _pulled_from else [])
 		return
 	if _pulled_from and _pulled_from.can_take(self):
-		_pulled_from.judge(self)
+		_pulled_from.put_back(self, _pulled_place)
 	if not is_installed:
 		return_home()
 

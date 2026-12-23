@@ -297,7 +297,7 @@ func judge(part: GrabbablePart) -> void:
 			installed_part = installed_parts.back() if not installed_parts.is_empty() else null
 			old.uninstall()
 			swapped.emit(self, old)
-		var at := snap_transform() * Transform3D(Basis(), Vector3(stack_spacing * installed_parts.size(), 0, 0))
+		var at := _place_in_stack(installed_parts.size())
 		installed_parts.append(part)
 		installed_part = part
 		if pass_through:
@@ -341,9 +341,33 @@ func remove(part: GrabbablePart) -> void:
 	installed_parts.erase(part)
 	installed_part = installed_parts.back() if not installed_parts.is_empty() else null
 	part.pull_out()
+	_close_up()
 	if has_node("Replaced"):
 		get_node("Replaced").visible = true
 	removed.emit(self, part)
+
+
+## Puts a part that was only lifted (a click) back at its own place in the stack.
+func put_back(part: GrabbablePart, place: int) -> void:
+	judge(part)
+	if installed_parts.has(part) and place >= 0 and place < installed_parts.size():
+		installed_parts.erase(part)
+		installed_parts.insert(place, part)
+		installed_part = installed_parts.back()
+		_close_up()
+
+
+## Where part number `n` of a stack goes.
+func _place_in_stack(n: int) -> Transform3D:
+	return snap_transform() * Transform3D(Basis(), Vector3(stack_spacing * n, 0, 0))
+
+
+## A stack stays a stack: with one taken out, the rest move up, so the next part
+## doesn't land in the last one and a pile of blocks doesn't float.
+func _close_up() -> void:
+	if capacity > 1 and not pass_through and required_tool == &"":
+		for n in installed_parts.size():
+			installed_parts[n].global_transform = _place_in_stack(n)
 
 
 ## Sends every installed part back home and leaves the zone empty, e.g. when

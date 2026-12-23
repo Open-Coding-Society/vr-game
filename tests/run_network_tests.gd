@@ -64,6 +64,7 @@ func _tests() -> Array:
 		_test_goal_survives_any_single_cut, _test_goal_jobs_done, _test_registry_checks_goals,
 		_test_registry_optional_slots, _test_optional_slot_is_not_needed, _test_old_mission_finishes_the_old_way,
 		_test_goal_mission_ignores_full_slots, _test_cable_start_ports,
+		_test_tiles_never_share_a_place,
 		_test_build_network_is_in_the_registry, _test_network_scenes_load, _test_connect_two, _test_mission_panels_use_the_theme,
 		_test_connect_two_power_socket_is_a_mistake, _test_unplugging_in_a_mission, _test_switch_any_ports,
 		_test_router_starts_cabled, _test_router_wan_lan_swapped, _test_router_perfect_run,
@@ -717,6 +718,27 @@ func _test_cable_start_ports() -> void:
 	a.global_position = Vector3(-0.3, 0.0, 0.2)
 	a.drop()
 	check("start ports: pulled out and let go, a plug goes to where it started on the table", not a.is_installed and a.global_position.is_equal_approx(Vector3(-0.2, 0, 0)), a.global_position)
+
+
+## Moving tiles about never puts one inside another, and a row has no gap.
+func _test_tiles_never_share_a_place() -> void:
+	var mission := await _mission(DISTRIBUTE)
+	var row: SnapZone = mission.get_node("MiniA/Job")
+	var spots := func() -> Array: return row.installed_parts.map(func(p) -> float: return snappedf((row.snap_transform().affine_inverse() * p.global_position).x / row.stack_spacing, 0.01))
+	for n in [1, 2, 3]:
+		await _plug(mission, "Tiles/Tile%d" % n, "MiniA/Job")
+	await _drag(mission, "Tiles/Tile1", Vector3(-0.05, 0.9, 0.24))
+	check("a tile taken off the front: the others move up", spots.call() == [0.0, 1.0], spots.call())
+	await _plug(mission, "Tiles/Tile1", "MiniA/Job")
+	check("put back, it has a place of its own", spots.call() == [0.0, 1.0, 2.0], spots.call())
+	await _plug(mission, "Tiles/Tile2", "MiniB/Job")
+	await _plug(mission, "Tiles/Tile4", "MiniA/Job")
+	check("so does the next one after a tile has moved to another machine", spots.call() == [0.0, 1.0, 2.0], spots.call())
+	var order: Array = row.installed_parts.duplicate()
+	var front: GrabbablePart = order[0]
+	front.grab()
+	front.cancel_grab()
+	check("a click on a tile leaves the row as it was", row.installed_parts == order and spots.call() == [0.0, 1.0, 2.0], spots.call())
 
 
 # --- Step 5: missions 1-3 -----------------------------------------------------
