@@ -165,6 +165,10 @@ const INFO_ACT_SIZE := SIZE_SMALL
 const INFO_NOTE_SIZE := SIZE_SMALL
 const INFO_NOTE_MIN := 24
 const INFO_STAT_SIZE := SIZE_HEADING
+## The success screen's numbers when its words need the room, and the size
+## the words shrink to before that happens.
+const INFO_STAT_SIZE_SMALL := SIZE_BODY
+const INFO_BODY_EASY := SIZE_BODY
 const INFO_MARK := 30
 ## How long a miss takes to fade out once its time is up (seconds).
 const INFO_FADE := 0.4

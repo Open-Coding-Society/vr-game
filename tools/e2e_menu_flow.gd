@@ -234,7 +234,7 @@ func _run() -> void:
 	saves.reset_free_play()
 	saves.reset_story()
 	var manager := root.get_node("TrainingManager")
-	manager.advance_delay_s = 0.5
+	manager.advance_delay_s = 0.2
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	await _wait(10)
 	var menu := current_scene

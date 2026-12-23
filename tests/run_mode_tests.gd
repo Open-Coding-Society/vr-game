@@ -79,7 +79,8 @@ func _tests() -> Array:
 		_test_mistyped_variant_is_a_mission_problem, _test_monitor_text_is_in_the_registry,
 		_test_build_near_misses_on_the_board, _test_build_parts_land_on_the_board_model,
 		_test_panel_draws_real_steps, _test_panel_title_row, _test_panel_hint_box, _test_panel_miss_fades,
-		_test_panel_success_screen, _test_panel_long_checklists_fit,
+		_test_panel_success_screen, _test_success_panel_fits_every_mission, _test_success_panel_can_be_left_at_once,
+		_test_panel_long_checklists_fit,
 		_test_parts_have_prices_and_numbers, _test_build_stats_come_from_the_parts, _test_challenges_judge_builds,
 		_test_registry_reads_challenges, _test_monitor_shows_the_stats, _test_challenge_mission_plays,
 		_test_monitor_and_keyboard_are_the_ocs_models]
@@ -1555,6 +1556,117 @@ func _test_panel_success_screen() -> void:
 		or body[body.size() - 1].contains("aved"), body)
 	check("the numbers come before the words", panel.stats_before_body())
 	check("no steps or count on the success screen", panel.step_states().is_empty() and panel.progress_text() == "")
+
+
+## The longest lines the score reporter can put under a result: the outcomes in
+## scripts/net/score_reporter.gd and the reasons in training_api.gd, with a
+## user ID as long as GitHub allows.
+const SAVE_LINES := ["Score saved to nighthawkcodersocs2027studentaccountname's progress.",
+	"Score saved on this device. Sign in to keep it in your OCS account too.",
+	"Score not saved. Can't reach the server at https://vr-backend.opencodingsociety.com"]
+
+
+## Every mission's success screen, with its real words (what it taught, its
+## bonus or how to get it, the job's times, the build), where next and the
+## saving line, is all on the panel, in Free Play and in Story Mode.
+func _test_success_panel_fits_every_mission() -> void:
+	manager.scene_opener = func(_path: String) -> void: pass
+	var cut := []
+	var small := []
+	var short := []
+	var seen := 0
+	var size := func(panel) -> int: return panel._body_label.get_theme_font_size("font_size")
+	for id in manager.registry.missions:
+		var shown := []
+		for mode in [["Free Play", "free_play", ""], ["Story Mode", "story", "irl"]]:
+			manager.return_scene = Mission.MENU_SCENE
+			manager.return_label = mode[0]
+			manager.play_mode = mode[1]
+			manager.story_chapter = mode[2]
+			var mission := await _fresh(load(manager.registry.mission(id).scene).instantiate())
+			var panel = mission.panel
+			var screen: Node = mission._monitor_screen()
+			if screen:
+				screen.line_seconds = 0.0
+			manager.note_grab()
+			for i in 12:
+				manager.note_mistake()
+			for bonus in ([false, true] if _give_result(mission) else [false]):
+				manager.bonus = 20 if bonus else 0
+				_give_result(mission, bonus)
+				mission._save_message = ""
+				await mission._on_module_completed(id, 100, 725)
+				for line in [""] + SAVE_LINES:
+					mission._save_message = line
+					mission._show_result()
+					await _settle(2)
+					seen += 1
+					var what := "%s in %s, %s" % [id, mode[0], [bonus, panel.content_height(), panel.content_room(), size.call(panel)]]
+					if panel.overflows():
+						cut.append(what)
+					if size.call(panel) < panel.BODY_SIZE_MIN:
+						small.append(what)
+				shown = Array(panel.body_lines())
+				var back: Array = shown.filter(func(l) -> bool: return l.begins_with("Back to " + mode[0]))
+				if back.is_empty() or not (mission.config.practice or shown.has(SAVE_LINES[-1])) or not shown.has(str(mission.config.success[-1])):
+					cut.append("%s: a line is missing %s" % [id, shown])
+					continue
+				# 3 words a second, after 4 to notice it: a slow reader finishes.
+				var words := " ".join(shown.filter(func(l) -> bool: return not l in back and not l in SAVE_LINES)).split(" ", false).size()
+				var stays := int(back[0].get_slice(" in ", 1))
+				if stays < maxi(6, floori(4.0 + words / 3.0)):
+					short.append("%s: %d s for %d words" % [id, stays, words])
+	check("all 30 missions' success screens fit their panels, in both modes, with every bonus and saving line", cut.is_empty() and seen >= 240,
+		[seen, cut])
+	check("and no words are smaller than the smallest readable size", small.is_empty(), small)
+	check("and each stays up long enough to read, 6 seconds or more", short.is_empty(), short)
+	manager.return_scene = ""
+	manager.return_label = ""
+	manager.play_mode = ""
+	manager.story_chapter = ""
+
+
+## Fills in what a finished run would have for the missions that add lines of
+## their own: a build (the longest names) or tiles handed out. Returns true
+## for those.
+func _give_result(mission: Node, passed := false) -> bool:
+	if mission.has_method("build_specs"):
+		mission._booted = _tier_build("high")
+		if mission.config.has("challenge"):
+			mission.challenge_result = BuildStats.judge(mission._booted, mission.config.challenge)
+			mission.challenge_result.passed = passed
+		return true
+	if "job_zones" in mission and not mission.job_zones.is_empty():
+		for id in mission.job_zones:
+			mission.job_counts[id] = 3
+		if not passed and mission.job_zones.size() > 0:
+			# One machine with more tiles than the rest: the longer line.
+			var first = mission.job_zones.values()[0]
+			first.installed_parts.assign([mission.parts[0], mission.parts[1], mission.parts[2]])
+		else:
+			for zone in mission.job_zones.values():
+				zone.installed_parts.clear()
+		return true
+	return false
+
+
+## A player who has finished reading doesn't have to wait: "Back to menu" goes
+## on at once, and the panel says so.
+func _test_success_panel_can_be_left_at_once() -> void:
+	var opened := []
+	manager.scene_opener = func(path: String) -> void: opened.append(path)
+	manager.return_scene = Mission.MENU_SCENE
+	manager.return_label = "Free Play"
+	var mission := await _fresh(Unbox.instantiate())
+	manager.note_grab()
+	manager.complete()
+	await _settle()
+	check("the success screen says Back to menu goes on now", "press Back to menu" in mission.panel.text(), mission.panel.text())
+	check("and waits until it's pressed", opened.is_empty(), opened)
+	mission.get_node("Room/BackButton").press()
+	check("pressing Back to menu on the success screen goes back at once", opened == [Mission.MENU_SCENE], opened)
+	manager.return_scene = ""
+	manager.return_label = ""
 
 
 func _test_panel_long_checklists_fit() -> void:

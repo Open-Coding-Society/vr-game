@@ -19,9 +19,11 @@ extends Node3D
 ##   on is highlighted, and the rest are dimmed. The hint is in a quiet box under
 ##   the current step, and a miss shows for a moment with its icon, then fades.
 ## - show_result(): the success screen. The score, time and mistakes are
-##   numbers, then what the mission taught, any bonus, where next, and saving.
-## A long checklist is drawn smaller to fit. If it still doesn't fit, its done
-## steps fold into one row, and then the last steps become one "N more" row.
+##   numbers, then what the mission taught and any bonus, then a small quiet
+##   footer: where the game goes next, and saving.
+## Long text is drawn smaller to fit, and a full success screen draws its
+## numbers on one line each. If a checklist still doesn't fit, its done steps
+## fold into one row, and then the last steps become one "N more" row.
 ##
 ## The plain text (title, lines, text()) is the same as before, e.g.
 ## "[x] CPU socket", so logs and tests read a panel the same way.
@@ -59,7 +61,8 @@ const MORE_FORMAT := "%d more"
 @export var miss_seconds := 4.0
 
 ## The title's text size, and the smallest a long title is shrunk to so that
-## it still fits on one line (pixels in the text texture).
+## it still fits on one line (pixels in the text texture). "Connect the
+## monitor, keyboard and mouse" needs 36 beside its picture and count.
 const TITLE_SIZE := 64
 const TITLE_SIZE_MIN := 40
 ## The smallest a long checklist's steps are drawn, still readable at arm's
@@ -103,6 +106,7 @@ var _progress_bar: ProgressBar
 var _stats_row: HBoxContainer
 var _steps_box: VBoxContainer
 var _body_label: Label
+var _footer_label: Label
 var _hint_box: PanelContainer
 var _hint_label: Label
 var _miss_row: PanelContainer
@@ -116,8 +120,12 @@ var _mode := Mode.TEXT
 var _steps: Array = []
 ## The lines under the steps or the numbers (a note, what was taught...).
 var _body: PackedStringArray = []
+## The success screen's last lines, drawn small and quiet under the rest.
+var _footer: PackedStringArray = []
 ## The success screen's numbers: [[name, value], ...].
 var _stats: Array = []
+## True when the numbers and the gaps are drawn small, to leave room for words.
+var _compact := false
 ## True when the last line given to show_steps() is a miss.
 var _note_is_miss := false
 
@@ -197,6 +205,11 @@ func _ready() -> void:
 	_body_label.add_theme_font_size_override("font_size", body_size)
 	_body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_column.add_child(_body_label)
+
+	_footer_label = _label(MenuTheme.INFO_NOTE_MIN, MenuTheme.MUTED)
+	_footer_label.name = "Footer"
+	_footer_label.visible = false
+	_column.add_child(_footer_label)
 
 	_miss_row = PanelContainer.new()
 	_miss_row.name = "Miss"
@@ -304,11 +317,13 @@ func show_steps(new_title: String, steps: PackedStringArray, note := "", note_is
 
 ## Shows the success screen: `new_lines` start with the numbers in words
 ## (the score line), which `new_stats` ([[name, value], ...]) draws as
-## numbers; the other lines follow in order.
-func show_result(new_title: String, new_lines: PackedStringArray, new_stats: Array) -> void:
+## numbers; the other lines follow in order, and `new_footer` (where next,
+## saving) comes last in small quiet text.
+func show_result(new_title: String, new_lines: PackedStringArray, new_stats: Array, new_footer := PackedStringArray()) -> void:
 	_mode = Mode.RESULT
 	title = new_title
-	lines = new_lines
+	lines = new_lines + new_footer
+	_footer = new_footer
 	_stats = new_stats
 	hint = ""
 	_end_miss()
@@ -368,9 +383,14 @@ func stat_texts() -> Array:
 	return _stats.duplicate(true) if _mode == Mode.RESULT else []
 
 
-## The lines drawn under the steps or the numbers.
+## The lines drawn under the steps or the numbers, the footer's last.
 func body_lines() -> PackedStringArray:
-	return _body
+	return _body + _footer if _mode == Mode.RESULT else _body
+
+
+## The success screen's small last lines (where next, saving).
+func footer_lines() -> PackedStringArray:
+	return _footer if _mode == Mode.RESULT else PackedStringArray()
 
 
 ## True when the numbers are drawn above the lines (the success screen's order).
@@ -410,9 +430,10 @@ func _refresh() -> void:
 	_progress_bar.value = float(done) / maxf(1.0, _steps.size())
 	# The count's room changes the title's room, so size the title again.
 	_title_label.add_theme_font_size_override("font_size", title_size())
-	_fill_stats()
 	_body_label.text = "\n".join(_body)
 	_body_label.visible = not _body.is_empty() or _mode == Mode.TEXT
+	_footer_label.text = "\n".join(footer_lines())
+	_footer_label.visible = _footer_label.text != ""
 	_miss_label.text = miss
 	_fit()
 
@@ -425,7 +446,7 @@ func _read_lines() -> void:
 		Mode.TEXT:
 			_body = lines
 		Mode.RESULT:
-			_body = lines.slice(1) if not _stats.is_empty() else lines
+			_body = lines.slice(0 if _stats.is_empty() else 1, lines.size() - _footer.size())
 		Mode.STEPS:
 			var current_found := false
 			for line in lines:
@@ -476,29 +497,39 @@ func _fill_stats() -> void:
 	for stat in _stats:
 		var tile := PanelContainer.new()
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tile.add_theme_stylebox_override("panel", MenuTheme.box(MenuTheme.DONE_SOFT, MenuTheme.CLEAR, MenuTheme.RADIUS_SM, MenuTheme.SPACE_MD))
-		var stack := VBoxContainer.new()
-		stack.add_theme_constant_override("separation", 0)
+		tile.add_theme_stylebox_override("panel", MenuTheme.box(MenuTheme.DONE_SOFT, MenuTheme.CLEAR, MenuTheme.RADIUS_SM,
+			MenuTheme.SPACE_XS if _compact else MenuTheme.SPACE_MD))
+		# The name goes under its number, or beside it when room is short.
+		var stack := BoxContainer.new()
+		stack.vertical = not _compact
+		stack.alignment = BoxContainer.ALIGNMENT_CENTER
+		stack.add_theme_constant_override("separation", MenuTheme.SPACE_SM if _compact else 0)
 		tile.add_child(stack)
-		var value := _label(MenuTheme.INFO_STAT_SIZE, MenuTheme.TEXT)
+		var value := _label(MenuTheme.INFO_STAT_SIZE_SMALL if _compact else MenuTheme.INFO_STAT_SIZE, MenuTheme.TEXT)
 		value.text = str(stat[1])
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		stack.add_child(value)
 		var name_label := _label(MenuTheme.INFO_ACT_SIZE, MenuTheme.MUTED)
 		name_label.text = str(stat[0])
 		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		for l in [value, name_label]:
+			l.autowrap_mode = TextServer.AUTOWRAP_OFF
 		stack.add_child(name_label)
 		_stats_row.add_child(tile)
 
 
-## Draws the steps at the biggest size that fits, from body_size down to
-## BODY_SIZE_MIN. If even that is too tall, the done steps fold into one row,
-## and then steps at the end go into "N more" (the current step always stays).
+## Draws the text at the biggest size that fits, from body_size down to
+## BODY_SIZE_MIN. If even that is too tall for a checklist, its done steps
+## fold into one row, and then steps at the end go into "N more" (the current
+## step always stays).
 func _fit() -> void:
 	folded = 0
 	cut = 0
 	step_size = body_size
-	if not _steps.is_empty():
+	_compact = false
+	if _mode != Mode.STEPS:
+		_fit_words()
+	elif not _steps.is_empty():
 		while _estimate() > content_room() and step_size > BODY_SIZE_MIN:
 			step_size = maxi(BODY_SIZE_MIN, step_size - 2)
 		var done := _steps.filter(func(s: Dictionary) -> bool: return s.state == STEP_DONE).size()
@@ -509,7 +540,51 @@ func _fit() -> void:
 		# Keep at least the folded row, the current step and the "more" row.
 		while _estimate() > content_room() and shown - cut > maxi(2, current + 2):
 			cut += 1 if cut > 0 else 2
+	_column.add_theme_constant_override("separation", _gap())
+	_fill_stats()
 	_draw_steps()
+
+
+## Plain text and the success screen: the words get smaller until they fit.
+## Before they're smaller than INFO_BODY_EASY, the numbers above them do.
+func _fit_words() -> void:
+	while _words_height() > content_room() and step_size > BODY_SIZE_MIN:
+		if step_size <= MenuTheme.INFO_BODY_EASY and not _compact and not _stats.is_empty():
+			_compact = true
+			step_size = body_size
+		else:
+			step_size = maxi(BODY_SIZE_MIN, step_size - 1)
+
+
+## How tall the title row, the numbers, the words and the footer are at the
+## current sizes (pixels).
+func _words_height() -> float:
+	var names := (_font_height(title_size()) if title != "" else 0) + (_font_height(MenuTheme.INFO_ACT_SIZE) if act != "" else 0)
+	var total := float(maxi(names, MenuTheme.INFO_ICON if icon != "" else 0))
+	if _mode == Mode.RESULT and not _stats.is_empty():
+		total += _gap()
+		if _compact:
+			total += _font_height(MenuTheme.INFO_STAT_SIZE_SMALL) + 2 * MenuTheme.SPACE_XS
+		else:
+			total += _font_height(MenuTheme.INFO_STAT_SIZE) + _font_height(MenuTheme.INFO_ACT_SIZE) + 2 * MenuTheme.SPACE_MD
+	if not _body.is_empty():
+		total += _gap() + _wrapped_height("\n".join(_body), step_size)
+	if not footer_lines().is_empty():
+		total += _gap() + _wrapped_height("\n".join(footer_lines()), MenuTheme.INFO_NOTE_MIN)
+	return total
+
+
+## How tall a label of `words` is, wrapped to the panel's width.
+func _wrapped_height(words: String, text_size: int) -> float:
+	var font := _body_label.get_theme_font("font")
+	var tall := font.get_multiline_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, content_width(), text_size).y
+	var rows := roundi(tall / font.get_height(text_size))
+	return rows * (_font_height(text_size) + _body_label.get_theme_constant("line_spacing"))
+
+
+## The space between the panel's rows.
+func _gap() -> int:
+	return MenuTheme.SPACE_SM if _compact else MenuTheme.INFO_GAP
 
 
 func _draw_steps() -> void:
@@ -519,7 +594,7 @@ func _draw_steps() -> void:
 		_steps_box.remove_child(child)
 		child.queue_free()
 	_steps_box.visible = _mode == Mode.STEPS and not _steps.is_empty()
-	_body_label.add_theme_font_size_override("font_size", step_size if _mode == Mode.STEPS else body_size)
+	_body_label.add_theme_font_size_override("font_size", step_size)
 	if not _steps_box.visible:
 		return
 	for step in _drawn_steps():
