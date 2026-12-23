@@ -1761,6 +1761,8 @@ func _test_registry_reads_challenges() -> void:
 	check("a challenge starts from Build your own PC's data", gaming.get("catalog_parts") == true
 		and gaming.get("slots", {}).size() == registry.mission("build_computer.build_your_own").slots.size()
 		and gaming.get("challenge", {}).get("budget") == 800, gaming.keys())
+	check("the editing hint names the graphics card too: with the GTX 1070 the best CPU is one second over",
+		"The graphics card helps too." in registry.mission("build_challenges.editing_1500").intro[2])
 	check("with its own title, scene and scoring", gaming.title == "Challenge: 60 fps for $800"
 		and gaming.scene == "res://scenes/build_pc/challenge_gaming_800.tscn" and gaming.scoring.full == 80)
 	check("the challenges are in Free Play's Computer list", ["build_challenges.gaming_800", "build_challenges.editing_1500",
