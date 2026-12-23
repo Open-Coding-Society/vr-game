@@ -1263,6 +1263,7 @@ func _test_build_monitor_says_why() -> void:
 		screen.is_on and screen.text() == "\nThe RTX 5090 needs a 12V-2x6 cable, and this power supply doesn't have one."
 			and "The RTX 5090 needs a 12V-2x6 cable" in mission.panel.text(), screen.text())
 	await _fit(mission, "psu", "high")
+	check("once a part is swapped the old message is gone: the screen is off", not screen.is_on and not screen.visible, screen.text())
 	await _press_power(mission)
 	check("once it starts, the desktop replaces the message", manager.state == manager.State.SUCCESS and screen.title == "Desktop ready", screen.text())
 

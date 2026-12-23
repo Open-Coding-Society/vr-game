@@ -81,13 +81,16 @@ func _ready() -> void:
 		part.dropped.connect(_aim_storage)
 	var screen := _monitor_screen()
 	if screen:
+		_message_size = screen.body_size
 		screen.boot_finished.connect(show_stats)
 	if config.has("challenge"):
 		_price_tags()
 
 
-## The stats' text size on the monitor, so all five lines fit its screen.
+## The stats' text size on the monitor, so all five lines fit its screen, and
+## the size of any other message on it.
 const STATS_SIZE := 30
+var _message_size := 40
 
 
 ## Once the PC is on: the monitor shows what this build can do.
@@ -96,6 +99,16 @@ func show_stats() -> void:
 	if screen and not _booted.is_empty():
 		screen.body_size = STATS_SIZE
 		screen.show_desktop("Desktop ready", BuildStats.monitor_lines(_booted))
+
+
+## A part was changed: the monitor goes off again, so it never shows what was
+## wrong with, or what was measured on, a build that isn't in the case now.
+func _screen_off() -> void:
+	var screen := _monitor_screen()
+	if screen and screen.is_on:
+		screen.is_on = false
+		screen.visible = false
+		screen.body_size = _message_size
 
 
 ## A challenge needs prices: each shelf part's tag says its price too.
@@ -229,6 +242,8 @@ func _on_snapped(zone: SnapZone, part: GrabbablePart) -> void:
 				manager.add_bonus(int(config.challenge.get("bonus", 0)))
 		elif Compatibility.is_balanced(_booted):
 			manager.add_bonus(config.scoring.balanced_bonus)
+	elif manager.state == manager.State.ACTIVE:
+		_screen_off()
 	super._on_snapped(zone, part)
 
 
