@@ -235,6 +235,7 @@
               "requires": [
                 "CpuStage"
               ],
+              "screen": "res://scenes/build_computer/photo.png",
               "hint": "The screen shows what the CPU has finished, so the photo has to be processed first.",
               "role": "The pixels are sent to the screen, an output device."
             }

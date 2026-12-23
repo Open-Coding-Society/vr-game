@@ -560,3 +560,5 @@ func _test_cooler_order() -> void:
 	check("the fan plug waits until the cooler is screwed back down", manager.mistakes == 3 and not mission.get_node("FanPlug").is_installed,
 		manager.mistakes)
 
+
+

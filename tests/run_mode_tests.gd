@@ -82,7 +82,8 @@ func _tests() -> Array:
 		_test_panel_success_screen, _test_panel_long_checklists_fit,
 		_test_parts_have_prices_and_numbers, _test_build_stats_come_from_the_parts, _test_challenges_judge_builds,
 		_test_registry_reads_challenges, _test_monitor_shows_the_stats, _test_challenge_mission_plays,
-		_test_monitor_and_keyboard_are_the_ocs_models]
+		_test_monitor_and_keyboard_are_the_ocs_models,
+		_test_photo_opens_on_the_screen, _test_nothing_covers_the_instructions]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1730,3 +1731,62 @@ func _test_monitor_and_keyboard_are_the_ocs_models() -> void:
 	check("and it's drawn at the model screen's size, so its text fits", is_equal_approx(screen.size.x, maxf(glass.x, maxf(glass.y, glass.z))),
 		[screen.size, glass])
 
+
+# --- Acts 2 and 3: the screens, the sockets and the words --------------------
+
+func _act_2_3(mission_name: String) -> Node3D:
+	return await _fresh(load("res://scenes/build_computer/%s.tscn" % mission_name).instantiate())
+
+
+## Lets go with the cursor on `seen`, a point in the picture, as a player aims.
+func _drag_to_sight(mission: Node3D, part_path: String, seen: Vector3) -> void:
+	var part: GrabbablePart = mission.get_node(part_path)
+	var grabber = mission.get_node("Room/MouseGrabber")
+	var camera: Camera3D = mission.get_node("Room/Camera3D")
+	if grabber.try_grab_at(camera.unproject_position((part.get_node("CollisionShape3D") as Node3D).global_position)) != part:
+		check("pressing on %s through the camera picks it up" % part_path, false)
+		return
+	grabber.carry_to(camera.unproject_position(seen))
+	await _settle()
+	grabber.release()
+	await _settle()
+
+
+## Execute a task: the photo was on the screen before it was opened, and the
+## screen itself turned it away.
+func _test_photo_opens_on_the_screen() -> void:
+	var mission := await _act_2_3("execute_task")
+	var screen = mission.get_node("Monitor/MonitorScreen")
+	check("the screen is dark until the photo is opened", not screen.is_on and not screen.visible)
+	await _drag_all(mission, [["PhotoFile", "MemoryStage"], ["PhotoFile", "CpuStage"]])
+	check("and while the CPU works on it", not screen.is_on)
+	var photo: GrabbablePart = mission.get_node("PhotoFile")
+	var glass: MeshInstance3D = screen.model_screen
+	await _drag_to_sight(mission, "PhotoFile", glass.global_transform * glass.get_aabb().get_center())
+	check("let go on the monitor, the photo is on the screen", manager.state == manager.State.SUCCESS and manager.mistakes == 0
+		and screen.is_on and screen.picture != null, "%s %s" % [manager.state, mission.panel.text()])
+	check("and not in front of it any more", not photo.is_visible_in_tree())
+
+
+## Whatever stands on the desk, the laptop player can read the whole panel:
+## the camera can't move to look round it.
+func _test_nothing_covers_the_instructions() -> void:
+	for mission_name in ["identify_components", "assemble_system", "execute_task", "add_capacity", "diagnose_failure", "swap_ssd", "cooler_paste"]:
+		var mission := await _act_2_3(mission_name)
+		var camera: Camera3D = mission.get_node("Room/Camera3D")
+		var board: Node3D = mission.panel
+		var half: Vector2 = board.size / 2.0
+		var corners := PackedVector2Array()
+		for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			corners.append(camera.unproject_position(board.global_transform * Vector3(corner.x * half.x, corner.y * half.y, 0)))
+		var eye := camera.global_position
+		var in_front := {}
+		for mesh in mission.find_children("*", "MeshInstance3D", true, false):
+			if mesh.mesh == null or not mesh.is_visible_in_tree() or board.is_ancestor_of(mesh) or mission.get_node("Room").is_ancestor_of(mesh):
+				continue
+			for point in mesh.mesh.get_faces():
+				var at: Vector3 = mesh.global_transform * point
+				if eye.distance_to(at) < eye.distance_to(board.global_position) and Geometry2D.is_point_in_polygon(camera.unproject_position(at), corners):
+					in_front[mission.get_path_to(mesh)] = true
+					break
+		check("%s: nothing stands in front of the instructions" % mission_name, in_front.is_empty(), in_front.keys())
