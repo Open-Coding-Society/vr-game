@@ -1,7 +1,7 @@
 extends Node
 ## The headset's grab/drop layer: hold the grip (or trigger) with a controller
 ## on or near a part to pick it up, move your hand to carry it, let go to drop
-## it.
+## it. Squeeze with the other hand on the part and it changes hands.
 ##
 ## VR rule 5: this is the VR twin of mouse_grabber.gd. It has the same signals
 ## and the same `held` field, and only calls grab() and drop() on parts, so
@@ -13,7 +13,8 @@ extends Node
 
 const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 
-## Emitted when a part is picked up or let go, for hints and sounds.
+## Emitted when a part is picked up or let go, for hints and sounds. Passing a
+## part from hand to hand is neither.
 signal part_grabbed(part)
 signal part_dropped(part)
 
@@ -58,6 +59,8 @@ func _on_pressed(action: String, hand: XRController3D) -> void:
 		return
 	if held == null:
 		try_grab_with(hand, action)
+	elif hand != _holding_hand and _in_reach(held, hand.global_position):
+		_carry_with(hand, action)
 
 
 func _on_released(action: String, hand: XRController3D) -> void:

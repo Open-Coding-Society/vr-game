@@ -578,7 +578,7 @@ var rig: HeadsetRig
 
 
 func _headset_tests() -> Array:
-	return [_test_vr_only_the_button_that_grabbed_lets_go, _test_vr_big_parts_by_their_edges, _test_vr_every_part_can_be_taken, _test_vr_not_through_a_closed_panel,
+	return [_test_vr_only_the_button_that_grabbed_lets_go, _test_vr_hand_to_hand, _test_vr_big_parts_by_their_edges, _test_vr_every_part_can_be_taken, _test_vr_not_through_a_closed_panel,
 		_test_vr_parts_on_a_board_dont_block_it, _test_vr_open_world_by_the_shell,
 		]
 
@@ -646,6 +646,31 @@ func _test_vr_only_the_button_that_grabbed_lets_go() -> void:
 	check("and the other way round: held by the trigger, the grip doesn't drop it", hands.held == ram)
 	await _let_go(rig.right, "trigger_click")
 	check("the trigger does", hands.held == null)
+	await _headset_off()
+
+
+func _test_vr_hand_to_hand() -> void:
+	var mission := await _in_headset(Workbench)
+	var hands = mission.get_node("Room").grabber
+	var ram: GrabbablePart = mission.get_node("RamStick")
+	var grabs := [0]
+	hands.part_grabbed.connect(func(_part) -> void: grabs[0] += 1)
+	await _reach(rig.right, ram.global_position)
+	await _press(rig.right)
+	await _reach(rig.right, Vector3(0.0, 1.1, 0.1))
+	await _reach(rig.left, Vector3(-0.5, 1.1, 0.1))
+	await _press(rig.left)
+	check("a squeeze far from the part leaves it in the right hand", hands.hand_holding() == hands.right_hand)
+	await _let_go(rig.left)
+	await _reach(rig.left, Vector3(-0.02, 1.1, 0.1))
+	await _press(rig.left)
+	await _let_go(rig.right)
+	check("the left hand takes it from the right", hands.held == ram and hands.hand_holding() == hands.left_hand)
+	await _reach(rig.left, Vector3(-0.3, 1.2, 0.1))
+	check("and carries it", ram.global_position.distance_to(Vector3(-0.3, 1.2, 0.1)) < 0.06, ram.global_position)
+	check("it was one grab, with no mistake", grabs[0] == 1 and manager.mistakes == 0, [grabs[0], manager.mistakes])
+	await _let_go(rig.left)
+	check("letting go with the left hand drops it", hands.held == null)
 	await _headset_off()
 
 
