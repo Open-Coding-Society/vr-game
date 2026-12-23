@@ -84,7 +84,7 @@ func _tests() -> Array:
 		_test_registry_reads_challenges, _test_monitor_shows_the_stats, _test_challenge_mission_plays,
 		_test_monitor_and_keyboard_are_the_ocs_models,
 		_test_diagnose_screen_shows_the_fault, _test_photo_opens_on_the_screen, _test_nothing_covers_the_instructions,
-		_test_parts_in_the_wrong_socket, _test_names_can_be_read_at_the_end]
+		_test_power_cable_ends_in_the_power_supply, _test_parts_in_the_wrong_socket, _test_names_can_be_read_at_the_end]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1806,6 +1806,32 @@ func _test_nothing_covers_the_instructions() -> void:
 					in_front[mission.get_path_to(mesh)] = true
 					break
 		check("%s: nothing stands in front of the instructions" % mission_name, in_front.is_empty(), in_front.keys())
+
+
+## Assemble the system: the cable lay beside a black cube on the desk. It goes
+## into the power supply's own inlet now, and comes from a power strip.
+func _test_power_cable_ends_in_the_power_supply() -> void:
+	var mission := await _act_2_3("assemble_system")
+	await _drag_all(mission, [["Motherboard", "MotherboardTray"], ["Psu", "PsuBay"], ["Ssd", "DriveBay"], ["PowerCable", "PowerSocket"]])
+	var cable: GrabbablePart = mission.get_node("PowerCable")
+	var inlet: Node3D = mission.get_node("Psu").find_child("snap_ac", true, false)
+	check("the power cable is in the power supply's inlet", cable.is_installed and cable.global_position.distance_to(inlet.global_position) < 0.005,
+		cable.global_position.distance_to(inlet.global_position))
+	check("its plug sticks straight out of it", cable.global_basis.y.normalized().dot(inlet.global_basis.y.normalized()) > 0.99, cable.global_basis.y)
+	var ends: Array = mission.get_node("PowerWire").wire_ends()
+	var strip: AABB = _box_of(mission.get_node("PowerStrip"))
+	check("and its wire comes from the power strip", ends.size() == 2 and strip.grow(0.06).has_point(ends[1]), [ends, strip])
+
+
+func _box_of(node: Node) -> AABB:
+	var out := AABB()
+	var first := true
+	for mesh in node.find_children("*", "MeshInstance3D", true, false):
+		if mesh.is_visible_in_tree() and mesh.mesh:
+			var box: AABB = mesh.global_transform * mesh.get_aabb()
+			out = box if first else out.merge(box)
+			first = false
+	return out
 
 
 ## A part lying across the desk reached over three sockets at once, so a wrong
