@@ -486,9 +486,6 @@
             "Case/PsuBay": {
               "accepts": "psu",
               "swappable": true,
-              "requires": [
-                "Case/BoardTray"
-              ],
               "name": "power supply bay",
               "hint": "The power supply goes here: it feeds every part.",
               "role": "The power supply feeds every part, so it has to be big enough for all of them."

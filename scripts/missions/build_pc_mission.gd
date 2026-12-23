@@ -244,6 +244,26 @@ func _first_empty(model: Node, names: Array) -> Node3D:
 	return null
 
 
+## True when swapping the board has just sent the parts on it home, so the
+## panel says where they went.
+var _parts_sent_back := false
+
+
+## Every part on the board goes home with it (mission.gd), which the player
+## didn't ask for: remember to say so.
+func _on_swapped(zone: SnapZone, old_part: GrabbablePart) -> void:
+	_parts_sent_back = zones.any(func(z: SnapZone) -> bool: return z.prerequisites.has(zone) and z.is_filled())
+	super._on_swapped(zone, old_part)
+
+
+func _installed_text(zone: SnapZone, part: GrabbablePart) -> String:
+	var text := super._installed_text(zone, part)
+	if _parts_sent_back:
+		_parts_sent_back = false
+		text += " " + str(config.says.old_board)
+	return text
+
+
 ## The specs of the parts now in the case, in checklist order.
 func build_specs() -> Array:
 	var specs := []

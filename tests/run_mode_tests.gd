@@ -1247,6 +1247,14 @@ func _test_build_swapping_the_board() -> void:
 	check("the parts that were on the old board go back to the shelf, with no mistake counted",
 		not _build_part(mission, "cpu", "mid").is_installed and not _build_part(mission, "ram", "mid").is_installed
 			and not mission.get_node("Case/CpuSocket").is_filled() and not mission.get_node("Case/RamSlots").is_filled() and manager.mistakes == 0)
+	check("the power supply isn't on the board, so it stays in the case", _build_part(mission, "psu", "mid").is_installed)
+	check("and the panel says where the other parts went", "The parts from the old board went back to the shelf." in mission.panel.text(), mission.panel.text())
+	await _fit(mission, "cpu", "starter")
+	check("only once", not "went back to the shelf" in mission.panel.text(), mission.panel.text())
+	await _fit(mission, "board", "mid")
+	await _fit(mission, "board", "high")
+	check("a board with nothing on it says nothing about parts", not "went back to the shelf" in mission.panel.text(), mission.panel.text())
+	await _fit(mission, "board", "starter")
 	check("and the checklist shows them as still to do",
 		"[x] motherboard tray" in mission.panel.text() and "[  ] CPU socket" in mission.panel.text() and "[  ] memory slots" in mission.panel.text(),
 		mission.panel.text())
