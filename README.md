@@ -4,7 +4,7 @@ Immersive training for **AP CSP Unit 4** (Computer Systems and Networks), built 
 
 The work follows the team build plan (`OCSVR_Training_Plan.md` section 5 in the team Drive): laptop first, then the Quest.
 
-**New to the project? Start with [SETUP.md](SETUP.md)**: installing Godot, cloning, playing, running the checks, and (optionally) the backend and the progress page.
+**New to the project? Start with [SETUP.md](SETUP.md)**: installing Godot, cloning, playing, running the checks, and (optionally) the backend and the website.
 
 ## Open it
 
@@ -75,7 +75,7 @@ The VR rules from the build plan, and where they show up:
 ## Sign in and save to the backend
 
 The game talks to the team's Flask backend ([Open-Coding-Society/vr-backend](https://github.com/Open-Coding-Society/vr-backend)). **Players sign in from the menu** (Home > Log in to your OCS account; Phase 16) with their own OCS user ID and password, typed on the panel's keyboard in the headset or the real one on a laptop:
-- **Scores:** every finished mission goes to their progress (`POST /api/sessions/...`). It shows in `GET /api/learners/<uid>/progress`, on the Log in page and on the pages site's `/vr/progress/`.
+- **Scores:** every finished mission goes to their progress (`POST /api/sessions/...`). It shows in `GET /api/learners/<uid>/progress`, on the Log in page and on the [OCS VR website](https://github.com/Open-Coding-Society/vr-game-frontend)'s `/capstone/ocsvr/progress/` page.
 - **The saved game** (Story and Free Play progress, settings, the Open World desk) is kept in step with their account (`GET` and `PUT /api/vr/profile`), so it follows them to any headset or laptop. The desk line-up (Real desk mode) stays on the headset it was made on.
   - The game still reads and writes the save on the device, so it plays the same offline and syncs on the next save.
   - Saves from two devices are merged, keeping the best of each.
