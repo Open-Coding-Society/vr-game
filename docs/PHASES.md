@@ -66,7 +66,7 @@ Where Phase 2 differs from its plan:
 - **Link light:** it comes on when both ends of the network cable are in, not the router end alone.
 - **Wall socket:** it is a power strip on the desk, since the room's wall is out of reach.
 - **Power cable ends:** the plan's one `power` plug type is two here, `power_plug` for the end that goes into a device and `wall_plug` for the other, so the ends can't be mixed up. The monitor has its own power slot, `Monitor/PowerIn`.
-- **Storage rule:** all three motherboards in the catalog have an M.2 slot, so "This board has no M.2 slot for that drive." can't come up in play yet. The rule is written and tested for the day a board without one is added.
+- **Storage rule:** the ASRock H110's M.2 slot is SATA only (`"m2_nvme": false` in the catalog), so it turns the two NVMe drives away: "This board's M.2 slot only takes SATA drives, not NVMe." All three motherboards have an M.2 slot, so "This board has no M.2 slot for that drive." can't come up in play yet.
 - **Free Play order:** the new tasks are listed after the six that were there, so the list's first task is unchanged.
 - **Commits:** steps 1 to 6 are one commit each. From step 7 on there is one commit per change, and so for the fixes after review.
 

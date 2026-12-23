@@ -66,7 +66,7 @@ func _tests() -> Array:
 		_test_go_online, _test_go_online_other_way_round,
 		_test_parts_catalog_loads, _test_parts_catalog_catches_mistakes, _test_rule_cpu_socket,
 		_test_rule_ram_type, _test_rule_storage_slot, _test_rule_gpu_plug, _test_rule_enough_power,
-		_test_rules_by_name, _test_matching_builds_pass, _test_balanced_builds,
+		_test_rules_by_name, _test_matching_builds_pass, _test_every_build_matches_the_facts, _test_balanced_builds,
 		_test_shelf_parts_load_their_specs, _test_shelf_layout, _test_part_variants,
 		_test_bonus_points, _test_swappable_zone, _test_zone_compat_rule, _test_registry_checks_slot_rules,
 		_test_registry_catalog_parts, _test_panel_body_size, _test_long_lists_are_cut_short,
@@ -627,6 +627,8 @@ func _test_parts_catalog_catches_mistakes() -> void:
 	check("a tier the game doesn't have is caught", errors.size() == 1 and "gpu_high.tier: must be one of starter, mid, high" in errors[0], "; ".join(errors))
 	errors = _bad_catalog(func(parts): parts.ram_mid.type = "memory")
 	check("a type the game doesn't have is caught", errors.size() == 1 and "ram_mid.type: must be one of" in errors[0], "; ".join(errors))
+	errors = _bad_catalog(func(parts): parts.board_starter.m2_nvme = "no")
+	check("an m2_nvme that isn't true or false is caught", errors.size() == 1 and errors[0] == "board_starter.m2_nvme: must be true or false", "; ".join(errors))
 
 
 func _test_rule_cpu_socket() -> void:
@@ -658,6 +660,17 @@ func _test_rule_storage_slot() -> void:
 	check("an M.2 drive on a board with no M.2 slot is refused",
 		Compatibility.storage_slot(_spec("storage_high"), no_m2) == "This board has no M.2 slot for that drive.",
 		Compatibility.storage_slot(_spec("storage_high"), no_m2))
+	# The H110's one M.2 slot is wired for SATA only (ASRock's page).
+	var wrong := []
+	for rule in ["storage_slot", "m2_slot"]:
+		for board in ["board_starter", "board_mid", "board_high"]:
+			for drive in ["storage_mid", "storage_high"]:
+				var want := "This board's M.2 slot only takes SATA drives, not NVMe." if board == "board_starter" else ""
+				var said := Compatibility.check(rule, _spec(drive), [_spec(board)])
+				if said != want:
+					wrong.append("%s %s on %s: %s" % [rule, drive, board, said])
+	check("the H110's M.2 slot turns both NVMe drives away, and the B650's and X870E's take them", wrong.is_empty(), wrong)
+	check("the H110 takes the SATA drive", Compatibility.storage_slot(_spec("storage_starter"), _spec("board_starter")) == "")
 
 
 func _test_rule_gpu_plug() -> void:
@@ -695,7 +708,7 @@ func _test_rules_by_name() -> void:
 	check("a slot's rule is called by name with the parts already in",
 		Compatibility.check("cpu_socket", _spec("cpu_mid"), starter_board) == Compatibility.cpu_socket(_spec("cpu_mid"), _spec("board_starter"))
 			and Compatibility.check("ram_type", _spec("ram_mid"), starter_board) != ""
-			and Compatibility.check("storage_slot", _spec("storage_mid"), starter_board) == "")
+			and Compatibility.check("storage_slot", _spec("storage_mid"), starter_board) == Compatibility.storage_slot(_spec("storage_mid"), _spec("board_starter")))
 	check("with no motherboard in yet there is nothing to clash with", Compatibility.check("cpu_socket", _spec("cpu_mid"), []) == "")
 	var build := [_spec("board_high"), _spec("cpu_high"), _spec("ram_high"), _spec("storage_high"), _spec("gpu_high"), _spec("psu_mid")]
 	check("the power check finds the missing cable first",
@@ -727,6 +740,55 @@ func _test_matching_builds_pass() -> void:
 		if Compatibility.check("power", {}, build) != "":
 			failed.append("power")
 		check("a build with every part from the %s tier passes every rule" % tier, failed.is_empty(), str(failed))
+
+
+## What the real parts do, from the makers' pages and not from the catalog, so
+## a wrong spec in data/parts_catalog.json shows up here.
+const FACTS := {
+	"socket": {"cpu_starter": "LGA1151", "cpu_mid": "AM5", "cpu_high": "AM5", "board_starter": "LGA1151", "board_mid": "AM5", "board_high": "AM5"},
+	"ddr": {"ram_starter": 4, "ram_mid": 5, "ram_high": 5, "board_starter": 4, "board_mid": 5, "board_high": 5},
+	"watts": {"cpu_starter": 65, "cpu_mid": 65, "cpu_high": 170, "gpu_starter": 150, "gpu_mid": 160, "gpu_high": 575,
+		"psu_starter": 500, "psu_mid": 850, "psu_high": 1300},
+	"nvme_drives": ["storage_mid", "storage_high"], "nvme_boards": ["board_mid", "board_high"],
+	"12v2x6_cards": ["gpu_high"], "12v2x6_supplies": ["psu_high"],
+}
+
+
+## All 729 builds: three tiers of each of the six parts, as part ids.
+func _every_build() -> Array:
+	var builds := [[]]
+	for kind in ["board", "cpu", "ram", "storage", "gpu", "psu"]:
+		var longer := []
+		for build in builds:
+			for tier in PartsCatalog.TIERS:
+				longer.append(build + ["%s_%s" % [kind, tier]])
+		builds = longer
+	return builds
+
+
+## True when the game's rules let this build (specs in _every_build's order)
+## be put together and switched on.
+func _build_works(parts: Array) -> bool:
+	return Compatibility.check("cpu_socket", parts[1], parts) == "" and Compatibility.check("ram_type", parts[2], parts) == "" \
+		and Compatibility.check("storage_slot", parts[3], parts) == "" and Compatibility.check("power", {}, parts) == ""
+
+
+func _test_every_build_matches_the_facts() -> void:
+	var builds := _every_build()
+	var working := 0
+	var wrong := []
+	for b in builds:
+		var fits: bool = FACTS.socket[b[0]] == FACTS.socket[b[1]] and FACTS.ddr[b[0]] == FACTS.ddr[b[2]]
+		var drive_ok: bool = not b[3] in FACTS.nvme_drives or b[0] in FACTS.nvme_boards
+		var cable_ok: bool = not b[4] in FACTS["12v2x6_cards"] or b[5] in FACTS["12v2x6_supplies"]
+		var power_ok: bool = FACTS.watts[b[5]] >= (FACTS.watts[b[1]] + FACTS.watts[b[4]] + 100) * 1.25
+		var works := _build_works(_build_of(b))
+		working += int(works)
+		if works != (fits and drive_ok and cable_ok and power_ok):
+			wrong.append(", ".join(b))
+	check("all 729 builds are judged as the real parts would be", builds.size() == 729 and wrong.is_empty(),
+		"%d wrong, e.g. %s" % [wrong.size(), "; ".join(wrong.slice(0, 2))])
+	check("and 151 of them work", working == 151, working)
 
 
 func _test_balanced_builds() -> void:
@@ -1130,11 +1192,14 @@ func _test_build_parts_that_do_not_fit() -> void:
 		manager.mistakes == 2 and not _build_part(mission, "ram", "high").is_installed
 			and "DDR5 RAM won't fit a DDR4 slot: the notch is in a different place." in mission.panel.text(), mission.panel.text())
 	await _fit(mission, "storage", "high")
-	check("an NVMe drive is fine: this board has an M.2 slot", manager.mistakes == 2 and _build_part(mission, "storage", "high").is_installed)
+	check("an NVMe drive on the H110 is turned away: its M.2 slot is SATA only",
+		manager.mistakes == 3 and not _build_part(mission, "storage", "high").is_installed
+			and "This board's M.2 slot only takes SATA drives, not NVMe." in mission.panel.text(), mission.panel.text())
 	await _fit(mission, "cpu", "starter")
 	await _fit(mission, "ram", "starter")
+	await _fit(mission, "storage", "starter")
 	check("the parts that match the board go in",
-		_build_part(mission, "cpu", "starter").is_installed and _build_part(mission, "ram", "starter").is_installed and manager.mistakes == 2)
+		["cpu", "ram", "storage"].all(func(kind) -> bool: return _build_part(mission, kind, "starter").is_installed) and manager.mistakes == 3)
 
 
 func _test_build_power_rules() -> void:

@@ -666,7 +666,21 @@ func _test_power_on_boots() -> void:
 	await _settle()
 	check("pulling the cord switches it off", not world.powered.has(b.psu) and not world.monitor.visible)
 	var world2 := await _world()
-	var b2 := await _build(world2, {"board": "board_starter", "cpu": "cpu_starter", "ram": "ram_starter", "gpu": "gpu_starter", "storage": "storage_mid", "psu": "psu_starter"})
+	var b2 := await _build(world2, {"board": "board_starter", "cpu": "cpu_starter", "ram": "ram_starter", "gpu": "gpu_starter", "psu": "psu_starter"}, ["storage"])
+	# The H110's M.2 slot is SATA only, so this build's drive is the SATA one,
+	# with its two cables.
+	var nvme = world2.place("storage_mid", Transform3D(Basis(), Vector3(0.0, 0.9, 0.2)))
+	await _settle(1)
+	var m2_slot := _port(b2.board, "m2_1")
+	await _drop_on(world2, nvme, m2_slot)
+	check("the H110's M.2 slot turns an NVMe drive away and says why", not nvme.is_installed
+		and m2_slot.last_problem == "This board's M.2 slot only takes SATA drives, not NVMe." and "SATA" in m2_slot.hint, [m2_slot.last_problem, m2_slot.hint])
+	var sata = world2.place("storage_starter", Transform3D(Basis(), Vector3(0.0, 0.9, 0.3)))
+	var sata_data = world2.place("cable_sata_data", Transform3D(Basis(), Vector3(0, 0.9, 0.25)))
+	var sata_power = world2.place("cable_sata_power", Transform3D(Basis(), Vector3(0, 0.9, 0.25)))
+	await _settle()
+	await _plug(world2, sata_data, _port(sata, "sata_1"), _port(b2.board, "sata_1"))
+	await _plug(world2, sata_power, _port(b2.psu, "sata_power_1"), _port(sata, "sata_power_1"))
 	check("a starter build on the fixed-cable power supply boots too", world2.last_power.get("ok") == true, world2.last_power)
 
 

@@ -4,7 +4,7 @@
     "cpu_starter": {"type": "cpu", "tier": "starter", "name": "Intel Core i5-6500", "socket": "LGA1151", "watts": 65, "category": "core", "price": 40, "cpu_score": 30},
     "cpu_mid": {"type": "cpu", "tier": "mid", "name": "AMD Ryzen 5 7600", "socket": "AM5", "watts": 65, "category": "core", "price": 200, "cpu_score": 70},
     "cpu_high": {"type": "cpu", "tier": "high", "name": "AMD Ryzen 9 9950X", "socket": "AM5", "watts": 170, "category": "core", "price": 650, "cpu_score": 100},
-    "board_starter": {"type": "motherboard", "tier": "starter", "name": "ASRock H110 Pro BTC+", "socket": "LGA1151", "ram": "DDR4", "m2": true, "category": "boards_cases", "ports": "board_starter", "price": 60},
+    "board_starter": {"type": "motherboard", "tier": "starter", "name": "ASRock H110 Pro BTC+", "socket": "LGA1151", "ram": "DDR4", "m2": true, "m2_nvme": false, "category": "boards_cases", "ports": "board_starter", "price": 60},
     "board_mid": {"type": "motherboard", "tier": "mid", "name": "B650", "socket": "AM5", "ram": "DDR5", "m2": true, "category": "boards_cases", "ports": "board_am5", "price": 150},
     "board_high": {"type": "motherboard", "tier": "high", "name": "X870E", "socket": "AM5", "ram": "DDR5", "m2": true, "category": "boards_cases", "ports": "board_am5", "price": 380},
     "ram_starter": {"type": "ram", "tier": "starter", "name": "DDR4-2400 2x4 GB", "ram": "DDR4", "category": "core", "price": 25, "gb": 8, "speed": 2400},
@@ -74,7 +74,7 @@
       {"id": "cooler", "snaps": ["snap_cpu"], "accepts": "cooler", "requires": "cpu", "offset": [0, 0.0044, 0], "name": "cooler mount", "hint": "The cooler sits on top of the CPU, so the CPU goes in first.", "size": [0.1, 0.14, 0.1]},
       {"id": "ram", "snaps": ["snap_ram_?"], "accepts": "ram", "compat": "ram_type", "name": "memory slot", "hint": "The long thin slots beside the socket take memory (RAM).", "size": [0.06, 0.16, 0.06]},
       {"id": "gpu", "snaps": ["snap_pcie_x16_?"], "accepts": "gpu", "name": "PCIe x16 slot", "hint": "The long PCIe slot takes the graphics card.", "size": [0.1, 0.12, 0.03]},
-      {"id": "m2", "snaps": ["snap_m2"], "accepts": "storage", "compat": "m2_slot", "name": "M.2 slot", "hint": "The M.2 slot takes a flat NVMe drive.", "size": [0.06, 0.1, 0.03]},
+      {"id": "m2", "snaps": ["snap_m2"], "accepts": "storage", "compat": "m2_slot", "name": "M.2 slot", "hint": "This board's M.2 slot only takes SATA M.2 drives. An NVMe drive won't work in it.", "size": [0.06, 0.1, 0.03]},
       {"id": "atx24", "snaps": ["snap_24pin"], "accepts": "atx24", "name": "24-pin power socket", "hint": "This big socket takes the 24-pin cable from the power supply.", "size": [0.03, 0.03, 0.06]},
       {"id": "eps8", "snaps": ["snap_cpu_8pin"], "accepts": "eps8", "name": "CPU 8-pin power socket", "hint": "The 8-pin socket by the top edge powers the CPU.", "size": [0.025, 0.03, 0.025]},
       {"id": "sata", "snaps": ["snap_sata_?"], "accepts": "sata", "name": "SATA port", "hint": "SATA ports take the SATA data cable from a SATA drive.", "size": [0.025, 0.02, 0.02]}
