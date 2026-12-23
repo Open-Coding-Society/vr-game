@@ -45,6 +45,10 @@ const CATCH_RISE := 0.05
 const M2_HALF := 0.04
 ## Where an M.2 drive goes on the board; the storage slot catches it there too.
 const M2_SNAPS := ["snap_m2_1", "snap_m2"]
+## The GTX 1070's water cooler hangs on a hose beside the card. Seated in this
+## open case it would land in the motherboards on the stand, so it's hidden
+## while the card is in.
+const LOOSE_COOLER := ["*_tubes", "*_radiator", "*_radiator_fan"]
 const STORAGE := "Case/StorageBay"
 const TRAY := "Case/BoardTray"
 
@@ -209,6 +213,15 @@ func _seat_on_board(part: GrabbablePart, zone: Node3D) -> void:
 	if not model.has_meta("shelf_pose"):
 		model.set_meta("shelf_pose", model.transform)
 	model.transform = Transform3D(Basis().scaled(Vector3.ONE * _board_scale), Vector3.ZERO)
+	if part.part_type == &"gpu":
+		_show_loose_cooler(model, false)
+
+
+func _show_loose_cooler(card: Node, on: bool) -> void:
+	for piece in LOOSE_COOLER:
+		var found := card.find_child(piece, true, false) as Node3D
+		if found:
+			found.visible = on
 
 
 ## A part left its slot (sent home): its shelf look again, and for a board
@@ -217,6 +230,8 @@ func _back_to_shelf_look(part: GrabbablePart, _zone) -> void:
 	var model := part.get_node_or_null("OcsModel") as Node3D
 	if model and model.has_meta("shelf_pose"):
 		model.transform = model.get_meta("shelf_pose")
+	if model and part.part_type == &"gpu":
+		_show_loose_cooler(model, true)
 	if model and part.part_type == &"motherboard":
 		_show_m2_cover(model, true)
 
