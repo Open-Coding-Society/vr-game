@@ -74,7 +74,9 @@ func _run() -> void:
 			_test_a_very_big_desk,
 			_test_odd_user_ids_save_on_this_device, _test_the_sync_tries_again_by_itself,
 			_test_a_run_out_login_keeps_playing, _test_bob_signs_in_after_adas_login_ran_out, _test_sign_in_pressed_twice,
-			_test_a_late_answer_about_the_old_login, _test_the_login_is_not_sent_on]:
+			_test_a_late_answer_about_the_old_login, _test_the_login_is_not_sent_on,
+			_test_unsent_scores_go_later, _test_a_score_is_never_sent_twice, _test_a_score_survives_quitting,
+			_test_scores_wait_for_the_learner]:
 		_reset()
 		await test.call()
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
@@ -206,11 +208,12 @@ func _test_sign_in_refused() -> void:
 
 func _test_start_failed_still_completes() -> void:
 	reporter.api.token = "TOKEN123"
-	replies = [{"code": 0, "headers": [], "body": null},
-		{"code": 201, "headers": [], "body": {"session_id": "new-1", "learner_id": "hop", "status": "completed"}}]
+	replies = [{"code": 0, "headers": [], "body": null}, _session({"session_id": "new-1"}),
+		{"code": 200, "headers": [], "body": {"session_id": "new-1", "learner_id": "hop", "status": "completed"}}]
 	await _play()
-	check("if starting failed, complete still saves the result (without a session_id)",
-		_paths() == ["/api/sessions/start", "/api/sessions/complete"] and not requests[1].body.has("session_id"), requests.map(func(r): return r.body))
+	# Without a session, a lost answer would make a second score when it's sent again.
+	check("if starting failed, it starts one at the end, then completes it",
+		_paths() == ["/api/sessions/start", "/api/sessions/start", "/api/sessions/complete"] and requests[2].body.get("session_id") == "new-1", requests.map(func(r): return r.body))
 	check("and reports success", reports.size() == 1 and reports[0][0], reports)
 
 
@@ -709,7 +712,7 @@ func _test_a_retry_never_goes_to_another_account() -> void:
 	reporter.retry_wait_s = 0.0
 	check("signing out while a score is retried stops the retries", before >= 1
 		and _paths().count("/api/sessions/complete") == before, _paths())
-	check("and the panel says so", reports == [[false, "Score not saved: ada signed out before it was sent."]], reports)
+	check("and the panel says it's kept for her", reports == [[false, "Score kept on this device. ada signed out, so it will be sent when they sign in again."]], reports)
 	await _account()
 
 
@@ -760,6 +763,12 @@ func _test_sync_refused_says_why() -> void:
 	check("a sign-in the server no longer takes (401) says to sign in again",
 		saves.cloud.status.contains("sign in again") and not saves.cloud.status.contains("can't reach"), saves.cloud.status)
 	await _account()
+
+
+# --- a server that keeps vr-backend's rules, and a second headset ----------------
+# The tests above script each reply. These use one server with accounts, a
+# clock in whole seconds, 404, 409 and the 256 KB limit, as vr-backend has, so
+# whole stories (two headsets, a week later, a damaged file) can be played.
 
 const Account := preload("res://scripts/net/ocs_account.gd")
 const SaveServiceScript := preload("res://scripts/save/save_service.gd")
@@ -1426,3 +1435,117 @@ func _play_and_wait(id := MISSION) -> void:
 	await _until(func() -> bool: return not reports.is_empty())
 	await _settled()
 
+
+## A score that can't be sent is kept on this device and sent later, once, to
+## the learner who earned it.
+func _test_unsent_scores_go_later() -> void:
+	var account := await _school()
+	await _school_in("ada")
+	school_says = "down"
+	await _play_and_wait()
+	check("offline: the panel says the score is kept, not lost", reports.size() == 1 and not reports[0][0] and reports[0][1].contains("kept on this device"), reports)
+	school_says = ""
+	await _play_and_wait(OTHER_MISSION)
+	await _until(func() -> bool: return school_scores.size() >= 2, 1.0)
+	var modules := school_scores.map(func(s) -> String: return s[0] + " " + s[1])
+	modules.sort()
+	check("back online: both scores are in ada's progress, once each", modules == ["ada " + OTHER_MISSION, "ada " + MISSION], school_scores)
+	# Offline again, then somebody else signs in.
+	school_says = "down"
+	await _play_and_wait()
+	school_says = ""
+	account.sign_out()
+	await _settled()
+	school_scores.clear()
+	await _school_in("bob")
+	await _play_and_wait(OTHER_MISSION)
+	check("another learner never gets it", school_scores.map(func(s) -> Array: return [s[0], s[1]]) == [["bob", OTHER_MISSION]], school_scores)
+	account.sign_out()
+	await _settled()
+	await _school_in("ada")
+	await _until(func() -> bool: return school_scores.size() >= 2, 1.0)
+	check("it's sent when she signs in again", school_scores.size() == 2 and school_scores[1][0] == "ada" and school_scores[1][1] == MISSION, school_scores)
+	account.sign_out()
+	await _account()
+
+
+## The server saved it but the answer was lost: sent again later, it's still
+## one score, even when the mission's start never got through.
+func _test_a_score_is_never_sent_twice() -> void:
+	await _school()
+	await _school_in("ada")
+	manager.now_ms = func() -> int: return 0
+	manager.begin(MISSION)
+	await process_frame
+	manager.note_grab()
+	school_says = "lost reply"
+	manager.complete()
+	await _until(func() -> bool: return not reports.is_empty())
+	school_says = ""
+	await _play_and_wait(OTHER_MISSION)
+	await _until(func() -> bool: return school_scores.size() >= 2, 1.0)
+	check("a score whose answer was lost is one score", school_scores.filter(func(s) -> bool: return s[1] == MISSION).size() == 1, school_scores)
+	school_scores.clear()
+	school_says = "down"
+	manager.begin(MISSION)
+	await process_frame
+	manager.note_grab()
+	school_says = "lost reply"
+	reports.clear()
+	manager.complete()
+	await _until(func() -> bool: return not reports.is_empty())
+	school_says = ""
+	await _play_and_wait(OTHER_MISSION)
+	await _until(func() -> bool: return school_scores.size() >= 2, 1.0)
+	check("so is one whose mission started offline", school_scores.filter(func(s) -> bool: return s[1] == MISSION).size() == 1, school_scores)
+	await _account()
+
+
+## Quitting before the server has answered: the score is already written down.
+func _test_a_score_survives_quitting() -> void:
+	await _school()
+	await _school_in("ada")
+	delay = 0.3
+	manager.begin(MISSION)
+	manager.note_grab()
+	manager.complete()
+	await process_frame
+	var kept := FileAccess.get_file_as_string("user://test_ocsvr_scores_ada.json")
+	check("a finished mission's score is on this device before the server answers", kept.contains(MISSION), kept.left(200))
+	await _until(func() -> bool: return not reports.is_empty())
+	check("and gone from there once it's saved", not FileAccess.get_file_as_string("user://test_ocsvr_scores_ada.json").contains(MISSION))
+	delay = 0.0
+	await _settled()
+	await _account()
+
+
+## The login ran out: scores wait for that learner. The account set up on this
+## computer never gets them. The list has a limit, and one the server will
+## never take is dropped.
+func _test_scores_wait_for_the_learner() -> void:
+	var account := await _school()
+	await _school_in("ada")
+	reporter.uid = "hop"
+	reporter.password = "pw"
+	school_says = "401"
+	await root.get_node("SaveService").cloud.sync_now()
+	await _settled()
+	school_says = ""
+	await _play_and_wait()
+	check("with the login run out, the score waits and the panel says to sign in again", school_scores.is_empty() and reports.size() == 1
+		and not reports[0][0] and reports[0][1].contains("sign in again"), [school_scores, reports])
+	await _school_in("ada")
+	await _until(func() -> bool: return not school_scores.is_empty(), 1.0)
+	check("signing in again sends it to her", school_scores.size() == 1 and school_scores[0][0] == "ada", school_scores)
+	school_says = "down"
+	reporter.max_tries = 1
+	reporter.set("queue_max", 5)
+	for i in 7:
+		await _play_and_wait()
+	reporter.set("queue_max", 200)
+	reporter.max_tries = 3
+	check("the waiting scores have a limit, and the newest are kept", _read_json("user://test_ocsvr_scores_ada.json").get("results", []).size() == 5,
+		_read_json("user://test_ocsvr_scores_ada.json").get("results", []).size())
+	school_says = ""
+	account.sign_out()
+	await _account()
