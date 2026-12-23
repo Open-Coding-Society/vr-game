@@ -41,6 +41,7 @@ func _ready() -> void:
 	apply_look()
 	apply_comfort()
 	apply_background()
+	_listen_to_the_account()
 	var manager_for_story := _manager()
 	story = StoryMap.load_from(manager_for_story.registry if manager_for_story else null)
 	for problem in story.errors:
@@ -73,6 +74,7 @@ func show_page(name: String, arg := "") -> void:
 		screen.ui_root.remove_child(child)
 		child.queue_free()
 	page = name
+	_page_arg = arg
 	var content: Control
 	match name:
 		"home":
@@ -107,6 +109,7 @@ func show_page(name: String, arg := "") -> void:
 	else:
 		frame.add_child(content)
 	screen.ui_root.add_child(frame)
+	_show_account_note()
 	MenuTheme.page_enter(frame)
 
 
@@ -282,6 +285,87 @@ func sign_in_with(uid_text: String, password_text: String) -> void:
 		show_page("login")
 
 
+# ------------------------------------------- the account and the saved game
+
+## What the page was opened with, so it can be drawn again.
+var _page_arg := ""
+
+
+## The account's save can come in, a sign-in can run out, and the device can
+## stop taking saves while the menu is open: the page says so, and shows it.
+func _listen_to_the_account() -> void:
+	var saves := get_node_or_null("/root/SaveService")
+	if saves:
+		saves.profile_loaded.connect(_on_profile_loaded)
+		saves.problem_changed.connect(func(_why: String) -> void: _show_account_note())
+		if saves.cloud:
+			saves.cloud.synced.connect(_on_synced)
+	var account := get_node_or_null("/root/OcsAccount")
+	if account:
+		account.changed.connect(_on_account_changed)
+
+
+## Another save is in use (the account's came in, or somebody signed in or
+## out): its settings apply, and a page that shows progress is drawn again.
+func _on_profile_loaded() -> void:
+	apply_pointer_hand()
+	apply_look()
+	apply_comfort()
+	apply_background()
+	if page not in ["modes", "free_play", "story", "roadmap", "settings"]:
+		return
+	_remember_settings_scroll()
+	var list := screen.ui_root.find_child("TaskList", true, false) as ScrollContainer
+	var at := list.scroll_vertical if list else 0
+	show_page(page, _page_arg)
+	list = screen.ui_root.find_child("TaskList", true, false) as ScrollContainer
+	if list and at > 0:
+		await get_tree().process_frame
+		if is_instance_valid(list):
+			list.scroll_vertical = at
+
+
+## The Log in page showed who's signed in, and their login has just run out:
+## it becomes the form, to sign in again.
+func _on_account_changed() -> void:
+	if page == "login" and screen.ui_root.find_child("SignedIn", true, false) and get_node("/root/OcsAccount").ran_out():
+		show_page("login")
+	else:
+		_show_account_note()
+
+
+## The first sync can end after the page was drawn.
+func _on_synced(_ok: bool, message: String) -> void:
+	var line := screen.ui_root.find_child("SyncStatus", true, false) as Label
+	if line:
+		line.text = message
+
+
+## One line for something the player should know wherever they are: the device
+## can't save, or (on Home) their sign-in ran out. Under the page's header, or
+## Home's buttons.
+func _show_account_note() -> void:
+	var old := screen.ui_root.find_child("AccountNote", true, false)
+	if old:
+		old.get_parent().remove_child(old)
+		old.queue_free()
+	var saves := get_node_or_null("/root/SaveService")
+	var account := get_node_or_null("/root/OcsAccount")
+	var text: String = saves.problem if saves else ""
+	if text == "" and page == "home" and account and account.ran_out():
+		text = "%s, your sign-in ran out. Sign in again to keep your progress in your OCS account." % account.display_name
+	if text == "":
+		return
+	var beside := find_button("PlayLocallyButton") if page == "home" else find_button("BackButton")
+	if beside == null:
+		return
+	var note := MenuTheme.label(text, MenuTheme.SIZE_SMALL, MenuTheme.WORLD_NOTE_COLOR)
+	note.name = "AccountNote"
+	# Home: after the last button. Other pages: after the header row.
+	var row: Node = beside if page == "home" else beside.get_parent()
+	row.add_sibling(note)
+
+
 func _signed_in_view(account: Node) -> Control:
 	var view := VBoxContainer.new()
 	view.name = "SignedIn"
@@ -290,7 +374,7 @@ func _signed_in_view(account: Node) -> Control:
 	who.name = "SignedInAs"
 	view.add_child(who)
 	var saves := get_node_or_null("/root/SaveService")
-	var sync_line := MenuTheme.label(saves.cloud.status if saves and saves.cloud and saves.cloud.status != "" else "Your saved game is kept in step with your account.",
+	var sync_line := MenuTheme.label(saves.cloud.status if saves and saves.cloud and saves.cloud.status != "" else "Checking your saved game...",
 		MenuTheme.SIZE_BODY, MenuTheme.MUTED)
 	sync_line.name = "SyncStatus"
 	view.add_child(sync_line)
