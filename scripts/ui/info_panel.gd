@@ -133,7 +133,13 @@ var _note_is_miss := false
 func _ready() -> void:
 	_viewport = SubViewport.new()
 	_viewport.size = Vector2i(size * pixels_per_meter)
-	_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	# The corners outside the rounded rim are clear. (A monitor's screen has
+	# square corners and is drawn by the model, so it stays solid.)
+	_viewport.transparent_bg = uses_glass()
+	# A panel draws itself when something on it changed (_redraw). A screen's
+	# own script puts pictures and text on it, so that draws while it's seen.
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE if uses_glass() else SubViewport.UPDATE_WHEN_VISIBLE
+	set_process(false)
 	add_child(_viewport)
 
 	_background = PanelContainer.new()
@@ -143,6 +149,14 @@ func _ready() -> void:
 	_style.set_corner_radius_all(MenuTheme.INFO_RADIUS)
 	_style.set_content_margin_all(MARGIN)
 	_background.add_theme_stylebox_override("panel", _style)
+	if uses_glass():
+		# The glass tint sits on a solid backing: missions have light walls, and
+		# seen through the panel they'd wash its words out.
+		var backing := Panel.new()
+		backing.name = "Backing"
+		backing.set_anchors_preset(Control.PRESET_FULL_RECT)
+		backing.add_theme_stylebox_override("panel", MenuTheme.box(MenuTheme.PANEL, MenuTheme.CLEAR, MenuTheme.INFO_RADIUS, 0))
+		_viewport.add_child(backing)
 	_viewport.add_child(_background)
 
 	_column = VBoxContainer.new()
@@ -257,6 +271,7 @@ func uses_glass() -> bool:
 func refresh_glass() -> void:
 	if _style == null:
 		return
+	_redraw()
 	_title_label.add_theme_color_override("font_color", MenuTheme.DONE if tone == TONE_DONE else MenuTheme.TEXT)
 	_body_label.add_theme_color_override("font_color", MenuTheme.TEXT)
 	if not uses_glass():
@@ -414,6 +429,28 @@ func overflows() -> bool:
 
 # ---------------------------------------------------------------- drawing
 
+## How many more frames the panel draws itself for: a change's layout can take
+## a frame or two to settle. Then its picture stays as it is, and costs nothing.
+const REDRAW_FRAMES := 3
+var _redraw_left := 0
+
+
+func _redraw() -> void:
+	if not uses_glass() or _viewport == null:
+		return
+	_redraw_left = REDRAW_FRAMES
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	set_process(true)
+
+
+func _process(_delta: float) -> void:
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_redraw_left -= 1
+	# A miss that's fading changes on every frame.
+	if _redraw_left <= 0 and not _miss_fading:
+		set_process(false)
+
+
 func _refresh() -> void:
 	if _title_label == null:
 		return
@@ -436,6 +473,7 @@ func _refresh() -> void:
 	_footer_label.visible = _footer_label.text != ""
 	_miss_label.text = miss
 	_fit()
+	_redraw()
 
 
 ## Splits the lines into steps, the note and the rest, by the mode.
@@ -531,8 +569,18 @@ func _fit() -> void:
 	if _mode != Mode.STEPS:
 		_fit_words()
 	elif not _steps.is_empty():
-		while _estimate() > content_room() and step_size > BODY_SIZE_MIN:
-			step_size = maxi(BODY_SIZE_MIN, step_size - 2)
+		# The biggest size that fits, found by halving: this runs on every part
+		# that goes in, and each try measures the whole panel.
+		if _estimate() > content_room():
+			var fits := BODY_SIZE_MIN
+			var too_big := body_size
+			while too_big - fits > 1:
+				step_size = (fits + too_big) / 2
+				if _estimate() > content_room():
+					too_big = step_size
+				else:
+					fits = step_size
+			step_size = fits
 		var done := _steps.filter(func(s: Dictionary) -> bool: return s.state == STEP_DONE).size()
 		if _estimate() > content_room() and done > 1:
 			folded = done
@@ -560,7 +608,7 @@ func _fit_words() -> void:
 ## How tall the title row, the numbers, the words and the footer are at the
 ## current sizes (pixels).
 func _words_height() -> float:
-	var names := (_font_height(title_size()) if title != "" else 0) + (_font_height(MenuTheme.INFO_ACT_SIZE) if act != "" else 0)
+	var names := (_font_height(_title_label.get_theme_font_size("font_size")) if title != "" else 0) + (_font_height(MenuTheme.INFO_ACT_SIZE) if act != "" else 0)
 	var total := float(maxi(names, MenuTheme.INFO_ICON if icon != "" else 0))
 	if _mode == Mode.RESULT and not _stats.is_empty():
 		total += _gap()
@@ -589,50 +637,78 @@ func _gap() -> int:
 
 
 func _draw_steps() -> void:
-	if _hint_box.get_parent():
-		_hint_box.get_parent().remove_child(_hint_box)
-	for child in _steps_box.get_children():
-		_steps_box.remove_child(child)
-		child.queue_free()
 	_steps_box.visible = _mode == Mode.STEPS and not _steps.is_empty()
 	_body_label.add_theme_font_size_override("font_size", step_size)
 	if not _steps_box.visible:
 		return
-	for step in _drawn_steps():
-		_steps_box.add_child(_step_row(step))
-		if step.state == STEP_CURRENT and hint != "":
+	# The rows stay from one change to the next, and only what's different on
+	# them changes: making them again took most of the time of a part going in.
+	var steps := _drawn_steps()
+	while _rows.size() > steps.size():
+		var extra: Dictionary = _rows.pop_back()
+		_steps_box.remove_child(extra.row)
+		extra.row.queue_free()
+	while _rows.size() < steps.size():
+		_rows.append(_make_row())
+		_steps_box.add_child(_rows[-1].row)
+	if _hint_box.get_parent():
+		_steps_box.remove_child(_hint_box)
+	for i in steps.size():
+		_fill_row(_rows[i], steps[i])
+		if steps[i].state == STEP_CURRENT and hint != "" and _hint_box.get_parent() == null:
 			_steps_box.add_child(_hint_box)
+			_steps_box.move_child(_hint_box, _rows[i].row.get_index() + 1)
 	_hint_label.add_theme_font_size_override("font_size", _note_size())
 	_hint_label.text = hint
 	_hint_box.visible = not miss_showing
 	_miss_label.add_theme_font_size_override("font_size", _note_size())
 
 
-func _step_row(step: Dictionary) -> Control:
+## The checklist's rows as made: [{row, look, mark, words, note}], top to bottom.
+var _rows: Array = []
+
+
+func _make_row() -> Dictionary:
 	var row := PanelContainer.new()
-	var look := MenuTheme.box(MenuTheme.ACCENT_SOFT if step.state == STEP_CURRENT else MenuTheme.CLEAR,
-		MenuTheme.CLEAR, MenuTheme.RADIUS_SM, MenuTheme.INFO_ROW_PAD)
+	var look := MenuTheme.box(MenuTheme.CLEAR, MenuTheme.CLEAR, MenuTheme.RADIUS_SM, MenuTheme.INFO_ROW_PAD)
 	look.content_margin_top = MenuTheme.INFO_ROW_PAD_Y
 	look.content_margin_bottom = MenuTheme.INFO_ROW_PAD_Y
 	row.add_theme_stylebox_override("panel", look)
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
 	row.add_child(line)
-	var mark := Mark.new(step.state, _mark_size())
+	var mark := Mark.new(STEP_TODO, _mark_size())
 	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(mark)
 	var words := VBoxContainer.new()
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.add_theme_constant_override("separation", 0)
 	line.add_child(words)
-	var name_label := _label(step_size, MenuTheme.TEXT if step.state == STEP_CURRENT else MenuTheme.MUTED)
-	name_label.text = step.text
+	var name_label := _label(step_size, MenuTheme.MUTED)
 	words.add_child(name_label)
-	if step.note != "":
-		var note := _label(_note_size(), MenuTheme.MUTED)
-		note.text = step.note
-		words.add_child(note)
-	return row
+	var note := _label(_note_size(), MenuTheme.MUTED)
+	note.visible = false
+	words.add_child(note)
+	return {"row": row, "look": look, "mark": mark, "words": name_label, "note": note}
+
+
+func _fill_row(row: Dictionary, step: Dictionary) -> void:
+	var current: bool = step.state == STEP_CURRENT
+	row.look.bg_color = MenuTheme.ACCENT_SOFT if current else MenuTheme.CLEAR
+	row.mark.show_as(step.state, _mark_size())
+	_set_label(row.words, step.text, step_size, MenuTheme.TEXT if current else MenuTheme.MUTED)
+	row.note.visible = step.note != ""
+	_set_label(row.note, step.note, _note_size(), MenuTheme.MUTED)
+
+
+## Changes a label only where it's different, so it isn't laid out for nothing.
+func _set_label(label: Label, text_now: String, text_size: int, color: Color) -> void:
+	if label.text != text_now:
+		label.text = text_now
+	if label.get_theme_font_size("font_size") != text_size:
+		label.add_theme_font_size_override("font_size", text_size)
+	if label.get_theme_color("font_color") != color:
+		label.add_theme_color_override("font_color", color)
 
 
 ## A rough height of everything at the current sizes (pixels), to choose a
@@ -641,7 +717,7 @@ func _estimate() -> float:
 	var width := content_width()
 	var gap := float(MenuTheme.INFO_GAP)
 	# The title row: the act over the title, beside the picture.
-	var names := _font_height(title_size()) + (_font_height(MenuTheme.INFO_ACT_SIZE) if act != "" else 0)
+	var names := _font_height(_title_label.get_theme_font_size("font_size")) + (_font_height(MenuTheme.INFO_ACT_SIZE) if act != "" else 0)
 	var total := float(maxi(names, MenuTheme.INFO_ICON if icon != "" else 0))
 	var row_width := width - 2 * MenuTheme.INFO_ROW_PAD - _mark_size() - MenuTheme.SPACE_MD
 	var steps := _drawn_steps()
@@ -665,12 +741,25 @@ func content_width() -> float:
 
 
 func _text_height(words: String, text_size: int, width: float) -> float:
-	var font := _body_label.get_theme_font("font")
 	var lines_tall := 0
 	for paragraph in words.split("\n"):
-		var w := font.get_string_size(paragraph, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x
+		var w := _text_width(paragraph, text_size)
 		lines_tall += maxi(1, ceili(w / maxf(1.0, width * 0.92)))
 	return lines_tall * _line_height(text_size)
+
+
+## How wide a line of text is at a size. Finding the size that fits asks for
+## the same widths again and again, on every part that goes in, so they're kept.
+static var _widths := {}
+
+
+func _text_width(line: String, text_size: int) -> float:
+	var key := "%d %s" % [text_size, line]
+	if not _widths.has(key):
+		if _widths.size() > 2000:
+			_widths.clear()
+		_widths[key] = _body_label.get_theme_font("font").get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x
+	return _widths[key]
 
 
 func _line_height(text_size: int) -> int:
@@ -709,6 +798,7 @@ func _notification(what: int) -> void:
 func _start_miss(text: String) -> void:
 	miss = text
 	miss_showing = true
+	_miss_fading = false
 	if _miss_row == null:
 		return
 	if _miss_tween:
@@ -717,8 +807,15 @@ func _start_miss(text: String) -> void:
 	_miss_row.modulate.a = 1.0
 	_miss_tween = _miss_row.create_tween()
 	_miss_tween.tween_interval(miss_seconds)
+	_miss_tween.tween_callback(func() -> void:
+		_miss_fading = true
+		_redraw())
 	_miss_tween.tween_property(_miss_row, "modulate:a", 0.0, MenuTheme.motion(MenuTheme.INFO_FADE))
 	_miss_tween.tween_callback(_miss_faded)
+
+
+## True while the miss fades out.
+var _miss_fading := false
 
 
 func _miss_faded() -> void:
@@ -728,6 +825,7 @@ func _miss_faded() -> void:
 
 func _end_miss() -> void:
 	miss_showing = false
+	_miss_fading = false
 	if _miss_tween:
 		_miss_tween.kill()
 		_miss_tween = null
@@ -748,8 +846,7 @@ func title_size() -> int:
 
 ## How wide the title is at a text size (the size it's drawn at by default).
 func title_width(text_size := 0) -> float:
-	var font := _title_label.get_theme_font("font")
-	return font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size if text_size > 0 else title_size()).x
+	return _text_width(title, text_size if text_size > 0 else title_size())
 
 
 ## How wide a title can be (pixels in the text texture): the panel less the
@@ -774,6 +871,12 @@ class Mark extends Control:
 		kind = mark_kind
 		custom_minimum_size = Vector2.ONE * side
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func show_as(mark_kind: StringName, side: int) -> void:
+		if kind != mark_kind:
+			kind = mark_kind
+			queue_redraw()
+		custom_minimum_size = Vector2.ONE * side
 
 	func _draw() -> void:
 		var r := minf(size.x, size.y) / 2.0

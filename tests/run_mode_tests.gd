@@ -81,6 +81,7 @@ func _tests() -> Array:
 		_test_panel_draws_real_steps, _test_panel_title_row, _test_panel_hint_box, _test_panel_miss_fades,
 		_test_panel_success_screen, _test_success_panel_fits_every_mission, _test_success_panel_can_be_left_at_once,
 		_test_panel_notes_keep_their_brackets, _test_no_title_is_cut, _test_panel_long_checklists_fit,
+		_test_panel_draws_only_when_it_changes, _test_panel_keeps_its_rows, _test_panel_corners_are_clear,
 		_test_parts_have_prices_and_numbers, _test_build_stats_come_from_the_parts, _test_challenges_judge_builds,
 		_test_registry_reads_challenges, _test_monitor_shows_the_stats, _test_challenge_mission_plays,
 		_test_monitor_and_keyboard_are_the_ocs_models]
@@ -1724,6 +1725,58 @@ func _test_panel_long_checklists_fit() -> void:
 	check("30 steps still to do fit: the current one first, the rest as \"N more\"", not panel.overflows()
 		and states[0] == panel.STEP_CURRENT and texts[texts.size() - 1] == "%d more" % panel.cut and panel.cut > 0,
 		[panel.content_height(), texts])
+
+
+## A panel that nobody changes isn't drawn again every frame (72 times a second
+## in the headset, for every panel in the room).
+func _test_panel_draws_only_when_it_changes() -> void:
+	var panel = await _bare_panel()
+	panel.miss_seconds = 0.2
+	var drawing := func() -> bool: return panel._viewport.render_target_update_mode in [SubViewport.UPDATE_ALWAYS, SubViewport.UPDATE_WHEN_VISIBLE] or panel.is_processing()
+	panel.show_steps("Build", PackedStringArray(["[  ] CPU socket", "[  ] memory slots"]))
+	check("a change is drawn", drawing.call())
+	for i in 8:
+		await process_frame
+	check("then the panel rests until the next one", not drawing.call(), panel._viewport.render_target_update_mode)
+	panel.set_tone(panel.TONE_DONE)
+	check("a new tone is a change too", drawing.call())
+	for i in 8:
+		await process_frame
+	panel.show_steps("Build", PackedStringArray(["[  ] CPU socket", "[  ] memory slots"]), "Not there.", true)
+	await create_timer(0.35).timeout
+	check("a miss is drawn all the while it fades", panel.miss_showing and drawing.call(), [panel.miss_showing, drawing.call()])
+	await create_timer(1.0).timeout
+	check("and then the panel rests again", not panel.miss_showing and not drawing.call(), [panel.miss_showing, drawing.call()])
+	var screen = await _fresh(MonitorScreen.new())
+	check("a monitor's screen draws only while it can be seen", screen._viewport.render_target_update_mode == SubViewport.UPDATE_WHEN_VISIBLE,
+		screen._viewport.render_target_update_mode)
+
+
+## A part going in changes the rows it has to, and makes none again.
+func _test_panel_keeps_its_rows() -> void:
+	var panel = await _bare_panel()
+	var rows := func() -> Array:
+		return panel.find_child("Steps", true, false).get_children().filter(func(n) -> bool: return n.name != "Hint").map(func(n) -> int: return n.get_instance_id())
+	var said := func() -> Array:
+		return panel.find_child("Steps", true, false).find_children("*", "Label", true, false).filter(func(l) -> bool: return l.is_visible_in_tree()).map(func(l) -> String: return l.text)
+	panel.show_steps("Build", PackedStringArray(["[  ] CPU socket", "[  ] memory slots  (after: CPU socket)", "[  ] drive bay"]), "", false, "The square one.")
+	var before: Array = rows.call()
+	check("the rows say the steps, the hint under the first", said.call() == ["CPU socket", "The square one.", "memory slots", "after: CPU socket", "drive bay"], said.call())
+	panel.show_steps("Build", PackedStringArray(["[x] CPU socket", "[  ] memory slots", "[  ] drive bay"]), "Yes!", false, "The long ones.")
+	check("after a part goes in, the same rows say the new steps", rows.call() == before
+		and said.call() == ["CPU socket", "memory slots", "The long ones.", "drive bay"], said.call())
+	panel.show_steps("Build", PackedStringArray(["[x] CPU socket", "[  ] memory slots"]))
+	check("a shorter list drops the rows it doesn't need", rows.call() == before.slice(0, 2) and said.call() == ["CPU socket", "memory slots"], said.call())
+	panel.show_text("Welcome", PackedStringArray(["Hello."]))
+	check("and plain text shows none", said.call().is_empty(), said.call())
+
+
+func _test_panel_corners_are_clear() -> void:
+	var panel = await _bare_panel()
+	check("outside a panel's rounded corners there's nothing, not a grey square", panel._viewport.transparent_bg)
+	var backing := panel.find_child("Backing", true, false) as Panel
+	check("and its words stay on a solid backing, whatever the room behind is", backing != null
+		and (backing.get_theme_stylebox("panel") as StyleBoxFlat).bg_color.a == 1.0)
 
 
 # --- Phase 9: Build your own PC challenges and the monitor's stats -------------
