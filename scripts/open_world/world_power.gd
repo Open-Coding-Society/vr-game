@@ -29,9 +29,13 @@ static func owner_of(zone: Node) -> GrabbablePart:
 
 ## The ports of `item` itself (not those of parts installed in it), the ones
 ## whose port_id is `port_id` ("" for all).
+## world_item.gd lists them on the item as it's made: this is asked about
+## every item after every change, and looking through a whole model each time
+## took longer than a frame on a big desk.
 static func ports(item: Node, port_id := "") -> Array:
-	return item.find_children("*", "Area3D", true, false).filter(func(z) -> bool:
-		return z.has_meta("port_id") and owner_of(z) == item and (port_id == "" or z.get_meta("port_id") == port_id))
+	if port_id == "":
+		return item.get_meta("ports", [])
+	return item.get_meta("ports_by_id", {}).get(port_id, [])
 
 
 ## The parts installed in `item`'s ports named `port_id`.

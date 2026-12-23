@@ -49,7 +49,8 @@ func _run() -> void:
 			_test_the_whole_desk_can_be_reached, _test_a_card_the_psu_has_no_cable_for, _test_more_connections_saved,
 			_test_the_cooler_keeps_the_cpu_in,
 			# After the audit: nothing is lost, and the mouse can do all of it
-			_test_closing_the_game_keeps_the_desk, _test_the_desk_saves_itself, _test_an_untouched_desk_isnt_saved]:
+			_test_closing_the_game_keeps_the_desk, _test_the_desk_saves_itself, _test_an_untouched_desk_isnt_saved,
+			_test_a_cleared_pc_turns_the_monitor_off, _test_a_big_desk_changes_once_a_frame]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -1084,5 +1085,35 @@ func _places(layout: Array) -> Array:
 	return out
 
 
+func _test_a_cleared_pc_turns_the_monitor_off() -> void:
+	var world := await _world()
+	var b := await _build(world)
+	var case = world.place("case", _spot(0.1, -0.1))
+	await _settle()
+	world.try_install(b.board, _port(case, "board_1"))
+	world.try_install(b.psu, _port(case, "psu_1"))
+	await _settle()
+	check("a PC in a case is running", world.monitor.visible)
+	world.clear_desk()
+	await _settle()
+	check("clear the desk and the monitor goes off", not world.monitor.visible and world.powered.is_empty(), world.powered)
+
+
 func _screen_text(world: Node3D) -> String:
 	return "%s\n%s" % [world.monitor.title, "\n".join(world.monitor.lines)]
+
+
+func _test_a_big_desk_changes_once_a_frame() -> void:
+	var layout := []
+	for i in 60:
+		layout.append({"item": ["cpu_mid", "net_switch", "board_mid"][i % 3], "uid": "i%d" % (i + 1),
+			"transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5 + 0.1 * (i % 10), 0.9, -0.25 + 0.1 * (i / 10)]})
+	saves.save_world_layout(layout)
+	var world := await _world()
+	check("a saved desk with more than the limit still loads whole", world.items().size() == 60, world.items().size())
+	check("and is worked out once, not once per item", int(world.get("refreshes") if world.get("refreshes") != null else 60) <= 3, world.get("refreshes"))
+	check("nothing more can be spawned on it", world.spawn("cpu_mid") == null)
+	var at := Time.get_ticks_usec()
+	world._changed()
+	var ms := (Time.get_ticks_usec() - at) / 1000.0
+	check("one change on a 60 item desk is quick (under 14 ms here)", ms < 14.0, "%.1f ms" % ms)

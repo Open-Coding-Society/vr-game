@@ -41,6 +41,10 @@ const DESK_HALF := Vector2(0.57, 0.32)
 ## spot is taken.
 const SPAWN_AT := Vector3(-0.05, TABLE_TOP, 0.05)
 const SPAWN_STEP := 0.13
+## The most items the desk takes. Each is about 12 draw calls, so this many is
+## about 650 with the room, what a Quest 3 can still draw 72 times a second. A
+## bigger desk from an older version still loads whole.
+const MAX_ITEMS := 40
 ## How long after a change the desk saves itself (seconds): long enough that a
 ## run of changes is one save, short enough that a crash loses very little.
 const AUTOSAVE_SECONDS := 1.5
@@ -82,6 +86,13 @@ var hovered: Node3D = null
 var hover_label: Label3D
 var note_label: Label3D
 
+## How many times the desk has been worked out (tests: a loaded desk is once).
+var refreshes := 0
+
+## Every item, in the order they were put down.
+var _items: Array[Node3D] = []
+## A change is waiting to be worked out at the end of the frame.
+var _refresh_waiting := false
 var _count := 0
 var _spawned: Array[String] = []
 var _leaving := false
@@ -157,8 +168,7 @@ func item_ids() -> Array:
 ## The items in the world now, wherever they are (on the desk or snapped into
 ## another), in the order they were put down.
 func items() -> Array:
-	return items_node.find_children("*", "Node3D", true, false).filter(func(n) -> bool:
-		return n.has_meta("uid") and not n.is_queued_for_deletion())
+	return _items.filter(func(n) -> bool: return is_instance_valid(n) and n.is_inside_tree() and not n.is_queued_for_deletion())
 
 
 ## The item named `uid`, or null.
@@ -172,6 +182,9 @@ func item(uid: String) -> Node3D:
 ## Puts a new item on the desk, at the spawn spot or the next free place
 ## along. Undo last spawn takes it away again.
 func spawn(item_id: String) -> Node3D:
+	if items().size() >= MAX_ITEMS:
+		_say("This desk takes %d items. Put something away first." % MAX_ITEMS)
+		return null
 	var at := SPAWN_AT
 	var loose := items().filter(func(n) -> bool: return n.get_parent() == items_node)
 	for i in 8:
@@ -195,6 +208,7 @@ func place(item_id: String, at: Transform3D, uid := "") -> Node3D:
 		return null
 	made.transform = at
 	items_node.add_child(made)
+	_items.append(made)
 	if made is GrabbablePart:
 		_fit_shape(made, catalog.item(item_id).get("grab_boxes", []))
 		_number_device(made)
@@ -203,7 +217,6 @@ func place(item_id: String, at: Transform3D, uid := "") -> Node3D:
 		for end in made.get_meta("ends"):
 			end.removed.connect(_on_part_removed)
 	_touch()
-	_changed()
 	return made
 
 
@@ -222,9 +235,9 @@ func remove_item(target: Node3D) -> void:
 		for part in zone.installed_parts.duplicate():
 			zone.remove(part)
 			_set_down(part)
+	_items.erase(target)
 	target.queue_free()
 	_touch()
-	_changed.call_deferred()
 
 
 ## Takes the newest spawned item that's still here away again.
@@ -240,13 +253,20 @@ func undo_spawn() -> void:
 
 ## Removes every item from the desk.
 func clear_desk() -> void:
+	_empty_desk()
+	_spawned.clear()
+	_touch()
+
+
+## Takes everything off the desk, what's inside other things included, and
+## turns the monitor off.
+func _empty_desk() -> void:
+	_items.clear()
 	for n in items_node.get_children():
 		n.queue_free()
-	_spawned.clear()
 	powered.clear()
+	last_power = {}
 	monitor.visible = false
-	_touch()
-	_changed.call_deferred()
 
 
 # ---------------------------------------------------------------- snapping
@@ -262,7 +282,6 @@ func _on_part_dropped(part) -> void:
 	if zone and zone.monitoring:
 		try_install(part, zone)
 		if part.is_installed:
-			_changed()
 			return
 		_note(_why_not(part, zone), part.global_position)
 		# Turned away: back where it was picked up from, as in the missions,
@@ -270,10 +289,8 @@ func _on_part_dropped(part) -> void:
 		var picked = part.get_meta("picked_from") if part.has_meta("picked_from") else null
 		if picked != null:
 			part.move_home(picked)
-			_changed()
 			return
 	_set_down(part)
-	_changed()
 
 
 ## Where a part was picked up from (on the desk), to send it back there if a
@@ -317,7 +334,6 @@ func _on_part_removed(part, _zone) -> void:
 	if part.get_parent() != home:
 		part.reparent(home, true)
 	_touch()
-	_changed.call_deferred()
 
 
 ## Sets a loose part down on the desk, upright, where it was let go (moved
@@ -402,8 +418,9 @@ func _update_network() -> void:
 		var nd := device_of(d)
 		if nd == null:
 			continue
-		for zone in nd.ports():
-			nd.set_port_state(zone, "up" if lit.has(zone) else "off")
+		for zone in WorldPower.ports(d):
+			if nd.port_light(zone).is_lit != lit.has(zone):
+				nd.set_port_state(zone, "up" if lit.has(zone) else "off")
 		var shown = nd.screen()
 		if shown and shown.has_method("show_desktop"):
 			var reach := reachable_names(d)
@@ -470,10 +487,22 @@ func _number_device(part: GrabbablePart) -> void:
 
 # ---------------------------------------------------------------- changes
 
+## Works the desk out again at the end of this frame. However much changes
+## before then (a whole desk loading, a board with ten parts in it taken
+## away), that's once.
+func _refresh_soon() -> void:
+	if _refresh_waiting or _loading:
+		return
+	_refresh_waiting = true
+	_changed.call_deferred()
+
+
 ## After anything moves in or out: the network, the lights and the power.
 func _changed() -> void:
-	if not is_inside_tree():
+	_refresh_waiting = false
+	if not is_inside_tree() or is_queued_for_deletion():
 		return
+	refreshes += 1
 	_update_network()
 	# A CPU under its cooler stays put until the cooler comes off.
 	for board in items().filter(func(n) -> bool: return n is GrabbablePart and n.part_type == &"motherboard"):
@@ -498,10 +527,12 @@ func _changed() -> void:
 
 # ---------------------------------------------------------------- saving
 
-## The player changed the desk: it saves itself in a moment.
+## The player changed the desk: it's worked out again, and saves itself in a
+## moment.
 func _touch() -> void:
 	if _loading:
 		return
+	_refresh_soon()
 	_touched = true
 	_unsaved = true
 	_save_in = AUTOSAVE_SECONDS
@@ -525,11 +556,7 @@ func _save_if_changed() -> void:
 func _on_profile_changed() -> void:
 	if _touched or _leaving or _same_desk(saves.load_world_layout()):
 		return
-	for n in items_node.get_children():
-		items_node.remove_child(n)
-		n.queue_free()
-	powered.clear()
-	monitor.visible = false
+	_empty_desk()
 	load_layout()
 
 

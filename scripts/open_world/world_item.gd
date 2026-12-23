@@ -75,7 +75,22 @@ static func _part(catalog, entry: Dictionary) -> GrabbablePart:
 		_add_ports(part, look, catalog.port_sets[entry.ports])
 	if look is NetworkDevice:
 		_live_ports(part, look, entry.get("port_snaps", {}))
+	_list_ports(part)
 	return part
+
+
+## Lists the part's ports on the part (all of them, and by port_id), so
+## WorldPower.ports needn't look through the whole model each time.
+static func _list_ports(part: GrabbablePart) -> void:
+	var by_id := {}
+	var all := part.find_children("*", "Area3D", true, false).filter(func(z) -> bool: return z.has_meta("port_id"))
+	for zone in all:
+		var id: String = zone.get_meta("port_id")
+		if not by_id.has(id):
+			by_id[id] = []
+		by_id[id].append(zone)
+	part.set_meta("ports", all)
+	part.set_meta("ports_by_id", by_id)
 
 
 ## Glass pieces (the case's side panel) drawn see-through: their own
