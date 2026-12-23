@@ -50,8 +50,8 @@ func _run() -> void:
 			_test_the_cooler_keeps_the_cpu_in,
 			# After the audit: nothing is lost, and the mouse can do all of it
 			_test_closing_the_game_keeps_the_desk, _test_the_desk_saves_itself, _test_an_untouched_desk_isnt_saved,
-			_test_new_items_find_room, _test_a_full_desk_says_so, _test_parts_rest_on_the_desk,
-			_test_a_cleared_pc_turns_the_monitor_off, _test_a_big_desk_changes_once_a_frame]:
+			_test_new_items_find_room, _test_a_full_desk_says_so, _test_a_part_put_on_another_stays_in_sight,
+			_test_parts_rest_on_the_desk, _test_a_cleared_pc_turns_the_monitor_off, _test_a_big_desk_changes_once_a_frame]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -1137,6 +1137,17 @@ func _test_a_full_desk_says_so() -> void:
 			made += 1
 	check("there's a limit that keeps the headset smooth", made == many.items().size() and made <= 45, made)
 	check("and it says what to do", str(made) in many.menus.status.text and "away" in many.menus.status.text, many.menus.status.text)
+
+
+func _test_a_part_put_on_another_stays_in_sight() -> void:
+	for pair in [["cpu_mid", "psu_mid"], ["storage_mid", "net_pc"], ["ram_mid", "net_server"], ["cpu_mid", "tool_label_maker"]]:
+		var world := await _world()
+		var big = world.place(pair[1], _spot(0.0, -0.05))
+		var small = world.place(pair[0], _spot(0.35, 0.2))
+		await _settle()
+		await _mouse_drag(_seen(world, _middle(small)), _seen(world, _middle(big)))
+		check("a %s let go on a %s can still be seen and picked up" % pair,
+			world.room.mouse_grabber.part_at(_seen(world, _middle(small))) == small and _tangled(world).is_empty(), _tangled(world))
 
 
 func _test_parts_rest_on_the_desk() -> void:

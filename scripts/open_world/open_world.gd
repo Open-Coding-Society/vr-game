@@ -427,9 +427,26 @@ func _on_part_removed(part, _zone) -> void:
 
 
 ## Sets a loose part down on the desk, upright, where it was let go (moved
-## back onto the desk if it was dropped off the edge).
+## back onto the desk if it was dropped off the edge). Let go on top of
+## something else, it goes to the nearest free place beside it: inside a
+## bigger thing it couldn't be seen or picked up again.
 func _set_down(part) -> void:
-	part.move_home(_on_desk(part, part.global_position))
+	var at := _on_desk(part, part.global_position)
+	var others := _taken([part])
+	if not DeskSpace.fits(DeskSpace.shape(part), at.origin, others):
+		var spot = _free_place(part, at.origin)
+		if spot != null:
+			at = _on_desk(part, spot)
+		elif part.has_meta("picked_from"):
+			at = part.get_meta("picked_from")
+			_say("There's no room there.")
+		else:
+			# No room left at all: on top of what's there, where it can be seen.
+			for box in others:
+				var thing := AABB(part.global_position, Vector3.ZERO)
+				if box.grow(0.01).intersects(thing.grow(0.01)):
+					at.origin.y = maxf(at.origin.y, box.end.y + DeskSpace.stand(part))
+	part.move_home(at)
 
 
 ## `part` standing on the desk at (or by the edge nearest) a point: its lowest
