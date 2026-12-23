@@ -72,6 +72,7 @@ func _tests() -> Array:
 		_test_free_play_comes_back_to_the_task, _test_settings_show_what_is_chosen, _test_bridge_belongs_to_story,
 		_test_help_names_the_pointing_hand, _test_done_marks_are_drawn, _test_pictures_keep_their_edges,
 		_test_menu_fills_the_laptop_window, _test_tiles_hold_what_is_in_them, _test_keyboard_replaces_a_selection,
+		_test_screen_rests_when_nothing_happens, _test_free_play_keeps_its_tiles,
 		_test_login_page_signs_in, _test_onscreen_keyboard_types]
 
 
@@ -2306,6 +2307,81 @@ func _test_keyboard_replaces_a_selection() -> void:
 	check("Delete takes away just the selected text", field.text == "ng", field.text)
 	menu.queue_free()
 	await process_frame
+
+
+## A menu nobody touches is drawn a few times a second, not on every frame, and
+## a hidden one not at all.
+func _test_screen_rests_when_nothing_happens() -> void:
+	var menu := await _menu()
+	menu.show_page("modes")
+	await process_frame
+	var view: SubViewport = menu.screen.viewport
+	check("a page that just opened is drawn every frame, so its fade shows", view.render_target_update_mode == SubViewport.UPDATE_ALWAYS)
+	await create_timer(1.2).timeout
+	var every_frame := 0
+	for i in 20:
+		await process_frame
+		every_frame += 1 if view.render_target_update_mode == SubViewport.UPDATE_ALWAYS else 0
+	check("left alone, it rests", every_frame == 0, every_frame)
+	menu.screen.pointer_move(Vector2(700, 400))
+	await process_frame
+	await process_frame
+	check("the pointer moving over it wakes it", view.render_target_update_mode == SubViewport.UPDATE_ALWAYS)
+	menu.screen.visible = false
+	await process_frame
+	await process_frame
+	check("a hidden screen isn't drawn", view.render_target_update_mode == SubViewport.UPDATE_DISABLED, view.render_target_update_mode)
+	menu.screen.visible = true
+	await process_frame
+	await process_frame
+	check("shown again, it is", view.render_target_update_mode == SubViewport.UPDATE_ALWAYS, view.render_target_update_mode)
+	menu.queue_free()
+	await process_frame
+
+
+func _test_free_play_keeps_its_tiles() -> void:
+	_opened.clear()
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	var menu := await _menu()
+	menu.show_page("free_play", "computer")
+	await process_frame
+	var tile: Node = menu.find_button("Task_build_computer_install_ram")
+	menu.show_page("free_play", "cloud")
+	await process_frame
+	check("the other tab shows only its own tiles", menu.find_button("Task_build_computer_install_ram") == null
+		and menu.find_button("Task_cloud_internet_routing") != null)
+	menu.show_page("home")
+	await process_frame
+	menu.show_page("free_play", "computer")
+	await process_frame
+	check("opening Free Play again uses the same tiles", menu.find_button("Task_build_computer_install_ram") == tile)
+	menu.show_page("home")
+	menu.show_page("free_play", "computer")
+	await create_timer(0.4).timeout
+	var frame := menu.screen.ui_root.get_child(0) as Control
+	check("opened twice in a hurry, the page still ends in its place", is_zero_approx(frame.offset_top) and is_equal_approx(frame.modulate.a, 1.0),
+		[frame.offset_top, frame.modulate.a])
+	await _click(menu, "Task_build_computer_install_ram")
+	check("and they still start their missions", _opened == ["res://scenes/workbench.tscn"], _opened)
+	_forget_mission(root.get_node("TrainingManager"))
+	saves.record_task_result("build_computer.install_ram", 90, 30, 1)
+	menu.show_page("free_play", "computer")
+	await process_frame
+	var now: Node = menu.find_button("Task_build_computer_install_ram")
+	check("a new result makes them again, with Done on it", now != null and now.get_parent().find_child("DoneTag", true, false) != null)
+	_clear_progress(saves)
+	menu.show_page("home")
+	await process_frame
+	check("off its page, nothing of Free Play is on the screen", menu.find_button("TabCloud") == null and not now.is_visible_in_tree())
+	menu.queue_free()
+	await process_frame
+	var picture := MenuTheme.image("task_unbox", Vector2(100, 65))
+	var again := MenuTheme.image("task_unbox", Vector2(100, 65))
+	check("a picture is loaded once and kept", MenuTheme._pictures.has("res://ui/images/task_unbox.png")
+		and picture.get_child(0).texture == again.get_child(0).texture)
+	picture.free()
+	again.free()
 
 
 # --- Phase 16: signing in from the menu -------------------------------------------

@@ -26,8 +26,11 @@ const GROUP := &"menu_glass_screens"
 var glass_mesh: MeshInstance3D
 
 var viewport: SubViewport
-## Put the menu's controls under this; it fills the screen.
+## Put the menu's controls under this; it fills the screen. It's the layer
+## that's showing (show_layer).
 var ui_root: Control
+## The layer a screen starts with.
+var base_layer: Control
 ## The body pointers hit (it carries a "menu_screen" meta pointing back here).
 var body: StaticBody3D
 
@@ -50,13 +53,12 @@ func _ready() -> void:
 	viewport.size = Vector2i(size * pixels_per_meter)
 	viewport.transparent_bg = true
 	viewport.gui_embed_subwindows = true
-	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(viewport)
+	visibility_changed.connect(wake)
 
-	ui_root = Control.new()
-	ui_root.name = "UI"
-	ui_root.size = Vector2(viewport.size)
-	viewport.add_child(ui_root)
+	base_layer = new_layer()
+	base_layer.name = "UI"
+	show_layer(base_layer)
 
 	var quad := QuadMesh.new()
 	quad.size = size
@@ -88,6 +90,34 @@ func _ready() -> void:
 	shape.shape = box
 	body.add_child(shape)
 	add_child(body)
+
+
+## A screen that nobody is using doesn't have to be drawn 72 times a second:
+## drawing it is most of what a menu costs. After anything that moves on it (a
+## page, the pointer, a click, scrolling) it's drawn every frame for AWAKE_MS,
+## longer than any fade or slide. Then it's drawn every REST_S, for a blinking
+## caret or a line that changes when the server answers, and not at all while
+## it's hidden.
+const AWAKE_MS := 700
+const REST_S := 0.2
+var _awake_until_ms := 0
+var _rested_s := 0.0
+
+
+func wake() -> void:
+	_awake_until_ms = Time.get_ticks_msec() + AWAKE_MS
+
+
+func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	elif Time.get_ticks_msec() < _awake_until_ms:
+		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	else:
+		_rested_s += delta
+		if _rested_s >= REST_S or viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS:
+			_rested_s = 0.0
+			viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 ## Gives the glass the theme's current values: see-through, or the solid
@@ -138,12 +168,34 @@ func control_to_world(control: Control) -> Vector3:
 
 ## The pointer moved over the screen.
 func pointer_move(pixel: Vector2) -> void:
+	if pixel != _last_pixel:
+		wake()
 	var e := InputEventMouseMotion.new()
 	e.position = pixel
 	e.global_position = pixel
 	e.relative = pixel - _last_pixel
 	_last_pixel = pixel
 	viewport.push_input(e, true)
+
+
+## One more layer of controls, hidden until show_layer(): a page can stay on
+## its own while another page shows.
+func new_layer() -> Control:
+	var layer := Control.new()
+	layer.size = Vector2(viewport.size)
+	layer.visible = false
+	viewport.add_child(layer)
+	layer.child_entered_tree.connect(func(_page: Node) -> void: wake())
+	return layer
+
+
+## Shows one layer and hides the one before it.
+func show_layer(layer: Control) -> void:
+	if ui_root:
+		ui_root.visible = false
+	ui_root = layer
+	ui_root.visible = true
+	wake()
 
 
 ## The screen's page was replaced (menu.gd): see DOUBLE_CLICK_MS.
@@ -166,6 +218,7 @@ func pointer_button(pixel: Vector2, pressed: bool, button := MOUSE_BUTTON_LEFT) 
 		elif not _button_down:
 			return
 		_button_down = pressed
+	wake()
 	var e := InputEventMouseButton.new()
 	if button in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 		e.factor = SCROLL_FACTOR

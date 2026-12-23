@@ -72,6 +72,8 @@ func show_page(name: String, arg := "") -> void:
 	if name != "settings":
 		_confirm_reset = ""
 		_settings_scroll = 0
+	if _show_kept_page(name, arg):
+		return
 	for child in screen.ui_root.get_children():
 		screen.ui_root.remove_child(child)
 		child.queue_free()
@@ -113,6 +115,37 @@ func show_page(name: String, arg := "") -> void:
 		frame.add_child(content)
 	screen.ui_root.add_child(frame)
 	MenuTheme.page_enter(frame)
+
+
+## Free Play's pages by tab: {layer, made_from}. A tab has up to 25 tiles, the
+## slowest thing the menu makes, so its page stays (hidden, on a layer of its
+## own) and is shown again as long as what's on it is still true.
+var _kept_pages := {}
+
+
+## Puts the screen on the layer `name` belongs on. True when that already holds
+## the page, so there's nothing left to make.
+func _show_kept_page(name: String, arg: String) -> bool:
+	if name != "free_play":
+		screen.show_layer(screen.base_layer)
+		return false
+	var tab := arg if arg != "" else "computer"
+	var saves := get_node_or_null("/root/SaveService")
+	var account := get_node_or_null("/root/OcsAccount")
+	var made_from := [saves.profile.free_play.hash() if saves else 0, account.uid if account and account.is_signed_in() else ""]
+	if not _kept_pages.has(tab):
+		_kept_pages[tab] = {"layer": screen.new_layer(), "made_from": []}
+	var kept: Dictionary = _kept_pages[tab]
+	screen.show_layer(kept.layer)
+	if kept.made_from != made_from:
+		kept.made_from = made_from
+		return false
+	if page != name:
+		screen.page_changed()
+	page = name
+	(screen.ui_root.find_child("TaskList", true, false) as ScrollContainer).scroll_vertical = 0
+	MenuTheme.page_enter(screen.ui_root.get_child(0))
+	return true
 
 
 ## Starts a mission from the menu. When it ends, the game comes back here and
@@ -374,13 +407,13 @@ const SETTINGS := [
 		"help": "The controller whose ray points at menus and panels in the headset.",
 		"options": [["right", "Right hand"], ["left", "Left hand"]]},
 	{"key": "background", "title": "Play on", "default": "real", "headset_only": true,
-		"help": "Real desk shows your room through the headset's cameras, with the game on your own desk (line it up below). Virtual room is the game's lab.",
+		"help": "Real desk shows your own room and desk through the headset's cameras (line it up below). Virtual room is the game's lab.",
 		"options": [["real", "Real desk"], ["virtual", "Virtual room"]]},
 	{"key": "reduce_motion", "title": "Reduce motion", "default": "off",
 		"help": "Pages open and buttons react without fading, sliding or growing.",
 		"options": [["off", "Off"], ["on", "On"]]},
 	{"key": "reduce_transparency", "title": "Reduce transparency", "default": "off",
-		"help": "Menu panels are solid instead of see-through glass.",
+		"help": "Menu panels are solid instead of see-through.",
 		"options": [["off", "Off"], ["on", "On"]]},
 ]
 
@@ -515,6 +548,7 @@ func _lineup_row() -> Control:
 	row.add_child(text)
 	var b := _button("LineUpDesk", MenuTheme.secondary_button("Line up again" if lined_up else "Line up"), start_desk_lineup)
 	b.custom_minimum_size = Vector2(250, 80)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.disabled = asleep
 	row.add_child(b)
 	return row
@@ -613,11 +647,11 @@ func _reset_row() -> Control:
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.add_child(_nowrap(MenuTheme.label("Progress", MenuTheme.SIZE_BODY + 4)))
 	# Short enough for two lines either way, so the row keeps its height.
-	var help := _help_or_saved("progress", "Start Story Mode or Free Play over. Each one asks first.")
-	for r in RESETS:
-		if _confirm_reset == r[0]:
-			help = MenuTheme.label("Press again to reset your %s. This can't be undone." % r[2], MenuTheme.SIZE_SMALL, MenuTheme.WORLD_NOTE_COLOR)
-	text.add_child(help)
+	var asked: Array = RESETS.filter(func(r) -> bool: return r[0] == _confirm_reset)
+	if asked.is_empty():
+		text.add_child(_help_or_saved("progress", "Start Story Mode or Free Play over. Each one asks first."))
+	else:
+		text.add_child(MenuTheme.label("Press again to reset your %s. This can't be undone." % asked[0][2], MenuTheme.SIZE_SMALL, MenuTheme.WORLD_NOTE_COLOR))
 	row.add_child(text)
 	for r in RESETS:
 		var asking: bool = _confirm_reset == r[0]

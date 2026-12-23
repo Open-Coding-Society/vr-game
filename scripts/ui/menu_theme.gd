@@ -126,6 +126,8 @@ const TASK_COLUMNS := 3
 const TASK_IMAGE_HEIGHT := 218
 ## How wide a scroll bar is: enough to see, and to hold with a ray.
 const SCROLL_WIDTH := 14
+## The space between a list and its scroll bar (it takes the pointer too).
+const SCROLL_GAP := 8
 ## The longest a header chip ("Signed in: ada") gets before it ends in "...".
 const CHIP_MAX := 300
 ## Room for two lines of body text.
@@ -311,6 +313,17 @@ static func _flatten(b: Button) -> void:
 const PLACEHOLDER_IMAGE := "placeholder"
 
 
+## The menu pictures loaded so far. Kept, because a page's pictures would go
+## with the page and be read from disk again each time it opens.
+static var _pictures := {}
+
+
+static func _picture(path: String) -> Texture2D:
+	if not _pictures.has(path):
+		_pictures[path] = load(path)
+	return _pictures[path]
+
+
 ## A menu image by name (e.g. "mode_free_play"), sized `size` pixels. Shows
 ## res://ui/images/<name>.png when it exists, otherwise the interim placeholder tile
 ## (PLACEHOLDER_IMAGE), named after the image it stands in for.
@@ -325,7 +338,7 @@ static func image(name: String, size: Vector2) -> Control:
 		frame.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
 		frame.add_theme_stylebox_override("panel", box(Color.WHITE, Color(0, 0, 0, 0), RADIUS - 6, 0))
 		var t := TextureRect.new()
-		t.texture = load(path)
+		t.texture = _picture(path)
 		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		frame.add_child(t)
@@ -343,7 +356,7 @@ static func image(name: String, size: Vector2) -> Control:
 	p.add_theme_stylebox_override("panel", box(Color.WHITE, Color(0, 0, 0, 0), RADIUS - 6, 0))
 	if ResourceLoader.exists(stand_in):
 		var t := TextureRect.new()
-		t.texture = load(stand_in)
+		t.texture = _picture(stand_in)
 		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		p.add_child(t)
@@ -410,12 +423,13 @@ static func scroll() -> ScrollContainer:
 	# track's margins are what gives the bar its width (and the list the room
 	# beside it): an empty track with none is 0 pixels wide.
 	var track := StyleBoxEmpty.new()
-	track.content_margin_left = SCROLL_WIDTH / 2.0
+	track.content_margin_left = SCROLL_GAP + SCROLL_WIDTH / 2.0
 	track.content_margin_right = SCROLL_WIDTH / 2.0
 	bar.add_theme_stylebox_override("scroll", track)
-	bar.add_theme_stylebox_override("grabber", box(FAINT, Color(0, 0, 0, 0), RADIUS_PILL, 3))
-	bar.add_theme_stylebox_override("grabber_highlight", box(MUTED, Color(0, 0, 0, 0), RADIUS_PILL, 3))
-	bar.add_theme_stylebox_override("grabber_pressed", box(ACCENT, Color(0, 0, 0, 0), RADIUS_PILL, 3))
+	for state in [["grabber", FAINT], ["grabber_highlight", MUTED], ["grabber_pressed", ACCENT]]:
+		var pill := box(state[1], Color(0, 0, 0, 0), RADIUS_PILL, 3)
+		pill.expand_margin_left = -SCROLL_GAP
+		bar.add_theme_stylebox_override(state[0], pill)
 	return s
 
 
@@ -439,6 +453,11 @@ static func page_enter(c: Control) -> void:
 	var seconds := motion()
 	if seconds <= 0.0 or not c.is_inside_tree():
 		return
+	# A page can be shown again before it has finished coming in.
+	var old = c.get_meta("enter_tween") if c.has_meta("enter_tween") else null
+	if old is Tween and old.is_valid():
+		old.custom_step(MOTION)
+		old.kill()
 	c.modulate.a = 0.0
 	c.offset_top += PAGE_SLIDE
 	c.offset_bottom += PAGE_SLIDE
@@ -446,6 +465,7 @@ static func page_enter(c: Control) -> void:
 	t.tween_property(c, "modulate:a", 1.0, seconds)
 	t.tween_property(c, "offset_top", c.offset_top - PAGE_SLIDE, seconds)
 	t.tween_property(c, "offset_bottom", c.offset_bottom - PAGE_SLIDE, seconds)
+	c.set_meta("enter_tween", t)
 
 
 ## Makes a tile grow slightly while it's pointed at (HOVER_SCALE), the way
