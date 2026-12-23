@@ -11,7 +11,8 @@ extends Node
 ## Finished missions are recorded on their own: this listens to the
 ## TrainingManager's module_completed signal.
 ##
-## The save's shape (schema_version 2):
+## The save's shape (schema_version 2). Times are UTC, as stamp() writes them:
+##   updated_at    when it was last saved
 ##   learner_uid   the OCS account it belongs to, or null when playing locally
 ##   free_play     task id -> {best_score, last_score, attempts, completions,
 ##                 best_time_s, completed_at}: results from Free Play only; the
@@ -43,11 +44,21 @@ const CHAPTERS := ["irl", "cloud", "bridge"]
 
 ## The profile changed (a task was recorded, a setting changed, a save loaded).
 signal profile_changed
+## Another save is in use now: one was loaded, or the account's came in.
+signal profile_loaded
+## The device stopped or started taking saves: why (for the player), or "".
+signal problem_changed(why: String)
 
 var backend = null
 var profile: Dictionary = {}
 ## The cloud sync (Phase 16), a child node.
 var cloud: Node
+## Why the last save couldn't be written on this device, or "".
+var problem := ""
+
+## The desk as Open World last got or gave it, to tell a real change from a
+## desk that was only looked at. Null before that.
+var _desk_seen = null
 
 
 func _ready() -> void:
@@ -94,25 +105,66 @@ static func new_chapter() -> Dictionary:
 ##   chapter's tasks up to and including `current` that have an old result
 ##   count as done in Story, with those results. `chapter_tasks` gives each
 ##   chapter's task ids in roadmap order (data/story.json).
+##
+## A value of the wrong kind (a damaged or hand edited file) is replaced on its
+## own, so it never costs the rest of the save. A newer game's version stays.
 static func upgrade(data: Dictionary, chapter_tasks := {}) -> Dictionary:
 	var fresh := new_profile()
 	var out := data.duplicate(true)
-	if int(out.get("schema_version", 1)) < 2:
+	var version := _version(out)
+	if version < 2:
 		_upgrade_from_1(out, chapter_tasks)
 	for key in fresh:
-		if not out.has(key) or typeof(out[key]) != typeof(fresh[key]):
+		if key == "learner_uid":
+			if typeof(out.get(key)) != TYPE_STRING:
+				out[key] = null
+		elif not _same_kind(out.get(key), fresh[key]):
 			out[key] = fresh[key]
 		elif typeof(fresh[key]) == TYPE_DICTIONARY:
 			for sub in fresh[key]:
-				if not out[key].has(sub):
+				if not _same_kind(out[key].get(sub), fresh[key][sub]):
 					out[key][sub] = fresh[key][sub]
+	out.free_play = _clean_results(out.free_play)
 	for chapter in out.story:
-		if typeof(out.story[chapter]) != TYPE_DICTIONARY:
-			out.story[chapter] = new_chapter()
 		for key in new_chapter():
-			if typeof(out.story[chapter].get(key)) != typeof(new_chapter()[key]):
+			if typeof(out.story[chapter]) != TYPE_DICTIONARY:
+				out.story[chapter] = new_chapter()
+			if not _same_kind(out.story[chapter].get(key), new_chapter()[key]):
 				out.story[chapter][key] = new_chapter()[key]
-	out.schema_version = SCHEMA_VERSION
+		out.story[chapter].completed = out.story[chapter].completed.filter(func(id) -> bool: return typeof(id) == TYPE_STRING)
+		out.story[chapter].results = _clean_results(out.story[chapter].results)
+	out.schema_version = maxi(SCHEMA_VERSION, version)
+	return out
+
+
+## The save's version. One that can't be read is told from its shape: only
+## schema 1 has no free_play.
+static func _version(data: Dictionary) -> int:
+	if _same_kind(data.get("schema_version"), 1):
+		return int(data.schema_version)
+	return SCHEMA_VERSION if data.has("free_play") else 1
+
+
+## The same kind of value. JSON reads every number as a float.
+static func _same_kind(a, b) -> bool:
+	var numbers := [TYPE_INT, TYPE_FLOAT]
+	return typeof(a) == typeof(b) or (typeof(a) in numbers and typeof(b) in numbers)
+
+
+## A task's result before it's been played.
+static func new_result() -> Dictionary:
+	return {"best_score": 0, "last_score": 0, "attempts": 0, "completions": 0, "best_time_s": 0, "completed_at": ""}
+
+
+static func _clean_results(results: Dictionary) -> Dictionary:
+	var out := {}
+	for id in results:
+		if typeof(results[id]) != TYPE_DICTIONARY:
+			continue
+		out[id] = results[id].duplicate()
+		for key in new_result():
+			if not _same_kind(out[id].get(key), new_result()[key]):
+				out[id][key] = new_result()[key]
 	return out
 
 
@@ -142,8 +194,15 @@ static func _upgrade_from_1(out: Dictionary, chapter_tasks: Dictionary) -> void:
 
 func load_profile() -> void:
 	var data: Dictionary = backend.load_data() if backend else {}
-	profile = upgrade(data, chapter_tasks() if int(data.get("schema_version", SCHEMA_VERSION)) < 2 else {})
+	profile = read(data)
+	_desk_seen = null
 	profile_changed.emit()
+	profile_loaded.emit()
+
+
+## Saved data in the current shape.
+static func read(data: Dictionary) -> Dictionary:
+	return upgrade(data, chapter_tasks() if not data.is_empty() and _version(data) < 2 else {})
 
 
 ## Each Story chapter's task ids in roadmap order, from data/story.json.
@@ -184,8 +243,7 @@ func record_task_result(task_id: String, score: int, duration_s: int, attempts: 
 		tasks = progress.results
 		if not progress.completed.has(task_id):
 			progress.completed.append(task_id)
-	var entry: Dictionary = tasks.get(task_id, {
-		"best_score": 0, "last_score": 0, "attempts": 0, "completions": 0, "best_time_s": 0, "completed_at": ""})
+	var entry: Dictionary = tasks.get(task_id, new_result())
 	entry.best_score = maxi(int(entry.best_score), score)
 	entry.last_score = score
 	entry.attempts = int(entry.attempts) + attempts

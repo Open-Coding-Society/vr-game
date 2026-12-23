@@ -39,7 +39,7 @@ func _run() -> void:
 			_test_story_and_settings_saved, _test_world_layout_saved,
 			_test_modes_kept_apart, _test_mission_end_records_its_mode, _test_v1_save_rebuilds_story,
 			_test_v2_save_not_upgraded_again, _test_each_reset_clears_its_own_mode,
-			_test_game_closed_while_saving]:
+			_test_game_closed_while_saving, _test_odd_values_inside_a_save, _test_newer_save_keeps_its_version]:
 		_clear()
 		saves.use_backend(LocalSaveBackend.new(TEST_PATH))
 		await test.call()
@@ -253,4 +253,38 @@ func _test_game_closed_while_saving() -> void:
 	f.close()
 	saves.load_profile()
 	check("a cut off .tmp beside a good save is ignored", saves.is_task_done(MISSION))
+
+
+## Values of the wrong kind inside a save (a damaged or hand edited file) cost
+## only that value, never the task or the rest of the save.
+func _test_odd_values_inside_a_save() -> void:
+	for text in ['{"schema_version":2,"free_play":{"setup_pc.unbox":5}}', '{"schema_version":2,"free_play":{"setup_pc.unbox":{}}}',
+			'{"schema_version":2,"free_play":{"setup_pc.unbox":{"best_score":"high"}},"story":{"irl":{"completed":[3],"results":{"setup_pc.unbox":7}}}}',
+			'{"schema_version":2,"free_play":null,"story":[],"settings":3,"open_world":{"layout":"no"}}']:
+		var f := FileAccess.open(TEST_PATH, FileAccess.WRITE)
+		f.store_string(text)
+		f.close()
+		saves.load_profile()
+		var odd: Dictionary = saves.profile.free_play.duplicate(true)
+		if typeof(saves.profile.open_world.layout) == TYPE_ARRAY and not odd.values().any(func(r) -> bool: return typeof(r) != TYPE_DICTIONARY or typeof(r.get("best_score")) not in [TYPE_INT, TYPE_FLOAT]) \
+				and typeof(saves.profile.story.irl.results.get(STORY_TASK, {})) == TYPE_DICTIONARY:
+			saves.record_task_result(STORY_TASK, 50, 5, 1)
+			saves.record_task_result(STORY_TASK, 60, 5, 1, "story", "irl")
+		check("an odd save still records the task: " + text.left(70), typeof(saves.profile.free_play.get(STORY_TASK)) == TYPE_DICTIONARY
+			and saves.task_progress(STORY_TASK).get("best_score", 0) == 50 and saves.story_result("irl", STORY_TASK).get("best_score", 0) == 60, odd)
+	var f := FileAccess.open(TEST_PATH, FileAccess.WRITE)
+	f.store_string('{"schema_version":"x","story":{"irl":{"current":"","completed":["setup_pc.unbox"],"results":{"setup_pc.unbox":{"best_score":90}}}},"free_play":{}}')
+	f.close()
+	saves.load_profile()
+	check("a save whose version can't be read keeps its Story progress", saves.is_story_done("irl", STORY_TASK), saves.profile.story)
+
+
+func _test_newer_save_keeps_its_version() -> void:
+	var f := FileAccess.open(TEST_PATH, FileAccess.WRITE)
+	f.store_string('{"schema_version":3,"free_play":{},"badges":{"first":1}}')
+	f.close()
+	saves.load_profile()
+	saves.set_setting("comfort", "seated")
+	var kept: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TEST_PATH))
+	check("an older game doesn't stamp a newer game's save as its own version", int(kept.schema_version) == 3 and kept.has("badges"), kept.schema_version)
 
