@@ -40,6 +40,10 @@ const DEVICE_SETTINGS := [DeskAnchor.SETTING]
 ## The most to send: a little under what the server keeps (vr-backend
 ## model/vr_profile.py, DATA_MAX_BYTES, 256 KB).
 const MAX_BYTES := 255 * 1024
+## The biggest Open World desk to send. The room left is for everything else,
+## which keeps growing: every task played in both modes, 400 days and the lab
+## notes come to under 25 KB.
+const MAX_DESK_BYTES := MAX_BYTES - 28 * 1024
 const RAN_OUT := "Your OCS sign-in ran out. Your game is saved on this device; sign in again to save it online."
 const SAVED := "Your game is saved to your OCS account."
 
@@ -236,10 +240,11 @@ func _send(uid: String, data: Dictionary, seen: Dictionary, account_first := fal
 	var service = saves()
 	var sent := str(data.updated_at)
 	var body := data
-	var whole := JSON.stringify(data).to_utf8_buffer().size() <= MAX_BYTES
+	var whole := _bytes(data) <= MAX_BYTES and _bytes(data.open_world) <= MAX_DESK_BYTES
 	if not whole:
-		# Too big for the server, and only a desk gets that big: the account
-		# keeps the desk it has, and everything else still goes up.
+		# Too big for the server, or so big that later progress wouldn't fit.
+		# Only a desk gets that big: the account keeps the desk it has, and
+		# everything else still goes up.
 		body = data.duplicate()
 		body.open_world = service.read(seen.get("data", {})).open_world
 	var reply: Dictionary = await _account.api.put_profile(int(data.schema_version), body, str(seen.get("updated_at", "")))
@@ -260,6 +265,10 @@ func _send(uid: String, data: Dictionary, seen: Dictionary, account_first := fal
 		_say(true, "Your game is saved to your OCS account. Your Open World desk is too big to go with it, so it's only on this device.")
 	else:
 		_say(true, SAVED)
+
+
+static func _bytes(value: Dictionary) -> int:
+	return JSON.stringify(value).to_utf8_buffer().size()
 
 
 ## A saved game as the server sends it, not some other JSON (a school Wi-Fi's

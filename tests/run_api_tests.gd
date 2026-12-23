@@ -74,6 +74,7 @@ func _run() -> void:
 			_test_a_very_big_desk,
 			_test_merge_joins_the_activity, _test_two_headsets_join_their_days_and_notes, _test_a_reset_forgets_the_endings_everywhere,
 			_test_a_guests_activity_goes_along, _test_an_older_game_cannot_drop_the_activity,
+			_test_a_big_desk_leaves_room_for_progress,
 			_test_odd_user_ids_save_on_this_device, _test_the_sync_tries_again_by_itself,
 			_test_a_run_out_login_keeps_playing, _test_bob_signs_in_after_adas_login_ran_out, _test_sign_in_pressed_twice,
 			_test_a_late_answer_about_the_old_login, _test_the_login_is_not_sent_on,
@@ -1410,6 +1411,42 @@ func _test_an_older_game_cannot_drop_the_activity() -> void:
 	check("a save from an older game doesn't lose the days and notes", saves.activity("notes") == ["two_ways"] and saves.activity("days").size() == 1
 		and saves.is_task_done("setup_pc.unbox"), saves.profile.activity)
 	check("and the account has them again", _on_server("ada").get("activity", {}).get("notes") == ["two_ways"], _on_server("ada").get("activity"))
+	await _account()
+
+
+## A desk that only just fits must not fill the account: days and scores are
+## added long after it, and they would stop going up.
+func _test_a_big_desk_leaves_room_for_progress() -> void:
+	var sync: Script = CloudSync
+	var full: Dictionary = SaveServiceScript.new_profile()
+	for task in ModuleRegistry.load_from().missions.keys():
+		var result := {"best_score": 100, "last_score": 100, "attempts": 100, "completions": 100, "best_time_s": 1000, "completed_at": "2026-12-23T00:00:00.000Z"}
+		full.free_play[task] = result
+		for chapter in ["irl", "cloud"]:
+			full.story[chapter].results[task] = result
+			full.story[chapter].completed.append(task)
+	full.activity.days = range(400).map(func(i) -> String: return Time.get_date_string_from_unix_time((20000 + i) * 86400))
+	full.activity.notes = range(40).map(func(i) -> String: return "a_lab_note_%d" % i)
+	var rest := JSON.stringify(full).to_utf8_buffer().size()
+	var room: int = CloudSync.MAX_BYTES - sync.get_script_constant_map().get("MAX_DESK_BYTES", CloudSync.MAX_BYTES)
+	check("everything but the desk has room beside the biggest desk", full.free_play.size() >= 30 and rest < room, [full.free_play.size(), rest, room])
+	await _school()
+	var saves := root.get_node("SaveService")
+	await _ada_with_progress()
+	var desk := []
+	while JSON.stringify(desk).length() < CloudSync.MAX_BYTES - 3000:
+		for i in 10:
+			desk.append({"item": "cpu", "uid": "i%d" % desk.size(), "transform": range(12).map(func(_x) -> float: return roundf(randf() * 10000.0) / 10000.0)})
+	saves.save_world_layout(desk)
+	await _settled()
+	for i in 300:
+		saves.profile.activity.days.append(Time.get_date_string_from_unix_time((19000 + i) * 86400))
+	school_t += 5
+	saves.record_task_result("setup_pc.power_on", 60, 5, 1)
+	await _settled()
+	check("a desk that just fits doesn't stop later progress", _on_server("ada").free_play.has("setup_pc.power_on") and _on_server("ada").activity.days.size() == 301,
+		[_on_server("ada").open_world.layout.size(), saves.cloud.status.left(140)])
+	check("and it's still whole on this device", saves.load_world_layout().size() == desk.size())
 	await _account()
 
 
