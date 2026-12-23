@@ -58,7 +58,7 @@ func _tests() -> Array:
 		_test_swap_ssd_loads, _test_swap_ssd_perfect_run, _test_swap_ssd_strap_first,
 		_test_swap_ssd_order_and_bare_hands,
 		_test_cooler_loads, _test_cooler_perfect_run, _test_cooler_order,
-		_test_meter_reads_on_its_own_screen]
+		_test_meter_reads_on_its_own_screen, _test_strap_can_be_seen_on_the_pad, _test_wrist_only_judges_the_strap]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -592,3 +592,32 @@ func _test_meter_reads_on_its_own_screen() -> void:
 	var wide: float = ThemeDB.fallback_font.get_string_size(display.text, HORIZONTAL_ALIGNMENT_LEFT, -1, display.font_size).x * display.pixel_size
 	check("and the text fits the LCD", wide < lcd.size.x and words < lcd.size.z, [wide, words, lcd.size])
 	check("the whole meter stays on the tray", _seen_box(meter).end.x < 0.2, _seen_box(meter))
+
+
+## The pad's "Your wrist" label was drawn over the strap once it was on.
+func _test_strap_can_be_seen_on_the_pad() -> void:
+	var mission := await _mission(SwapSsd)
+	check("the wrist pad says what it is", mission.get_node("Wrist/Label").visible)
+	await _drag(mission, "ToolRack/WristStrap", _over(mission, "Wrist"))
+	check("with the strap on, the pad's label is out of its way",
+		mission.get_node("Wrist").is_filled() and not mission.get_node("Wrist/Label").visible)
+
+
+## In the headset the wrist zone follows your free hand, so anything let go
+## near that hand would be "on" it. It only has a say about the strap.
+func _test_wrist_only_judges_the_strap() -> void:
+	var mission := await _mission(SwapSsd)
+	var left := Node3D.new()
+	left.position = Vector3(-0.2, 1.3, 0.3)
+	var right := Node3D.new()
+	right.position = Vector3(0.2, 1.3, 0.3)
+	mission.add_child(left)
+	mission.add_child(right)
+	var wrist = mission.get_node("Wrist")
+	wrist.follow_hands([left, right], null)
+	await _settle()
+	manager.note_grab()
+	await _carry_and_drop(mission.get_node("ToolRack/Screwdriver"), wrist.wrist_point(left) + Vector3(0.05, 0, 0))
+	check("a tool let go by your free wrist isn't a mistake", manager.mistakes == 0, mission.panel.text())
+	await _carry_and_drop(mission.get_node("ToolRack/WristStrap"), wrist.wrist_point(left))
+	check("the strap still goes on there", wrist.is_filled())
