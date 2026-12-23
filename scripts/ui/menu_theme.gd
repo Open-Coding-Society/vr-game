@@ -188,7 +188,7 @@ const KEY_SIZE := 64
 
 const MOTION_FAST := 0.12
 const MOTION := 0.18
-## How much a pointed-at button or tile grows, and how far a page slides in.
+## How much a pointed-at tile grows, and how far a page slides in.
 const HOVER_SCALE := 1.035
 const PAGE_SLIDE := 14.0
 
@@ -419,7 +419,7 @@ static func scroll() -> ScrollContainer:
 
 # ---------------------------------------------------------------- components
 # Every clickable kind below has a style for each state: normal, hover
-# (lighter, and it grows a little toward you), pressed, focus and disabled.
+# (lighter, and a tile grows a little toward you), pressed, focus, disabled.
 # Hover and press come from the one pointer, so they work the same with the
 # mouse on a laptop and the controller ray in the headset.
 
@@ -446,7 +446,7 @@ static func page_enter(c: Control) -> void:
 	t.tween_property(c, "offset_bottom", c.offset_bottom - PAGE_SLIDE, seconds)
 
 
-## Makes a control grow slightly while it's pointed at (HOVER_SCALE), the way
+## Makes a tile grow slightly while it's pointed at (HOVER_SCALE), the way
 ## Quest menus lift what the ray is on. Nothing moves with Reduce motion on;
 ## the lighter hover color still shows.
 ## `trigger` is what the pointer is really over when it isn't `c` itself

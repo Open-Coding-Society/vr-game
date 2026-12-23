@@ -71,7 +71,7 @@ func _tests() -> Array:
 		_test_long_user_id_fits_the_header, _test_home_when_signed_in, _test_account_settings_apply_at_once,
 		_test_free_play_comes_back_to_the_task, _test_settings_show_what_is_chosen, _test_bridge_belongs_to_story,
 		_test_help_names_the_pointing_hand, _test_done_marks_are_drawn, _test_pictures_keep_their_edges,
-		_test_menu_fills_the_laptop_window, _test_tiles_hold_what_is_in_them, 
+		_test_menu_fills_the_laptop_window, _test_tiles_hold_what_is_in_them, _test_keyboard_replaces_a_selection,
 		_test_login_page_signs_in, _test_onscreen_keyboard_types]
 
 
@@ -2278,6 +2278,23 @@ func _test_tiles_hold_what_is_in_them() -> void:
 	check("the first row of tiles shows whole when Free Play opens", first.get_global_rect().end.y <= list.get_global_rect().end.y + 1.0,
 		[first.get_global_rect().end.y, list.get_global_rect().end.y])
 	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
+func _test_keyboard_replaces_a_selection() -> void:
+	var menu := await _menu()
+	menu.show_page("login")
+	await process_frame
+	var field := menu.screen.ui_root.find_child("UidField", true, false) as LineEdit
+	field.text = "wrong"
+	field.select_all()
+	await _click(menu, "Key_%d" % "a".unicode_at(0))
+	check("a key types over the selected text", field.text == "a", field.text)
+	field.text = "wrong"
+	field.select(0, 3)
+	await _click(menu, "KeyBackspace")
+	check("Delete takes away just the selected text", field.text == "ng", field.text)
 	menu.queue_free()
 	await process_frame
 
