@@ -1278,6 +1278,11 @@ func _test_merge_joins_the_activity() -> void:
 			and CloudSync.merge(b, a, account_first).get("activity") == all, [CloudSync.merge(a, b, account_first).get("activity"), CloudSync.merge(b, a, account_first).get("activity")])
 	check("and leaves both saves as they were", a.activity.days.size() == 2 and b.activity.notes.size() == 2 and not a.activity.has("stickers"), [a, b])
 	check("a save without them takes the other's", CloudSync.merge({}, b).get("activity") == b.activity and CloudSync.merge(b, {}).get("activity") == b.activity)
+	var one := {"activity": {"races": [{"id": "a"}, 7.0]}}
+	var two := {"activity": {"races": [{"id": "b"}, {"id": "a"}]}}
+	var races: Array = CloudSync.merge(one, two).activity.races
+	check("a newer game's list keeps entries that aren't text, in the same order on both devices", races.size() == 3 and races.has({"id": "a"})
+		and races.has({"id": "b"}) and races.has(7.0) and races == CloudSync.merge(two, one).activity.races, races)
 	var day := func(i) -> String: return Time.get_date_string_from_unix_time((20000 + i) * 86400)
 	var many: Dictionary = CloudSync.merge({"activity": {"days": range(0, 300).map(day)}}, {"activity": {"days": range(200, 500).map(day)}})
 	check("500 days between them become the newest 400", many.activity.days == range(100, 500).map(day), many.activity.days.size())

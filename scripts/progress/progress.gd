@@ -178,12 +178,17 @@ static func _is_weekend(day: int) -> bool:
 # ---------------------------------------------------------------- the lists
 
 ## A list as the save keeps it: each entry once, in order, nothing that doesn't
-## belong there, and only the newest MAX_DAYS days.
+## belong there, and only the newest MAX_DAYS days. A list from a newer game
+## (not in LISTS) keeps whatever is in it.
 static func tidy(list: String, entries: Array) -> Array:
 	var once := {}
 	for entry in entries:
-		if typeof(entry) == TYPE_STRING and entry != "" and (list != "days" or day_number(entry) > 0):
-			once[entry] = true
-	var out := once.keys()
-	out.sort()
-	return out.slice(-MAX_DAYS) if list == "days" and out.size() > MAX_DAYS else out
+		if list not in LISTS:
+			once[JSON.stringify(entry)] = entry
+		elif typeof(entry) == TYPE_STRING and entry != "" and (list != "days" or day_number(entry) > 0):
+			once[entry] = entry
+	var order := once.keys()
+	order.sort()
+	if list == "days" and order.size() > MAX_DAYS:
+		order = order.slice(-MAX_DAYS)
+	return order.map(func(key): return once[key])
