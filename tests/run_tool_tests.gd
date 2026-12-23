@@ -21,7 +21,7 @@ const ModuleRegistry := preload("res://scripts/module_registry.gd")
 const TrainingManagerScript := preload("res://scripts/training_manager.gd")
 
 ## Nodes under the root that stay between tests.
-const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService"]
+const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService", &"PlayerSession"]
 
 var _failures: Array[String] = []
 var manager: Node
@@ -42,6 +42,10 @@ func _run() -> void:
 		root.add_child(manager)
 	manager.scene_opener = func(_path: String) -> void: pass
 	for test in _tests():
+		# `-- <words>` runs only the tests whose names have one of them.
+		var only := Array(OS.get_cmdline_user_args())
+		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
+			continue
 		manager.use_registry(ModuleRegistry.load_from())
 		manager.now_ms = Time.get_ticks_msec
 		manager.auto_advance = false
@@ -57,7 +61,10 @@ func _tests() -> Array:
 		_test_rack_has_one_of_each, _test_rack_tools_go_home, _test_strap_is_worn, _test_strap_on_your_wrist_in_vr,
 		_test_swap_ssd_loads, _test_swap_ssd_perfect_run, _test_swap_ssd_strap_first,
 		_test_swap_ssd_order_and_bare_hands,
-		_test_cooler_loads, _test_cooler_perfect_run, _test_cooler_order]
+		_test_cooler_loads, _test_cooler_perfect_run, _test_cooler_order,
+		_test_meter_reads_on_its_own_screen, _test_strap_can_be_seen_on_the_pad, _test_wrist_only_judges_the_strap,
+		_test_swap_ssd_is_the_ocs_case, _test_swap_ssd_tool_stays_in_sight, _test_swap_ssd_on_what_you_see,
+		_test_cooler_has_one_fan_plug] + _headset_tests()
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -92,14 +99,13 @@ func _carry_and_drop(part: GrabbablePart, to: Vector3) -> void:
 	await _settle()
 
 
-## The middle of a slot's drop area: where a carried part has to be for the
-## slot to see it.
+## Where a slot's part goes: the place the player sees and aims at.
 func _over(mission: Node3D, slot_path: String) -> Vector3:
-	return (mission.get_node(slot_path).get_node("CollisionShape3D") as Node3D).global_position
+	return mission.get_node(slot_path).snap_transform().origin
 
 
 ## The real input path, as the mouse does it: press on the part through the
-## camera, carry it above the table to over `to`, let go.
+## camera, carry it until the cursor is on `to`, let go.
 func _drag(mission: Node3D, part_path: String, to: Vector3) -> void:
 	var part: GrabbablePart = mission.get_node(part_path)
 	var grabber = mission.get_node("Room/MouseGrabber")
@@ -111,7 +117,7 @@ func _drag(mission: Node3D, part_path: String, to: Vector3) -> void:
 		if got:
 			grabber.cancel()
 		return
-	grabber.carry_to(camera.unproject_position(Vector3(to.x, grabber.carry_height, to.z)))
+	grabber.carry_to(camera.unproject_position(to))
 	await _settle()
 	grabber.release()
 	await _settle()
@@ -484,9 +490,9 @@ func _test_swap_ssd_order_and_bare_hands() -> void:
 	var mission := await _mission(SwapSsd)
 	check("the old SSD can't be reached while the side panel is on", _hidden(mission, "OldSsd"))
 	await _drag(mission, "ToolRack/WristStrap", _over(mission, "Wrist"))
-	await _drag(mission, "NewSsd", _over(mission, "Case/PanelScrews"))
+	await _drag(mission, "NewSsd", mission.get_node("Case/PanelScrews/Fasteners/Screw3").global_position)
 	check("a part on the panel's screws (bare hands) is turned away with the tool hint",
-		manager.mistakes == 1 and "Use the screwdriver for that" in mission.panel.text(), mission.panel.text())
+		manager.mistakes == 1 and "Use the screwdriver on the four screws" in mission.panel.text(), mission.panel.text())
 	await _drag(mission, "ToolRack/ThermalPaste", _over(mission, "Case/PanelScrews"))
 	check("so is the wrong tool", manager.mistakes == 2 and mission.get_node("Case/PanelScrews").installed_parts.is_empty(), manager.mistakes)
 	await _drag(mission, "ToolRack/Screwdriver", _over(mission, "Case/DriveScrew"))
@@ -560,3 +566,716 @@ func _test_cooler_order() -> void:
 	check("the fan plug waits until the cooler is screwed back down", manager.mistakes == 3 and not mission.get_node("FanPlug").is_installed,
 		manager.mistakes)
 
+
+# ---- The headset path, with a stand-in headset (tests/headset_rig.gd) ----
+
+const HeadsetRig := preload("res://tests/headset_rig.gd")
+const Workbench := preload("res://scenes/workbench.tscn")
+const PowerOn := preload("res://scenes/setup_pc/power_on.tscn")
+const Unbox := preload("res://scenes/setup_pc/unbox.tscn")
+const OpenWorld := preload("res://scenes/open_world/open_world.tscn")
+const DeskAnchor := preload("res://scripts/desk_anchor.gd")
+
+var rig: HeadsetRig
+
+
+func _headset_tests() -> Array:
+	return [_test_vr_only_the_button_that_grabbed_lets_go, _test_vr_hand_to_hand, _test_vr_letting_go_near_a_wrist_is_free,
+		_test_vr_big_parts_by_their_edges, _test_vr_every_part_can_be_taken, _test_vr_not_through_a_closed_panel,
+		_test_vr_parts_on_a_board_dont_block_it, _test_vr_trigger_grabs_or_leaves_not_both, _test_vr_back_button_in_every_mission,
+		_test_vr_hands_feel_it, _test_vr_physics_keeps_up_with_the_headset, _test_vr_player_is_put_at_the_desk,
+		_test_vr_real_desk_stays_on_the_desk, _test_vr_open_world_trigger_does_one_thing, _test_vr_open_world_by_the_shell,
+		_test_clock_stops_while_paused, _test_vr_headset_off_stops_the_clock, _test_open_world_saves_on_the_way_out,
+		_test_headset_picture_settings]
+
+
+## Puts the stand-in headset on, then loads the scene, as a Quest would.
+func _in_headset(scene: PackedScene) -> Node3D:
+	if rig == null:
+		rig = HeadsetRig.new(self)
+		rig.start()
+	var made := await _mission(scene)
+	current_scene = made
+	if not made.get_node("Room").in_vr:
+		check("%s opens in the headset" % made.name, false)
+	return made
+
+
+func _headset_off() -> void:
+	# The scene goes first, while its headset is still there.
+	await _fresh(Node3D.new())
+	if rig:
+		rig.stop()
+	rig = null
+
+
+## Presses (or lets go of) a controller's button and lets the game see it.
+func _press(hand: XRControllerTracker, action := "grip_click") -> void:
+	rig.press(hand, action)
+	await _settle()
+
+
+func _let_go(hand: XRControllerTracker, action := "grip_click") -> void:
+	rig.let_go(hand, action)
+	await _settle()
+
+
+## Moves a controller to a point, held level and pointing forward.
+func _reach(hand: XRControllerTracker, to: Vector3) -> void:
+	rig.put(hand, rig.aimed(to))
+	await _settle()
+
+
+## A part's collision box: [its place, half its size].
+func _box_of(part: Node3D) -> Array:
+	var shape: CollisionShape3D = part.get_node("CollisionShape3D")
+	return [shape.global_transform, (shape.shape as BoxShape3D).size * 0.5]
+
+
+func _test_vr_only_the_button_that_grabbed_lets_go() -> void:
+	var mission := await _in_headset(Workbench)
+	var hands = mission.get_node("Room").grabber
+	var ram: GrabbablePart = mission.get_node("RamStick")
+	await _reach(rig.right, ram.global_position + Vector3(0, 0.03, 0))
+	await _press(rig.right)
+	check("squeezing the grip near the RAM picks it up", hands.held == ram)
+	await _reach(rig.right, Vector3(0.2, 1.1, 0.1))
+	await _press(rig.right, "trigger_click")
+	await _let_go(rig.right, "trigger_click")
+	check("tapping the trigger while the grip holds it doesn't drop it", hands.held == ram and ram.is_held)
+	await _let_go(rig.right)
+	check("letting go of the grip does", hands.held == null and not ram.is_held)
+	await _reach(rig.right, ram.global_position)
+	await _press(rig.right, "trigger_click")
+	await _press(rig.right)
+	await _let_go(rig.right)
+	check("and the other way round: held by the trigger, the grip doesn't drop it", hands.held == ram)
+	await _let_go(rig.right, "trigger_click")
+	check("the trigger does", hands.held == null)
+	await _headset_off()
+
+
+func _test_vr_hand_to_hand() -> void:
+	var mission := await _in_headset(Workbench)
+	var hands = mission.get_node("Room").grabber
+	var ram: GrabbablePart = mission.get_node("RamStick")
+	var grabs := [0]
+	hands.part_grabbed.connect(func(_part) -> void: grabs[0] += 1)
+	await _reach(rig.right, ram.global_position)
+	await _press(rig.right)
+	await _reach(rig.right, Vector3(0.0, 1.1, 0.1))
+	await _reach(rig.left, Vector3(-0.5, 1.1, 0.1))
+	await _press(rig.left)
+	check("a squeeze far from the part leaves it in the right hand", hands.hand_holding() == hands.right_hand)
+	await _let_go(rig.left)
+	await _reach(rig.left, Vector3(-0.02, 1.1, 0.1))
+	await _press(rig.left)
+	await _let_go(rig.right)
+	check("the left hand takes it from the right", hands.held == ram and hands.hand_holding() == hands.left_hand)
+	await _reach(rig.left, Vector3(-0.3, 1.2, 0.1))
+	check("and carries it", ram.global_position.distance_to(Vector3(-0.3, 1.2, 0.1)) < 0.06, ram.global_position)
+	check("it was one grab, with no mistake", grabs[0] == 1 and manager.mistakes == 0, [grabs[0], manager.mistakes])
+	await _let_go(rig.left)
+	check("letting go with the left hand drops it", hands.held == null)
+	await _headset_off()
+
+
+func _test_vr_letting_go_near_a_wrist_is_free() -> void:
+	var mission := await _in_headset(SwapSsd)
+	var screwdriver: GrabbablePart = mission.get_node("ToolRack/Screwdriver")
+	var strap: GrabbablePart = mission.get_node("ToolRack/WristStrap")
+	var wrist = mission.get_node("Wrist")
+	await _reach(rig.right, Vector3(0.45, 1.2, 0.5))
+	await _reach(rig.left, screwdriver.grab_position())
+	await _press(rig.left)
+	await _reach(rig.left, Vector3(-0.3, 1.25, 0.35))
+	await _settle(3)
+	await _let_go(rig.left)
+	check("setting a tool down with the strap's hand isn't a mistake", manager.mistakes == 0, manager.mistakes)
+	await _reach(rig.left, Vector3(-0.3, 1.25, 0.35))
+	await _reach(rig.right, screwdriver.grab_position())
+	await _press(rig.right)
+	await _reach(rig.right, wrist.wrist_point(mission.get_node("Room/XROrigin3D/LeftHand")) + Vector3(0.03, 0, 0))
+	await _settle(3)
+	await _let_go(rig.right)
+	check("nor is setting it down beside the other wrist", manager.mistakes == 0, manager.mistakes)
+	await _reach(rig.right, strap.grab_position())
+	await _press(rig.right)
+	await _reach(rig.right, wrist.wrist_point(mission.get_node("Room/XROrigin3D/LeftHand")))
+	await _settle(3)
+	await _let_go(rig.right)
+	check("the strap still goes on that wrist", mission.is_strap_on() and wrist.worn_on != null and manager.mistakes == 0)
+	await _reach(rig.right, Vector3(0.45, 1.2, 0.5))
+	await _reach(rig.left, screwdriver.grab_position())
+	await _press(rig.left)
+	await _reach(rig.left, Vector3(-0.3, 1.25, 0.35))
+	await _settle(3)
+	await _let_go(rig.left)
+	check("with the strap on, that hand can put tools down too", manager.mistakes == 0, manager.mistakes)
+	await _reach(rig.left, screwdriver.grab_position())
+	await _press(rig.left)
+	await _reach(rig.left, mission.get_node("Case/PanelScrews").snap_transform().origin)
+	await _settle(3)
+	await _let_go(rig.left)
+	check("and use them: a screw comes out", mission.get_node("Case/PanelScrews").installed_parts.size() == 1 and manager.mistakes == 0)
+	await _headset_off()
+
+
+## The parts too big for "near its middle", and which part a hand on each
+## side of them picks up.
+func _test_vr_big_parts_by_their_edges() -> void:
+	for spec in [[SwapSsd, ["SidePanel"]], [Unbox, ["Tower", "Monitor", "Keyboard"]],
+			[load("res://scenes/network/server_rack.tscn"), ["Server1"]],
+			[load("res://scenes/build_pc/build_your_own.tscn"), ["Boards/Starter", "Boards/Mid", "Boards/High"]]]:
+		var mission := await _in_headset(spec[0])
+		var hands = mission.get_node("Room").grabber
+		for path in spec[1]:
+			var part: GrabbablePart = mission.get_node(path)
+			var at: Transform3D = _box_of(part)[0]
+			var half: Vector3 = _box_of(part)[1]
+			var wrong := []
+			# Just outside each edge, and on top near the front (the boards on
+			# the stand overlap: that's the part of each that shows).
+			for side in [["left", Vector3(-half.x - 0.005, 0, 0)], ["right", Vector3(half.x + 0.005, 0, 0)],
+					["front", Vector3(0, 0, half.z + 0.005)], ["top", Vector3(0, half.y + 0.005, half.z - 0.02)]]:
+				await _reach(rig.right, at * side[1])
+				await _press(rig.right)
+				if hands.held != part:
+					wrong.append("%s: %s" % [side[0], hands.held.name if hands.held else "nothing"])
+				hands.cancel()
+				await _let_go(rig.right)
+			check("a hand on any edge of %s picks it up" % part.display_name, wrong.is_empty(), wrong)
+	await _headset_off()
+
+
+## Every part a mission starts with can be picked up by some side of it.
+func _test_vr_every_part_can_be_taken() -> void:
+	var stuck := []
+	var count := 0
+	var scenes := {}
+	for id in manager.registry.missions:
+		scenes[manager.registry.mission(id).scene] = true
+	for path in scenes:
+		var mission := await _in_headset(load(path))
+		var hands = mission.get_node("Room").grabber
+		for part in mission.find_children("*", "RigidBody3D", true, false):
+			if not part is GrabbablePart or not part.can_grab():
+				continue
+			# The old SSD is shut in its case until the panel is off (checked in
+			# _test_vr_not_through_a_closed_panel).
+			if part.name == "OldSsd":
+				continue
+			count += 1
+			var at: Transform3D = _box_of(part)[0]
+			var half: Vector3 = _box_of(part)[1]
+			var spots := [Vector3(0, half.y + 0.01, 0), Vector3(0, 0, half.z + 0.01), Vector3(-half.x - 0.01, 0, 0), Vector3(half.x + 0.01, 0, 0)]
+			if not spots.any(func(s) -> bool: return hands.part_near(at * s) == part):
+				stuck.append("%s %s" % [path.get_file(), mission.get_path_to(part)])
+	check("every part in every mission can be taken by a hand touching it (%d)" % count, stuck.is_empty() and count > 200, stuck)
+	await _headset_off()
+
+
+func _test_vr_not_through_a_closed_panel() -> void:
+	var mission := await _in_headset(SwapSsd)
+	var hands = mission.get_node("Room").grabber
+	var panel: GrabbablePart = mission.get_node("SidePanel")
+	var old: GrabbablePart = mission.get_node("OldSsd")
+	var got := {}
+	var above := Vector3(old.global_position.x, _box_of(panel)[0].origin.y, old.global_position.z)
+	for up in [0.0, 0.01, 0.03, 0.06]:
+		got[hands.part_near(above + Vector3(0, up, 0))] = true
+	check("a hand on the closed panel over the old SSD gets the panel", got.keys() == [panel], got.keys())
+	# The panel screwed on: it can't be taken, and nor can what it covers.
+	panel.is_installed = true
+	var through := []
+	for up in [0.0, 0.004, 0.01, 0.03, 0.06]:
+		if hands.part_near(above + Vector3(0, up, 0)) == old:
+			through.append(up)
+	check("and never the SSD through it, even with the panel fixed on", through.is_empty(), through)
+	panel.is_installed = false
+	panel.global_position = Vector3(-0.33, 0.9, -0.12)
+	await _settle()
+	check("with the panel off, the hand gets the old SSD", hands.part_near(old.global_position + Vector3(0, 0.03, 0)) == old)
+	await _headset_off()
+
+
+## A board with a CPU in it is taken by touching either one.
+func _test_vr_parts_on_a_board_dont_block_it() -> void:
+	var world := await _in_headset(OpenWorld)
+	world.clear_desk()
+	await _settle()
+	var hands = world.room.grabber
+	var board: GrabbablePart = world.place("board_mid", Transform3D(Basis(), Vector3(0, 0.9, 0)))
+	var cpu: GrabbablePart = world.place("cpu_mid", Transform3D(Basis(), Vector3(0.3, 0.9, 0.2)))
+	await _settle()
+	var socket = board.find_children("cpu_*", "Area3D", true, false)[0]
+	world.try_install(cpu, socket)
+	await _settle()
+	# As under a cooler.
+	socket.locked = true
+	check("the CPU is in the board, held there", cpu.is_installed and not cpu.can_grab())
+	var over: Vector3 = _box_of(cpu)[0].origin + Vector3(0, 0.03, 0)
+	check("a hand over it lifts the board", hands.part_near(over) == board, hands.part_near(over))
+	await _headset_off()
+
+
+func _test_vr_trigger_grabs_or_leaves_not_both() -> void:
+	var mission := await _in_headset(PowerOn)
+	var hands = mission.get_node("Room").grabber
+	var back = mission.get_node("Room/BackButton")
+	var plug: GrabbablePart = mission.get_node("MonitorPower/EndB")
+	var left := [0]
+	back.pressed.connect(func() -> void: left[0] += 1)
+	await _reach(rig.right, plug.grab_position() + Vector3(0.02, 0.03, 0.04))
+	await _press(rig.right, "trigger_click")
+	check("the trigger beside the wall plug picks the plug up", hands.held == plug, hands.held)
+	check("and doesn't also leave the level", left[0] == 0 and manager.state == manager.State.ACTIVE, [left[0], manager.state])
+	await _let_go(rig.right, "trigger_click")
+	await _headset_off()
+
+
+## The plate can still be pressed by touching it, in every mission.
+func _test_vr_back_button_in_every_mission() -> void:
+	var dead := []
+	var scenes := {}
+	for id in manager.registry.missions:
+		scenes[manager.registry.mission(id).scene] = true
+	for path in scenes:
+		var mission := await _in_headset(load(path))
+		var back = mission.get_node("Room/BackButton")
+		var pressed := [0]
+		back.pressed.connect(func() -> void: pressed[0] += 1)
+		# On the face of the plate, at its middle or its far ends.
+		for x in [0.0, -0.06, 0.06]:
+			if pressed[0] == 0:
+				await _reach(rig.right, back.global_transform * Vector3(x, 0.02, 0.02))
+				await _press(rig.right, "trigger_click")
+				await _let_go(rig.right, "trigger_click")
+		if pressed[0] == 0:
+			dead.append(path.get_file())
+	check("touching Back to menu and pulling the trigger still leaves, in every mission", dead.is_empty(), dead)
+	await _headset_off()
+
+
+func _test_vr_hands_feel_it() -> void:
+	var mission := await _in_headset(Workbench)
+	XRServer.primary_interface = rig.xr
+	var hands = mission.get_node("Room").grabber
+	var ram: GrabbablePart = mission.get_node("RamStick")
+	var strengths := func() -> Array: return rig.xr.pulses.map(func(p) -> float: return p[1])
+	await _reach(rig.right, ram.global_position)
+	await _press(rig.right)
+	check("picking a part up gives one light buzz in that hand", rig.xr.pulses.size() == 1 and rig.xr.pulses[0][0] == &"right_hand", rig.xr.pulses)
+	var light: float = rig.xr.pulses[0][1] if not rig.xr.pulses.is_empty() else 0.0
+	rig.xr.pulses.clear()
+	await _reach(rig.right, Vector3(0.45, 1.3, 0.3))
+	await _let_go(rig.right)
+	check("letting go over nothing is quiet", rig.xr.pulses.is_empty(), rig.xr.pulses)
+	await _reach(rig.right, ram.global_position)
+	await _press(rig.right)
+	rig.xr.pulses.clear()
+	var offset: Vector3 = ram.global_position - hands.hand_holding().global_position
+	await _reach(rig.right, _over(mission, "Motherboard/RamSlot") - offset)
+	await _let_go(rig.right)
+	check("a part going in gives one firmer buzz", ram.is_installed and rig.xr.pulses.size() == 1 and strengths.call()[0] > light, rig.xr.pulses)
+	mission = await _in_headset(SwapSsd)
+	hands = mission.get_node("Room").grabber
+	var screwdriver: GrabbablePart = mission.get_node("ToolRack/Screwdriver")
+	await _reach(rig.right, screwdriver.grab_position())
+	await _press(rig.right)
+	rig.xr.pulses.clear()
+	await _reach(rig.right, _over(mission, "OldTray"))
+	await _let_go(rig.right)
+	check("a wrong drop gives two", manager.mistakes == 1 and rig.xr.pulses.size() == 2, [manager.mistakes, rig.xr.pulses])
+	await _reach(rig.right, mission.get_node("NewSsd").global_position)
+	rig.xr.pulses.clear()
+	await _press(rig.right)
+	check("so does touching a drive before the strap is on", hands.held == null and rig.xr.pulses.size() == 2, rig.xr.pulses)
+	await _headset_off()
+
+
+func _test_vr_physics_keeps_up_with_the_headset() -> void:
+	var mission := await _in_headset(Workbench)
+	check("in the headset the game steps as often as it draws: 72 a second", Engine.physics_ticks_per_second == 72, Engine.physics_ticks_per_second)
+	rig.xr.refresh_rate = 90.0
+	rig.xr.refresh_rate_changed.emit(90.0)
+	check("and follows the headset if it changes", Engine.physics_ticks_per_second == 90, Engine.physics_ticks_per_second)
+	rig.xr.refresh_rate = 0.0
+	rig.xr.session_begun.emit()
+	check("a headset that doesn't say is taken as 72", Engine.physics_ticks_per_second == 72, Engine.physics_ticks_per_second)
+	check("the headset picture is sharpest in the middle (foveation)", root.vrs_mode == Viewport.VRS_XR)
+	mission.queue_free()
+	await _headset_off()
+
+
+## Someone off to the side of their play area, turned away: the game comes to
+## them, once as a scene loads and again when they recentre.
+func _test_vr_player_is_put_at_the_desk() -> void:
+	var saves := root.get_node("SaveService")
+	saves.set_setting("comfort", "standing")
+	rig = HeadsetRig.new(self)
+	rig.start()
+	rig.put_head(Vector3(0.9, 1.6, 0.7), 90.0)
+	var mission := await _in_headset(Workbench)
+	var camera: Node3D = mission.get_node("Room/XROrigin3D/XRCamera3D")
+	rig.put_head(Vector3(0.9, 1.6, 0.7), 90.0)
+	var focus: Vector3 = mission.get_node("Room").focus
+	check("the desk is straight ahead of the player", absf(rig.turn_to(focus)) < 5.0, rig.turn_to(focus))
+	check("from the standing spot, at their own height", camera.global_position.distance_to(Vector3(0, 1.6, 0.55)) < 0.01, camera.global_position)
+	rig.put_head(Vector3(0.6, 1.5, 0.7), 60.0)
+	await _settle()
+	var origin_before: Transform3D = rig.origin().transform
+	await _settle(10)
+	check("after that the player moves themselves: the game never moves them", rig.origin().transform == origin_before
+		and camera.global_position.distance_to(Vector3(0, 1.6, 0.55)) > 0.2)
+	rig.xr.pose_recentered.emit()
+	check("until they recentre: at once, in one step", absf(rig.turn_to(focus)) < 5.0
+		and Vector2(camera.global_position.x, camera.global_position.z).distance_to(Vector2(0, 0.55)) < 0.01, camera.global_position)
+	check("the floor stays the floor", is_equal_approx(rig.origin().position.y, 0.0))
+	# Looking down at the desk still says which way they face.
+	rig.head.set_pose(&"default", Transform3D(Basis(Vector3.UP, 1.0) * Basis(Vector3.RIGHT, -PI / 2.0), Vector3(0.3, 1.5, 0.2)),
+		Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
+	await _settle()
+	rig.xr.pose_recentered.emit()
+	check("even looking straight down", absf(angle_difference(rig.origin().rotation.y, -1.0)) < 0.05, rig.origin().rotation.y)
+	await _headset_off()
+
+
+## On a lined-up real desk the desk says where the player is, not the head.
+func _test_vr_real_desk_stays_on_the_desk() -> void:
+	var saves := root.get_node("SaveService")
+	var l := Vector3(1.0, 0.74, -0.7)
+	var r := Vector3(1.0, 0.74, 0.7)
+	saves.set_setting(DeskAnchor.SETTING, DeskAnchor.to_setting(l, r))
+	var mission := await _in_headset(Workbench)
+	var room = mission.get_node("Room")
+	room.apply_desk_anchor(true)
+	rig.put_head(Vector3(0.7, 1.6, 0.2), -70.0)
+	await _settle()
+	rig.xr.pose_recentered.emit()
+	await _settle()
+	check("recentring leaves the game's desk on the real one", rig.origin().transform.is_equal_approx(DeskAnchor.origin_for(l, r)))
+	check("and the saved corners as they were", saves.setting(DeskAnchor.SETTING) == DeskAnchor.to_setting(l, r))
+	saves.set_setting(DeskAnchor.SETTING, null)
+	await _headset_off()
+
+
+func _test_vr_open_world_trigger_does_one_thing() -> void:
+	var world := await _in_headset(OpenWorld)
+	world.clear_desk()
+	await _settle()
+	var hands = world.room.grabber
+	var part: GrabbablePart = world.place("cpu_mid", Transform3D(Basis(), Vector3(0, 0.9, 0.1)))
+	await _reach(rig.left, Vector3(-0.7, 1.0, 0.6))
+	var also := []
+	var missed := []
+	for x in [-0.45, -0.2, 0.0, 0.2, 0.45]:
+		for z in [-0.15, 0.05, 0.25]:
+			part.move_home(Transform3D(Basis(), Vector3(x, 0.9, z)))
+			rig.put(rig.right, rig.aimed(Vector3(x, 0.94, z + 0.04), Vector3(-x * 0.5, 0, -1)))
+			await _settle(2)
+			var before: int = world.items().size()
+			await _press(rig.right, "trigger_click")
+			# The front corner is over the tool rack: a tool there will do.
+			if hands.held == null:
+				missed.append([x, z])
+			await _let_go(rig.right, "trigger_click")
+			if world.items().size() != before:
+				also.append([x, z])
+				world.undo_spawn()
+				await _settle()
+	check("a trigger pull on a part picks it up", missed.is_empty(), missed)
+	check("and never presses the panel behind it too", also.is_empty(), also)
+	# Away from every part, the trigger is the panel's.
+	var button: Button = world.screen.ui_root.find_children("Spawn_*", "Button", true, false)[0]
+	var spot: Vector3 = world.screen.control_to_world(button)
+	var from: Vector3 = spot + world.screen.global_basis.z * 0.5
+	rig.put(rig.right, rig.aimed(from, spot - from))
+	await _settle()
+	var before: int = world.items().size()
+	await _press(rig.right, "trigger_click")
+	await _let_go(rig.right, "trigger_click")
+	check("away from the parts it presses the panel", world.items().size() == before + 1 and hands.held == null, world.items().size() - before)
+	# Holding by the grip, the same hand can still press a panel.
+	await _reach(rig.right, part.global_position)
+	await _press(rig.right)
+	rig.put(rig.right, rig.aimed(from, spot - from))
+	await _settle()
+	var held = hands.held
+	before = world.items().size()
+	await _press(rig.right, "trigger_click")
+	await _let_go(rig.right, "trigger_click")
+	check("with a part in the grip, the trigger presses the panel and keeps the part", held != null and hands.held == held
+		and world.items().size() == before + 1, [held, hands.held, world.items().size() - before])
+	await _headset_off()
+
+
+## Open World's items by the outside of their boxes: top, left, right, front.
+## The case is hollow, so the parts in it can be reached: it's taken by its lid.
+func _test_vr_open_world_by_the_shell() -> void:
+	var world := await _in_headset(OpenWorld)
+	var hands = world.room.grabber
+	var stuck := []
+	for id in world.item_ids():
+		world.clear_desk()
+		await _settle(2)
+		var part = world.place(id, Transform3D(Basis(), Vector3(0, 0.9, 0)))
+		if not part is GrabbablePart:
+			continue
+		# Standing on the desk, as it does in the game: placed by its origin,
+		# the wall jack is inside the table.
+		world._put(part, Vector3(0, 0.9, 0))
+		await _settle(2)
+		var box: AABB
+		for shape in part.find_children("*", "CollisionShape3D", false, false):
+			var size: Vector3 = shape.shape.size
+			var piece := AABB(shape.global_position - size * 0.5, size)
+			box = piece if box.size == Vector3.ZERO else box.merge(piece)
+		var c := box.get_center()
+		if id == "case":
+			c.y = box.end.y - 0.01
+		for side in {"top": Vector3(c.x, box.end.y, c.z), "left": Vector3(box.position.x, c.y, c.z), "right": Vector3(box.end.x, c.y, c.z),
+				"front": Vector3(c.x, c.y, box.end.z)}.values():
+			if hands.part_near(side + (side - c).normalized() * 0.01) != part:
+				stuck.append("%s %s" % [id, side - c])
+	check("every Open World item can be taken by its top, sides or front", stuck.is_empty(), stuck)
+	await _headset_off()
+
+
+## A break isn't playing time: the clock stops while the app is paused.
+func _test_clock_stops_while_paused() -> void:
+	var now := [1000]
+	manager.now_ms = func() -> int: return now[0]
+	manager.begin("build_computer.install_ram")
+	manager.note_grab()
+	now[0] += 10000
+	root.propagate_notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	now[0] += 600000
+	root.propagate_notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	now[0] += 20000
+	manager.complete()
+	check("30 s of play around a ten minute pause counts 30 s", manager.duration_s == 30, manager.duration_s)
+	manager.leave()
+	manager.begin("build_computer.install_ram")
+	root.propagate_notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	now[0] += 5000
+	root.propagate_notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	manager.note_grab()
+	now[0] += 7000
+	manager.complete()
+	check("a pause before the first grab takes nothing off", manager.duration_s == 7, manager.duration_s)
+	manager.leave()
+
+
+func _test_vr_headset_off_stops_the_clock() -> void:
+	await _in_headset(Workbench)
+	var now := [1000]
+	manager.now_ms = func() -> int: return now[0]
+	manager.note_grab()
+	now[0] += 10000
+	rig.xr.user_presence_changed.emit(false)
+	rig.xr.session_visible.emit()
+	now[0] += 300000
+	rig.xr.session_focussed.emit()
+	now[0] += 60000
+	rig.xr.user_presence_changed.emit(true)
+	now[0] += 5000
+	manager.complete()
+	check("with the headset off, the clock waits until it's back on", manager.duration_s == 15, manager.duration_s)
+	await _headset_off()
+
+
+## Open World keeps the desk however the game ends or stops.
+func _test_open_world_saves_on_the_way_out() -> void:
+	var saves := root.get_node("SaveService")
+	for out in [["closing the window", func() -> void: root.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)],
+			["pausing the app", func() -> void: root.propagate_notification(Node.NOTIFICATION_APPLICATION_PAUSED)],
+			["opening the Quest's menu", func() -> void: rig.xr.session_visible.emit()],
+			["taking the headset off", func() -> void: rig.xr.user_presence_changed.emit(false)]]:
+		saves.save_world_layout([])
+		var world := await _in_headset(OpenWorld)
+		world.spawn("cpu_mid")
+		await _settle()
+		out[1].call()
+		check("%s saves the Open World desk" % out[0], saves.load_world_layout().size() == 1, saves.load_world_layout().size())
+		root.propagate_notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	saves.save_world_layout([])
+	await _headset_off()
+
+
+func _test_headset_picture_settings() -> void:
+	check("edges are smoothed", int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d")) >= Viewport.MSAA_2X)
+	check("the headset draws its edges with less detail", int(ProjectSettings.get_setting("xr/openxr/foveation_level")) > 0
+		and ProjectSettings.get_setting("xr/openxr/foveation_dynamic"))
+	check("places are measured from the play area (Stage), which the saved desk corners need",
+		int(ProjectSettings.get_setting("xr/openxr/reference_space")) == 1)
+	var preset := ConfigFile.new()
+	preset.load("res://export_presets.cfg")
+	var left_out := str(preset.get_value("preset.0", "exclude_filter", ""))
+	check("tests, tools and model thumbnails stay out of the Quest app",
+		["tests/*", "tools/*", "*_thumbnail.png"].all(func(f) -> bool: return f in left_out), left_out)
+
+
+# ---- Polish: what the player sees while using the tools ----
+
+## Lets go with the cursor on `seen`, a point in the picture, as a player aims:
+## the part itself rides nearer to the camera than what the cursor is on.
+func _drag_to_sight(mission: Node3D, part_path: String, seen: Vector3) -> void:
+	var part: GrabbablePart = mission.get_node(part_path)
+	if not await _hold_over(mission, part_path, seen):
+		check("pressing on %s through the camera picks it up" % part_path, false)
+		return
+	mission.get_node("Room/MouseGrabber").release()
+	await _settle()
+	if part.get("tool_type") != null and not part.is_installed:
+		await _settle(2)
+
+
+## Picks a part up with the mouse and holds it with the cursor on `seen`.
+func _hold_over(mission: Node3D, part_path: String, seen: Vector3) -> bool:
+	var part: GrabbablePart = mission.get_node(part_path)
+	var grabber = mission.get_node("Room/MouseGrabber")
+	var camera: Camera3D = mission.get_node("Room/Camera3D")
+	var middle: Vector3 = (part.get_node("CollisionShape3D") as Node3D).global_position
+	if grabber.try_grab_at(camera.unproject_position(middle)) != part:
+		return false
+	grabber.carry_to(camera.unproject_position(seen))
+	await _settle()
+	return true
+
+
+## The visible meshes under a node as one box, in world space.
+func _seen_box(node: Node) -> AABB:
+	var out := AABB()
+	var first := true
+	for mesh in node.find_children("*", "MeshInstance3D", true, false):
+		if not mesh.is_visible_in_tree() or mesh.mesh == null:
+			continue
+		var box: AABB = mesh.global_transform * mesh.get_aabb()
+		out = box if first else out.merge(box)
+		first = false
+	return out
+
+
+## The reading is on the multimeter's own LCD, and fits it (it floated on the
+## desk behind the meter).
+func _test_meter_reads_on_its_own_screen() -> void:
+	var rack: Node3D = await _fresh(ToolRack.instantiate())
+	var meter = rack.get_node("Multimeter")
+	meter.show_reading("12.1 V")
+	var display: Label3D = meter.get_node("Display")
+	var glass: MeshInstance3D = meter.find_child("tool_multimeter_lcd", true, false)
+	var lcd: AABB = glass.global_transform * glass.get_aabb()
+	var at := display.global_position
+	check("the reading is on the multimeter's LCD", at.x > lcd.position.x and at.x < lcd.end.x
+		and at.z > lcd.position.z and at.z < lcd.end.z, "%s, LCD %s" % [at, lcd])
+	check("just above its glass", at.y > lcd.end.y and at.y - lcd.end.y < 0.003, at.y - lcd.end.y)
+	var words := display.font_size * display.pixel_size
+	var wide: float = ThemeDB.fallback_font.get_string_size(display.text, HORIZONTAL_ALIGNMENT_LEFT, -1, display.font_size).x * display.pixel_size
+	check("and the text fits the LCD", wide < lcd.size.x and words < lcd.size.z, [wide, words, lcd.size])
+	check("the whole meter stays on the tray", _seen_box(meter).end.x < 0.2, _seen_box(meter))
+
+
+## The pad's "Your wrist" label was drawn over the strap once it was on.
+func _test_strap_can_be_seen_on_the_pad() -> void:
+	var mission := await _mission(SwapSsd)
+	check("the wrist pad says what it is", mission.get_node("Wrist/Label").visible)
+	await _drag(mission, "ToolRack/WristStrap", _over(mission, "Wrist"))
+	check("with the strap on, the pad's label is out of its way",
+		mission.get_node("Wrist").is_filled() and not mission.get_node("Wrist/Label").visible)
+
+
+## In the headset the wrist zone follows your free hand, so anything let go
+## near that hand would be "on" it. It only has a say about the strap.
+func _test_wrist_only_judges_the_strap() -> void:
+	var mission := await _mission(SwapSsd)
+	var left := Node3D.new()
+	left.position = Vector3(-0.2, 1.3, 0.3)
+	var right := Node3D.new()
+	right.position = Vector3(0.2, 1.3, 0.3)
+	mission.add_child(left)
+	mission.add_child(right)
+	var wrist = mission.get_node("Wrist")
+	wrist.follow_hands([left, right], null)
+	await _settle()
+	manager.note_grab()
+	await _carry_and_drop(mission.get_node("ToolRack/Screwdriver"), wrist.wrist_point(left) + Vector3(0.05, 0, 0))
+	check("a tool let go by your free wrist isn't a mistake", manager.mistakes == 0, mission.panel.text())
+	await _carry_and_drop(mission.get_node("ToolRack/WristStrap"), wrist.wrist_point(left))
+	check("the strap still goes on there", wrist.is_filled())
+
+
+## The PC being opened is the OCS case, lying on its left side, not a box of
+## grey sheets. The drive is on the back of its motherboard tray, where real
+## cases have it.
+func _test_swap_ssd_is_the_ocs_case() -> void:
+	var mission := await _mission(SwapSsd)
+	check("the case is the OCS model", mission.get_node("Case/Shell").find_child("case_chassis", true, false) != null)
+	var shell: AABB = _seen_box(mission.get_node("Case/Shell"))
+	check("it lies on the desk", absf(shell.position.y - 0.9) < 0.003, shell)
+	var panel_box: AABB = _seen_box(mission.get_node("SidePanel"))
+	check("its own side panel is the part that comes off, and closes it",
+		mission.get_node("SidePanel").find_child("case_panel_right", true, false).is_visible_in_tree()
+		and panel_box.size.x > shell.size.x * 0.9 and panel_box.end.y >= shell.end.y - 0.002, [panel_box, shell])
+	var drive: AABB = _seen_box(mission.get_node("OldSsd"))
+	check("the old SSD fits under the closed panel", drive.end.y < panel_box.position.y, [drive.end.y, panel_box.position.y])
+	for screw in mission.get_node("Case/PanelScrews/Fasteners").get_children():
+		var at: Vector3 = screw.global_position
+		if at.x < panel_box.position.x or at.x > panel_box.end.x or at.z < panel_box.position.z or at.z > panel_box.end.z \
+				or absf(at.y - panel_box.end.y) > 0.006:
+			check("%s is on the side panel" % screw.name, false, at)
+
+
+## The screwdriver was carried under the side panel, out of sight, and
+## pressing where it had been picked up the panel.
+func _test_swap_ssd_tool_stays_in_sight() -> void:
+	var mission := await _mission(SwapSsd)
+	var screwdriver: GrabbablePart = mission.get_node("ToolRack/Screwdriver")
+	var grabber = mission.get_node("Room/MouseGrabber")
+	var top: float = _seen_box(mission.get_node("SidePanel")).end.y
+	for spot in ["Screw1", "Screw2", "Screw3", "Screw4"]:
+		await _hold_over(mission, "ToolRack/Screwdriver", mission.get_node("Case/PanelScrews/Fasteners/" + spot).global_position)
+		check("held over %s, the screwdriver is above the side panel" % spot, screwdriver.global_position.y > top,
+			"%.3f, panel %.3f" % [screwdriver.global_position.y, top])
+		grabber.cancel()
+		await _settle()
+	# With the panel off, it's still above the drive it works on.
+	await _drag_all(mission, SWAP_SSD_RUN.slice(0, 6))
+	var screw: Vector3 = mission.get_node("Case/DriveScrew/Fasteners/Screw").global_position
+	await _hold_over(mission, "ToolRack/Screwdriver", screw)
+	check("held over the drive's screw, it's above the screw", screwdriver.global_position.y > screw.y,
+		"%.3f, screw %.3f" % [screwdriver.global_position.y, screw.y])
+	grabber.cancel()
+
+
+## The whole mission with the cursor on what the player sees: the screws, the
+## pads, the drive.
+func _test_swap_ssd_on_what_you_see() -> void:
+	var mission := await _mission(SwapSsd)
+	await _drag_to_sight(mission, "ToolRack/WristStrap", mission.get_node("Wrist/Mesh").global_position)
+	for spot in ["Screw1", "Screw2", "Screw3", "Screw4"]:
+		await _drag_to_sight(mission, "ToolRack/Screwdriver", mission.get_node("Case/PanelScrews/Fasteners/" + spot).global_position)
+	await _drag_to_sight(mission, "SidePanel", mission.get_node("PanelSpot/Mesh").global_position)
+	await _drag_to_sight(mission, "ToolRack/Screwdriver", mission.get_node("Case/DriveScrew/Fasteners/Screw").global_position)
+	await _drag_to_sight(mission, "OldSsd", mission.get_node("OldTray/Mesh").global_position)
+	await _drag_to_sight(mission, "NewSsd", mission.get_node("Case/DriveBay/SnapPoint").global_position)
+	await _drag_to_sight(mission, "ToolRack/Screwdriver", mission.get_node("Case/DriveScrew/Fasteners/Screw").global_position)
+	await _drag_to_sight(mission, "SidePanel", mission.get_node("Case/CloseCase/SnapPoint").global_position)
+	check("aiming at what you see finishes Swap in an SSD with no mistakes",
+		manager.state == manager.State.SUCCESS and manager.mistakes == 0, "%s, %d mistakes: %s" % [manager.state, manager.mistakes, mission.panel.text()])
+
+
+## The cooler showed two fan plugs, and the one you plug in wasn't joined to
+## it. There's one now, on a wire that goes where the cooler goes.
+func _test_cooler_has_one_fan_plug() -> void:
+	var mission := await _cooler()
+	var plugs := mission.find_children("cooler_starter_fan_plug", "MeshInstance3D", true, false).filter(func(n) -> bool: return n.is_visible_in_tree())
+	check("there's one fan plug, the one you pick up", plugs.size() == 1 and mission.get_node("FanPlug").is_ancestor_of(plugs[0]), plugs)
+	var wire = mission.get_node("FanWire")
+	var cooler: Node3D = mission.get_node("Cooler")
+	var ends: Array = wire.wire_ends()
+	check("a wire joins it to the cooler", ends.size() == 2 and ends[0].distance_to(cooler.global_position) < 0.07
+		and ends[1].distance_to(mission.get_node("FanPlug").global_position) < 0.03, ends)
+	await _drag_all(mission, COOLER_RUN.slice(0, 3))
+	check("the wire goes with the cooler", wire.wire_ends()[0].distance_to(cooler.global_position) < 0.07, wire.wire_ends())
+	check("taking the PC apart, its screen is off: it has no power", not mission.get_node("Monitor/MonitorScreen").is_on)

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dulqxx55rnar4"
-path="res://.godot/imported/poly_haven_studio_1k.hdr-48359f2c795ac844cb4e76785104bd28.ctex"
+uid="uid://01yeh40kbhdl"
+path="res://.godot/imported/photo.png-4d26389af2b447d46faaf326a1409916.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://models/environment/poly_haven_studio_1k.hdr"
-dest_files=["res://.godot/imported/poly_haven_studio_1k.hdr-48359f2c795ac844cb4e76785104bd28.ctex"]
+source_file="res://scenes/build_computer/photo.png"
+dest_files=["res://.godot/imported/photo.png-4d26389af2b447d46faaf326a1409916.ctex"]
 
 [params]
 

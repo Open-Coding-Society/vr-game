@@ -19,6 +19,8 @@ const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService"]
 
 var _failures: Array[String] = []
 var _opened: Array = []
+## Every item's model, kept loaded for all the checks.
+var _models: Array = []
 var manager: Node
 var saves: Node
 
@@ -32,6 +34,13 @@ func _run() -> void:
 	saves.use_backend(preload("res://scripts/save/local_save_backend.gd").new("user://test_ocsvr_save.json"))
 	manager = root.get_node("TrainingManager")
 	manager.scene_opener = func(path: String) -> void: _opened.append(path)
+	# The checks wait for hundreds of physics ticks, and every one opens a new
+	# Open World: short ticks, and models kept between them, save minutes.
+	Engine.physics_ticks_per_second = 480
+	Engine.max_physics_steps_per_frame = 32
+	var catalog = PartsCatalog.shared()
+	for id in catalog.items:
+		_models.append(load(WorldItem.look_path(catalog.item(id))))
 	for test in [_test_spawn_panel_lists_everything, _test_spawn_puts_parts_on_the_desk, _test_parts_stay_where_dropped,
 			_test_parts_stay_on_the_desk, _test_layout_is_saved_and_loaded, _test_clear_the_desk,
 			_test_old_save_still_loads, _test_menu_opens_open_world,
@@ -39,7 +48,7 @@ func _run() -> void:
 			_test_categories_come_from_the_catalog, _test_category_tabs, _test_desk_tools, _test_wrist_menu,
 			_test_pointing_shows_what_it_connects_to,
 			# Phase 8: everything connects
-			_test_parts_snap_into_boards, _test_snaps_line_up_with_the_models, _test_wrong_parts_say_why,
+			_test_parts_snap_into_boards, _test_snaps_line_up_with_the_models, _test_a_drive_shows_under_its_heatsink, _test_wrong_parts_say_why,
 			_test_snapped_parts_move_with_their_board, _test_parts_pull_out_again, _test_boards_and_psus_snap_into_cases,
 			_test_drop_through_the_mouse_snaps, _test_power_cables, _test_data_cables, _test_power_on_boots,
 			_test_power_on_says_whats_missing, _test_network_links_and_ping, _test_connections_are_saved_and_loaded,
@@ -47,7 +56,19 @@ func _run() -> void:
 			# Phase 8: from the critique pass
 			_test_broken_entries_dont_wipe_the_desk, _test_ram_into_a_board_in_the_case_with_the_mouse,
 			_test_the_whole_desk_can_be_reached, _test_a_card_the_psu_has_no_cable_for, _test_more_connections_saved,
-			_test_the_cooler_keeps_the_cpu_in]:
+			_test_the_cooler_keeps_the_cpu_in,
+			# After the audit: nothing is lost, and the mouse can do all of it
+			_test_closing_the_game_keeps_the_desk, _test_the_desk_saves_itself, _test_an_untouched_desk_isnt_saved,
+			_test_the_mouse_plugs_into_every_port, _test_the_mouse_plugs_into_a_pc_in_its_case,
+			_test_a_full_item_says_its_ports_are_taken, _test_new_items_find_room, _test_a_full_desk_says_so,
+			_test_a_part_put_on_another_stays_in_sight, _test_parts_rest_on_the_desk,
+			_test_parts_put_down_near_others_stay, _test_clearing_asks_and_can_be_undone, _test_put_away_takes_one_item,
+			_test_a_cleared_pc_turns_the_monitor_off, _test_the_monitor_moves_on_to_the_next_part,
+			_test_a_dead_pc_never_finishes_starting, _test_several_pcs_are_counted, _test_every_graphics_card_is_checked,
+			_test_link_lights_sit_on_their_ports, _test_only_live_ports_have_names, _test_everything_in_the_case_fits,
+			_test_labels_say_where_a_drive_goes, _test_check_network_leads_with_the_failures,
+			_test_a_big_desk_changes_once_a_frame, _test_a_category_loads_ahead, _test_the_label_goes_with_its_part,
+			_test_a_damaged_desk_still_loads, _test_a_part_its_slot_refuses_comes_out, _test_the_spawn_panel_fits_its_text]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -118,12 +139,21 @@ func _drag(world: Node3D, part: Node3D, to: Vector3) -> bool:
 		if got:
 			grabber.cancel()
 		return false
-	grabber.carry_to(camera.unproject_position(Vector3(to.x, grabber.carry_height, to.z)))
+	grabber.carry_to(camera.unproject_position(to))
 	for i in 3:
 		await physics_frame
 	grabber.release()
 	await physics_frame
 	return true
+
+
+## How high a part's lowest point is: 0.9 when it stands on the desk.
+func _lowest(part: Node3D) -> float:
+	var low := INF
+	for piece in part.get_node("Mesh").find_children("*", "VisualInstance3D", true, false):
+		if not piece is Label3D and piece.is_visible_in_tree():
+			low = minf(low, (piece.global_transform * piece.get_aabb()).position.y)
+	return low
 
 
 ## What a hand does: picks `part` up, holds it over `zone`, lets go there.
@@ -230,7 +260,7 @@ func _test_parts_stay_where_dropped() -> void:
 	var to := Vector3(0.35, 0.9, 0.15)
 	check("a spawned part can be picked up through the camera", await _drag(world, gpu, to))
 	check("let go, it stays where it was put, on the desk",
-		Vector2(gpu.global_position.x - to.x, gpu.global_position.z - to.z).length() < 0.02 and absf(gpu.global_position.y - 0.9) < 0.001,
+		Vector2(gpu.global_position.x - to.x, gpu.global_position.z - to.z).length() < 0.02 and absf(_lowest(gpu) - 0.9) < 0.001,
 		gpu.global_position)
 	check("and that is its new home", gpu.home_transform.origin.is_equal_approx(gpu.global_position))
 	check("nothing is scored: no mission is running", manager.state == manager.State.IDLE, manager.state)
@@ -281,8 +311,8 @@ func _test_clear_the_desk() -> void:
 	world.spawn("storage_high")
 	world.spawn("cable_sata_data")
 	await _click(world, "ClearDesk")
-	await process_frame
-	check("Clear the desk takes every item away", world.items().is_empty(), world.items().size())
+	await _click(world, "ClearDesk")
+	check("Clear the desk, pressed twice, takes every item away", world.items().is_empty(), world.items().size())
 
 
 func _test_old_save_still_loads() -> void:
@@ -347,7 +377,7 @@ func _test_category_tabs() -> void:
 		and not world.find_button("Spawn_cpu_mid").is_visible_in_tree(), world.menus.category)
 	var tile: Button = world.find_button("Spawn_psu_high")
 	var words: Array = tile.find_children("*", "Label", true, false).map(func(l) -> String: return l.text)
-	check("a tile shows the part's name and tier", "Antec HCP 1300 W" in words and "High-end" in words, words)
+	check("a tile shows the part's name and tier", "Antec NE1300G M ATX 3.1" in words and "High-end" in words, words)
 	check("and a picture: the part's own model render (ui/images/part_psu_high.png)", tile.find_child("Image_part_psu_high", true, false) != null)
 	var catalog = PartsCatalog.shared()
 	var without: Array = catalog.items.keys().filter(func(id) -> bool:
@@ -462,6 +492,29 @@ func _test_snaps_line_up_with_the_models() -> void:
 		cooler.is_installed and absf((cooler.global_position - socket.global_position).length() - 0.0062) < 0.0003)
 
 
+## A drive goes in under the board's heatsink: the heatsink comes off while
+## it's in, and only that one.
+func _test_a_drive_shows_under_its_heatsink() -> void:
+	for board_id in ["board_mid", "board_high"]:
+		var world := await _world()
+		var board = world.place(board_id, Transform3D(Basis(), Vector3(0, 0.9, 0.1)))
+		var covers := [1, 2].map(func(n) -> Node3D: return board.find_child("*_m2_heatsink_%d" % n, true, false))
+		for port_n in [1, 2]:
+			var drive = world.place("storage_mid", Transform3D(Basis(), Vector3(0.35, 0.9, 0.2)))
+			var before: Array = covers.map(func(c) -> bool: return c.visible)
+			await _drop_on(world, drive, _port(board, "m2_%d" % port_n))
+			var during: Array = covers.map(func(c) -> bool: return c.visible)
+			var was_in: bool = drive.is_installed
+			_port(board, "m2_%d" % port_n).remove(drive)
+			await _settle()
+			var after: Array = covers.map(func(c) -> bool: return c.visible)
+			check("%s: the heatsink comes off while a drive is in M.2 slot %d" % [board_id, port_n],
+				was_in and before == [true, true] and during == [port_n != 1, port_n != 2] and after == [true, true],
+				[was_in, before, during, after])
+			world.remove_item(drive)
+			await _settle()
+
+
 func _test_wrong_parts_say_why() -> void:
 	var world := await _world()
 	var board = world.place("board_mid", Transform3D(Basis(), Vector3(-0.1, 0.9, 0)))
@@ -519,7 +572,7 @@ func _test_parts_pull_out_again() -> void:
 	await _settle()
 	gpu.drop()
 	world.room.grabber.part_dropped.emit(gpu)
-	check("let go away from a slot, it's set down on the desk", absf(gpu.global_position.y - 0.9) < 0.001 and not gpu.is_installed)
+	check("let go away from a slot, it's set down on the desk", absf(_lowest(gpu) - 0.9) < 0.001 and not gpu.is_installed)
 
 
 func _test_boards_and_psus_snap_into_cases() -> void:
@@ -573,7 +626,7 @@ func _test_drop_through_the_mouse_snaps() -> void:
 	# Aim at the board's top over the socket, where the mouse would be.
 	grabber.carry_to(camera.unproject_position(socket.global_position + Vector3(0, 0.035, 0)))
 	await _settle()
-	check("carried over a board, it rides on the board's top (carry_on_surfaces)", cpu.global_position.y > 0.9 and
+	check("carried over a board, it rides on the board's top", cpu.global_position.y > 0.9 and
 		Vector2(cpu.global_position.x - socket.global_position.x, cpu.global_position.z - socket.global_position.z).length() < 0.03, cpu.global_position)
 	grabber.release()
 	await _settle()
@@ -643,7 +696,21 @@ func _test_power_on_boots() -> void:
 	await _settle()
 	check("pulling the cord switches it off", not world.powered.has(b.psu) and not world.monitor.visible)
 	var world2 := await _world()
-	var b2 := await _build(world2, {"board": "board_starter", "cpu": "cpu_starter", "ram": "ram_starter", "gpu": "gpu_starter", "storage": "storage_mid", "psu": "psu_starter"})
+	var b2 := await _build(world2, {"board": "board_starter", "cpu": "cpu_starter", "ram": "ram_starter", "gpu": "gpu_starter", "psu": "psu_starter"}, ["storage"])
+	# The H110's M.2 slot is SATA only, so this build's drive is the SATA one,
+	# with its two cables.
+	var nvme = world2.place("storage_mid", Transform3D(Basis(), Vector3(0.0, 0.9, 0.2)))
+	await _settle(1)
+	var m2_slot := _port(b2.board, "m2_1")
+	await _drop_on(world2, nvme, m2_slot)
+	check("the H110's M.2 slot turns an NVMe drive away and says why", not nvme.is_installed
+		and m2_slot.last_problem == "This board's M.2 slot only takes SATA drives, not NVMe." and "SATA" in m2_slot.hint, [m2_slot.last_problem, m2_slot.hint])
+	var sata = world2.place("storage_starter", Transform3D(Basis(), Vector3(0.0, 0.9, 0.3)))
+	var sata_data = world2.place("cable_sata_data", Transform3D(Basis(), Vector3(0, 0.9, 0.25)))
+	var sata_power = world2.place("cable_sata_power", Transform3D(Basis(), Vector3(0, 0.9, 0.25)))
+	await _settle()
+	await _plug(world2, sata_data, _port(sata, "sata_1"), _port(b2.board, "sata_1"))
+	await _plug(world2, sata_power, _port(b2.psu, "sata_power_1"), _port(sata, "sata_power_1"))
 	check("a starter build on the fixed-cable power supply boots too", world2.last_power.get("ok") == true, world2.last_power)
 
 
@@ -878,3 +945,694 @@ func _test_the_cooler_keeps_the_cpu_in() -> void:
 	cooler.grab()
 	world._changed()
 	check("take the cooler off and it can", cpu.can_grab())
+
+
+# ---------------------------------------------------------------- after the audit
+
+## The mouse itself, as the window gets it: a press at `from`, the move, and
+## the release at `to` (in the window's pixels).
+func _mouse_drag(from: Vector2, to: Vector2) -> void:
+	_mouse_move(from)
+	_mouse_button(from, true)
+	for i in 4:
+		_mouse_move(from.lerp(to, (i + 1) / 4.0))
+	await _settle(2)
+	_mouse_button(to, false)
+	await _settle(2)
+
+
+func _mouse_move(at: Vector2) -> void:
+	var move := InputEventMouseMotion.new()
+	move.position = at
+	move.global_position = at
+	move.button_mask = MOUSE_BUTTON_MASK_LEFT
+	root.push_input(move, true)
+
+
+func _mouse_button(at: Vector2, down: bool) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = at
+	click.global_position = at
+	click.pressed = down
+	root.push_input(click, true)
+
+
+## Where a point of the room is in the window.
+func _seen(world: Node3D, point: Vector3) -> Vector2:
+	return (world.get_node("Room/Camera3D") as Camera3D).unproject_position(point)
+
+
+func _middle(part: Node3D) -> Vector3:
+	return (part.get_node("CollisionShape3D") as Node3D).global_position
+
+
+func _spot(x: float, z: float) -> Transform3D:
+	return Transform3D(Basis(), Vector3(x, 0.9, z))
+
+
+## What the player sees of a part, as a box in the room (its link lights and
+## name tags left out). With `inside`, what's snapped into it too.
+func _box(part: Node3D, inside := true) -> AABB:
+	var box := AABB()
+	var first := true
+	for piece in part.find_children("*", "VisualInstance3D", true, false):
+		if piece is Label3D or piece.name == "Light" or not piece.is_visible_in_tree():
+			continue
+		if not inside and _part_of(piece) != part:
+			continue
+		var b: AABB = piece.global_transform * piece.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	return box
+
+
+func _part_of(piece: Node) -> Node:
+	var at := piece
+	while at and not at is RigidBody3D:
+		at = at.get_parent()
+	return at
+
+
+## The loose things on the desk that are inside each other by more than 3 mm.
+func _tangled(world: Node3D) -> Array:
+	var loose := []
+	for n in world.items():
+		for part in (n.get_meta("ends") if n.has_meta("ends") else [n]):
+			if not part.is_installed:
+				loose.append(part)
+	var out := []
+	for i in loose.size():
+		for j in range(i + 1, loose.size()):
+			var both := _box(loose[i]).intersection(_box(loose[j]))
+			if both.size.x > 0.003 and both.size.z > 0.003 and both.size.y > 0.0005 and not (loose[i].has_meta("cable") and loose[j].has_meta("cable")
+					and loose[i].get_meta("cable") == loose[j].get_meta("cable")):
+				out.append("%s in %s" % [loose[i].display_name, loose[j].display_name])
+	return out
+
+
+func _saved_items() -> Array:
+	return saves.load_world_layout().map(func(e) -> String: return e.item)
+
+
+func _test_closing_the_game_keeps_the_desk() -> void:
+	for how in [[Node.NOTIFICATION_WM_CLOSE_REQUEST, "closing the window"], [Node.NOTIFICATION_APPLICATION_PAUSED, "the headset going to sleep"]]:
+		saves.save_world_layout([])
+		var world := await _world()
+		world.spawn("board_mid")
+		await _settle()
+		world.propagate_notification(how[0])
+		check("%s saves the desk" % how[1], _saved_items() == ["board_mid"], _saved_items())
+	saves.save_world_layout([])
+	var world := await _world()
+	var gpu = world.spawn("gpu_mid")
+	await _settle()
+	var grabber = world.get_node("Room/MouseGrabber")
+	var at := _seen(world, _middle(gpu))
+	_mouse_move(at)
+	_mouse_button(at, true)
+	gpu.global_position = Vector3(0.1, 1.35, 0.1)
+	check("a part is in the hand", grabber.held == gpu)
+	world.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	var saved: Array = saves.load_world_layout()
+	check("a part still in the hand is saved on the desk, not in mid-air", saved.size() == 1 and saved[0].transform[10] < 0.95,
+		saved.map(func(e) -> float: return e.transform[10]))
+	grabber.release()
+
+
+func _test_the_desk_saves_itself() -> void:
+	saves.save_world_layout([])
+	var world := await _world()
+	var psu = world.spawn("psu_mid")
+	await create_timer(2.5).timeout
+	check("a moment after a part arrives, the desk is saved", _saved_items() == ["psu_mid"], _saved_items())
+	await _drag(world, psu, Vector3(0.3, 0.9, 0.1))
+	await create_timer(2.5).timeout
+	var at = saves.load_world_layout()[0].transform[9] if not saves.load_world_layout().is_empty() else 0.0
+	check("and after it's moved", absf(at - psu.global_position.x) < 0.001, [at, psu.global_position.x])
+	check("the panel says so", not "when you leave" in world.menus.status.text, world.menus.status.text)
+	check("positions are saved to a tenth of a millimetre, so a big desk stays small to send",
+		not saves.load_world_layout().is_empty() and saves.load_world_layout()[0].transform.all(func(n) -> bool: return str(n).length() <= 7),
+		saves.load_world_layout())
+
+
+func _test_an_untouched_desk_isnt_saved() -> void:
+	var entry := {"item": "cpu_mid", "uid": "i1", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0.9, 0.2]}
+	saves.save_world_layout([entry])
+	var world := await _world()
+	# The first sync ends after Open World opened: another headset's desk.
+	saves.profile.open_world.layout = [entry, {"item": "ram_mid", "uid": "i2", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, 0.9, 0.2]}]
+	saves.profile_changed.emit()
+	await _settle()
+	check("a newer desk from the account shows, as nothing was touched here", world.items().size() == 2, world.items().size())
+	world.leave()
+	check("leaving an untouched desk doesn't write over it", _saved_items() == ["cpu_mid", "ram_mid"], _saved_items())
+
+
+## Which cable has a plug for a port.
+const PLUG_FOR := {"atx24": "cable_24pin", "eps8": "cable_cpu_8pin", "pcie8": "cable_pcie", "12v2x6": "cable_12v2x6",
+	"sata": "cable_sata_data", "sata_power": "cable_sata_power", "ac": "cable_power", "mains": "cable_power", "ethernet": "cable_ethernet"}
+
+
+## Drags the right plug onto each of an item's plug ports with the mouse,
+## aiming at the port. Returns the ports it didn't go into.
+func _ports_missed(world: Node3D, item: Node3D) -> Array:
+	var missed := []
+	var cables := {}
+	for port in WorldPower.ports(item):
+		var id: String = PLUG_FOR.get(String(port.accepts), "")
+		if id == "":
+			continue
+		if not cables.has(id):
+			cables[id] = world.place(id, _spot(0.45, 0.27))
+		var plug = cables[id].get_meta("ends").filter(func(e) -> bool: return e.part_type == port.accepts)[0]
+		for end in cables[id].get_meta("ends"):
+			end.move_home(_spot(0.4 if end == plug else 0.5, 0.29))
+		await _settle(2)
+		await _mouse_drag(_seen(world, _middle(plug)), _seen(world, port.snap_transform().origin))
+		if plug.installed_zone != port:
+			missed.append("%s of %s went to %s" % [port.name, item.display_name, plug.installed_zone.name if plug.is_installed else "nothing"])
+		if plug.is_installed:
+			plug.installed_zone.remove(plug)
+		for end in cables[id].get_meta("ends"):
+			end.move_home(_spot(0.4, -0.3))
+	return missed
+
+
+func _test_the_mouse_plugs_into_every_port() -> void:
+	for id in ["net_pc", "net_mac_mini", "net_pi", "net_switch", "net_server", "net_wall_jack", "board_starter", "board_mid", "board_high",
+			"psu_starter", "psu_mid", "psu_high", "gpu_starter", "gpu_mid", "gpu_high", "storage_starter", "power_strip"]:
+		var world := await _world()
+		var item = world.place(id, _spot(-0.05, 0.0))
+		await _settle()
+		var missed := await _ports_missed(world, item)
+		check("the mouse plugs a cable into each port of the %s" % item.display_name, missed.is_empty(), missed)
+	var world := await _world()
+	var router = world.place("net_router", _spot(0.0, 0.0))
+	var cable = world.place("cable_ethernet", _spot(0.3, 0.2))
+	await _settle()
+	var plug = cable.get_meta("ends")[0]
+	await _mouse_drag(_seen(world, _middle(plug)), _seen(world, _port(router, "Wan").snap_transform().origin))
+	check("and into the router's WAN port, not the LAN port beside it", plug.installed_zone == _port(router, "Wan"),
+		plug.installed_zone.name if plug.is_installed else "nothing")
+	# Not at the port: anywhere on the PC will do.
+	for at in [Vector2(-0.4, -0.1), Vector2(0.35, 0.05), Vector2(0.0, 0.15)]:
+		var other := await _world()
+		var pc = other.place("net_pc", _spot(at.x, at.y))
+		var eth = other.place("cable_ethernet", _spot(0.1, 0.28) if at.y < 0.1 else _spot(0.4, 0.1))
+		await _settle()
+		var end = eth.get_meta("ends")[0]
+		await _mouse_drag(_seen(other, _middle(end)), _seen(other, _middle(pc)))
+		check("a plug let go on a PC at %s goes into its network port" % at, end.installed_zone == _port(pc, "Eth0"), other.menus.status.text)
+
+
+func _test_the_mouse_plugs_into_a_pc_in_its_case() -> void:
+	var world := await _world()
+	var b := await _build(world, {}, ["atx24", "eps8", "gpu_power", "mains"])
+	var case = world.place("case", _spot(0.1, -0.1))
+	var drive = world.place("storage_starter", _spot(-0.4, -0.2))
+	await _settle()
+	world.try_install(b.board, _port(case, "board_1"))
+	world.try_install(b.psu, _port(case, "psu_1"))
+	world.try_install(drive, _port(case, "drive_1"))
+	b.strip.move_home(_spot(0.0, 0.3))
+	await _settle()
+	var missed := []
+	for pair in [["cable_24pin", b.psu, "atx24_1"], ["cable_24pin", b.board, "atx24_1"], ["cable_cpu_8pin", b.psu, "eps8_1"],
+			["cable_cpu_8pin", b.board, "eps8_1"], ["cable_pcie", b.psu, "pcie8_1"], ["cable_pcie", b.gpu, "power_1"],
+			["cable_sata_data", b.board, "sata_1"], ["cable_sata_power", b.psu, "sata_power_1"], ["cable_power", b.psu, "ac_1"],
+			["cable_sata_data", drive, "sata_1"], ["cable_sata_power", drive, "sata_power_1"]]:
+		var cable = world.place(pair[0], _spot(0.45, 0.2))
+		var port := _port(pair[1], pair[2])
+		var plug = cable.get_meta("ends").filter(func(e) -> bool: return e.part_type == port.accepts)[0]
+		await _settle(2)
+		await _mouse_drag(_seen(world, _middle(plug)), _seen(world, port.snap_transform().origin))
+		if not plug.is_installed or WorldPower.owner_of(plug.installed_zone) != pair[1]:
+			missed.append("%s of %s went to %s (%s)" % [pair[2], pair[1].display_name,
+				WorldPower.owner_of(plug.installed_zone).display_name if plug.is_installed else "nothing", world.menus.status.text])
+		world.remove_item(cable)
+		await _settle(1)
+	check("with the PC in its case, a plug aimed at each part's port goes into that part", missed.is_empty(), missed)
+
+
+func _test_a_full_item_says_its_ports_are_taken() -> void:
+	var world := await _world()
+	var pc = world.place("net_pc", _spot(-0.2, 0.0))
+	var sw = world.place("net_switch", _spot(0.2, 0.0))
+	var first = world.place("cable_ethernet", _spot(0.0, 0.25))
+	var second = world.place("cable_ethernet", _spot(0.35, 0.25))
+	await _settle()
+	await _plug(world, first, _port(pc, "Eth0"), _port(sw, "Port1"))
+	var plug = second.get_meta("ends")[0]
+	await _mouse_drag(_seen(world, _middle(plug)), _seen(world, _middle(pc)))
+	check("a plug let go on a PC whose port is in use says so", not plug.is_installed and "already" in world.menus.status.text, world.menus.status.text)
+	check("and it's back where it can be picked up", world.room.mouse_grabber.part_at(_seen(world, _middle(plug))) == plug, plug.global_position)
+	var strip = world.place("power_strip", _spot(0.25, -0.2))
+	var cord = world.place("cable_power", _spot(0.35, 0.15))
+	await _settle()
+	var tower_end = cord.get_meta("ends")[1]
+	await _mouse_drag(_seen(world, _middle(tower_end)), _seen(world, _port(strip, "outlet_2").snap_transform().origin))
+	check("the power cord's wrong end on the strip says to use the other end", not tower_end.is_installed and "other end" in world.menus.status.text,
+		world.menus.status.text)
+
+
+func _test_new_items_find_room() -> void:
+	var world := await _world()
+	for id in ["case", "board_mid", "gpu_mid", "psu_mid", "net_router", "net_switch", "net_pc"]:
+		world.spawn(id)
+	await _settle()
+	check("seven big items all land on the desk", world.items().size() == 7, world.menus.status.text)
+	check("none of them inside another", _tangled(world).is_empty(), _tangled(world))
+	var pc := await _world()
+	for id in ["board_mid", "cpu_mid", "cooler_mid", "ram_mid", "ram_mid", "gpu_mid", "storage_mid", "psu_mid", "case", "power_strip",
+			"cable_24pin", "cable_cpu_8pin", "cable_pcie", "cable_power"]:
+		pc.spawn(id)
+	await _settle()
+	check("a whole PC's parts all land on the desk", pc.items().size() == 14, pc.items().map(func(n) -> String: return n.get_meta("item")))
+	check("none of them inside another, or in the tool rack", _tangled(pc).is_empty() and pc.items().all(func(n) -> bool:
+		return n.has_meta("ends") or _box(n).intersection(_box(pc.get_node("ToolRack"))).size.x < 0.003), _tangled(pc))
+	var lost := []
+	for n in pc.items():
+		for part in (n.get_meta("ends") if n.has_meta("ends") else [n]):
+			if pc.room.mouse_grabber.part_at(_seen(pc, _middle(part))) != part and n.get_meta("item") != "case":
+				lost.append(part.display_name)
+	check("and each can be picked up where it landed", lost.is_empty(), lost)
+	var hidden := []
+	for c in pc.catalog.categories:
+		pc.menus.show_category(c.id)
+		await process_frame
+		var tab: Button = pc.find_button("Tab_" + c.id)
+		var p: Vector3 = pc.screen.control_to_world(tab)
+		var from: Vector3 = pc.room.camera.global_position
+		var hit = pc.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + (p - from) * 1.1))
+		if not hit or not hit.collider.has_meta("menu_screen"):
+			hidden.append(c.id)
+	check("and the case leaves the spawn panel's tabs in sight", hidden.is_empty(), hidden)
+
+
+func _test_a_full_desk_says_so() -> void:
+	var world := await _world()
+	var boards := 0
+	while boards < 30 and world.spawn("board_mid") != null:
+		boards += 1
+		await _settle(1)
+	check("when there's no room left, nothing more is put down", boards > 2 and boards < 20 and _tangled(world).is_empty(), [boards, _tangled(world)])
+	check("and the panel says the desk is full", "full" in world.menus.status.text, world.menus.status.text)
+	var many := await _world()
+	var made := 0
+	for i in 60:
+		if many.spawn("cpu_mid"):
+			made += 1
+	check("there's a limit that keeps the headset smooth", made == many.items().size() and made <= 45, made)
+	check("and it says what to do", str(made) in many.menus.status.text and "away" in many.menus.status.text, many.menus.status.text)
+
+
+func _test_a_part_put_on_another_stays_in_sight() -> void:
+	for pair in [["cpu_mid", "psu_mid"], ["storage_mid", "net_pc"], ["ram_mid", "net_server"], ["cpu_mid", "tool_label_maker"]]:
+		var world := await _world()
+		var big = world.place(pair[1], _spot(0.0, -0.05))
+		var small = world.place(pair[0], _spot(0.35, 0.2))
+		await _settle()
+		await _mouse_drag(_seen(world, _middle(small)), _seen(world, _middle(big)))
+		check("a %s let go on a %s can still be seen and picked up" % pair,
+			world.room.mouse_grabber.part_at(_seen(world, _middle(small))) == small and _tangled(world).is_empty(), _tangled(world))
+
+
+func _test_parts_rest_on_the_desk() -> void:
+	var world := await _world()
+	var sunk := []
+	for id in world.item_ids():
+		var n = world.spawn(id)
+		if n == null:
+			sunk.append(id + " wasn't made")
+			continue
+		await _settle(1)
+		for part in (n.get_meta("ends") if n.has_meta("ends") else [n]):
+			var low := _box(part).position.y
+			if low < 0.8985 or low > 0.905:
+				sunk.append("%s at %.3f" % [id, low])
+		world.remove_item(n)
+		await _settle(1)
+	check("every item rests on the desk, not sunk into it", sunk.is_empty(), sunk)
+
+
+func _test_parts_put_down_near_others_stay() -> void:
+	var world := await _world()
+	world.place("power_strip", _spot(0.1, -0.15))
+	world.place("psu_mid", _spot(0.1, 0.15))
+	await _settle()
+	for id in ["tool_multimeter", "net_switch", "tool_snips"]:
+		var n = world.place(id, _spot(-0.45, -0.1))
+		await _settle()
+		var to: Vector2 = _seen(world, Vector3(0.0, 0.95, -0.02))
+		await _mouse_drag(_seen(world, _middle(n)), to)
+		check("a %s put down beside a power supply stays there" % n.display_name, absf(n.global_position.x) < 0.3 and not world.note_label.visible,
+			[n.global_position, world.menus.status.text])
+		world.remove_item(n)
+		await _settle()
+
+
+func _test_clearing_asks_and_can_be_undone() -> void:
+	var world := await _world()
+	var b := await _build(world)
+	world.place("net_switch", _spot(-0.45, -0.2))
+	await _settle()
+	var before: Array = world.layout()
+	await _click(world, "ClearDesk")
+	check("Clear the desk asks first", world.items().size() == before.size() and str(before.size()) in world.menus.status.text, world.menus.status.text)
+	await _click(world, "ClearDesk")
+	await _settle()
+	check("a second press clears it", world.items().is_empty(), world.items().size())
+	await _click(world, "UndoSpawn")
+	await _settle()
+	var after: Array = world.layout()
+	check("Undo puts the whole desk back", after.size() == before.size() and JSON.stringify(_places(after)) == JSON.stringify(_places(before)),
+		[after.size(), before.size()])
+	check("still wired up and running", world.last_power.get("ok") == true, world.last_power.get("says"))
+	await _click(world, "UndoSpawn")
+	check("only once", world.items().size() == before.size() and "Nothing" in world.menus.status.text, world.menus.status.text)
+	await _click(world, "ClearDesk")
+	await _click(world, "Tab_power")
+	await _click(world, "Spawn_ram_mid")
+	await _click(world, "ClearDesk")
+	check("doing something else in between calls the question off", world.items().size() > before.size() - 1, world.items().size())
+
+
+## What a layout says of each item, without the order they're in.
+func _places(layout: Array) -> Array:
+	var out := layout.map(func(e) -> Array: return [e.uid, e.item, e.get("in", {}), e.get("ends", []).map(func(end) -> Dictionary: return end.get("in", {}))])
+	out.sort_custom(func(a, b) -> bool: return a[0] < b[0])
+	return out
+
+
+func _test_put_away_takes_one_item() -> void:
+	var world := await _world()
+	var old = world.spawn("psu_mid")
+	world.spawn("ram_mid")
+	world.spawn("cpu_mid")
+	await _settle()
+	await _drag(world, old, Vector3(0.3, 0.9, 0.15))
+	await _click(world, "PutAway")
+	await _settle()
+	var left: Array = world.items().map(func(n) -> String: return n.get_meta("item"))
+	check("Put away takes the item you last held, not the newest", left == ["ram_mid", "cpu_mid"], left)
+	await _click(world, "UndoSpawn")
+	await _settle()
+	check("and Undo brings it back", world.items().size() == 3, world.items().size())
+
+
+func _test_a_cleared_pc_turns_the_monitor_off() -> void:
+	var world := await _world()
+	var b := await _build(world)
+	var case = world.place("case", _spot(0.1, -0.1))
+	await _settle()
+	world.try_install(b.board, _port(case, "board_1"))
+	world.try_install(b.psu, _port(case, "psu_1"))
+	await _settle()
+	check("a PC in a case is running", world.monitor.visible)
+	world.clear_desk()
+	await _settle()
+	check("clear the desk and the monitor goes off", not world.monitor.visible and world.powered.is_empty(), world.powered)
+
+
+func _screen_text(world: Node3D) -> String:
+	return "%s\n%s" % [world.monitor.title, "\n".join(world.monitor.lines)]
+
+
+func _test_the_monitor_moves_on_to_the_next_part() -> void:
+	var world := await _world()
+	var b := await _build(world, {}, ["cpu", "ram"])
+	await _settle()
+	check("with no CPU and no RAM, the monitor starts with the CPU", world.last_power.failed == "cpu", world.last_power.failed)
+	var cpu = world.place("cpu_mid", _spot(0.4, 0.25))
+	await _settle()
+	await _drop_on(world, cpu, _port(b.board, "cpu_1"))
+	check("put the CPU in and it moves on to the RAM", world.last_power.failed == "ram" and "memory" in _screen_text(world), _screen_text(world))
+
+
+func _test_a_dead_pc_never_finishes_starting() -> void:
+	var world := await _world()
+	world.monitor.line_seconds = 0.15
+	var b := await _build(world)
+	await _settle(2)
+	check("the PC is starting", world.monitor.is_booting)
+	b.ram.grab()
+	b.ram.global_position = Vector3(0.4, 1.0, 0.25)
+	await _settle(2)
+	b.ram.drop()
+	world.room.grabber.part_dropped.emit(b.ram)
+	await create_timer(1.0).timeout
+	check("pull the RAM out meanwhile and it stays dead", "memory" in _screen_text(world) and not "Desktop" in _screen_text(world), _screen_text(world))
+
+
+func _test_several_pcs_are_counted() -> void:
+	var world := await _world()
+	var good := await _build(world)
+	# Out of the second one's way.
+	for part in [good.board, good.psu, good.strip]:
+		part.global_position.y += 0.4
+	var bad := await _build(world, {}, ["ram"])
+	await _settle()
+	await _click(world, "PowerOn")
+	check("with two PCs, one broken, the monitor says how many start", "1 of 2" in _screen_text(world) and "memory" in _screen_text(world), _screen_text(world))
+	check("and the panel says the same", "1 of 2" in world.menus.status.text, world.menus.status.text)
+	var cord = bad.cord.get_meta("ends")[0]
+	cord.grab()
+	cord.global_position = Vector3(0.45, 1.0, 0.25)
+	await _settle()
+	cord.drop()
+	world.room.grabber.part_dropped.emit(cord)
+	await _settle()
+	check("unplug the broken one and the monitor shows the one still on", world.monitor.visible and "Desktop ready" in _screen_text(world)
+		and world.powered.keys() == [good.psu], _screen_text(world))
+
+
+func _test_every_graphics_card_is_checked() -> void:
+	var world := await _world()
+	var b := await _build(world)
+	var second = world.place("gpu_high", _spot(0.3, 0.2))
+	await _settle()
+	check("a PC runs", world.last_power.ok)
+	await _drop_on(world, second, _port(b.board, "gpu_2"))
+	check("a second card with no power cable stops it", world.last_power.ok == false and world.last_power.failed == "gpu_power", world.last_power.get("says"))
+	var both := await _world()
+	var c := await _build(both, {"gpu": "gpu_high", "psu": "psu_high", "cpu": "cpu_high"})
+	var other = both.place("gpu_high", _spot(0.3, 0.2))
+	var cable = both.place("cable_12v2x6", _spot(0.3, 0.25))
+	await _settle()
+	both.try_install(other, _port(c.board, "gpu_2"))
+	await _settle()
+	check("a second big card needs its own cable too", both.last_power.failed == "gpu_power", both.last_power.get("says"))
+	await _plug(both, cable, _port(c.board, "gpu_2"), _port(other, "power_1"))
+	check("and then the power supply is too small for the two", both.last_power.failed == "gpu_power" or both.last_power.failed == "parts_work",
+		both.last_power.get("says"))
+
+
+func _test_link_lights_sit_on_their_ports() -> void:
+	var world := await _world()
+	var far := []
+	for id in ["net_pc", "net_mac_mini", "net_pi", "net_switch", "net_router", "net_server", "net_wall_jack"]:
+		var n = world.spawn(id)
+		await _settle(1)
+		for port in WorldPower.ports(n):
+			var light: Node3D = world.device_of(n).port_light(port)
+			var gap := light.global_position.distance_to(port.snap_transform().origin)
+			if gap > 0.025 or light.global_position.y < 0.9:
+				far.append("%s %s %.0f mm" % [id, port.name, gap * 1000.0])
+		world.remove_item(n)
+		await _settle(1)
+	check("every link light is on its own port, above the desk", far.is_empty(), far)
+
+
+func _test_only_live_ports_have_names() -> void:
+	var world := await _world()
+	var leftover := []
+	for id in ["net_pc", "net_mac_mini", "net_server", "net_pi"]:
+		var n = world.spawn(id)
+		await _settle(1)
+		for tag in n.find_children("*", "Label3D", true, false):
+			if tag.is_visible_in_tree():
+				leftover.append("%s: %s" % [id, tag.text])
+	check("no device shows a name for a socket that does nothing here", leftover.is_empty(), leftover)
+	var router = world.spawn("net_router")
+	check("the router's label tells its WAN port from its LAN ports", "WAN port" in world.describe(router) and "LAN" in world.describe(router),
+		world.describe(router))
+
+
+func _test_everything_in_the_case_fits() -> void:
+	for parts in [{"board": "board_high", "cpu": "cpu_high", "ram": "ram_high", "gpu": "gpu_high", "psu": "psu_high", "cooler": "cooler_high"},
+			{"cooler": "cooler_mid"}, {"gpu": "gpu_starter", "cooler": "cooler_high"},
+			{"board": "board_starter", "cpu": "cpu_starter", "ram": "ram_starter", "gpu": "gpu_starter", "psu": "psu_starter", "cooler": "cooler_starter"}]:
+		var world := await _world()
+		var b := await _build(world, parts, ["storage", "atx24", "eps8", "gpu_power", "mains"])
+		var cooler = world.place(parts.cooler, _spot(0.4, 0.2))
+		var case = world.place("case", _spot(0.0, 0.0))
+		await _settle()
+		world.try_install(cooler, _port(b.board, "cooler_1"))
+		world.try_install(b.board, _port(case, "board_1"))
+		world.try_install(b.psu, _port(case, "psu_1"))
+		world._changed()
+		await _settle()
+		var room := _box(case, false).grow(0.01)
+		var out := []
+		for part in [b.board, b.cpu, b.ram, b.gpu, b.psu, cooler]:
+			if not part.is_installed or not room.encloses(_box(part, false)):
+				out.append("%s: %s outside %s" % [part.display_name, _box(part, false), room])
+		check("with a %s and a %s, nothing sticks out of the case" % [cooler.display_name, b.gpu.display_name], out.is_empty(), out)
+		if parts.cooler == "cooler_high":
+			var inside := _box(cooler, false)
+			b.board.grab()
+			b.board.global_position = Vector3(0.45, 1.0, 0.2)
+			await _settle()
+			b.board.drop()
+			world.room.grabber.part_dropped.emit(b.board)
+			await _settle()
+			check("out of the case, its radiator is over the board again", _box(cooler, false).position.y > 0.9
+				and absf(_box(cooler, false).get_center().x - b.cpu.global_position.x) < 0.02, [inside, _box(cooler, false)])
+
+
+func _test_labels_say_where_a_drive_goes() -> void:
+	var world := await _world()
+	var sata: String = world.describe(world.spawn("storage_starter"))
+	var nvme: String = world.describe(world.spawn("storage_mid"))
+	check("a SATA drive's label says a drive bay, not an M.2 slot", "Goes into: drive bay" in sata and not "M.2" in sata, sata)
+	check("an NVMe drive's says an M.2 slot, not a drive bay", "Goes into: M.2 slot" in nvme and not "bay" in nvme, nvme)
+	check("the 360 mm liquid cooler is called one", world.catalog.item("cooler_high").name == "360 mm liquid cooler", world.catalog.item("cooler_high").name)
+
+
+func _test_check_network_leads_with_the_failures() -> void:
+	var world := await _world()
+	var pc = world.place("net_pc", _spot(-0.4, -0.1))
+	var sw = world.place("net_switch", _spot(0.0, 0.1))
+	var jack = world.place("net_wall_jack", _spot(0.4, 0.2))
+	world.place("net_pi", _spot(0.2, -0.15))
+	world.place("net_mac_mini", _spot(0.0, -0.15))
+	world.place("net_server", _spot(0.25, 0.0))
+	var a = world.place("cable_ethernet", _spot(0.0, 0.28))
+	var c = world.place("cable_ethernet", _spot(0.0, 0.28))
+	await _settle()
+	await _plug(world, a, _port(pc, "Eth0"), _port(sw, "Port1"))
+	await _plug(world, c, _port(sw, "Port2"), _port(jack, "Jack"))
+	await _click(world, "CheckNetwork")
+	await process_frame
+	var status: Label = world.menus.status
+	check("Check network leads with how many pings fail", status.text.begins_with("13 of 15") or "of 15 pings" in status.text.split("\n")[0], status.text)
+	check("it names one that fails", "no reply" in status.text.to_lower(), status.text)
+	check("a wall jack that isn't on the router's WAN port gets a hint", "WAN" in status.text, status.text)
+	check("and all of it can be read", status.get_visible_line_count() == status.get_line_count(), [status.get_visible_line_count(), status.get_line_count()])
+
+
+func _test_a_big_desk_changes_once_a_frame() -> void:
+	var layout := []
+	for i in 60:
+		layout.append({"item": ["cpu_mid", "net_switch", "board_mid"][i % 3], "uid": "i%d" % (i + 1),
+			"transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5 + 0.1 * (i % 10), 0.9, -0.25 + 0.1 * (i / 10)]})
+	saves.save_world_layout(layout)
+	var world := await _world()
+	check("a saved desk with more than the limit still loads whole", world.items().size() == 60, world.items().size())
+	check("and is worked out once, not once per item", int(world.get("refreshes") if world.get("refreshes") != null else 60) <= 3, world.get("refreshes"))
+	check("nothing more can be spawned on it", world.spawn("cpu_mid") == null)
+	var at := Time.get_ticks_usec()
+	world._changed()
+	var ms := (Time.get_ticks_usec() - at) / 1000.0
+	check("one change on a 60 item desk is quick (under 14 ms here)", ms < 14.0, "%.1f ms" % ms)
+
+
+func _test_a_category_loads_ahead() -> void:
+	# The checks keep every model loaded (_run), but not this one.
+	var path := "res://models/ocs/tool_crimper/tool_crimper.glb"
+	_models = _models.filter(func(m) -> bool: return m.resource_path != path)
+	var world := await _world()
+	check("a model isn't loaded before it's needed", not ResourceLoader.has_cached(path))
+	await _click(world, "Tab_tools")
+	for i in 600:
+		if ResourceLoader.has_cached(path) and world._to_load.is_empty() and world._loading_look == "":
+			break
+		await process_frame
+	check("opening a category gets its models ready, so the first spawn doesn't freeze", ResourceLoader.has_cached(path))
+	check("a PC part changing doesn't work the network out again", await _network_stays_put(world))
+
+
+func _network_stays_put(world: Node3D) -> bool:
+	world.place("net_pc", _spot(-0.4, -0.1))
+	await _settle()
+	var before = world.graph
+	world.place("cpu_mid", _spot(0.0, 0.2))
+	await _settle()
+	return world.graph == before
+
+
+func _test_the_label_goes_with_its_part() -> void:
+	var world := await _world()
+	var gpu = world.spawn("gpu_mid")
+	await _settle()
+	_mouse_move(_seen(world, _middle(gpu)))
+	check("pointing at a part shows its label", world.hover_label.visible)
+	world.undo()
+	await _settle()
+	check("undo takes the label with the part", not world.hover_label.visible)
+	var board = world.place("board_mid", _spot(0.0, 0.0))
+	var cpu = world.place("cpu_mid", _spot(0.3, 0.2))
+	var cooler = world.place("cooler_starter", _spot(0.35, 0.0))
+	await _settle()
+	world.try_install(cpu, _port(board, "cpu_1"))
+	world.try_install(cooler, _port(board, "cooler_1"))
+	world._changed()
+	check("a CPU under its cooler says to take the cooler off first", "cooler off first" in world.describe(cpu), world.describe(cpu))
+
+
+func _test_a_damaged_desk_still_loads() -> void:
+	saves.profile.open_world.layout = [
+		{"item": "cpu_mid", "uid": "i1", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, "x", 0.9, 0.2]},
+		{"item": "ram_mid", "uid": "i2", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 40.0, 7.0, -30.0]},
+		{"item": "psu_mid", "uid": "i3", "transform": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0.1, 0.9, 0.0]},
+		{"item": "gpu_mid", "uid": "i4", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 1.35, -0.1]},
+	]
+	var world := await _world()
+	var far = world.item("i2")
+	check("an item saved far away is back on the desk", far != null and absf(far.global_position.x) < 0.6 and absf(far.global_position.z) < 0.35
+		and absf(far.global_position.y - 0.9) < 0.01, far.global_position if far else null)
+	check("an item saved with no size has one", world.item("i3") != null and absf(world.item("i3").global_basis.determinant() - 1.0) < 0.01)
+	check("an item saved in mid-air is set down", world.item("i4") != null and world.item("i4").global_position.y < 0.92,
+		world.item("i4").global_position if world.item("i4") else null)
+
+
+## An old desk can have a part in a slot that turns it away now (an NVMe drive
+## in the H110's SATA M.2 slot). It comes out onto the desk, with the reason.
+func _test_a_part_its_slot_refuses_comes_out() -> void:
+	saves.profile.open_world.layout = [
+		{"item": "board_mid", "uid": "i1", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 0.9, 0.0]},
+		{"item": "storage_starter", "uid": "i2", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.02, 0.905, 0.03], "in": {"uid": "i1", "port": "m2_1"}},
+	]
+	var world := await _world()
+	var drive = world.item("i2")
+	check("a drive its slot refuses is on the desk, not stuck in the board", drive != null and not drive.is_installed and _tangled(world).is_empty(), _tangled(world))
+	check("and the panel says why", "SATA drive" in world.menus.status.text, world.menus.status.text)
+
+
+func _test_the_spawn_panel_fits_its_text() -> void:
+	var world := await _world()
+	var bad := []
+	for c in world.catalog.categories:
+		world.menus.show_category(c.id)
+		await process_frame
+		await process_frame
+		for id in world.catalog.in_category(c.id):
+			var tile: Button = world.find_button("Spawn_" + id)
+			for piece in tile.get_child(0).get_children():
+				if not tile.get_global_rect().grow(1.0).encloses(piece.get_global_rect()):
+					bad.append(id)
+					break
+		var tab: Button = world.find_button("Tab_" + c.id)
+		if not Rect2(Vector2.ZERO, world.screen.ui_root.size).grow(-8.0).encloses(tab.get_global_rect()):
+			bad.append("Tab_" + c.id)
+	check("every tile holds its name and tier, and every tab is on the panel", bad.is_empty(), bad)
+	var clipped := []
+	for tool in world.menus.TOOLS:
+		var b: Button = world.find_button(tool[0])
+		if b.get_minimum_size().x == 0.0:
+			var font := b.get_theme_font("font")
+			var wide := font.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size")).x
+			if wide > b.size.x - 12.0:
+				clipped.append(b.text)
+	check("no desk button's words are cut", clipped.is_empty(), clipped)

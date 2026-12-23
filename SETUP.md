@@ -1,12 +1,12 @@
 # OCS VR: set it up on your computer
 
-Everything a teammate needs to get the game (and, if you want, the backend and the progress page) running on their own Mac or Windows PC. Part A is all you need to play and work on the game; B and C are optional.
+Everything a teammate needs to get the game (and, if you want, the backend and the website) running on their own Mac or Windows PC. Part A is all you need to play and work on the game; B and C are optional.
 
 | Part | What you get | Time |
 |---|---|---|
-| **A. The game** | The menus and every mission (eleven, in two modules), playable with the mouse | ~15 min |
+| **A. The game** | The menus, all 30 tasks and Open World, playable with the mouse | ~15 min |
 | B. The backend | Mission scores saved to your own local Flask server | ~15 min |
-| C. The progress page | The pages site's `/vr/progress/` page showing those scores | ~20 min |
+| C. The website | The OCS VR site's `/capstone/ocsvr/progress/` page showing those scores | ~20 min |
 | D. Building for the Quest | The Android/Quest tools | Follow the team Drive guide |
 
 
@@ -36,9 +36,9 @@ cd vr-game
 
 ### 3. Open and play
 
-1. Open Godot. In the Project Manager click **Import**, pick `vr-game/project.godot`, then **Import & Edit**. The first open takes a minute while Godot builds its `.godot/` cache.
+1. Open Godot. In the Project Manager click **Import**, pick `vr-game/project.godot`, then **Import & Edit**. The first open takes about 10 to 15 minutes, once, while Godot compresses every model's textures for the laptop and the Quest.
 2. Press **F5** (or the ▶ Play button, top right).
-3. The home menu opens. Choose **Play locally**, then **Free Play** or **Story Mode**, and pick a task. In a mission, **press on a part, drag it, and let go** over where it belongs. About 6 seconds after you finish, the game goes back to the menu.
+3. The home menu opens. Choose **Play locally**, then **Free Play** or **Story Mode**, and pick a task. In a mission, **press on a part, drag it, and let go** over where it belongs. After you finish, the game goes back to the menu once you have had time to read what the mission taught, or at once with **Back to menu**.
 
 To play one mission on its own, open its scene in `scenes/build_computer/`, `scenes/setup_pc/` or `scenes/build_pc/` and press **F6**.
 
@@ -59,6 +59,7 @@ $GODOT --headless --script res://tests/run_api_tests.gd
 $GODOT --headless --script res://tests/run_tool_tests.gd
 $GODOT --headless --script res://tests/run_open_world_tests.gd
 $GODOT --headless --script res://tests/run_sound_tests.gd
+$GODOT --headless --script res://tests/run_perf_tests.gd
 $GODOT --headless --script res://tools/e2e_menu_flow.gd
 ```
 
@@ -75,6 +76,7 @@ $GODOT = "C:\Godot\Godot_v4.7.2-stable_win64_console.exe"
 & $GODOT --headless --script res://tests/run_tool_tests.gd
 & $GODOT --headless --script res://tests/run_open_world_tests.gd
 & $GODOT --headless --script res://tests/run_sound_tests.gd
+& $GODOT --headless --script res://tests/run_perf_tests.gd
 & $GODOT --headless --script res://tools/e2e_menu_flow.gd
 ```
 
@@ -151,25 +153,24 @@ It should end with `ALL PASSED` (it adds a real session for `hop`).
 
 ---
 
-## C. The progress page on the pages site (optional)
+## C. The website and its progress page (optional)
 
-The page is in pull request [Open-Coding-Society/ocs_frontend#1](https://github.com/Open-Coding-Society/ocs_frontend/pull/1), branch `vr-progress-page`. It needs the backend from part B running, plus Ruby, Bundler and Python (the [OCS pages README](https://github.com/Open-Coding-Society/ocs_frontend#readme) covers installing them).
+The OCS VR website has its own repo, [Open-Coding-Society/vr-game-frontend](https://github.com/Open-Coding-Society/vr-game-frontend). It needs the backend from part B running, plus Ruby, Bundler and Python (its [README](https://github.com/Open-Coding-Society/vr-game-frontend#readme) covers installing them).
 
 ```bash
-git clone https://github.com/Open-Coding-Society/ocs_frontend.git
-cd ocs_frontend
-git switch vr-progress-page
+git clone https://github.com/Open-Coding-Society/vr-game-frontend.git
+cd vr-game-frontend
 python3 -m venv venv && ./venv/bin/pip install -r requirements.txt
 bundle install
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
-make dev systems/vr-training
+make dev
 ```
 
-Then open http://localhost:4500/vr/progress/, sign in as `hop` (or `niko`, the teacher, who can look up any learner), and click **Continue anyway** past the Spring warning.
+Then open http://localhost:4500/capstone/ocsvr/progress/ and sign in as `hop` (or `niko`, the teacher, who can look up any learner). Use `localhost`, not `127.0.0.1`, or the browser drops the sign-in.
 
-Two gotchas from testing this:
+Two gotchas:
 
-- The pages build fails if the folder's path contains a **space** (e.g. `Application Support`). Clone it somewhere like `~/code/ocs_frontend`.
+- The site's build fails if the folder's path contains a **space** (e.g. `Application Support`). Clone it somewhere like `~/code/vr-game-frontend`.
 - Without the `LANG` line, Ruby Sass stops on a text-encoding error.
 
 ---
@@ -189,4 +190,5 @@ Building the Android app needs the export templates, Java 17, the Android SDK an
 | Panel says "Score not saved: no account is set up" | Expected without part B. With part B, check the settings file or variables, and that the backend is running. |
 | "Score not saved. Sign-in failed (HTTP 401)" | Wrong `uid` or password, or the account isn't activated. The seeded `hop` account works. |
 | "Can't reach the server" | The backend isn't running, or `base_url` is wrong. |
+| Models look wrong or load slowly, or `run_perf_tests.gd` says textures aren't compressed | Your copy was imported before Dec 2026, with the old settings. Close Godot, run `git clean -fd models` in `vr-game` (it only removes files Godot made there; add `-n` first to see the list), then open the project again. |
 | Tests print `SCRIPT ERROR` and no `ALL PASSED` | Run `--headless --import` first (after pulling new files), then run the tests again. |

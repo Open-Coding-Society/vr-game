@@ -11,8 +11,8 @@
 [ext_resource type="Script" path="res://scripts/ui/info_panel.gd" id="9_info_panel"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_1"]
-albedo_color = Color(0.76, 0.6, 0.42, 1)
-roughness = 0.8
+albedo_color = Color(0.6, 0.45, 0.3, 1)
+roughness = 0.95
 
 [sub_resource type="BoxMesh" id="Mesh_2"]
 material = SubResource("Mat_1")
@@ -70,11 +70,26 @@ size = Vector3(0.36, 0.03, 0.12)
 [sub_resource type="BoxShape3D" id="Shape_17"]
 size = Vector3(0.06, 0.03, 0.1)
 
+[sub_resource type="StandardMaterial3D" id="Mat_flap"]
+albedo_color = Color(0.66, 0.5, 0.34, 1)
+roughness = 0.95
+
+[sub_resource type="BoxMesh" id="Mesh_flap_long"]
+material = SubResource("Mat_flap")
+size = Vector3(1.18, 0.004, 0.05)
+
+[sub_resource type="BoxMesh" id="Mesh_flap_short"]
+material = SubResource("Mat_flap")
+size = Vector3(0.06, 0.004, 0.31)
+
 [node name="Unbox" type="Node3D"]
 script = ExtResource("1_mission")
 mission_id = "setup_pc.unbox"
 
 [node name="Room" parent="." instance=ExtResource("2_room")]
+
+[node name="BackButton" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 1.24, -0.36)
 
 [node name="Box" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0.185)
@@ -98,6 +113,18 @@ mesh = SubResource("Mesh_4")
 [node name="Right" type="MeshInstance3D" parent="Box"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.593, 0.02, 0)
 mesh = SubResource("Mesh_4")
+
+[node name="FlapBack" type="MeshInstance3D" parent="Box"]
+transform = Transform3D(1, 0, 0, 0, 0.819152, 0.573576, 0, -0.573576, 0.819152, 0, 0.025661, -0.181479)
+mesh = SubResource("Mesh_flap_long")
+
+[node name="FlapRight" type="MeshInstance3D" parent="Box"]
+transform = Transform3D(0.819152, 0.573576, 0, -0.573576, 0.819152, 0, 0, 0, 1, 0.620575, 0.022793, 0)
+mesh = SubResource("Mesh_flap_short")
+
+[node name="FlapLeft" type="MeshInstance3D" parent="Box"]
+transform = Transform3D(0.819152, -0.573576, 0, 0.573576, 0.819152, 0, 0, 0, 1, -0.620575, 0.022793, 0)
+mesh = SubResource("Mesh_flap_short")
 
 [node name="Desk" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)

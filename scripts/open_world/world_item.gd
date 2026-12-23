@@ -28,6 +28,10 @@ const MODEL_PATH := "res://models/ocs/%s/%s.glb"
 const PORT_SIZE := Vector3(0.04, 0.04, 0.04)
 ## A device's port also catches a plug this far around it.
 const DEVICE_PORT_SIZE := Vector3(0.03, 0.03, 0.03)
+## How far a port's link light sits from the middle of its jack (meters).
+const LIGHT_ABOVE := 0.011
+## A port this near a jack of the model (meters) is on it.
+const ON_JACK := 0.004
 ## Where a new cable's two plugs start, either side of where it's spawned.
 const CABLE_SPREAD := 0.07
 
@@ -46,13 +50,20 @@ static func make(catalog, id: String, uid: String) -> Node3D:
 	return node
 
 
+## The file an item's look comes from: its model, or a device's scene.
+static func look_path(entry: Dictionary) -> String:
+	if entry.get("type") == "device":
+		return entry.scene
+	var model: String = entry.get("model", entry.id)
+	return MODEL_PATH % [model, model]
+
+
 static func _part(catalog, entry: Dictionary) -> GrabbablePart:
 	var look: Node3D
 	if entry.get("type") == "device":
 		look = _device(entry)
 	else:
-		var model: String = entry.get("model", entry.id)
-		var path := MODEL_PATH % [model, model]
+		var path := look_path(entry)
 		if not ResourceLoader.exists(path):
 			push_error("Open World: %s has no model at %s" % [entry.id, path])
 			return null
@@ -75,7 +86,22 @@ static func _part(catalog, entry: Dictionary) -> GrabbablePart:
 		_add_ports(part, look, catalog.port_sets[entry.ports])
 	if look is NetworkDevice:
 		_live_ports(part, look, entry.get("port_snaps", {}))
+	_list_ports(part)
 	return part
+
+
+## Lists the part's ports on the part (all of them, and by port_id), so
+## WorldPower.ports needn't look through the whole model each time.
+static func _list_ports(part: GrabbablePart) -> void:
+	var by_id := {}
+	var all := part.find_children("*", "Area3D", true, false).filter(func(z) -> bool: return z.has_meta("port_id"))
+	for zone in all:
+		var id: String = zone.get_meta("port_id")
+		if not by_id.has(id):
+			by_id[id] = []
+		by_id[id].append(zone)
+	part.set_meta("ports", all)
+	part.set_meta("ports_by_id", by_id)
 
 
 ## Glass pieces (the case's side panel) drawn see-through: their own
@@ -128,13 +154,36 @@ static func _add_ports(part: GrabbablePart, look: Node3D, ports: Array) -> void:
 			for zone in made.get(port.id, []):
 				for needed in made.get(port.requires, []):
 					zone.prerequisites.append(needed)
+	_lift_covers(look, made.get("m2", []))
 
 
-## A network device's ports: live SnapZones for Ethernet plugs, moved onto
-## the OCS model's jacks (port_snaps), its other zones and bodies off.
+## A board's M.2 heatsinks sit on top of its drives. Each comes off while a
+## drive is under it, so the player can see the drive and take it out: the
+## first covers M.2 slot 1, the second every other slot.
+static func _lift_covers(look: Node3D, zones: Array) -> void:
+	for n in [1, 2]:
+		var cover := look.find_child("*_m2_heatsink_%d" % n, true, false) as Node3D
+		var under := zones.slice(0, 1) if n == 1 else zones.slice(1)
+		if cover == null:
+			continue
+		var show_cover := func(_zone, _part) -> void:
+			cover.visible = not under.any(func(zone) -> bool: return zone.is_filled())
+		for zone in under:
+			zone.snapped.connect(show_cover)
+			zone.removed.connect(show_cover)
+
+
+## A network device's ports: live SnapZones for Ethernet plugs, its other
+## zones and bodies off. A port its scene doesn't have on one of the OCS
+## model's jacks yet is moved onto one (port_snaps).
 static func _live_ports(part: GrabbablePart, device: Node3D, port_snaps: Dictionary) -> void:
 	_quiet(device)
 	var model := device.get_node_or_null("OcsModel") as Node3D
+	# The wall jack lies on the desk: face up, or its port is under it.
+	if model and port_snaps.values().any(func(n) -> bool:
+			var jack := model.find_child(n, true, false)
+			return jack != null and relative(jack, part).basis.y.normalized().y < -0.7):
+		model.transform = Transform3D(Basis(Vector3.RIGHT, PI), Vector3.ZERO) * model.transform
 	for zone in device.ports():
 		zone.monitoring = true
 		zone.monitorable = true
@@ -145,9 +194,10 @@ static func _live_ports(part: GrabbablePart, device: Node3D, port_snaps: Diction
 		zone.hint = "Network ports take an Ethernet cable."
 		zone.set_meta("port_id", "eth")
 		var snap := model.find_child(port_snaps.get(String(zone.name), "-"), true, false) as Node3D if model else null
-		if snap:
+		if snap and not _is_on_a_jack(zone, model, device):
 			var at := relative(device, part).affine_inverse() * relative(snap, part)
 			zone.transform = Transform3D(at.basis.orthonormalized(), at.origin)
+			zone.set_meta("moved", true)
 			for child in zone.get_children():
 				if child is CollisionShape3D:
 					var box := BoxShape3D.new()
@@ -159,14 +209,30 @@ static func _live_ports(part: GrabbablePart, device: Node3D, port_snaps: Diction
 						child.transform = Transform3D()
 					if child.name == "Socket":
 						child.visible = false
-		for tag in ["Tag"]:
-			var label := zone.get_node_or_null(tag) as Node3D
-			if label:
-				label.visible = false
-	for label_name in ["Label", "Model"]:
-		var label := device.get_node_or_null(label_name) as Node3D
-		if label:
-			label.visible = false
+				elif child.name == "Light":
+					# On the jack's upper edge, where a plug doesn't cover it.
+					var up: Vector3 = zone.transform.basis.inverse() * Vector3.UP
+					child.transform = Transform3D(Basis(), (up if absf(up.y) < 0.7 else Vector3.BACK) * LIGHT_ABOVE + Vector3(0, 0.002, 0))
+	# The device's other sockets (a PC's power) do nothing here, and its names
+	# are on the label that comes up when it's pointed at.
+	for child in device.get_children():
+		if child is SnapZone and not child in device.ports():
+			child.visible = false
+	# Only a router keeps its WAN and LAN tags, when they're by its jacks: which
+	# port is which matters there.
+	for label in device.find_children("*", "Label3D", true, false):
+		var zone := label.get_parent()
+		label.visible = device.kind == "router" and zone in device.ports() and _is_on_a_jack(zone, model, device) \
+			and not zone.has_meta("moved")
+
+
+## True when a device's port is where its scene's model has a jack.
+static func _is_on_a_jack(zone: Node, model: Node, device: Node) -> bool:
+	if model == null:
+		return false
+	var point := zone.get_node_or_null("SnapPoint")
+	var at := relative(point if point else zone, device).origin
+	return _snaps(model, "snap_*").any(func(jack) -> bool: return relative(jack, device).origin.distance_to(at) < ON_JACK)
 
 
 ## Bodies and areas off: the part around the device is what the hand grabs.

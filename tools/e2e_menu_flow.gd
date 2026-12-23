@@ -33,6 +33,9 @@ func _click(menu: Node, button_name: String) -> bool:
 	if b == null:
 		return false
 	await _wait(2)
+	# Two clicks this close together would be one double click.
+	while not menu.screen.takes_clicks():
+		await process_frame
 	return menu.pointer.click_world(menu.screen.control_to_world(b))
 
 
@@ -234,7 +237,7 @@ func _run() -> void:
 	saves.reset_free_play()
 	saves.reset_story()
 	var manager := root.get_node("TrainingManager")
-	manager.advance_delay_s = 0.5
+	manager.advance_delay_s = 0.2
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	await _wait(10)
 	var menu := current_scene

@@ -4,13 +4,13 @@ Immersive training for **AP CSP Unit 4** (Computer Systems and Networks), built 
 
 The work follows the team build plan (`OCSVR_Training_Plan.md` section 5 in the team Drive): laptop first, then the Quest.
 
-**New to the project? Start with [SETUP.md](SETUP.md)**: installing Godot, cloning, playing, running the checks, and (optionally) the backend and the progress page.
+**New to the project? Start with [SETUP.md](SETUP.md)**: installing Godot, cloning, playing, running the checks, and (optionally) the backend and the website.
 
 ## Open it
 
 1. Install **Godot 4.7.2 standard** (not .NET). Setup guides with the exact versions are in the team Drive: `OCSVR_Godot_Setup_Windows.md` and `OCSVR_Godot_Setup_macOS.md`.
 2. Clone this repo and open `project.godot` from Godot's project manager (**Import**).
-3. Press **Play** (F5). The home menu opens: choose **Play locally**, then **Free Play** (any task) or **Story Mode** (tasks in order). A finished mission goes back to the menu after 6 seconds. To play one mission on its own, open its scene and press F6.
+3. Press **Play** (F5). The home menu opens: choose **Play locally**, then **Free Play** (any task) or **Story Mode** (tasks in order). A finished mission goes back to the menu once you have had time to read what it taught, or at once with **Back to menu**. To play one mission on its own, open its scene and press F6.
 
 ## Status
 
@@ -75,14 +75,14 @@ The VR rules from the build plan, and where they show up:
 
 ## Sign in and save to the backend
 
-The game talks to the team's Flask backend ([Open-Coding-Society/vr-backend](https://github.com/Open-Coding-Society/vr-backend)). **Players sign in from the menu** (Home > Log in to your OCS account; Phase 16) with their own OCS user ID and password, typed on the panel's keyboard in the headset or the real one on a laptop:
-- **Scores:** every finished mission goes to their progress (`POST /api/sessions/...`). It shows in `GET /api/learners/<uid>/progress`, on the Log in page and on the pages site's `/vr/progress/`.
-- **The saved game** (Story and Free Play progress, settings, the Open World desk) is kept in step with their account (`GET` and `PUT /api/vr/profile`), so it follows them to any headset or laptop.
+The game talks to the team's Flask backend ([Open-Coding-Society/vr-backend](https://github.com/Open-Coding-Society/vr-backend)). **Players sign in from the menu** (Home > Sign in to your OCS account; Phase 16) with their own OCS user ID and password, typed on the panel's keyboard in the headset or the real one on a laptop:
+- **Scores:** every finished mission goes to their progress (`POST /api/sessions/...`). It shows in `GET /api/learners/<uid>/progress`, on the Sign in page and on the [OCS VR website](https://github.com/Open-Coding-Society/vr-game-frontend)'s `/capstone/ocsvr/progress/` page.
+- **The saved game** (Story and Free Play progress, settings, the Open World desk) is kept in step with their account (`GET` and `PUT /api/vr/profile`), so it follows them to any headset or laptop. The desk line-up (Real desk mode) stays on the headset it was made on.
   - The game still reads and writes the save on the device, so it plays the same offline and syncs on the next save.
   - Saves from two devices are merged, keeping the best of each.
 - **Staying signed in:** the login token (never the password) is kept on the device until Sign out.
 
-Which server: the default is the team's live backend, `https://vr-backend.opencodingsociety.com`, so a headset needs no setup. To test against a laptop's own backend, use `http://127.0.0.1:8587` instead. For testing, a configured account still works when nobody has signed in. Set either with environment variables:
+Which server: the default is the team's live backend, `https://vr-backend.opencodingsociety.com`, so a headset needs no setup. To test against a laptop's own backend, use `http://127.0.0.1:8587` instead. For testing, a configured account still works when nobody has signed in, and again once the player signs out. Set either with environment variables:
 
 ```bash
 OCSVR_API_URL=http://127.0.0.1:8587 OCSVR_UID=hop OCSVR_PASSWORD=... godot --path .
@@ -144,6 +144,7 @@ godot --headless --script res://tests/run_network_tests.gd     # Build a Network
 godot --headless --script res://tests/run_tool_tests.gd        # tools, the tool rack, Swap in an SSD, Reseat the cooler
 godot --headless --script res://tests/run_open_world_tests.gd  # Open World: spawning, placing, the saved desk
 godot --headless --script res://tests/run_sound_tests.gd       # the sound effects, their hooks and the volume setting
+godot --headless --script res://tests/run_perf_tests.gd        # light enough for the Quest: textures, lights, draw calls
 godot --headless --script res://tools/e2e_menu_flow.gd         # the menus to every mode and back, with real scene changes
 ```
 
