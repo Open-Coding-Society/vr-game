@@ -57,7 +57,8 @@ func _run() -> void:
 
 
 func _tests() -> Array:
-	return [_test_registry_has_the_cloud, _test_registry_checks_cloud_fields, _test_story_wires_the_tasks,
+	return [_test_registry_has_the_cloud,
+		_test_lesson_words_are_right, _test_registry_checks_cloud_fields, _test_story_wires_the_tasks,
 		_test_scenes_load, _test_cloud_space,
 		_test_follow_a_packet,
 		_test_follow_says_the_packet_is_stuck,
@@ -184,6 +185,23 @@ func _test_registry_has_the_cloud() -> void:
 		var m: Dictionary = r.mission(id)
 		check("registry: %s has its scene, a goal and an image" % id, m.get("scene") == TASKS[id] and m.has("goal")
 			and m.get("image") == "task_" + id.replace(".", "_").replace("_internet_", "_").replace("_parallel_", "_"), m.get("image"))
+
+
+func _test_lesson_words_are_right() -> void:
+	var r = ModuleRegistry.load_from()
+	var said := func(id: String) -> String: return " ".join(r.mission(id).success)
+	for id in ["cloud_parallel.split_job", "build_network.distribute", "build_network.pi_cluster"]:
+		check("lesson: %s calls work shared by many computers distributed computing" % id, "distributed computing" in said.call(id), said.call(id))
+	for id in ["cloud_parallel.rebuild_route", "build_network.redundancy"]:
+		check("lesson: %s says what redundancy is and what it gives: fault tolerance" % id, "redundancy" in said.call(id)
+			and "fault tolerant" in said.call(id), said.call(id))
+	check("lesson: routing's success is true for any way round, so it names no router", not "Router" in said.call("cloud_internet.routing"), said.call("cloud_internet.routing"))
+	check("lesson: rebuild's success doesn't promise the laptop's own link", "between the routers and the server" in said.call("cloud_parallel.rebuild_route"),
+		said.call("cloud_parallel.rebuild_route"))
+	check("lesson: DNS isn't asked every time (computers remember answers)", not "Every time" in said.call("cloud_internet.addresses_dns"))
+	check("lesson: follow's success doesn't say how many routers there were", not "each router passed it" in said.call("cloud_internet.follow_a_packet"))
+	check("lesson: the cluster isn't said to speed up forever", not "Adding a machine adds speed" in said.call("build_network.pi_cluster"))
+	check("lesson: the rack's intro doesn't say you see every front", not "every machine's front" in " ".join(r.mission("build_network.server_rack").intro))
 
 
 ## A registry made from data/modules.json with one Cloud task changed.

@@ -1024,8 +1024,8 @@
             "Plug one end of the blue Cat6 cable into PC A's LAN port and the other end into PC B's."
           ],
           "success": [
-            "That's a network! Two devices joined by a cable can share data.",
-            "A cable between two computers is the smallest network: two devices that can share data."
+            "That's a network!",
+            "Two devices joined by a cable can share data. It's the smallest network there is."
           ],
           "scoring": {
             "full": 100,
@@ -1175,7 +1175,7 @@
               "accepts": "ethernet",
               "name": "Switch port 1",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1183,7 +1183,7 @@
               "accepts": "ethernet",
               "name": "Switch port 2",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1191,7 +1191,7 @@
               "accepts": "ethernet",
               "name": "Switch port 3",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1199,7 +1199,7 @@
               "accepts": "ethernet",
               "name": "Switch port 4",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1207,7 +1207,7 @@
               "accepts": "ethernet",
               "name": "Switch port 5",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1215,7 +1215,7 @@
               "accepts": "ethernet",
               "name": "Switch port 6",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1223,7 +1223,7 @@
               "accepts": "ethernet",
               "name": "Switch port 7",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1231,7 +1231,7 @@
               "accepts": "ethernet",
               "name": "Switch port 8",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             }
@@ -1351,64 +1351,64 @@
             "Switch/Port1": {
               "accepts": "ethernet",
               "name": "Switch port 1",
-              "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "The switch's ports are for the PCs and the router's LAN port. The internet cable goes in the router's WAN port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port2": {
               "accepts": "ethernet",
               "name": "Switch port 2",
-              "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "The switch's ports are for the PCs and the router's LAN port. The internet cable goes in the router's WAN port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port3": {
               "accepts": "ethernet",
               "name": "Switch port 3",
-              "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "The switch's ports are for the PCs and the router's LAN port. The internet cable goes in the router's WAN port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port4": {
               "accepts": "ethernet",
               "name": "Switch port 4",
-              "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "The switch's ports are for the PCs and the router's LAN port. The internet cable goes in the router's WAN port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port5": {
               "accepts": "ethernet",
               "name": "Switch port 5",
-              "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "The switch's ports are for the PCs and the router's LAN port. The internet cable goes in the router's WAN port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port6": {
               "accepts": "ethernet",
               "name": "Switch port 6",
-              "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "The switch's ports are for the PCs and the router's LAN port. The internet cable goes in the router's WAN port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port7": {
               "accepts": "ethernet",
               "name": "Switch port 7",
-              "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "The switch's ports are for the PCs and the router's LAN port. The internet cable goes in the router's WAN port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port8": {
               "accepts": "ethernet",
               "name": "Switch port 8",
-              "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "The switch's ports are for the PCs and the router's LAN port. The internet cable goes in the router's WAN port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1438,7 +1438,7 @@
             },
             "Jack/Jack": {
               "accepts": "wan",
-              "name": "Internet Internet jack",
+              "name": "Internet wall jack",
               "hint": "The wall's Internet jack only takes the internet cable, which goes to the router's WAN port.",
               "role": "The wall jack is where the internet comes into the room.",
               "optional": true,
@@ -1551,7 +1551,7 @@
               "accepts": "ethernet",
               "name": "Switch port 1",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1559,7 +1559,7 @@
               "accepts": "ethernet",
               "name": "Switch port 2",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1567,7 +1567,7 @@
               "accepts": "ethernet",
               "name": "Switch port 3",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1575,7 +1575,7 @@
               "accepts": "ethernet",
               "name": "Switch port 4",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1583,7 +1583,7 @@
               "accepts": "ethernet",
               "name": "Switch port 5",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1591,7 +1591,7 @@
               "accepts": "ethernet",
               "name": "Switch port 6",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1599,7 +1599,7 @@
               "accepts": "ethernet",
               "name": "Switch port 7",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1607,7 +1607,7 @@
               "accepts": "ethernet",
               "name": "Switch port 8",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1632,7 +1632,7 @@
             "Pull out the marked cable, watch what happens, then plug it back in."
           ],
           "success": [
-            "The packets got through again once the cable was back.",
+            "Once there was a way through again, the packets carried on.",
             "With only one path, one broken cable stops everything after it."
           ],
           "scoring": {
@@ -1707,7 +1707,7 @@
               "accepts": "ethernet",
               "name": "Switch port 1",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1715,7 +1715,7 @@
               "accepts": "ethernet",
               "name": "Switch port 2",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1723,7 +1723,7 @@
               "accepts": "ethernet",
               "name": "Switch port 3",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1731,7 +1731,7 @@
               "accepts": "ethernet",
               "name": "Switch port 4",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1739,7 +1739,7 @@
               "accepts": "ethernet",
               "name": "Switch port 5",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1747,7 +1747,7 @@
               "accepts": "ethernet",
               "name": "Switch port 6",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1755,7 +1755,7 @@
               "accepts": "ethernet",
               "name": "Switch port 7",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1763,7 +1763,7 @@
               "accepts": "ethernet",
               "name": "Switch port 8",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1785,7 +1785,7 @@
         {
           "id": "redundancy",
           "title": "Add redundancy",
-          "description": "Add a second path so that cutting any one cable doesn't split the network.",
+          "description": "Add a second path so that cutting a cable between the switches doesn't split the network.",
           "topic": "Fault tolerance",
           "difficulty": "Advanced",
           "image": "task_build_network_redundancy",
@@ -1796,7 +1796,7 @@
           ],
           "success": [
             "Cut any one cable between the switches and every PC is still connected.",
-            "Fault tolerance: a second path means the network keeps working when one part fails."
+            "The extra cable is redundancy: a spare for when one fails. It makes the network fault tolerant. Real switches have to support it: plain ones send data round in a loop."
           ],
           "scoring": {
             "full": 100,
@@ -1926,7 +1926,7 @@
               "accepts": "ethernet",
               "name": "Switch 1 port 1",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1934,7 +1934,7 @@
               "accepts": "ethernet",
               "name": "Switch 1 port 2",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1942,7 +1942,7 @@
               "accepts": "ethernet",
               "name": "Switch 1 port 3",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1950,7 +1950,7 @@
               "accepts": "ethernet",
               "name": "Switch 1 port 4",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1958,7 +1958,7 @@
               "accepts": "ethernet",
               "name": "Switch 1 port 5",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1966,7 +1966,7 @@
               "accepts": "ethernet",
               "name": "Switch 1 port 6",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1974,7 +1974,7 @@
               "accepts": "ethernet",
               "name": "Switch 1 port 7",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1982,7 +1982,7 @@
               "accepts": "ethernet",
               "name": "Switch 1 port 8",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1990,7 +1990,7 @@
               "accepts": "ethernet",
               "name": "Switch 2 port 1",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1998,7 +1998,7 @@
               "accepts": "ethernet",
               "name": "Switch 2 port 2",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -2006,7 +2006,7 @@
               "accepts": "ethernet",
               "name": "Switch 2 port 3",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -2014,7 +2014,7 @@
               "accepts": "ethernet",
               "name": "Switch 2 port 4",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -2022,7 +2022,7 @@
               "accepts": "ethernet",
               "name": "Switch 2 port 5",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -2030,7 +2030,7 @@
               "accepts": "ethernet",
               "name": "Switch 2 port 6",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -2038,7 +2038,7 @@
               "accepts": "ethernet",
               "name": "Switch 2 port 7",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -2046,7 +2046,7 @@
               "accepts": "ethernet",
               "name": "Switch 2 port 8",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             }
@@ -2061,12 +2061,12 @@
           "image": "task_build_network_distribute",
           "scene": "res://scenes/network/distribute.tscn",
           "intro": [
-            "One big job: 12 render tiles. One machine would take 12 seconds.",
+            "One big job: 12 render tiles. One machine doing them one after another (sequential) would take 12 seconds.",
             "Drag the tiles onto the Mac minis' Job slots. Use at least 3 machines; the time bar shows the speedup."
           ],
           "success": [
             "The job is done, split across the machines.",
-            "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too."
+            "Many computers sharing one job is distributed computing. They work in parallel (at the same time), so it's faster. Speedup is one machine's time divided by the shared time."
           ],
           "scoring": {
             "full": 90,
@@ -2164,7 +2164,7 @@
             "MiniA/Eth0": {
               "accepts": "ethernet",
               "name": "Mac mini A LAN port",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
               "role": "The Mac mini's LAN port: it gets its work over the network.",
               "optional": true,
               "removable": true
@@ -2172,7 +2172,7 @@
             "MiniA/Job": {
               "accepts": "job",
               "name": "Mac mini A's Job slot",
-              "hint": "Render tiles go on a Mac mini's Job slot. Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Render tiles go on a Mac mini's Job slot. The machines then work on them at the same time.",
               "role": "Mac mini A works on its tiles at the same time as the others.",
               "capacity": 4,
               "optional": true,
@@ -2181,7 +2181,7 @@
             "MiniB/Eth0": {
               "accepts": "ethernet",
               "name": "Mac mini B LAN port",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
               "role": "The Mac mini's LAN port: it gets its work over the network.",
               "optional": true,
               "removable": true
@@ -2189,7 +2189,7 @@
             "MiniB/Job": {
               "accepts": "job",
               "name": "Mac mini B's Job slot",
-              "hint": "Render tiles go on a Mac mini's Job slot. Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Render tiles go on a Mac mini's Job slot. The machines then work on them at the same time.",
               "role": "Mac mini B works on its tiles at the same time as the others.",
               "capacity": 4,
               "optional": true,
@@ -2198,7 +2198,7 @@
             "MiniC/Eth0": {
               "accepts": "ethernet",
               "name": "Mac mini C LAN port",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
               "role": "The Mac mini's LAN port: it gets its work over the network.",
               "optional": true,
               "removable": true
@@ -2206,7 +2206,7 @@
             "MiniC/Job": {
               "accepts": "job",
               "name": "Mac mini C's Job slot",
-              "hint": "Render tiles go on a Mac mini's Job slot. Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Render tiles go on a Mac mini's Job slot. The machines then work on them at the same time.",
               "role": "Mac mini C works on its tiles at the same time as the others.",
               "capacity": 4,
               "optional": true,
@@ -2215,7 +2215,7 @@
             "MiniD/Eth0": {
               "accepts": "ethernet",
               "name": "Mac mini D LAN port",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
               "role": "The Mac mini's LAN port: it gets its work over the network.",
               "optional": true,
               "removable": true
@@ -2223,7 +2223,7 @@
             "MiniD/Job": {
               "accepts": "job",
               "name": "Mac mini D's Job slot",
-              "hint": "Render tiles go on a Mac mini's Job slot. Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Render tiles go on a Mac mini's Job slot. The machines then work on them at the same time.",
               "role": "Mac mini D works on its tiles at the same time as the others.",
               "capacity": 4,
               "optional": true,
@@ -2232,64 +2232,64 @@
             "Switch/Port1": {
               "accepts": "ethernet",
               "name": "Switch port 1",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port2": {
               "accepts": "ethernet",
               "name": "Switch port 2",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port3": {
               "accepts": "ethernet",
               "name": "Switch port 3",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port4": {
               "accepts": "ethernet",
               "name": "Switch port 4",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port5": {
               "accepts": "ethernet",
               "name": "Switch port 5",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port6": {
               "accepts": "ethernet",
               "name": "Switch port 6",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port7": {
               "accepts": "ethernet",
               "name": "Switch port 7",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port8": {
               "accepts": "ethernet",
               "name": "Switch port 8",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             }
@@ -2304,7 +2304,7 @@
           "image": "task_build_network_server_rack",
           "scene": "res://scenes/network/server_rack.tscn",
           "intro": [
-            "A server rack holds many machines in a small space, each in its own bay. This one lies on its back so you can see every machine's front.",
+            "A server rack holds many machines in a small space, each in its own bay. This one lies on its back so you can reach every machine.",
             "Slide the three servers and the switch into the rack's four bays. Then cable each server to the switch."
           ],
           "success": [
@@ -2504,7 +2504,7 @@
           ],
           "success": [
             "The cluster did the job together.",
-            "A cluster is many small computers working on one job over a network. Adding a machine adds speed, which is how big computing jobs are done."
+            "A cluster is many computers sharing one job over a network: distributed computing. Each one you add helps a little less, because sending out the work still takes time."
           ],
           "scoring": {
             "full": 90,
@@ -2606,7 +2606,7 @@
             "PiA/Eth0": {
               "accepts": "ethernet",
               "name": "Pi A LAN port",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
               "role": "The Raspberry Pi's LAN port: it gets its work over the network.",
               "optional": true,
               "removable": true
@@ -2614,7 +2614,7 @@
             "PiA/Job": {
               "accepts": "job",
               "name": "Pi A's Job slot",
-              "hint": "Render tiles go on a Raspberry Pi's Job slot. Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Render tiles go on a Raspberry Pi's Job slot. The machines then work on them at the same time.",
               "role": "Pi A works on its tiles at the same time as the others.",
               "capacity": 4,
               "optional": true,
@@ -2623,7 +2623,7 @@
             "PiB/Eth0": {
               "accepts": "ethernet",
               "name": "Pi B LAN port",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
               "role": "The Raspberry Pi's LAN port: it gets its work over the network.",
               "optional": true,
               "removable": true
@@ -2631,7 +2631,7 @@
             "PiB/Job": {
               "accepts": "job",
               "name": "Pi B's Job slot",
-              "hint": "Render tiles go on a Raspberry Pi's Job slot. Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Render tiles go on a Raspberry Pi's Job slot. The machines then work on them at the same time.",
               "role": "Pi B works on its tiles at the same time as the others.",
               "capacity": 4,
               "optional": true,
@@ -2640,7 +2640,7 @@
             "PiC/Eth0": {
               "accepts": "ethernet",
               "name": "Pi C LAN port",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
               "role": "The Raspberry Pi's LAN port: it gets its work over the network.",
               "optional": true,
               "removable": true
@@ -2648,7 +2648,7 @@
             "PiC/Job": {
               "accepts": "job",
               "name": "Pi C's Job slot",
-              "hint": "Render tiles go on a Raspberry Pi's Job slot. Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Render tiles go on a Raspberry Pi's Job slot. The machines then work on them at the same time.",
               "role": "Pi C works on its tiles at the same time as the others.",
               "capacity": 4,
               "optional": true,
@@ -2657,7 +2657,7 @@
             "PiD/Eth0": {
               "accepts": "ethernet",
               "name": "Pi D LAN port",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
               "role": "The Raspberry Pi's LAN port: it gets its work over the network.",
               "optional": true,
               "removable": true
@@ -2665,7 +2665,7 @@
             "PiD/Job": {
               "accepts": "job",
               "name": "Pi D's Job slot",
-              "hint": "Render tiles go on a Raspberry Pi's Job slot. Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Render tiles go on a Raspberry Pi's Job slot. The machines then work on them at the same time.",
               "role": "Pi D works on its tiles at the same time as the others.",
               "capacity": 4,
               "optional": true,
@@ -2674,64 +2674,64 @@
             "Switch/Port1": {
               "accepts": "ethernet",
               "name": "Switch port 1",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port2": {
               "accepts": "ethernet",
               "name": "Switch port 2",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port3": {
               "accepts": "ethernet",
               "name": "Switch port 3",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port4": {
               "accepts": "ethernet",
               "name": "Switch port 4",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port5": {
               "accepts": "ethernet",
               "name": "Switch port 5",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port6": {
               "accepts": "ethernet",
               "name": "Switch port 6",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port7": {
               "accepts": "ethernet",
               "name": "Switch port 7",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port8": {
               "accepts": "ethernet",
               "name": "Switch port 8",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             }
@@ -2849,7 +2849,7 @@
             "Put the packet in your laptop's Outbox, then watch it hop from router to router."
           ],
           "success": [
-            "The packet went hop by hop: each router passed it one step closer to the server.",
+            "The packet hopped from link to link until it reached the server. Routers pass each packet one step closer to where it's going.",
             "Everything you send online travels like this: many short hops, not one long wire."
           ],
           "scoring": {
@@ -3063,11 +3063,11 @@
           "scene": "res://scenes/cloud/addresses_dns.tscn",
           "intro": [
             "Your packet is for ocs.cloud, but the routers only understand IP addresses, the numbers over each server.",
-            "Ask the DNS server first: put the packet in its Look up tray. Then send it from your Outbox."
+            "Ask the DNS server first: put the packet in its lookup tray. Then send it from your laptop's Outbox."
           ],
           "success": [
-            "DNS turned the name ocs.cloud into the address 10.0.0.2, and the routers took the packet there.",
-            "Every time you type a website's name, DNS looks up its address first."
+            "DNS turned the name ocs.cloud into the address 10.0.0.2, and the packet went there.",
+            "When you open a website by its name, DNS finds its address."
           ],
           "scoring": {
             "full": 100,
@@ -3152,7 +3152,7 @@
           "slots": {
             "Dns/Lookup": {
               "accepts": "packet",
-              "name": "DNS Look up tray",
+              "name": "DNS server's lookup tray",
               "pass_through": true,
               "lookup": true,
               "hint": "Ask DNS first: the DNS server turns a name into an IP address.",
@@ -3382,7 +3382,7 @@
             "Plug the spare link in so there's another way round, through Router C."
           ],
           "success": [
-            "The routers found the new path through Router C, and the packets got through.",
+            "There's a new path round the broken link, and the packets got through.",
             "The internet has many paths, so when one link breaks, routers send packets another way."
           ],
           "scoring": {
@@ -3496,7 +3496,7 @@
             "RouterB/Port1": {
               "working": true,
               "name": "Router B port 1 (broken link)",
-              "hint": "That link is broken. Find another way round: join a spare link through Router C."
+              "hint": "That link is broken. Find another way round: use the spare link to go through Router C."
             },
             "RouterB/Port2": {
               "accepts": "link",
@@ -3565,7 +3565,7 @@
             "RouterD/Port2": {
               "working": true,
               "name": "Router D port 2 (broken link)",
-              "hint": "That link is broken. Find another way round: join a spare link through Router C."
+              "hint": "That link is broken. Find another way round: use the spare link to go through Router C."
             },
             "RouterD/Port3": {
               "accepts": "link",
@@ -3627,7 +3627,7 @@
         {
           "id": "rebuild_route",
           "title": "Rebuild a route when a link fails",
-          "description": "There's only one path to the server. Add backup links so any one link can fail and packets still get through.",
+          "description": "There's only one path to the server. Add a second one, so a link can fail and packets still get through.",
           "topic": "Fault tolerance",
           "difficulty": "Intermediate",
           "image": "task_cloud_rebuild_route",
@@ -3637,8 +3637,8 @@
             "If any one link failed, everything would stop. Use the two spare links to add a second path, through Router C."
           ],
           "success": [
-            "Now any one link can fail and the routers rebuild the route the other way.",
-            "This is fault tolerance: more than one path, so one failure doesn't stop everything."
+            "Now any one link between the routers and the server can fail: the routers send packets another way.",
+            "The extra path is redundancy, and it makes the network fault tolerant. Your laptop's own link still has no backup."
           ],
           "scoring": {
             "full": 100,
@@ -3854,7 +3854,7 @@
           ],
           "success": [
             "The job is done, split across the servers.",
-            "Parallel computing splits a job so many computers work at once. It's faster, but sending the work out takes time too."
+            "Doing parts of a job at the same time is parallel computing. Sharing it between many computers is distributed computing."
           ],
           "scoring": {
             "full": 90,
