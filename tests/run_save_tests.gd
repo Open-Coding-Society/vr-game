@@ -40,7 +40,7 @@ func _run() -> void:
 			_test_modes_kept_apart, _test_mission_end_records_its_mode, _test_v1_save_rebuilds_story,
 			_test_v2_save_not_upgraded_again, _test_each_reset_clears_its_own_mode,
 			_test_game_closed_while_saving, _test_odd_values_inside_a_save, _test_newer_save_keeps_its_version,
-			_test_failed_save_says_so]:
+			_test_failed_save_says_so, _test_desk_is_stamped_when_it_changes, _test_untouched_desk_keeps_the_newer_one]:
 		_clear()
 		saves.use_backend(LocalSaveBackend.new(TEST_PATH))
 		await test.call()
@@ -231,6 +231,8 @@ func _test_each_reset_clears_its_own_mode() -> void:
 	again.free()
 
 
+# --- the save file itself: closed mid-save, damaged, odd, or a full disk ----------
+
 ## Closing the game (or a flat battery) in the middle of a save leaves the new
 ## save as .tmp with the old one moved aside, or half a file: neither may cost
 ## the player their progress.
@@ -303,3 +305,37 @@ func _test_failed_save_says_so() -> void:
 	saves.save_profile()
 	check("and the message goes away once it can", said.size() == 2 and said[1] == "", said)
 
+
+## The desk is stamped when it's changed, so the newest of two devices' desks
+## can be told apart. Looking at it isn't a change.
+func _test_desk_is_stamped_when_it_changes() -> void:
+	var cpu := {"item": "cpu", "uid": "i1", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.123456789, 0.9, -0.5]}
+	saves.save_world_layout([cpu])
+	var first: String = str(saves.profile.open_world.get("saved_at", ""))
+	check("a changed desk is stamped", first != "", saves.profile.open_world)
+	await create_timer(0.02).timeout
+	saves.save_world_layout(saves.load_world_layout())
+	check("the same desk again keeps its stamp", first != "" and str(saves.profile.open_world.get("saved_at")) == first, [first, saves.profile.open_world.get("saved_at")])
+	check("places are kept to a tenth of a millimeter", saves.load_world_layout()[0].transform[9] == 0.1235, saves.load_world_layout()[0].transform)
+	saves.save_world_layout([cpu, {"item": "ssd", "transform": [NAN, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]}])
+	check("an item with no real place is left out, not the rest of the desk", saves.load_world_layout().size() == 1, saves.load_world_layout())
+
+
+## Open World opened with the old desk while the account's newer one was still
+## on its way: leaving without touching anything keeps the newer one.
+func _test_untouched_desk_keeps_the_newer_one() -> void:
+	saves.save_world_layout([{"item": "power_strip", "uid": "i1", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0.92, -0.3]}])
+	var world: Node = load("res://scenes/open_world/open_world.tscn").instantiate()
+	root.add_child(world)
+	for i in 4:
+		await physics_frame
+	# What the cloud sync does when the account's save comes in.
+	var three := []
+	for i in 3:
+		three.append({"item": "power_strip", "uid": "i%d" % (i + 1), "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3 * i, 0.92, -0.3]})
+	saves.profile.open_world = {"layout": three, "unlocked_items": [], "saved_at": "2999-01-01T00:00:00.000Z"}
+	var had: int = world.items().size()
+	world.save_layout()
+	check("an untouched desk doesn't replace the newer one that came in meanwhile", had == 1 and saves.load_world_layout().size() == 3, [had, saves.load_world_layout().size()])
+	world.queue_free()
+	await process_frame

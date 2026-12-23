@@ -26,7 +26,11 @@ extends Node
 ## its Free Play best. The menu says which mode started a task
 ## (TrainingManager.play_mode and story_chapter), and the result is recorded
 ## under that mode. A task started any other way counts as Free Play.
-##   open_world    {layout: [], unlocked_items: []} (phase 6)
+##   open_world    {layout: [], unlocked_items: [], saved_at} (phase 6);
+##                 saved_at is when the desk was last changed, so the newest of
+##                 two devices' desks can be told apart
+##   reset_at      {story, free_play}: when each was last reset, so results
+##                 from before a reset never come back from another device
 ##   settings      {input, comfort, pointer_hand}, plus reduce_motion and
 ##                 reduce_transparency ("on" or "off") once they are set
 
@@ -86,7 +90,8 @@ static func new_profile() -> Dictionary:
 		"updated_at": "",
 		"free_play": {},
 		"story": {"irl": new_chapter(), "cloud": new_chapter(), "bridge": new_chapter()},
-		"open_world": {"layout": [], "unlocked_items": []},
+		"open_world": {"layout": [], "unlocked_items": [], "saved_at": ""},
+		"reset_at": {},
 		"settings": {"input": "controllers", "comfort": "standing", "pointer_hand": "right"},
 	}
 
@@ -330,14 +335,68 @@ func set_setting(key: String, value) -> void:
 	profile_changed.emit()
 
 
-## Open World layout (phase 6): a list of {item, transform} entries.
+## Open World layout (phase 6): a list of {item, transform} entries. A changed
+## desk is stamped, so the newest of two devices' desks wins. One that wasn't
+## touched changes nothing: Open World saves as it closes, and the account's
+## newer desk may have come in while an older one was on screen.
 func save_world_layout(layout: Array) -> void:
-	profile.open_world.layout = layout.duplicate(true)
+	var desk := _tidy_desk(layout)
+	if problem == "" and (_same_desk(desk, _desk_seen) or _same_desk(desk, profile.open_world.layout)):
+		return
+	_desk_seen = desk
+	profile.open_world.layout = desk.duplicate(true)
+	profile.open_world.saved_at = stamp()
 	save_profile()
 
 
 func load_world_layout() -> Array:
+	_desk_seen = profile.open_world.layout.duplicate(true)
 	return profile.open_world.layout.duplicate(true)
+
+
+## The desk with its numbers rounded to a tenth of a millimeter, about half the
+## size (the account takes 256 KB). An item with no real place (a number that
+## isn't one) is left out: the save couldn't be read back.
+static func _tidy_desk(layout: Array) -> Array:
+	return layout.map(_rounded).filter(_all_real)
+
+
+static func _rounded(value):
+	match typeof(value):
+		TYPE_FLOAT:
+			return roundf(value * 10000.0) / 10000.0
+		TYPE_ARRAY:
+			return value.map(_rounded)
+		TYPE_DICTIONARY:
+			var out := {}
+			for key in value:
+				out[key] = _rounded(value[key])
+			return out
+	return value
+
+
+static func _all_real(value) -> bool:
+	match typeof(value):
+		TYPE_FLOAT:
+			return is_finite(value)
+		TYPE_ARRAY:
+			return value.all(_all_real)
+		TYPE_DICTIONARY:
+			return value.values().all(_all_real)
+	return true
+
+
+## The same desk, give or take what loading and rounding move things.
+static func _same_desk(a, b) -> bool:
+	if _same_kind(a, 1.0) and _same_kind(b, 1.0):
+		return absf(a - b) < 0.001
+	if typeof(a) != typeof(b):
+		return false
+	if typeof(a) == TYPE_ARRAY:
+		return a.size() == b.size() and range(a.size()).all(func(i) -> bool: return _same_desk(a[i], b[i]))
+	if typeof(a) == TYPE_DICTIONARY:
+		return a.size() == b.size() and a.keys().all(func(key) -> bool: return b.has(key) and _same_desk(a[key], b[key]))
+	return a == b
 
 
 func _on_module_completed(module_id: String, score: int, duration_s: int) -> void:
