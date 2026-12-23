@@ -14,6 +14,15 @@ extends SceneTree
 ##
 ## "turn" is the model's rotation in degrees (x, y, z) before fitting; leave
 ## it out to have the tool pick the turn whose shape fits the old space best.
+## "scale" sets the size by hand, for a model whose shape fits its old box badly
+## (a router with its antennas up), and "sink" lets the model down into the desk
+## by that much (a wall jack's back). A device with its ports on the back is
+## turned round, so the player sees them. The ports then stand on the model's
+## own snap_* nodes (tests/port_checks.gd): move them too if a size or a turn
+## changes here.
+
+## Ports are on a device's back: this turns it so they face the player.
+const BACK_TO_PLAYER := Vector3(0, 180, 0)
 
 const SKINS := [
 	# Parts with an imported model (models/<part>/<part>_visual.tscn).
@@ -26,13 +35,13 @@ const SKINS := [
 	{"scene": "res://models/ssd_sata/ssd_sata_visual.tscn", "model": "storage_starter", "hide": ["Sketchfab_Scene"]},
 	{"scene": "res://models/power_cable/power_cable_visual.tscn", "model": "cable_power", "hide": ["Sketchfab_Scene"]},
 	# Network devices.
-	{"scene": "res://scenes/network/devices/mac_mini.tscn", "model": "mac_mini", "hide": ["Box"]},
-	{"scene": "res://scenes/network/devices/pc.tscn", "model": "pc_tower", "hide": ["Tower"]},
+	{"scene": "res://scenes/network/devices/mac_mini.tscn", "model": "mac_mini", "hide": ["Box"], "turn": BACK_TO_PLAYER},
+	{"scene": "res://scenes/network/devices/pc.tscn", "model": "pc_tower", "hide": ["Tower"], "turn": BACK_TO_PLAYER},
 	{"scene": "res://scenes/network/devices/raspberry_pi.tscn", "model": "raspberry_pi", "hide": ["Box"]},
-	{"scene": "res://scenes/network/devices/router_glinet.tscn", "model": "net_router", "hide": ["Box"], "turn": Vector3.ZERO},
-	{"scene": "res://scenes/network/devices/server.tscn", "model": "server", "hide": ["Box"]},
+	{"scene": "res://scenes/network/devices/router_glinet.tscn", "model": "net_router", "hide": ["Box"], "turn": BACK_TO_PLAYER, "scale": 0.75},
+	{"scene": "res://scenes/network/devices/server.tscn", "model": "server", "hide": ["Box"], "turn": BACK_TO_PLAYER, "scale": 0.3846},
 	{"scene": "res://scenes/network/devices/switch_gs108.tscn", "model": "net_switch", "hide": ["Box"]},
-	{"scene": "res://scenes/network/devices/wall_jack.tscn", "model": "net_wall_jack", "hide": ["Plate"]},
+	{"scene": "res://scenes/network/devices/wall_jack.tscn", "model": "net_wall_jack", "hide": ["Plate"], "turn": Vector3(-90, 0, 0), "scale": 0.8, "sink": 0.0195},
 	# Setting up a PC.
 	{"scene": "res://scenes/setup_pc/props/mouse.tscn", "model": "mouse", "hide": ["Body", "Wheel"]},
 	# The monitor and keyboard (Dec 11, #82 and #85): every mission and Open World
@@ -41,7 +50,8 @@ const SKINS := [
 	{"scene": "res://scenes/setup_pc/props/monitor.tscn", "model": "ocs_monitor",
 		"hide": ["Base", "Neck", "Panel", "Screen", "PortStrip", "HdmiPort", "PowerPort"], "turn": Vector3.ZERO},
 	{"scene": "res://scenes/setup_pc/props/keyboard.tscn", "model": "ocs_keyboard", "hide": ["Body", "Keys"], "turn": Vector3.ZERO},
-	{"scene": "res://scenes/setup_pc/props/router.tscn", "model": "net_router", "hide": ["Body", "AntennaLeft", "AntennaRight"]},
+	{"scene": "res://scenes/setup_pc/props/router.tscn", "model": "net_router", "hide": ["Body", "AntennaLeft", "AntennaRight"],
+		"turn": BACK_TO_PLAYER, "scale": 0.75},
 	{"scene": "res://scenes/setup_pc/props/tower.tscn", "model": "pc_tower", "hide": ["Body", "FrontPanel", "DriveBay", "IoPlate", "SlotPlate", "PsuPlate"]},
 	# Tools.
 	{"scene": "res://scenes/tools/cloth.tscn", "model": "tool_cloth", "hide": ["Mesh"]},
@@ -51,8 +61,8 @@ const SKINS := [
 	{"scene": "res://scenes/tools/wrist_strap.tscn", "model": "tool_wrist_strap", "hide": ["Mesh"]},
 	# Props built into a mission ("node" is where the model goes; "hide" is
 	# looked up under it).
-	{"scene": "res://scenes/setup_pc/power_on.tscn", "node": "Wall", "model": "power_strip", "hide": ["Strip", "Socket1", "Socket2"]},
-	{"scene": "res://scenes/setup_pc/go_online.tscn", "node": "Wall", "model": "power_strip", "hide": ["Strip", "Socket1", "Socket2"]},
+	{"scene": "res://scenes/setup_pc/power_on.tscn", "node": "Wall", "model": "power_strip", "hide": ["Strip", "Socket1", "Socket2"], "scale": 0.7},
+	{"scene": "res://scenes/setup_pc/go_online.tscn", "node": "Wall", "model": "power_strip", "hide": ["Strip", "Socket1", "Socket2"], "scale": 0.7},
 	{"scene": "res://scenes/build_computer/cooler_paste.tscn", "node": "Cooler/Mesh", "model": "cooler_starter", "hide": ["Heatsink", "Fan", "Hub"], "turn": Vector3.ZERO},
 	{"scene": "res://scenes/build_pc/build_your_own.tscn", "node": "Boards/Starter", "model": "board_starter", "hide": ["Mesh", "Detail"]},
 	{"scene": "res://scenes/build_pc/build_your_own.tscn", "node": "Boards/Mid", "model": "board_mid", "hide": ["Mesh", "Detail"]},
@@ -210,11 +220,11 @@ func _apply(skin: Dictionary, root: Node3D):
 	var turn: Vector3 = skin.get("turn", _best_turn(model, space.size))
 	var basis := Basis.from_euler(turn * PI / 180.0)
 	var own := _bounds_turned(model, basis)
-	var fit := _fit(own.size, space.size)
+	var fit: float = skin.get("scale", _fit(own.size, space.size))
 	basis = basis.scaled(Vector3.ONE * fit)
 	var fitted := AABB(own.position * fit, own.size * fit)
 	# Bottom on the old bottom, centred in x and z.
-	var at := Vector3(space.get_center().x - fitted.get_center().x, space.position.y - fitted.position.y,
+	var at := Vector3(space.get_center().x - fitted.get_center().x, space.position.y - fitted.position.y - float(skin.get("sink", 0.0)),
 		space.get_center().z - fitted.get_center().z)
 	model.transform = Transform3D(basis, at)
 	holder.add_child(model)

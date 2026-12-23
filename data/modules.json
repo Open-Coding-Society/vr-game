@@ -954,7 +954,7 @@
             "Tower/Ethernet": {
               "accepts": "ethernet",
               "name": "tower network port",
-              "hint": "The network (LAN) port is the square one beside the USB ports.",
+              "hint": "The network (LAN) port is the square one under the USB ports.",
               "role": "The network port is how the PC sends and receives data over a cable."
             },
             "Router/Lan1": {

@@ -23,6 +23,7 @@ const Compatibility := preload("res://scripts/parts/compatibility.gd")
 const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const SnapZone := preload("res://scripts/snap_zone.gd")
 const ModuleRegistry := preload("res://scripts/module_registry.gd")
+const PortChecks := preload("res://tests/port_checks.gd")
 const TrainingManagerScript := preload("res://scripts/training_manager.gd")
 
 ## Nodes under the root that stay between tests.
@@ -82,7 +83,7 @@ func _tests() -> Array:
 		_test_panel_success_screen, _test_panel_long_checklists_fit,
 		_test_parts_have_prices_and_numbers, _test_build_stats_come_from_the_parts, _test_challenges_judge_builds,
 		_test_registry_reads_challenges, _test_monitor_shows_the_stats, _test_challenge_mission_plays,
-		_test_monitor_and_keyboard_are_the_ocs_models]
+		_test_monitor_and_keyboard_are_the_ocs_models, _test_act1_ports_are_the_models_own]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1829,3 +1830,22 @@ func _test_monitor_and_keyboard_are_the_ocs_models() -> void:
 	check("and it's drawn at the model screen's size, so its text fits", is_equal_approx(screen.size.x, maxf(glass.x, maxf(glass.y, glass.z))),
 		[screen.size, glass])
 
+
+# ---- the ports, plugs, lights and labels are where the models have them ----
+
+## Set up a pre-built PC's three cable missions, against the shared checks.
+func _test_act1_ports_are_the_models_own() -> void:
+	for scene in [ConnectPeripherals, PowerOn, GoOnline]:
+		var mission := await _fresh(scene.instantiate())
+		var eye: Vector3 = mission.get_node("Room/Camera3D").global_position
+		var not_yet := func(line: String) -> bool: return not line.begins_with("Monitor/")
+		for row in [
+			["every port is the model's own port", PortChecks.ports_off_their_models(mission)],
+			["the plugs that are already in stand in the models' ports", PortChecks.fixed_plugs_off_their_models(mission)],
+			["the link lights sit on their models", PortChecks.lights_off_their_models(mission)],
+			["no label is inside or behind something", PortChecks.labels_out_of_sight(mission, eye)],
+			["the player can see every port", PortChecks.ports_out_of_sight(mission, eye)],
+			["the drop areas of different ports don't overlap", PortChecks.drop_areas_overlap(mission)],
+		]:
+			var wrong := Array(row[1]).filter(not_yet)
+			check("%s: %s" % [mission.name, row[0]], wrong.is_empty(), "; ".join(wrong))
