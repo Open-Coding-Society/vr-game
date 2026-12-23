@@ -12,7 +12,6 @@ extends Node
 ## something else: a drive under a closed side panel waits for the panel.
 
 const GrabbablePart := preload("res://scripts/grabbable_part.gd")
-const WristZone := preload("res://scripts/tools/wrist_zone.gd")
 
 ## Emitted when a part is picked up or let go, for hints and sounds. Passing a
 ## part from hand to hand is neither.
@@ -143,7 +142,6 @@ func release() -> void:
 		return
 	var hand := _holding_hand
 	var part := _let_go()
-	_leave_wrists_alone(part)
 	# What the slot it's over says about it, to feel it in the hand.
 	var said := [""]
 	var right := func(_zone, _part) -> void: said[0] = "right"
@@ -172,15 +170,6 @@ func _let_go() -> GrabbablePart:
 	_holding_hand = null
 	_holding_action = ""
 	return part
-
-
-## The wrist the strap goes on follows a hand, so whatever that hand carries is
-## always over it. Only the strap is for the wrist: letting go of anything else
-## there is letting go over nothing, not a mistake.
-func _leave_wrists_alone(part: GrabbablePart) -> void:
-	for zone in part.zones_under.duplicate():
-		if zone is WristZone and not zone.hands.is_empty() and zone.accepts != part.part_type:
-			part.zones_under.erase(zone)
 
 
 func _buzz(hand: XRController3D, feel: Array, twice := false) -> void:

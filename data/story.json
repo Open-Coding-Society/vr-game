@@ -56,7 +56,7 @@
       "subtitle": "Teleport inside the internet and learn the CSP course.",
       "acts": [
         {
-          "title": "Act 1: How the Internet works",
+          "title": "Act 1: How the internet works",
           "tasks": [
             {"id": "cloud.internet.follow_a_packet", "mission": "cloud_internet.follow_a_packet", "title": "Follow a packet"},
             {"id": "cloud.internet.addresses_dns", "mission": "cloud_internet.addresses_dns", "title": "IP addresses and DNS"},

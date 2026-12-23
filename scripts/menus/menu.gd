@@ -1,7 +1,7 @@
 extends Node3D
 ## The menu room: where the game starts. One big 3D screen shows one page at a
 ## time (Home, Log in, the mode picker, Free Play, Story Mode); the mouse or the
-## right controller points at it.
+## controller chosen in Settings points at it.
 ##
 ## Pages are built in code from menu_theme.gd's pieces, so they all share one
 ## look. Every button has a name (e.g. "PlayLocallyButton"), which the tests use.
@@ -26,6 +26,7 @@ var story = null
 
 
 func _ready() -> void:
+	_follow_the_settings()
 	_dress_room()
 	var xr := XRServer.find_interface("OpenXR")
 	in_vr = xr != null and xr.is_initialized()
@@ -56,6 +57,8 @@ func _ready() -> void:
 		manager.play_mode = ""
 		manager.story_chapter = ""
 		show_page(bits[0], bits[1] if bits.size() > 1 else "")
+		if page == "free_play":
+			_back_to_task(_last_free_play)
 	else:
 		show_page("home")
 
@@ -70,9 +73,15 @@ func show_page(name: String, arg := "") -> void:
 	if name != "settings":
 		_confirm_reset = ""
 		_settings_scroll = 0
+	if _show_kept_page(name, arg):
+		_page_arg = arg
+		_show_account_note()
+		return
 	for child in screen.ui_root.get_children():
 		screen.ui_root.remove_child(child)
 		child.queue_free()
+	if name != page:
+		screen.page_changed()
 	page = name
 	_page_arg = arg
 	var content: Control
@@ -113,6 +122,37 @@ func show_page(name: String, arg := "") -> void:
 	MenuTheme.page_enter(frame)
 
 
+## Free Play's pages by tab: {layer, made_from}. A tab has up to 25 tiles, the
+## slowest thing the menu makes, so its page stays (hidden, on a layer of its
+## own) and is shown again as long as what's on it is still true.
+var _kept_pages := {}
+
+
+## Puts the screen on the layer `name` belongs on. True when that already holds
+## the page, so there's nothing left to make.
+func _show_kept_page(name: String, arg: String) -> bool:
+	if name != "free_play":
+		screen.show_layer(screen.base_layer)
+		return false
+	var tab := arg if arg != "" else "computer"
+	var saves := get_node_or_null("/root/SaveService")
+	var account := get_node_or_null("/root/OcsAccount")
+	var made_from := [saves.profile.free_play.hash() if saves else 0, account.uid if account and account.is_signed_in() else ""]
+	if not _kept_pages.has(tab):
+		_kept_pages[tab] = {"layer": screen.new_layer(), "made_from": []}
+	var kept: Dictionary = _kept_pages[tab]
+	screen.show_layer(kept.layer)
+	if kept.made_from != made_from:
+		kept.made_from = made_from
+		return false
+	if page != name:
+		screen.page_changed()
+	page = name
+	(screen.ui_root.find_child("TaskList", true, false) as ScrollContainer).scroll_vertical = 0
+	MenuTheme.page_enter(screen.ui_root.get_child(0))
+	return true
+
+
 ## Starts a mission from the menu. When it ends, the game comes back here and
 ## reopens `return_page` (e.g. "free_play:computer"); `label` names it on the
 ## mission's success panel. `mode` ("story" with its `chapter`, or
@@ -130,7 +170,25 @@ func launch_task(full_id: String, return_page: String, label: String, mode := "f
 	manager.return_label = label
 	manager.play_mode = mode
 	manager.story_chapter = chapter
+	if mode == "free_play":
+		_last_free_play = full_id
 	manager.open_scene(mission.scene)
+
+
+## The last mission started from Free Play. Static, so it's still here when the
+## menu is opened again after the mission, and the list can go back to it.
+static var _last_free_play := ""
+
+
+func _back_to_task(full_id: String) -> void:
+	var button := find_button("Task_" + full_id.replace(".", "_"))
+	var list := screen.ui_root.find_child("TaskList", true, false) as ScrollContainer
+	if button == null or list == null:
+		return
+	# The tiles' text wraps, and the rows find their places, over two frames.
+	await get_tree().process_frame
+	if is_instance_valid(list) and is_instance_valid(button):
+		_scroll_to_middle(list, button.get_parent())
 
 
 ## Opens Open World (scenes/open_world/open_world.tscn). "Back to menu" there
@@ -170,10 +228,16 @@ func _home_page() -> Control:
 	column.add_child(MenuTheme.label("Learn how computers and the cloud work, with your own hands.",
 		MenuTheme.SIZE_BODY + 4, MenuTheme.MUTED))
 	column.add_child(_spacer(MenuTheme.SPACE_LG))
-	var login := _button("LoginButton", MenuTheme.primary_button("Log in to your OCS account"), func(): show_page("login"))
-	column.add_child(login)
-	column.add_child(_button("PlayLocallyButton", MenuTheme.secondary_button("Skip: play locally"),
-		func(): show_page("modes")))
+	var account := get_node_or_null("/root/OcsAccount")
+	var signed_in: bool = account != null and account.is_signed_in()
+	var login := MenuTheme.secondary_button("Your account (%s)" % account.uid) if signed_in \
+		else MenuTheme.primary_button("Sign in to your OCS account")
+	login.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var play := MenuTheme.primary_button("Play") if signed_in else MenuTheme.secondary_button("Play locally")
+	column.add_child(_button("LoginButton", login, func(): show_page("login")))
+	column.add_child(_button("PlayLocallyButton", play, func(): show_page("modes")))
+	if signed_in:
+		column.move_child(play, login.get_index())
 	if in_vr:
 		column.add_child(_spacer(MenuTheme.SPACE_SM))
 		column.add_child(MenuTheme.label(_how_to_point(), MenuTheme.SIZE_SMALL, MenuTheme.MUTED))
@@ -189,9 +253,10 @@ func _home_page() -> Control:
 ## a laptop), Sign in, or Play locally. Signed in: who, whether the save is
 ## in step with the account, their OCS progress, and Sign out.
 func _login_page() -> Control:
-	var column := _page_column("Log in", "home")
 	var account := get_node_or_null("/root/OcsAccount")
-	if account and account.is_signed_in():
+	var signed_in: bool = account != null and account.is_signed_in()
+	var column := _page_column("Your account" if signed_in else "Sign in", "home")
+	if signed_in:
 		column.add_child(_signed_in_view(account))
 	else:
 		column.add_child(_sign_in_form())
@@ -306,12 +371,9 @@ func _listen_to_the_account() -> void:
 
 
 ## Another save is in use (the account's came in, or somebody signed in or
-## out): its settings apply, and a page that shows progress is drawn again.
+## out): a page that shows progress is drawn again. Its settings apply too
+## (_follow_the_settings: a loaded save is also a changed one).
 func _on_profile_loaded() -> void:
-	apply_pointer_hand()
-	apply_look()
-	apply_comfort()
-	apply_background()
 	if page not in ["modes", "free_play", "story", "roadmap", "settings"]:
 		return
 	_remember_settings_scroll()
@@ -361,7 +423,10 @@ func _show_account_note() -> void:
 		return
 	var note := MenuTheme.label(text, MenuTheme.SIZE_SMALL, MenuTheme.WORLD_NOTE_COLOR)
 	note.name = "AccountNote"
-	# Home: after the last button. Other pages: after the header row.
+	# Home: after the last button (signed in, that's your account's). Other
+	# pages: after the header row.
+	if page == "home" and find_button("LoginButton").get_index() > beside.get_index():
+		beside = find_button("LoginButton")
 	var row: Node = beside if page == "home" else beside.get_parent()
 	row.add_sibling(note)
 
@@ -427,7 +492,7 @@ func _modes_page() -> Control:
 	cards.add_theme_constant_override("separation", MenuTheme.SPACE_LG)
 	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	cards.add_child(_card("FreePlayCard", "mode_free_play", "Free Play",
-		"Pick any Computer or Cloud task and start it.", [], func(): show_page("free_play", "computer")))
+		"Pick any Computer or Cloud mission and start it.", [], func(): show_page("free_play", "computer")))
 	cards.add_child(_card("StoryCard", "mode_story", "Story Mode",
 		"Follow a roadmap, from plugging in a PC to building rigs, or into the cloud.", [],
 		func(): show_page("story")))
@@ -451,19 +516,32 @@ const SETTINGS := [
 		"help": "The controller whose ray points at menus and panels in the headset.",
 		"options": [["right", "Right hand"], ["left", "Left hand"]]},
 	{"key": "background", "title": "Play on", "default": "real", "headset_only": true,
-		"help": "Real desk shows your room through the headset's cameras, with the game on your own desk (line it up below). Virtual room is the game's lab.",
+		"help": "Real desk shows your own room and desk through the headset's cameras (line it up below). Virtual room is the game's lab.",
 		"options": [["real", "Real desk"], ["virtual", "Virtual room"]]},
 	{"key": "reduce_motion", "title": "Reduce motion", "default": "off",
 		"help": "Pages open and buttons react without fading, sliding or growing.",
 		"options": [["off", "Off"], ["on", "On"]]},
 	{"key": "reduce_transparency", "title": "Reduce transparency", "default": "off",
-		"help": "Menu panels are solid instead of see-through glass.",
+		"help": "Menu panels are solid instead of see-through.",
 		"options": [["off", "Off"], ["on", "On"]]},
 ]
 
 
-## Settings: one row per setting, its choices as buttons (the chosen one
-## filled). Choices are saved through SaveService straight away.
+## The settings come from the save in use, and that can change while the menu is
+## open: a learner's own save comes in after the first page, or somebody signs
+## in or out. Whatever changes it, what it says applies at once.
+func _follow_the_settings() -> void:
+	var saves := get_node_or_null("/root/SaveService")
+	if saves:
+		saves.profile_changed.connect(func() -> void:
+			apply_pointer_hand()
+			apply_look()
+			apply_comfort()
+			apply_background())
+
+
+## Settings: one row per setting, its choices as buttons (the chosen one in
+## the accent). Choices are saved through SaveService straight away.
 func _settings_page() -> Control:
 	var column := _page_column("Settings", "modes")
 	column.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
@@ -500,9 +578,10 @@ func _settings_page() -> Control:
 		row.add_child(text)
 		var chosen: String = saves.setting(s.key, s.default) if saves else s.default
 		for option in s.options:
-			var look: Button = MenuTheme.primary_button(option[1]) if option[0] == chosen else MenuTheme.secondary_button(option[1])
+			var look: Button = MenuTheme.selected_button(option[1]) if option[0] == chosen else MenuTheme.secondary_button(option[1])
 			var b := _button("Setting_%s_%s" % [s.key, option[0]], look, choose_setting.bind(s.key, option[0]))
 			b.custom_minimum_size = Vector2(250 if s.options.size() <= 2 else 130, 80)
+			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			b.disabled = asleep
 			row.add_child(b)
 		rows.add_child(row)
@@ -522,7 +601,7 @@ func _settings_page() -> Control:
 ## what was saved: every press says so, once (#44).
 func _help_or_saved(key: String, help_text: String) -> Control:
 	if key == _just_saved_key and _just_saved != "":
-		var note := MenuTheme.tag("✔ Saved: " + _just_saved, MenuTheme.DONE_SOFT, MenuTheme.DONE)
+		var note := MenuTheme.done_tag(_just_saved)
 		note.name = "SavedNote"
 		note.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		return note
@@ -540,7 +619,7 @@ func _remember_settings_scroll() -> void:
 	_settings_scroll = list.scroll_vertical if list else 0
 
 
-## What the last setting press saved ("Comfort: Seated"), shown once as the
+## What the last press did ("Saved: Comfort: Seated"), shown once as the
 ## page redraws, on the row with this key; "" when nothing was just saved.
 var _just_saved := ""
 var _just_saved_key := ""
@@ -585,6 +664,7 @@ func _lineup_row() -> Control:
 	row.add_child(text)
 	var b := _button("LineUpDesk", MenuTheme.secondary_button("Line up again" if lined_up else "Line up"), start_desk_lineup)
 	b.custom_minimum_size = Vector2(250, 80)
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b.disabled = asleep
 	row.add_child(b)
 	return row
@@ -695,12 +775,17 @@ func _on_corner_pressed(action: String, hand: XRController3D) -> void:
 		lineup_point($XROrigin3D.global_transform.affine_inverse() * _corner_dot(hand).global_position)
 
 
-## The reset waiting for its second press ("story" or "free_play"), or "".
+## The reset waiting for its second press ("story" or "free_play"), or "", and
+## when it was asked for.
 var _confirm_reset := ""
+var _confirm_ms := 0
+## "Press again" comes up right under the pointer, so a double click would press
+## it: the second press only counts after this long (milliseconds).
+const RESET_WAIT_MS := 700
 
 ## Settings' Progress row (Phase 9): reset Story progress or Free Play scores,
-## each on its own. The first press asks ("Press again to reset"), the second
-## one resets, so a stray click can't wipe anything.
+## each on its own. The first press asks ("Press again"), the second one resets,
+## so a stray click or a double click can't wipe anything.
 const RESETS := [["story", "Reset Story", "Story progress"], ["free_play", "Reset Free Play", "Free Play scores"]]
 
 
@@ -711,15 +796,25 @@ func _reset_row() -> Control:
 	var text := VBoxContainer.new()
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.add_child(_nowrap(MenuTheme.label("Progress", MenuTheme.SIZE_BODY + 4)))
-	text.add_child(_help_or_saved("progress", "Start Story Mode or Free Play over. Each one is reset on its own, and asks first."))
+	# Short enough for two lines either way, so the row keeps its height.
+	var asked: Array = RESETS.filter(func(r) -> bool: return r[0] == _confirm_reset)
+	if asked.is_empty():
+		text.add_child(_help_or_saved("progress", "Start Story Mode or Free Play over. Each one asks first."))
+	else:
+		text.add_child(MenuTheme.label("Press again to reset your %s. This can't be undone." % asked[0][2], MenuTheme.SIZE_SMALL, MenuTheme.WORLD_NOTE_COLOR))
 	row.add_child(text)
 	for r in RESETS:
 		var asking: bool = _confirm_reset == r[0]
-		var look: Button = MenuTheme.primary_button("Press again to reset") if asking else MenuTheme.secondary_button(r[1])
+		var look: Button = MenuTheme.primary_button("Press again") if asking else MenuTheme.secondary_button(r[1])
 		var b := _button("Reset_" + r[0], look, press_reset.bind(r[0]))
-		b.custom_minimum_size = Vector2(250, 80)
+		b.custom_minimum_size = Vector2(RESET_WIDTH, 80)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(b)
 	return row
+
+
+## Wide enough for "Reset Free Play", so the buttons don't move when one asks.
+const RESET_WIDTH := 320
 
 
 ## A press on a reset button: the first asks, the second resets that mode only.
@@ -727,7 +822,10 @@ func press_reset(which: String) -> void:
 	_remember_settings_scroll()
 	if _confirm_reset != which:
 		_confirm_reset = which
+		_confirm_ms = Time.get_ticks_msec()
 		show_page("settings")
+		return
+	if Time.get_ticks_msec() - _confirm_ms < RESET_WAIT_MS:
 		return
 	_confirm_reset = ""
 	var saves := get_node_or_null("/root/SaveService")
@@ -743,22 +841,18 @@ func press_reset(which: String) -> void:
 	show_page("settings")
 
 
-## Saves a setting, applies it, and shows the page again with it chosen.
+## Saves a setting, and shows the page again with it chosen.
 func choose_setting(key: String, value: String) -> void:
 	_confirm_reset = ""
 	_remember_settings_scroll()
 	var saves := get_node_or_null("/root/SaveService")
 	if saves:
-		saves.set_setting(key, value)
-	apply_pointer_hand()
-	apply_look()
-	apply_comfort()
-	apply_background()
+		saves.set_setting(key, value)  # which applies it (_follow_the_settings)
 	for s in SETTINGS:
 		if s.key == key:
 			for option in s.options:
 				if option[0] == value:
-					_just_saved = "%s: %s" % [s.title, option[1]]
+					_just_saved = "Saved: %s: %s" % [s.title, option[1]]
 					_just_saved_key = key
 	show_page("settings")
 
@@ -801,6 +895,8 @@ func apply_pointer_hand() -> void:
 
 func _free_play_page(category: String) -> Control:
 	var column := _page_column("Free Play", "modes")
+	# Closer together than other pages, so the first row of tiles shows whole.
+	column.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
 	for tab in [["computer", "Computer"], ["cloud", "Cloud"]]:
@@ -813,7 +909,7 @@ func _free_play_page(category: String) -> Control:
 	var manager := _manager()
 	var tasks: Array = manager.registry.missions_in(category) if manager else []
 	if tasks.is_empty():
-		var empty := MenuTheme.label("No %s tasks yet. The cloud world arrives in a later phase." % category.capitalize(),
+		var empty := MenuTheme.label("No %s missions yet." % category.capitalize(),
 			MenuTheme.SIZE_BODY, MenuTheme.MUTED)
 		empty.name = "EmptyList"
 		column.add_child(empty)
@@ -833,7 +929,7 @@ func _free_play_page(category: String) -> Control:
 
 
 ## One task tile: image, title, chips (topic, difficulty), the best score
-## when it's done, then ✔ Done and "Start ›". A clear layer on top ("Task_<id>")
+## when it's done, then Done with a tick and "Start ›". A clear layer on top ("Task_<id>")
 ## makes the whole tile one target, and the tile grows a little while it's
 ## pointed at.
 func _task_row(task: Dictionary, return_page: String) -> Control:
@@ -853,7 +949,9 @@ func _task_row(task: Dictionary, return_page: String) -> Control:
 	tags.add_theme_constant_override("v_separation", MenuTheme.SPACE_XS)
 	for t in [task.topic, task.difficulty, "Practice" if task.practice else ""]:
 		if t != "":
-			tags.add_child(MenuTheme.tag(t))
+			var chip := MenuTheme.tag(t)
+			chip.get_child(0).add_theme_font_size_override("font_size", MenuTheme.SIZE_CAPTION)
+			tags.add_child(chip)
 	inside.add_child(tags)
 	var push := Control.new()
 	push.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -869,7 +967,7 @@ func _task_row(task: Dictionary, return_page: String) -> Control:
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
 	if not progress.is_empty():
-		var done := MenuTheme.tag("✔ Done", MenuTheme.DONE_SOFT, MenuTheme.DONE)
+		var done := MenuTheme.done_tag("Done")
 		done.name = "DoneTag"
 		bottom.add_child(done)
 	var gap := Control.new()
@@ -902,14 +1000,14 @@ func _story_page() -> Control:
 			footer.add_child(MenuTheme.progress(float(p[0]) / p[1]))
 			footer.add_child(MenuTheme.label("%d of %d done" % [p[0], p[1]], MenuTheme.SIZE_SMALL, MenuTheme.MUTED))
 		else:
-			footer.add_child(MenuTheme.tag("No tasks yet"))
+			footer.add_child(MenuTheme.tag("No missions yet"))
 		var card := MenuTheme.tile("Chapter_" + id, "story_" + id, c.title, c.subtitle, footer, MenuTheme.CARD_IMAGE_HEIGHT)
 		card.pressed.connect(func(): show_page("roadmap", id))
 		cards.add_child(card)
 	var both_done: bool = story.chapter_complete("irl", _story_done("irl")) and story.chapter_complete("cloud", _story_done("cloud"))
 	var bridge := _card("Chapter_bridge", "story_bridge", str(story.bridge.get("title", "Bridge")),
-		str(story.bridge.get("subtitle", "")), [] if both_done else ["Locked"],
-		func(): show_page("coming_soon", "Bridge"), "Open")
+		str(story.bridge.get("subtitle", "")), ["Coming soon"] if both_done else ["Locked"],
+		func(): show_page("coming_soon", "Bridge"))
 	bridge.disabled = not both_done
 	cards.add_child(bridge)
 	column.add_child(cards)
@@ -952,7 +1050,7 @@ func _scroll_to_middle(scroll: ScrollContainer, target: Control) -> void:
 	scroll.scroll_vertical = int(maxf(0.0, middle - scroll.size.y / 2.0))
 
 
-## Done in Free Play (the cards' ✔ and best score).
+## Done in Free Play (the cards' Done tag and best score).
 func _is_done(task_id: String) -> bool:
 	var saves := get_node_or_null("/root/SaveService")
 	return saves != null and saves.is_task_done(task_id)
@@ -966,9 +1064,10 @@ func _story_done(chapter_id: String) -> Callable:
 		return saves != null and saves.is_story_done(chapter_id, task_id)
 
 
+## The Bridge, once both chapters are done.
 func _coming_soon_page(what: String) -> Control:
-	var column := _page_column(what if what != "" else "Coming soon", "modes")
-	column.add_child(MenuTheme.label("This part of the game is coming soon.", MenuTheme.SIZE_BODY, MenuTheme.MUTED))
+	var column := _page_column(what if what != "" else "Coming soon", "story")
+	column.add_child(MenuTheme.label("You finished both chapters! The Bridge isn't built yet.", MenuTheme.SIZE_BODY, MenuTheme.MUTED))
 	return column
 
 
@@ -1000,8 +1099,9 @@ func _page_column(heading: String, back_to: String) -> VBoxContainer:
 	var back := _button("BackButton", MenuTheme.secondary_button("Back"), func(): show_page(back_to))
 	back.custom_minimum_size = Vector2(HEADER_SIDE, MenuTheme.BUTTON_HEIGHT_SMALL)
 	back.add_theme_font_size_override("font_size", MenuTheme.SIZE_SMALL + 2)
+	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(back)
-	var title := MenuTheme.label(heading, MenuTheme.SIZE_TITLE)
+	var title := _nowrap(MenuTheme.label(heading, MenuTheme.SIZE_TITLE))
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1013,7 +1113,8 @@ func _page_column(heading: String, back_to: String) -> VBoxContainer:
 	side.alignment = BoxContainer.ALIGNMENT_END
 	if RAIL_SECTION.has(page):
 		var account := get_node_or_null("/root/OcsAccount")
-		var chip := MenuTheme.tag("Signed in: " + account.uid if account and account.is_signed_in() else "Playing locally")
+		var chip := MenuTheme.tag("Signed in: " + account.uid if account and account.is_signed_in() else "Playing locally",
+			MenuTheme.TAG_FILL, MenuTheme.MUTED, MenuTheme.CHIP_MAX)
 		chip.name = "PlayingChip"
 		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		side.add_child(chip)
@@ -1029,7 +1130,7 @@ const HEADER_SIDE := 230
 ## screen and Log in) have no rail.
 const RAIL_SECTION := {
 	"modes": "home", "free_play": "free_play", "story": "story", "roadmap": "story",
-	"settings": "settings", "desk_lineup": "settings", "coming_soon": "home",
+	"settings": "settings", "desk_lineup": "settings", "coming_soon": "story",
 }
 
 
@@ -1074,13 +1175,9 @@ func _card(card_name: String, image_name: String, title: String, text: String, t
 		footer.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
 		for t in tags:
 			footer.add_child(MenuTheme.tag(t))
-	var card := MenuTheme.tile(card_name, image_name, title, text, footer, CARD_IMAGE_HEIGHT)
+	var card := MenuTheme.tile(card_name, image_name, title, text, footer, MenuTheme.CARD_IMAGE_HEIGHT)
 	card.pressed.connect(on_press)
 	return card
-
-
-## How tall a mode or chapter tile's image is.
-const CARD_IMAGE_HEIGHT := 330
 
 
 ## Children of a card pass clicks through to the card.
@@ -1106,5 +1203,7 @@ func _spacer(height: int) -> Control:
 
 func _how_to_point() -> String:
 	if in_vr:
-		return "Point with your right controller and pull the trigger. Push the thumbstick to scroll."
+		var saves := get_node_or_null("/root/SaveService")
+		var side: String = saves.setting("pointer_hand", "right") if saves else "right"
+		return "Point with your %s controller and pull the trigger. Push its thumbstick to scroll." % side
 	return "Click to choose. Scroll with the mouse wheel."

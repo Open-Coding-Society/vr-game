@@ -9,6 +9,7 @@
     "working_part": "Not that one. {hint}",
     "needs_tool": "Not with the {part}. {hint}",
     "too_early": "Not yet. First finish: {first}. {hint}",
+    "slot_full": "No room left: the {slot} takes {count}.",
     "strap_first": "Put on the anti-static wrist strap first: a spark of static from your hand can kill a part you touch.",
     "probe": "Multimeter on the {slot}: {reads}. {means}",
     "goal_connected": "{names} can reach each other",
@@ -58,7 +59,7 @@
     "stat_mistakes": "Mistakes",
     "bonus": "{why}: +{points}",
     "bonus_missed": "{how} for {points} more points.",
-    "back_to": "Back to {label} in {seconds} seconds",
+    "back_to": "Back to {label} in {seconds} seconds, or press Back to menu to go now.",
     "next_mission": "Next: {title} in {seconds} seconds",
     "saving": "Saving your score..."
   },
