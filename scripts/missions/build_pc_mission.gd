@@ -155,9 +155,7 @@ func fit_slots_to(board: Node3D) -> void:
 			mark.visible = false
 	# The heatsink over the first M.2 slot comes off, so the drive that goes
 	# there can be seen.
-	var cover := model.find_child("*_m2_heatsink_1", true, false) as Node3D
-	if cover:
-		cover.visible = false
+	_show_m2_cover(model, false)
 	var m2 := _first_empty(model, M2_SNAPS)
 	_m2_at = Transform3D(m2.global_basis.orthonormalized(), m2.global_position) if m2 else null
 	var bay := get_node_or_null(STORAGE) as Area3D
@@ -171,6 +169,12 @@ func fit_slots_to(board: Node3D) -> void:
 			catch.disabled = _m2_at == null
 			if _m2_at != null:
 				_set_catch(catch, _m2_at.origin + _m2_at.basis.x * M2_HALF * _board_scale, CATCH["M2Catch"])
+
+
+func _show_m2_cover(board_model: Node, on: bool) -> void:
+	var cover := board_model.find_child("*_m2_heatsink_1", true, false) as Node3D
+	if cover:
+		cover.visible = on
 
 
 ## Gives a slot's catch box its own size and puts its middle over `middle`.
@@ -207,11 +211,14 @@ func _seat_on_board(part: GrabbablePart, zone: Node3D) -> void:
 	model.transform = Transform3D(Basis().scaled(Vector3.ONE * _board_scale), Vector3.ZERO)
 
 
-## A part left its slot (sent home): its shelf look again.
+## A part left its slot (sent home): its shelf look again, and for a board
+## the M.2 heatsink that came off when it went in.
 func _back_to_shelf_look(part: GrabbablePart, _zone) -> void:
 	var model := part.get_node_or_null("OcsModel") as Node3D
 	if model and model.has_meta("shelf_pose"):
 		model.transform = model.get_meta("shelf_pose")
+	if model and part.part_type == &"motherboard":
+		_show_m2_cover(model, true)
 
 
 func _first_empty(model: Node, names: Array) -> Node3D:

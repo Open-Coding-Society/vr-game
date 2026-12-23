@@ -1528,6 +1528,8 @@ func _test_build_parts_land_on_the_board_model() -> void:
 	await _fit(mission, "board", "starter")
 	var starter := _build_part(mission, "board", "starter")
 	var cpu := _build_part(mission, "cpu", "mid")
+	check("the old board has its M.2 heatsink on again, back on the stand",
+		(model.find_child("*_m2_heatsink_1", true, false) as Node3D).visible and not board.is_installed)
 	check("swapping the board sends the parts home in their shelf look", not cpu.is_installed and not cpu.get_node("OcsModel").position.is_zero_approx()
 		or not cpu.is_installed and cpu.get_node("OcsModel").get_meta("shelf_pose") == cpu.get_node("OcsModel").transform)
 	var starter_socket := starter.get_node("OcsModel").find_child("snap_cpu", true, false) as Node3D
