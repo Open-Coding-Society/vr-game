@@ -15,9 +15,10 @@
 [ext_resource type="PackedScene" path="res://scenes/setup_pc/props/monitor.tscn" id="13_pkoks"]
 [ext_resource type="Script" path="res://scripts/parts/monitor_screen.gd" id="14_1fufj"]
 [ext_resource type="PackedScene" path="res://models/ocs/cooler_starter/cooler_starter.glb" id="ocs_cooler_starter"]
+[ext_resource type="PackedScene" path="res://scenes/parts/cable.tscn" id="15_cable"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_ftug3"]
-size = Vector3(0.12, 0.16, 0.12)
+size = Vector3(0.1, 0.16, 0.1)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_x6xx5"]
 albedo_color = Color(0.8, 0.8, 0.82, 1)
@@ -42,7 +43,7 @@ height = 0.006
 radial_segments = 16
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_hohap"]
-size = Vector3(0.12, 0.16, 0.12)
+size = Vector3(0.1, 0.16, 0.1)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wi45c"]
 albedo_color = Color(0.55, 0.55, 0.5, 1)
@@ -56,7 +57,7 @@ height = 0.0012
 radial_segments = 16
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_6jeqk"]
-size = Vector3(0.12, 0.16, 0.12)
+size = Vector3(0.1, 0.16, 0.1)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_h1iup"]
 albedo_color = Color(0.85, 0.86, 0.88, 1)
@@ -70,10 +71,10 @@ height = 0.002
 radial_segments = 16
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_vcpcg"]
-size = Vector3(0.12, 0.16, 0.12)
+size = Vector3(0.1, 0.16, 0.1)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_b4spm"]
-size = Vector3(0.12, 0.16, 0.12)
+size = Vector3(0.1, 0.16, 0.1)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_oy6qd"]
 albedo_color = Color(0.8, 0.8, 0.82, 1)
@@ -111,36 +112,6 @@ size = Vector3(0.012, 0.006, 0.005)
 [sub_resource type="BoxShape3D" id="BoxShape3D_mvuv3"]
 size = Vector3(0.1, 0.065, 0.1)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_mcdw7"]
-albedo_color = Color(0.72, 0.73, 0.75, 1)
-roughness = 0.75
-
-[sub_resource type="BoxMesh" id="BoxMesh_sbioy"]
-material = SubResource("StandardMaterial3D_mcdw7")
-size = Vector3(0.092, 0.04, 0.092)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_dhxrk"]
-albedo_color = Color(0.12, 0.12, 0.13, 1)
-roughness = 0.75
-
-[sub_resource type="CylinderMesh" id="CylinderMesh_cxm71"]
-material = SubResource("StandardMaterial3D_dhxrk")
-top_radius = 0.043
-bottom_radius = 0.043
-height = 0.016
-radial_segments = 16
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_weeg0"]
-albedo_color = Color(0.25, 0.25, 0.27, 1)
-roughness = 0.75
-
-[sub_resource type="CylinderMesh" id="CylinderMesh_wrewf"]
-material = SubResource("StandardMaterial3D_weeg0")
-top_radius = 0.014
-bottom_radius = 0.014
-height = 0.018
-radial_segments = 16
-
 [sub_resource type="BoxShape3D" id="BoxShape3D_7ka4i"]
 size = Vector3(0.17, 0.12, 0.17)
 
@@ -155,21 +126,17 @@ size = Vector3(0.16, 0.002, 0.16)
 [sub_resource type="BoxShape3D" id="BoxShape3D_5ev8k"]
 size = Vector3(0.03, 0.02, 0.02)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ccrdj"]
-albedo_color = Color(0.1, 0.1, 0.1, 1)
-roughness = 0.75
+[sub_resource type="StandardMaterial3D" id="Mat_fan_wire"]
+albedo_color = Color(0.12, 0.13, 0.15, 1)
+roughness = 0.8
 
-[sub_resource type="BoxMesh" id="BoxMesh_oqlmn"]
-material = SubResource("StandardMaterial3D_ccrdj")
-size = Vector3(0.012, 0.008, 0.006)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_v76fa"]
-albedo_color = Color(0.15, 0.15, 0.15, 1)
-roughness = 0.75
-
-[sub_resource type="BoxMesh" id="BoxMesh_md482"]
-material = SubResource("StandardMaterial3D_v76fa")
-size = Vector3(0.05, 0.002, 0.003)
+[sub_resource type="CylinderMesh" id="Mesh_fan_wire"]
+material = SubResource("Mat_fan_wire")
+top_radius = 0.0015
+bottom_radius = 0.0015
+height = 1.0
+radial_segments = 6
+rings = 1
 
 [node name="CoolerPaste" type="Node3D" unique_id=707403093]
 script = ExtResource("1_g3e23")
@@ -194,12 +161,12 @@ script = ExtResource("7_1bvht")
 hide_nodes = PackedStringArray("Cube_027_MATb_0")
 
 [node name="Cpu" type="Node3D" parent="Motherboard" unique_id=1098958048 instance=ExtResource("8_guyr5")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.056, 0.0015, 0.008)
+transform = Transform3D(-0.851659, 0, 0, 0, 0.851659, 0, 0, 0, -0.851659, -0.005429, 0.001199, 0.049423)
 script = ExtResource("7_1bvht")
 hide_nodes = PackedStringArray()
 
 [node name="CoolerScrews" type="Area3D" parent="." unique_id=1918657702]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.056, 0.9035, 0.008)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.005429, 0.9035, 0.049423)
 script = ExtResource("9_xpqid")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="CoolerScrews" unique_id=2078534486]
@@ -212,15 +179,15 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.002, 0)
 [node name="Fasteners" type="Node3D" parent="CoolerScrews" unique_id=362625625]
 
 [node name="Screw1" type="MeshInstance3D" parent="CoolerScrews/Fasteners" unique_id=994156137]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.045, 0.068, 0.045)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.029143, 0.044921, 0.029143)
 mesh = SubResource("CylinderMesh_fl23u")
 
 [node name="Screw2" type="MeshInstance3D" parent="CoolerScrews/Fasteners" unique_id=1374544520]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.045, 0.068, -0.045)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.029143, 0.044921, -0.029143)
 mesh = SubResource("CylinderMesh_dmyec")
 
 [node name="WipePaste" type="Area3D" parent="." unique_id=207384519]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.056, 0.9035, 0.008)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.005429, 0.9035, 0.049423)
 script = ExtResource("9_xpqid")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="WipePaste" unique_id=962574148]
@@ -237,7 +204,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0045, 0)
 mesh = SubResource("CylinderMesh_bdk4h")
 
 [node name="NewPaste" type="Area3D" parent="." unique_id=1598066845]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.056, 0.9035, 0.008)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.005429, 0.9035, 0.049423)
 script = ExtResource("9_xpqid")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="NewPaste" unique_id=741452361]
@@ -255,7 +222,7 @@ visible = false
 mesh = SubResource("CylinderMesh_iicsh")
 
 [node name="CoolerBack" type="Area3D" parent="." unique_id=1105628278]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.056, 0.9035, 0.008)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.005429, 0.9035, 0.049423)
 script = ExtResource("9_xpqid")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="CoolerBack" unique_id=742648177]
@@ -263,10 +230,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0)
 shape = SubResource("BoxShape3D_vcpcg")
 
 [node name="SnapPoint" type="Marker3D" parent="CoolerBack" unique_id=292264546]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.002, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.00099, 0)
 
 [node name="CoolerFasten" type="Area3D" parent="." unique_id=1265899960]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.056, 0.9035, 0.008)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.005429, 0.9035, 0.049423)
 script = ExtResource("9_xpqid")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="CoolerFasten" unique_id=2076241860]
@@ -279,25 +246,25 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.002, 0)
 [node name="Fastens" type="Node3D" parent="CoolerFasten" unique_id=1733947532]
 
 [node name="Screw1" type="MeshInstance3D" parent="CoolerFasten/Fastens" unique_id=1798128438]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.045, 0.068, 0.045)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.029143, 0.044921, 0.029143)
 visible = false
 mesh = SubResource("CylinderMesh_27y2g")
 
 [node name="Screw2" type="MeshInstance3D" parent="CoolerFasten/Fastens" unique_id=451377424]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.045, 0.068, -0.045)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.029143, 0.044921, -0.029143)
 visible = false
 mesh = SubResource("CylinderMesh_iaxdj")
 
 [node name="FanHeader" type="Area3D" parent="." unique_id=2126221418]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9035, -0.085)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.046069, 0.906967, 0.118008)
 script = ExtResource("9_xpqid")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="FanHeader" unique_id=1195350307]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0.004)
 shape = SubResource("BoxShape3D_44nfx")
 
 [node name="SnapPoint" type="Marker3D" parent="FanHeader" unique_id=1236081759]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.002, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 
 [node name="Label" type="Label3D" parent="FanHeader" unique_id=1168497209]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.006, 0.018)
@@ -310,7 +277,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.003, 0)
 mesh = SubResource("BoxMesh_3wrj1")
 
 [node name="Cooler" type="RigidBody3D" parent="." unique_id=706564123]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.056, 0.9075, 0.008)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.005429, 0.90251, 0.049423)
 script = ExtResource("10_uhrqf")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Cooler" unique_id=453715469]
@@ -318,24 +285,14 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0325, 0)
 shape = SubResource("BoxShape3D_mvuv3")
 
 [node name="Mesh" type="Node3D" parent="Cooler" unique_id=2064965927]
+script = ExtResource("7_1bvht")
+hide_nodes = PackedStringArray("cooler_starter_fan_plug")
 
-[node name="Heatsink" type="MeshInstance3D" parent="Cooler/Mesh" unique_id=27320265]
-visible = false
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
-mesh = SubResource("BoxMesh_sbioy")
-
-[node name="Fan" type="MeshInstance3D" parent="Cooler/Mesh" unique_id=1646702231]
-visible = false
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.048, 0)
-mesh = SubResource("CylinderMesh_cxm71")
-
-[node name="Hub" type="MeshInstance3D" parent="Cooler/Mesh" unique_id=18688654]
-visible = false
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.049, 0)
-mesh = SubResource("CylinderMesh_wrewf")
+[node name="FanLead" type="Marker3D" parent="Cooler"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.028, 0.026, 0.024)
 
 [node name="Name" type="Label3D" parent="Cooler" unique_id=1294791303]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.095, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0.07, 0)
 pixel_size = 0.0004
 billboard = 1
 text = "CPU cooler"
@@ -365,7 +322,7 @@ font_size = 48
 outline_size = 8
 
 [node name="FanPlug" type="RigidBody3D" parent="." unique_id=1990649846]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 0.904, 0.07)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.2, 0.9, -0.02)
 script = ExtResource("10_uhrqf")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="FanPlug" unique_id=1012067074]
@@ -374,13 +331,10 @@ shape = SubResource("BoxShape3D_5ev8k")
 
 [node name="Mesh" type="Node3D" parent="FanPlug" unique_id=1904840713]
 
-[node name="Plug" type="MeshInstance3D" parent="FanPlug/Mesh" unique_id=1669752882]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.004, 0)
-mesh = SubResource("BoxMesh_oqlmn")
-
-[node name="Wire" type="MeshInstance3D" parent="FanPlug/Mesh" unique_id=1365236501]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.03, 0.002, 0)
-mesh = SubResource("BoxMesh_md482")
+[node name="OcsModel" parent="FanPlug/Mesh" instance=ExtResource("ocs_cooler_starter")]
+transform = Transform3D(0.79843, 0, 0, 0, 0.79843, 0, 0, 0, 0.79843, -0.047906, -0.023953, 0)
+script = ExtResource("7_1bvht")
+hide_nodes = PackedStringArray("cooler_starter_heatsink", "cooler_starter_shroud", "cooler_starter_fan")
 
 [node name="Name" type="Label3D" parent="FanPlug" unique_id=1022822806]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
@@ -389,6 +343,14 @@ billboard = 1
 text = "Fan plug"
 font_size = 40
 outline_size = 8
+
+[node name="FanWire" parent="." instance=ExtResource("15_cable")]
+fixed_end = NodePath("../Cooler/FanLead")
+fixed_end_b = NodePath("../FanPlug")
+wire_lift = 0.011
+
+[node name="Wire" parent="FanWire"]
+mesh = SubResource("Mesh_fan_wire")
 
 [node name="Cloth" type="RigidBody3D" parent="." unique_id=1194693319 instance=ExtResource("11_x4pn7")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.47, 0.9, 0.24)
@@ -407,4 +369,4 @@ size = Vector2(0.34, 0.21)
 pixels_per_meter = 2400
 
 [node name="OcsModel" parent="Cooler/Mesh" instance=ExtResource("ocs_cooler_starter")]
-transform = Transform3D(0.82437277, 0, 0, 0, 0.82437277, 0, 0, 0, 0.82437277, -0.007666666, 0.0057706097, 0)
+transform = Transform3D(0.79843, 0, 0, 0, 0.79843, 0, 0, 0, 0.79843, 0, 0.00559, 0)

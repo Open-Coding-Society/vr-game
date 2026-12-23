@@ -21,12 +21,6 @@ License: [Creative Commons Attribution 4.0](https://creativecommons.org/licenses
 
 The RAM model shows the Crucial logo and the graphics card shows Nvidia's; both are trademarks of their owners and appear only because the models depict real products.
 
-## CC0 (public domain, credit not required, given anyway)
-
-| Use | Asset | Author | Source |
-|---|---|---|---|
-| Room lighting (HDRI) | "Poly Haven Studio" | Poly Haven | https://polyhaven.com/a/poly_haven_studio |
-
 ## Made by the OCS VR team
 
 | Use | Asset | Author | Source |

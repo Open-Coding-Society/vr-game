@@ -7,7 +7,7 @@
 [ext_resource type="Script" path="res://scripts/ui/menu_screen_3d.gd" id="5_81nm6"]
 [ext_resource type="Script" path="res://scripts/input/menu_pointer.gd" id="6_1ej1u"]
 [ext_resource type="PackedScene" path="res://scenes/setup_pc/props/monitor.tscn" id="7_monitor"]
-[ext_resource type="Script" path="res://scripts/parts/monitor_screen.gd" id="8_monitor_screen"]
+[ext_resource type="Script" path="res://scripts/open_world/world_monitor.gd" id="8_monitor_screen"]
 
 [node name="OpenWorld" type="Node3D" unique_id=1343475269]
 script = ExtResource("1_eltau")

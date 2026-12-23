@@ -35,9 +35,11 @@ var parts: Array[GrabbablePart] = []
 var sensitive_parts: Array[GrabbablePart] = []
 ## Where the mission's problems go (also printed as errors), for tests.
 var problems: PackedStringArray = []
-## The success panel's lines and the score-saving status under them. Either
-## can arrive first: a fast server can answer before the panel is drawn.
+## The success panel's lines, the line that says where the game goes next,
+## and the score-saving status under them. The status can arrive first: a fast
+## server can answer before the panel is drawn.
 var _result_lines := PackedStringArray()
+var _next_line := ""
 ## The success panel's numbers: [[name, value], ...] (score, time, mistakes).
 var _result_stats: Array = []
 var _save_message := ""
@@ -230,11 +232,12 @@ func _on_removed(_zone: SnapZone, _part: GrabbablePart) -> void:
 		_show_checklist("")
 
 
-## A slot's gate turned a part away for now (a machine that isn't on the
-## network yet). Not the player's mistake: the panel just says why.
+## A slot turned a part away for now: its gate said no (a machine that isn't on
+## the network yet), or it's full. Not the player's mistake: the panel just says
+## why.
 func _on_refused(zone: SnapZone, _part: GrabbablePart) -> void:
 	if manager.state == manager.State.ACTIVE:
-		_show_checklist(zone.last_problem)
+		_show_checklist(zone.last_problem if zone.last_problem != "" else say("slot_full", {"slot": zone.display_name, "count": zone.capacity}))
 
 
 ## The slots the multimeter can test, with their registry entries.
@@ -268,8 +271,22 @@ func _on_blocked(zone: SnapZone, part: GrabbablePart) -> void:
 	if manager.state != manager.State.ACTIVE:
 		return
 	manager.note_mistake()
-	var first := zone.missing_prerequisites().map(func(z) -> String: return z.display_name)
-	_show_checklist(say("too_early", {"first": name_list(first), "hint": zone.hint}), true)
+	# What to do first is about the part's next step, which can be another slot:
+	# a side panel that's still screwed on has to come off before it goes back on.
+	var step := _next_step_for(part)
+	if step == null or zone.missing_prerequisites().has(step):
+		step = zone
+	var first := [step.display_name] if step != zone and step.is_unlocked() else \
+		step.missing_prerequisites().map(func(z) -> String: return z.display_name)
+	_show_checklist(say("too_early", {"first": name_list(first), "hint": step.hint}), true)
+
+
+## The first slot still to fill that takes this kind of part, or null.
+func _next_step_for(part: GrabbablePart) -> SnapZone:
+	for goal in goals:
+		if goal.accepts == part.part_type and not goal.is_filled():
+			return goal
+	return null
 
 
 func _on_module_completed(_module_id: String, score: int, duration_s: int) -> void:
@@ -287,13 +304,28 @@ func _on_module_completed(_module_id: String, score: int, duration_s: int) -> vo
 	_result_lines.append_array(PackedStringArray(config.success))
 	_result_lines.append_array(_result_extras())
 	next_mission = manager.next_mission_id(mission_id)
+	var stay := reading_seconds(_result_lines, manager.advance_delay_s)
 	if manager.return_scene != "":
-		_result_lines.append(say("back_to", {"label": manager.return_label, "seconds": roundi(manager.advance_delay_s)}))
-		get_tree().create_timer(manager.advance_delay_s).timeout.connect(_return_to_menu)
+		_next_line = say("back_to", {"label": manager.return_label, "seconds": roundi(stay)})
+		get_tree().create_timer(stay).timeout.connect(_return_to_menu)
 	elif next_mission != "" and manager.auto_advance:
-		_result_lines.append(say("next_mission", {"title": manager.registry.mission(next_mission).title, "seconds": roundi(manager.advance_delay_s)}))
-		get_tree().create_timer(manager.advance_delay_s).timeout.connect(_open_next)
+		_next_line = say("next_mission", {"title": manager.registry.mission(next_mission).title, "seconds": roundi(stay)})
+		get_tree().create_timer(stay).timeout.connect(_open_next)
 	_show_result()
+
+
+## How long the success panel stays up (seconds): 4, plus a third of a second
+## for each word on it, so a slow reader can finish. Never less than
+## `shortest`, the manager's advance_delay_s, which is also the pace: tests
+## that make it shorter shorten the reading time with it. "Back to menu"
+## goes on at once.
+static func reading_seconds(text: PackedStringArray, shortest: float) -> float:
+	var words := " ".join(text).split(" ", false).size()
+	return shortest * maxf(1.0, (4.0 + words / 3.0) / NORMAL_DELAY_S)
+
+
+## The manager's usual advance_delay_s, which reading_seconds() is written for.
+const NORMAL_DELAY_S := 6.0
 
 
 ## The mission that comes after this one ("" when it's the module's last).
@@ -360,18 +392,24 @@ func _open_next() -> void:
 		manager.open_scene(manager.registry.mission(next_mission).scene)
 
 
-func _on_report_finished(_ok: bool, message: String) -> void:
+## A score's result can come late, with the player already in the next
+## mission: only this mission's own goes on its panel.
+func _on_report_finished(_ok: bool, message: String, of_mission: String) -> void:
+	if of_mission != mission_id:
+		return
 	_save_message = message
 	if not _result_lines.is_empty() and is_inside_tree():
 		_show_result()
 
 
 func _show_result() -> void:
-	var out := _result_lines.duplicate()
+	var footer := PackedStringArray()
+	if _next_line != "":
+		footer.append(_next_line)
 	if not config.practice:
-		out.append(_save_message if _save_message != "" else say("saving"))
+		footer.append(_save_message if _save_message != "" else say("saving"))
 	panel.set_tone(panel.TONE_DONE)
-	panel.show_result(say("result_title"), out, _result_stats)
+	panel.show_result(say("result_title"), _result_lines, _result_stats, footer)
 
 
 ## One line per slot, ticked once its part is in, then any feedback.
@@ -382,11 +420,11 @@ func _show_checklist(feedback: String, missed := false) -> void:
 
 
 ## The hint for the step the player is on: the first slot still to fill that
-## can be filled now. A mission with a goal of its own lists the goal, so it
-## has none.
+## can be filled now. A mission with a goal of its own lists the goal, so its
+## hint is its own too: "goal_hint" in the registry.
 func _current_hint() -> String:
 	if config.has("goal"):
-		return ""
+		return str(config.get("goal_hint", ""))
 	for zone in goals:
 		if not zone.is_filled() and zone.is_unlocked():
 			return zone.hint

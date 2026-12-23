@@ -38,7 +38,9 @@ func _run() -> void:
 			_test_bad_file_kept_and_fresh, _test_old_save_upgraded, _test_mission_end_recorded,
 			_test_story_and_settings_saved, _test_world_layout_saved,
 			_test_modes_kept_apart, _test_mission_end_records_its_mode, _test_v1_save_rebuilds_story,
-			_test_v2_save_not_upgraded_again, _test_each_reset_clears_its_own_mode]:
+			_test_v2_save_not_upgraded_again, _test_each_reset_clears_its_own_mode,
+			_test_game_closed_while_saving, _test_odd_values_inside_a_save, _test_newer_save_keeps_its_version,
+			_test_failed_save_says_so, _test_desk_is_stamped_when_it_changes, _test_untouched_desk_keeps_the_newer_one]:
 		_clear()
 		saves.use_backend(LocalSaveBackend.new(TEST_PATH))
 		await test.call()
@@ -55,7 +57,7 @@ func check(label: String, ok: bool, detail = "") -> void:
 
 
 func _clear() -> void:
-	for suffix in ["", ".tmp", ".bad"]:
+	for suffix in ["", ".tmp", ".bak", ".bad"]:
 		if FileAccess.file_exists(TEST_PATH + suffix):
 			DirAccess.remove_absolute(TEST_PATH + suffix)
 
@@ -228,3 +230,112 @@ func _test_each_reset_clears_its_own_mode() -> void:
 	check("a reset is saved", not again.is_task_done(MISSION) and again.is_story_done("irl", STORY_TASK))
 	again.free()
 
+
+# --- the save file itself: closed mid-save, damaged, odd, or a full disk ----------
+
+## Closing the game (or a flat battery) in the middle of a save leaves the new
+## save as .tmp with the old one moved aside, or half a file: neither may cost
+## the player their progress.
+func _test_game_closed_while_saving() -> void:
+	saves.record_task_result(MISSION, 85, 60, 1)
+	saves.record_task_result(STORY_TASK, 90, 30, 1, "story", "irl")
+	DirAccess.rename_absolute(TEST_PATH, TEST_PATH + ".tmp")
+	saves.load_profile()
+	check("only the .tmp is left: it's loaded", saves.is_task_done(MISSION) and saves.is_story_done("irl", STORY_TASK), saves.profile.free_play.keys())
+	saves.record_task_result("setup_pc.power_on", 70, 30, 1)
+	var text := FileAccess.get_file_as_string(TEST_PATH)
+	var f := FileAccess.open(TEST_PATH, FileAccess.WRITE)
+	f.store_string(text.left(text.length() / 2))
+	f.close()
+	saves.load_profile()
+	check("half a save file: the save before it is loaded", saves.is_task_done(MISSION) and saves.is_story_done("irl", STORY_TASK), saves.profile.free_play.keys())
+	check("and the broken one is kept as .bad", FileAccess.file_exists(TEST_PATH + ".bad"))
+	saves.save_profile()
+	f = FileAccess.open(TEST_PATH + ".tmp", FileAccess.WRITE)
+	f.store_string("{\"free_play\": {")
+	f.close()
+	saves.load_profile()
+	check("a cut off .tmp beside a good save is ignored", saves.is_task_done(MISSION))
+
+
+## Values of the wrong kind inside a save (a damaged or hand edited file) cost
+## only that value, never the task or the rest of the save.
+func _test_odd_values_inside_a_save() -> void:
+	for text in ['{"schema_version":2,"free_play":{"setup_pc.unbox":5}}', '{"schema_version":2,"free_play":{"setup_pc.unbox":{}}}',
+			'{"schema_version":2,"free_play":{"setup_pc.unbox":{"best_score":"high"}},"story":{"irl":{"completed":[3],"results":{"setup_pc.unbox":7}}}}',
+			'{"schema_version":2,"free_play":null,"story":[],"settings":3,"open_world":{"layout":"no"}}']:
+		var f := FileAccess.open(TEST_PATH, FileAccess.WRITE)
+		f.store_string(text)
+		f.close()
+		saves.load_profile()
+		var odd: Dictionary = saves.profile.free_play.duplicate(true)
+		if typeof(saves.profile.open_world.layout) == TYPE_ARRAY and not odd.values().any(func(r) -> bool: return typeof(r) != TYPE_DICTIONARY or typeof(r.get("best_score")) not in [TYPE_INT, TYPE_FLOAT]) \
+				and typeof(saves.profile.story.irl.results.get(STORY_TASK, {})) == TYPE_DICTIONARY:
+			saves.record_task_result(STORY_TASK, 50, 5, 1)
+			saves.record_task_result(STORY_TASK, 60, 5, 1, "story", "irl")
+		check("an odd save still records the task: " + text.left(70), typeof(saves.profile.free_play.get(STORY_TASK)) == TYPE_DICTIONARY
+			and saves.task_progress(STORY_TASK).get("best_score", 0) == 50 and saves.story_result("irl", STORY_TASK).get("best_score", 0) == 60, odd)
+	var f := FileAccess.open(TEST_PATH, FileAccess.WRITE)
+	f.store_string('{"schema_version":"x","story":{"irl":{"current":"","completed":["setup_pc.unbox"],"results":{"setup_pc.unbox":{"best_score":90}}}},"free_play":{}}')
+	f.close()
+	saves.load_profile()
+	check("a save whose version can't be read keeps its Story progress", saves.is_story_done("irl", STORY_TASK), saves.profile.story)
+
+
+func _test_newer_save_keeps_its_version() -> void:
+	var f := FileAccess.open(TEST_PATH, FileAccess.WRITE)
+	f.store_string('{"schema_version":3,"free_play":{},"badges":{"first":1}}')
+	f.close()
+	saves.load_profile()
+	saves.set_setting("comfort", "seated")
+	var kept: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TEST_PATH))
+	check("an older game doesn't stamp a newer game's save as its own version", int(kept.schema_version) == 3 and kept.has("badges"), kept.schema_version)
+
+
+## The device can't write the save (full, or not allowed): the player is told,
+## and told again when it works.
+func _test_failed_save_says_so() -> void:
+	var said := []
+	if saves.has_signal("problem_changed"):
+		saves.connect("problem_changed", func(why: String) -> void: said.append(why))
+	saves.use_backend(LocalSaveBackend.new("user://no_such_folder/save.json"))
+	var ok: bool = saves.save_profile()
+	check("a save the device can't write says so", not ok and said.size() == 1 and said[0].contains("can't save"), [ok, said])
+	saves.use_backend(LocalSaveBackend.new(TEST_PATH))
+	saves.save_profile()
+	check("and the message goes away once it can", said.size() == 2 and said[1] == "", said)
+
+
+## The desk is stamped when it's changed, so the newest of two devices' desks
+## can be told apart. Looking at it isn't a change.
+func _test_desk_is_stamped_when_it_changes() -> void:
+	var cpu := {"item": "cpu", "uid": "i1", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.123456789, 0.9, -0.5]}
+	saves.save_world_layout([cpu])
+	var first: String = str(saves.profile.open_world.get("saved_at", ""))
+	check("a changed desk is stamped", first != "", saves.profile.open_world)
+	await create_timer(0.02).timeout
+	saves.save_world_layout(saves.load_world_layout())
+	check("the same desk again keeps its stamp", first != "" and str(saves.profile.open_world.get("saved_at")) == first, [first, saves.profile.open_world.get("saved_at")])
+	check("places are kept to a tenth of a millimeter", saves.load_world_layout()[0].transform[9] == 0.1235, saves.load_world_layout()[0].transform)
+	saves.save_world_layout([cpu, {"item": "ssd", "transform": [NAN, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]}])
+	check("an item with no real place is left out, not the rest of the desk", saves.load_world_layout().size() == 1, saves.load_world_layout())
+
+
+## Open World opened with the old desk while the account's newer one was still
+## on its way: leaving without touching anything keeps the newer one.
+func _test_untouched_desk_keeps_the_newer_one() -> void:
+	saves.save_world_layout([{"item": "power_strip", "uid": "i1", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0.92, -0.3]}])
+	var world: Node = load("res://scenes/open_world/open_world.tscn").instantiate()
+	root.add_child(world)
+	for i in 4:
+		await physics_frame
+	# What the cloud sync does when the account's save comes in.
+	var three := []
+	for i in 3:
+		three.append({"item": "power_strip", "uid": "i%d" % (i + 1), "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3 * i, 0.92, -0.3]})
+	saves.profile.open_world = {"layout": three, "unlocked_items": [], "saved_at": "2999-01-01T00:00:00.000Z"}
+	var had: int = world.items().size()
+	world.save_layout()
+	check("an untouched desk doesn't replace the newer one that came in meanwhile", had == 1 and saves.load_world_layout().size() == 3, [had, saves.load_world_layout().size()])
+	world.queue_free()
+	await process_frame
