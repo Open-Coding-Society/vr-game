@@ -10,7 +10,9 @@ extends RefCounted
 ## The glass: a dark tint the room shows faintly through, a fine frosted
 ## grain, and a thin light rim (scripts/ui/menu_screen_3d.gd draws it).
 const GLASS_TINT := Color("#141B2A")
-const GLASS_ALPHA := 0.8
+## See-through enough to notice, not enough to read past: Open World's walls and
+## a player's own room are bright, and at 80% they washed the words out.
+const GLASS_ALPHA := 0.95
 ## The frost: how strong, and how big its soft cells are (meters).
 const GLASS_GRAIN := 0.015
 const GLASS_GRAIN_CELL := 0.004

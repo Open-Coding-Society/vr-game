@@ -197,6 +197,13 @@ func _test_theme_text_is_readable() -> void:
 			fill[kind] = card.blend((made[kind].get_theme_stylebox("panel") as StyleBoxFlat).bg_color)
 			ink[kind] = made[kind].get_child(0).get_theme_color("font_color")
 			made[kind].free()
+		if where[0] == "the glass":
+			# A bright wall behind the glass (Open World's, or the player's own
+			# room) shows through it, mixed in linear light as the GPU does.
+			var bright := Color(0.8, 0.8, 0.8)
+			for on in [["the glass", where[1]], ["a card", card]]:
+				var seen: Color = on[1].srgb_to_linear().lerp(bright, 1.0 - MenuTheme.GLASS_ALPHA).linear_to_srgb()
+				pairs.append(["quiet text on %s in front of a bright wall" % on[0], MenuTheme.MUTED, seen])
 		pairs.append_array([["quiet text on %s" % where[0], MenuTheme.MUTED, where[1]],
 			["accent text on %s" % where[0], MenuTheme.ACCENT, where[1]],
 			["quiet text on a card on %s" % where[0], MenuTheme.MUTED, card],
@@ -572,6 +579,7 @@ func _test_settings_reduce_motion_and_transparency() -> void:
 	await _click(menu, "Setting_reduce_motion_on")
 	check("Reduce motion on is saved and turns motion off", saves.setting("reduce_motion", "") == "on" and MenuTheme.reduce_motion
 		and MenuTheme.motion() == 0.0)
+	await _scroll_to(menu, "Setting_reduce_transparency_on")
 	await _click(menu, "Setting_reduce_transparency_on")
 	check("Reduce transparency on is saved and makes the menu solid", saves.setting("reduce_transparency", "") == "on" and MenuTheme.solid
 		and MenuTheme.glass_color().a == 1.0)
@@ -585,6 +593,7 @@ func _test_settings_reduce_motion_and_transparency() -> void:
 	again.show_page("settings")
 	await process_frame
 	await _click(again, "Setting_reduce_motion_off")
+	await _scroll_to(again, "Setting_reduce_transparency_off")
 	await _click(again, "Setting_reduce_transparency_off")
 	check("turned off again, the glass and motion are back", not MenuTheme.reduce_motion and not MenuTheme.solid
 		and saves.setting("reduce_transparency", "") == "off")
