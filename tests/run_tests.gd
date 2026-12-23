@@ -56,7 +56,7 @@ func _run() -> void:
 		_test_installed_part_cannot_be_grabbed, _test_mouse_grabber_end_to_end,
 		_test_practice_mission_from_registry_only, _test_mission_intro, _test_mission_perfect_run,
 		_test_mission_mistake_gives_hint_and_costs_points, _test_every_mission_scene_is_clean, _test_drop_on_what_you_see,
-		_test_a_click_changes_nothing, _test_put_back_where_it_was, _test_quick_flick,
+		_test_a_click_changes_nothing, _test_put_back_where_it_was, _test_too_early_names_the_next_step, _test_quick_flick,
 		_test_the_wrong_socket_is_wrong, _test_the_meter_reads_what_it_is_on, _test_a_held_tool_stays_in_sight,
 		_test_plugs_come_out_of_their_ports, _test_the_drag_ends_when_the_mouse_is_lost,
 		_test_scoring_is_data, _test_scene_registry_mismatch_is_reported,
@@ -584,6 +584,19 @@ func _test_put_back_where_it_was() -> void:
 		await _settle()
 		check("%s: nor does it with the screws out" % row[1], manager.mistakes == 0 and part.global_transform.is_equal_approx(home),
 			"%d mistakes: %s" % [manager.mistakes, mission.panel.text()])
+
+
+## Too early, a part is told about its own next step, not about the last one
+## that happens to be in the same place.
+func _test_too_early_names_the_next_step() -> void:
+	var mission := await _fresh(load("res://scenes/build_computer/swap_ssd.tscn"))
+	manager.note_grab()
+	mission.get_node("Case/CloseCase").judge(mission.get_node("SidePanel"))
+	check("the side panel, still screwed on: take its screws out first",
+		"First finish: side panel screws out. Put the side panel down here" in mission.panel.text(), mission.panel.text())
+	mission.get_node("Case/ScrewDown").judge(mission.get_node("ToolRack/Screwdriver"))
+	check("the screwdriver, on a later screw: the side panel's come first",
+		"First finish: side panel screws out. Use the screwdriver for that" in mission.panel.text(), mission.panel.text())
 
 
 ## A fast drop counts where it was let go, not where the part was a moment ago.
