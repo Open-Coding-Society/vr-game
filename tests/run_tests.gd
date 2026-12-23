@@ -226,7 +226,7 @@ func _test_wrong_part_is_rejected() -> void:
 	check("and goes back home", cpu.global_transform.is_equal_approx(home))
 	check("the slot stays empty", slot.installed_part == null)
 	check("the panel explains with the slot's hint from the registry",
-		"The CPU doesn't go there. The long slot is for memory" in bench.panel.text(), bench.panel.text())
+		"The CPU doesn't go there. Put the RAM stick in the long slot" in bench.panel.text(), bench.panel.text())
 
 
 func _test_installed_part_cannot_be_grabbed() -> void:
@@ -264,7 +264,7 @@ func _test_practice_mission_from_registry_only() -> void:
 	check("the workbench is a registry mission with no problems", bench.problems.is_empty(), "; ".join(bench.problems))
 	check("its part and slot got their names from the registry",
 		bench.get_node("RamStick").display_name == "RAM stick" and bench.get_node("Motherboard/RamSlot").accepts == &"ram")
-	check("its panel shows the registry's intro", "Drag the RAM stick into the RAM slot." in bench.panel.text(), bench.panel.text())
+	check("its panel shows the registry's intro", "press on the RAM stick, drag it over the RAM slot and let go" in bench.panel.text(), bench.panel.text())
 	await _place(bench, "RamStick", _above(bench, "Motherboard/RamSlot"))
 	check("installing the RAM completes it with the registry's success text",
 		manager.state == manager.State.SUCCESS and "RAM installed!" in bench.panel.text(), bench.panel.text())
@@ -312,7 +312,7 @@ func _test_mission_mistake_gives_hint_and_costs_points() -> void:
 	check("the panel says why, with the RAM slot's hint", "holds what the CPU is working on" in mission.panel.text(), mission.panel.text())
 	await _place(mission, "Keyboard", _above(mission, "Motherboard/CpuSocket"))
 	check("the keyboard covers three slots but counts as one mistake", manager.mistakes == 2, str(manager.mistakes))
-	check("and the CPU socket is the one that explains", "for the processor" in mission.panel.text(), mission.panel.text())
+	check("and the CPU socket is the one that explains", "Put the processor (CPU) in the square socket" in mission.panel.text(), mission.panel.text())
 	for pair in [["Cpu", "Motherboard/CpuSocket"], ["Ram", "Motherboard/RamSlot"], ["Ssd", "Motherboard/M2Slot"], ["Keyboard", "UsbPad"]]:
 		await _place(mission, pair[0], _above(mission, pair[1]))
 	manager.module_completed.disconnect(on_done)
@@ -492,7 +492,7 @@ func _test_diagnose_with_the_multimeter() -> void:
 	check("testing is never a mistake, and the meter goes back to its place",
 		manager.mistakes == 0 and meter.global_position.is_equal_approx(meter.home_transform.origin), str(manager.mistakes))
 	await _place(mission, "Multimeter", _above(mission, "RamProblem"))
-	check("the dead RAM reads wrong: 0.0 V", meter.get_node("Display").text == "0.0 V" and "it's dead" in mission.panel.text(),
+	check("the dead RAM reads wrong: 0.0 V", meter.get_node("Display").text == "0.0 V" and "its chips are dead" in mission.panel.text(),
 		mission.panel.text())
 	check("and testing fills nothing", not mission.get_node("RamProblem").is_filled())
 	await _place(mission, "Ram", _above(mission, "RamProblem"))

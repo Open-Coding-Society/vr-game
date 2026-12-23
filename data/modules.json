@@ -11,6 +11,46 @@
     "too_early": "Not yet. First finish: {first}. {hint}",
     "strap_first": "Put on the anti-static wrist strap first: a spark of static from your hand can kill a part you touch.",
     "probe": "Multimeter on the {slot}: {reads}. {means}",
+    "goal_connected": "{names} can reach each other",
+    "goal_reach": "{name} reaches {target}",
+    "goal_delivered": "The {message} gets from {from} to {to}",
+    "goal_cut": "Pull out the marked {cable}",
+    "goal_restored": "Plug it back in, or make another way through",
+    "goal_flowing": "Packets flow again",
+    "goal_joined": "{names} are connected",
+    "goal_survives": "They stay connected when any one {cable} between {between} is cut",
+    "goal_jobs": "Jobs done: {done} of {total}",
+    "goal_machines": "At least {need} {machines} at work ({used} now)",
+    "goal_lookup": "Look up {host} at {dns}",
+    "goal_send": "Send the packet from {from}",
+    "goal_pass": "Passes {name}",
+    "goal_arrive": "Arrives at {name}",
+    "goal_path": "A path from {from} to {to}",
+    "goal_through": "Packets get through ({done} of {total})",
+    "cut_testing": "Testing: cutting each {cable} in turn...",
+    "cut_ok": "still connected",
+    "cut_lost": "{names} cut off",
+    "cut_split": "One cut still splits the network. Add a second path around it.",
+    "cut_apart": "{from} can't reach {names} now. Join them up again first.",
+    "unplugged": "Unplugged: {names}. Plug the loose {cable} back in.",
+    "packet_stuck": "The {message} is stuck at {at}: there's no way through to {to}. {fix}",
+    "no_way": "There's no way through from {from} to {to}. {fix}",
+    "fix_loose": "Plug the loose {cable} back in.",
+    "fix_ports": "Check which ports each {cable} is in.",
+    "packet_sent": "The {message} is on its way. Watch where it goes.",
+    "off_network": "{name} isn't on the network. Connect it to {host} first, then it can take work.",
+    "work_waiting": "{name} is off the network, so its {tiles} are waiting ({count}). Connect it to {host} again.",
+    "other_end": "Now plug in the other end.",
+    "linked": "Linked! Packets can now hop between {a} and {b}.",
+    "same_device": "Both ends are in {name}, so this {cable} joins nothing. Move one end.",
+    "dns_answer": "DNS: {host} is at {ip}. Now the routers know where to send it.",
+    "board_title": "Time for the job",
+    "board_title_part": "Time so far",
+    "board_one": "Sequential: {time}",
+    "board_split": "Sequential: {time} → Parallel: {split} · Speedup {speedup}×",
+    "board_handed": "Handed out: {done} of {total} · {kind}: {used}",
+    "bonus_even": "Spread evenly across every {machine}",
+    "bonus_share": "Share the {tiles} evenly between all the {machines}",
     "result_title": "Mission complete!",
     "result_score": "Score: {score}   Time: {time}   Mistakes: {mistakes}",
     "stat_score": "Score",
@@ -37,7 +77,8 @@
           "practice": true,
           "scene": "res://scenes/workbench.tscn",
           "intro": [
-            "Drag the RAM stick into the RAM slot."
+            "Laptop: press on the RAM stick, drag it over the RAM slot and let go.",
+            "Headset: hold the grip near the RAM stick, move it over the slot and let go. B or Y goes back to the menu."
           ],
           "success": [
             "RAM installed! Memory holds what the CPU is working on right now."
@@ -56,7 +97,7 @@
             "Motherboard/RamSlot": {
               "accepts": "ram",
               "name": "RAM slot",
-              "hint": "The long slot is for memory (RAM): it holds what the CPU is working on right now."
+              "hint": "Put the RAM stick in the long slot: memory (RAM) holds what the CPU is working on right now."
             }
           }
         },
@@ -100,22 +141,26 @@
             "Motherboard/CpuSocket": {
               "accepts": "cpu",
               "name": "CPU socket",
-              "hint": "The square socket is for the processor (CPU): it runs every instruction."
+              "hint": "Put the processor (CPU) in the square socket: it runs every instruction.",
+              "role": "The CPU is the processor: it runs every instruction."
             },
             "Motherboard/RamSlot": {
               "accepts": "ram",
               "name": "RAM slot",
-              "hint": "The long slot is for memory (RAM): it holds what the CPU is working on right now."
+              "hint": "Put the RAM stick in the long slot: memory (RAM) holds what the CPU is working on right now.",
+              "role": "RAM is the memory: it holds what the CPU is working on right now."
             },
             "Motherboard/M2Slot": {
               "accepts": "storage",
               "name": "M.2 storage slot",
-              "hint": "The flat M.2 slot is for storage (the SSD): it keeps files and programs even when the power is off."
+              "hint": "Put the SSD in the flat M.2 slot: storage keeps files and programs even when the power is off.",
+              "role": "The SSD is the storage: it keeps files and programs even when the power is off."
             },
             "UsbPad": {
               "accepts": "input",
               "name": "keyboard spot (USB port)",
-              "hint": "The USB spot is for input and output devices: the keyboard is how a person gives the computer input."
+              "hint": "Put the keyboard on the USB spot: input and output devices plug in there.",
+              "role": "The keyboard is an input device: it's how a person tells the computer what to do."
             }
           }
         },
@@ -131,7 +176,7 @@
             "Mount the motherboard, the power supply (PSU) and the SSD. Plug the power in last."
           ],
           "success": [
-            "The computer is assembled: the PSU powers everything, the motherboard connects it, and the SSD stores it."
+            "The computer is assembled: the PSU powers every part, the motherboard connects them, and the SSD stores your files."
           ],
           "scoring": {
             "full": 100,
@@ -159,25 +204,25 @@
             "MotherboardTray": {
               "accepts": "motherboard",
               "name": "motherboard tray",
-              "hint": "The big tray is for the motherboard: the board every other part plugs into.",
+              "hint": "Lay the motherboard on the big tray: every other part plugs into it.",
               "role": "The motherboard connects every part so they can send data to each other."
             },
             "PsuBay": {
               "accepts": "psu",
               "name": "PSU bay",
-              "hint": "The bay by the back is for the power supply (PSU).",
+              "hint": "Put the power supply (PSU) in the bay at the front right: it powers every part.",
               "role": "The PSU turns wall power into the steady voltages every part needs."
             },
             "DriveBay": {
               "accepts": "drive",
               "name": "drive bay",
-              "hint": "The small bay is for storage: the SSD keeps files when the power is off.",
+              "hint": "Put the SSD in the small bay at the front left: it keeps files when the power is off.",
               "role": "The SSD stores the operating system, programs and files."
             },
             "PowerSocket": {
               "accepts": "power_cable",
               "name": "power socket",
-              "hint": "Power goes in last, once every part is mounted, so nothing is live while you build.",
+              "hint": "Plug the power cable into the power supply last, once every part is in, so nothing is live while you build.",
               "role": "Power is connected. The computer can start.",
               "requires": [
                 "MotherboardTray",
@@ -216,7 +261,7 @@
               "accepts": "data",
               "name": "memory (RAM)",
               "pass_through": true,
-              "hint": "Programs and files are loaded into memory first, because the CPU can only work with what's in RAM.",
+              "hint": "Drop the photo on the RAM first: the CPU can only work with what's in memory.",
               "role": "The photo is copied from storage into memory (RAM), where the CPU can reach it fast."
             },
             "CpuStage": {
@@ -226,7 +271,7 @@
               "requires": [
                 "MemoryStage"
               ],
-              "hint": "The CPU reads its data from memory, so the photo has to be in RAM before the CPU can decode it.",
+              "hint": "Drop the photo on the CPU once it's in RAM: the CPU reads its data from memory.",
               "role": "The CPU follows the program's instructions to decode the photo into pixels."
             },
             "ScreenStage": {
@@ -235,7 +280,8 @@
               "requires": [
                 "CpuStage"
               ],
-              "hint": "The screen shows what the CPU has finished, so the photo has to be processed first.",
+              "screen": "res://scenes/build_computer/photo.png",
+              "hint": "Drop the photo on the monitor once the CPU has decoded it: the screen shows what the CPU has finished.",
               "role": "The pixels are sent to the screen, an output device."
             }
           }
@@ -265,33 +311,33 @@
             },
             "Pixels": {
               "type": "parallel_job",
-              "name": "color 2M pixels"
+              "name": "color pixels job"
             },
             "TrainAi": {
               "type": "parallel_job",
-              "name": "train AI model"
+              "name": "train AI job"
             },
             "GameRules": {
               "type": "serial_job",
-              "name": "game rules"
+              "name": "game rules job"
             },
             "Password": {
               "type": "serial_job",
-              "name": "check password"
+              "name": "check password job"
             }
           },
           "slots": {
             "GpuSlot": {
               "accepts": "gpu",
               "name": "graphics card slot",
-              "hint": "The long slot under the board's middle is for the graphics card (GPU).",
+              "hint": "Put the graphics card (GPU) in the long metal slot just behind the CPU.",
               "role": "The GPU adds thousands of small cores for work that can be split up."
             },
             "CpuJobs": {
               "accepts": "serial_job",
               "name": "CPU jobs",
               "capacity": 2,
-              "hint": "The CPU has a few very fast cores. It's best at jobs where each step depends on the last, like following a game's rules or checking a password.",
+              "hint": "Give the CPU the jobs where each step depends on the last, like following a game's rules or checking a password. The CPU has a few very fast cores.",
               "role": "Step-by-step work goes to the CPU: each step needs the one before it."
             },
             "GpuJobs": {
@@ -301,7 +347,7 @@
               "requires": [
                 "GpuSlot"
               ],
-              "hint": "The GPU does the same math on many pieces at once. It's best at jobs that split into millions of identical parts, like coloring pixels or training an AI model.",
+              "hint": "Give the GPU the jobs that split into millions of identical parts, like coloring pixels or training an AI model. It does the same math on many pieces at once.",
               "role": "Work that splits into many identical pieces goes to the GPU, all at the same time."
             }
           }
@@ -315,7 +361,7 @@
           "scene": "res://scenes/build_computer/diagnose_failure.tscn",
           "intro": [
             "This computer won't start properly: when it turns on, it beeps and shows no picture.",
-            "Find the broken part and swap in the right spare from the table. Drop the spare on the part you think is broken.",
+            "Find each broken part and swap in the right spare from the table. Drop the spare on the part you think is broken.",
             "Not sure? Test a part with the multimeter: drop it on the part to see a reading."
           ],
           "success": [
@@ -325,6 +371,13 @@
             "full": 100,
             "per_mistake": 10
           },
+          "on_complete": "boot",
+          "boot_lines": [
+            "POST: checking CPU, memory, storage... OK",
+            "BIOS: boot drive found",
+            "Starting the operating system...",
+            "Desktop ready"
+          ],
           "parts": {
             "Ram": {
               "type": "ram",
@@ -347,13 +400,19 @@
             "RamProblem": {
               "accepts": "ram",
               "name": "Problem 1: beeps, no picture",
-              "hint": "Beeping with no picture is the start-up memory test failing: nothing can run without working RAM.",
+              "hint": "Swap in the spare RAM stick: beeps with no picture mean the start-up memory test is failing.",
               "role": "The new RAM passes the memory test. The computer starts... but now the screen says \"No boot device found\".",
+              "screen": [
+                "No boot device found",
+                "Connect a drive with an operating system, then restart."
+              ],
               "probe": {
+                "name": "memory slot",
                 "reads": "0.0 V",
-                "means": "This RAM stick gets no power to its chips: it's dead, so the memory test fails and the PC beeps."
+                "means": "This RAM stick's own power circuit has failed, so its chips are dead. That's why the memory test fails and the PC beeps."
               },
               "probe_fixed": {
+                "name": "memory slot",
                 "reads": "1.2 V",
                 "means": "The new RAM stick has the power it needs."
               }
@@ -364,12 +423,15 @@
               "requires": [
                 "RamProblem"
               ],
-              "hint": "\"No boot device\" means the computer can't find the drive that holds the operating system: that's storage.",
+              "hint": "Swap in the spare SSD: \"No boot device found\" means the PC can't find the drive that holds its operating system.",
+              "role": "The spare SSD has an operating system on it, so the PC finds it and starts.",
               "probe": {
+                "name": "storage slot",
                 "reads": "0.0 V",
-                "means": "This drive gets no power: it's dead, so the PC can't find the operating system on it."
+                "means": "This drive's own power circuit has failed, so the PC can't find the operating system on it."
               },
               "probe_fixed": {
+                "name": "storage slot",
                 "reads": "3.3 V",
                 "means": "The new drive has the power it needs."
               }
@@ -406,8 +468,13 @@
             "Then add a CPU, memory, storage, a graphics card and a power supply from any row, and press the power button with the finger."
           ],
           "success": [
-            "It boots! Every part in this PC works with the others."
+            "It boots! The CPU's socket and the RAM type match the motherboard, and the power supply is big enough for every part."
           ],
+          "says": {
+            "old_board": "The parts from the old board went back to the shelf.",
+            "missed": "It boots, but it misses the challenge",
+            "try_again": "Swap any part for another one, then press the power button again."
+          },
           "scoring": {
             "full": 90,
             "per_mistake": 10,
@@ -481,9 +548,6 @@
             "Case/PsuBay": {
               "accepts": "psu",
               "swappable": true,
-              "requires": [
-                "Case/BoardTray"
-              ],
               "name": "power supply bay",
               "hint": "The power supply goes here: it feeds every part.",
               "role": "The power supply feeds every part, so it has to be big enough for all of them."
@@ -514,11 +578,11 @@
           "scene": "res://scenes/build_computer/swap_ssd.tscn",
           "needs_strap": true,
           "intro": [
-            "This PC's old drive is slow and nearly full. Swap in the new SSD.",
-            "Put on the wrist strap before you touch the drives. Use the screwdriver from the tool rack: four screws hold the side panel on, and one holds the drive."
+            "This PC's old SSD is slow and nearly full. The operating system and your files are already copied (cloned) to the new one. The PC is off and unplugged, so it's safe to open.",
+            "Put on the wrist strap before you touch the drives. Use the screwdriver from the tool rack: four screws hold the side panel on, and one holds the old SSD."
           ],
           "success": [
-            "Swapped! The new SSD now holds the operating system and your files, and keeps them when the power is off. Memory (RAM) forgets everything at power off; storage doesn't."
+            "Swapped! The new SSD has the copy of the operating system and your files, and keeps them when the power is off. Memory (RAM) forgets everything at power off; storage doesn't."
           ],
           "scoring": {
             "full": 100,
@@ -544,14 +608,14 @@
             "Wrist": {
               "accepts": "wrist_strap",
               "name": "put on the wrist strap",
-              "hint": "The wrist strap goes on your wrist: it keeps static away from the parts.",
+              "hint": "Put the wrist strap on your wrist: it keeps static away from the parts.",
               "role": "The strap is on: static from your body now goes to ground instead of into the parts."
             },
             "Case/PanelScrews": {
               "tool": "screwdriver",
               "capacity": 4,
               "name": "side panel screws out",
-              "hint": "Use the screwdriver for that: four screws hold the side panel on."
+              "hint": "Use the screwdriver on the four screws that hold the side panel on."
             },
             "PanelSpot": {
               "accepts": "side_panel",
@@ -560,8 +624,8 @@
                 "Case/PanelScrews"
               ],
               "name": "side panel off",
-              "hint": "Put the side panel down here, out of the way.",
-              "role": "The case is open. The drive is in its bay at the front."
+              "hint": "Lift the side panel off and put it down on its blue pad, out of the way.",
+              "role": "The case is open. The old SSD is the flat box near the front, held by one screw."
             },
             "Case/DriveScrew": {
               "tool": "screwdriver",
@@ -569,7 +633,7 @@
                 "PanelSpot"
               ],
               "name": "drive screw out",
-              "hint": "Use the screwdriver for that: one screw holds the drive in its bay."
+              "hint": "Use the screwdriver on the one screw that holds the old SSD."
             },
             "OldTray": {
               "accepts": "old_ssd",
@@ -577,7 +641,8 @@
                 "Case/DriveScrew"
               ],
               "name": "old SSD out",
-              "hint": "The old drive goes in the tray for old parts."
+              "hint": "Put the old SSD on the pad for old parts.",
+              "role": "The old SSD is out. Your files are still on it too, so keep it safe or erase it."
             },
             "Case/DriveBay": {
               "accepts": "storage",
@@ -585,7 +650,7 @@
                 "OldTray"
               ],
               "name": "new SSD in",
-              "hint": "The new SSD goes in the drive bay, where the old one was.",
+              "hint": "Put the new SSD where the old one was.",
               "role": "The new SSD is in. Storage keeps your files even with the power off."
             },
             "Case/ScrewDown": {
@@ -594,7 +659,7 @@
                 "Case/DriveBay"
               ],
               "name": "drive screw back in",
-              "hint": "Use the screwdriver for that: screw the new drive down so it can't shake loose."
+              "hint": "Use the screwdriver to screw the new SSD down, so it can't shake loose."
             },
             "Case/CloseCase": {
               "accepts": "side_panel",
@@ -602,7 +667,8 @@
                 "Case/ScrewDown"
               ],
               "name": "side panel back on",
-              "hint": "The side panel goes back on the case last, once the drive is screwed down."
+              "hint": "Put the side panel back on the case last, once the new SSD is screwed down.",
+              "role": "The case is closed again."
             }
           }
         },
@@ -614,7 +680,7 @@
           "difficulty": "Intermediate",
           "scene": "res://scenes/build_computer/cooler_paste.tscn",
           "intro": [
-            "This PC runs hot: the screen says the CPU is at 95 °C, so it slows itself down to stay safe.",
+            "This PC got too hot: its CPU reached 95 °C and slowed itself down to stay safe. It's now off and unplugged, so it's safe to work on.",
             "The old thermal paste has dried out. Take the cooler off, wipe the old paste away with the cloth, put on new paste and fit the cooler again."
           ],
           "success": [
@@ -626,13 +692,13 @@
           },
           "monitor": {
             "start": [
-              "CPU temperature: 95 °C",
-              "Too hot! The CPU is slowing itself down to stay safe."
+              "Last reading: CPU 95 °C",
+              "Too hot! The CPU slowed itself down to stay safe."
             ]
           },
           "on_complete": "boot",
           "boot_lines": [
-            "Restarting...",
+            "Plugged in again. Starting...",
             "CPU fan: 1,250 RPM",
             "CPU temperature: 45 °C"
           ],
@@ -651,7 +717,8 @@
               "tool": "screwdriver",
               "capacity": 2,
               "name": "cooler screws out",
-              "hint": "Use the screwdriver for that: two screws hold the cooler down on the CPU."
+              "hint": "Use the screwdriver on the two screws that hold the cooler down on the CPU.",
+              "screen": "off"
             },
             "CoolerSpot": {
               "accepts": "cooler",
@@ -660,7 +727,7 @@
                 "CoolerScrews"
               ],
               "name": "cooler off",
-              "hint": "Put the cooler down here while you work on the CPU.",
+              "hint": "Lift the cooler off and put it down on its blue pad while you work on the CPU.",
               "role": "The cooler is off. The old paste on the CPU is dry and crumbly."
             },
             "WipePaste": {
@@ -669,7 +736,7 @@
                 "CoolerSpot"
               ],
               "name": "old paste wiped off",
-              "hint": "Use the cloth for that: wipe the old, dried paste off the top of the CPU.",
+              "hint": "Wipe the old, dried paste off the top of the CPU with the cloth.",
               "role": "Clean. The old paste has to come off, or the new paste can't spread thin."
             },
             "NewPaste": {
@@ -678,7 +745,7 @@
                 "WipePaste"
               ],
               "name": "new paste on",
-              "hint": "Use the thermal paste for that: a pea-sized dot in the middle of the CPU.",
+              "hint": "Put a pea-sized dot of thermal paste in the middle of the CPU.",
               "role": "A pea-sized dot is enough: the cooler presses it into a thin, even layer."
             },
             "CoolerBack": {
@@ -687,7 +754,8 @@
                 "NewPaste"
               ],
               "name": "cooler back on",
-              "hint": "The cooler goes back on top of the CPU, once the new paste is on."
+              "hint": "Put the cooler back on top of the CPU, once the new paste is on.",
+              "role": "The cooler is back on, and it presses the new paste flat."
             },
             "CoolerFasten": {
               "tool": "screwdriver",
@@ -696,7 +764,7 @@
                 "CoolerBack"
               ],
               "name": "cooler screws back in",
-              "hint": "Use the screwdriver for that: screw the cooler down so it presses on the CPU."
+              "hint": "Use the screwdriver to screw the cooler down, so it presses on the CPU."
             },
             "FanHeader": {
               "accepts": "fan_plug",
@@ -704,7 +772,7 @@
                 "CoolerFasten"
               ],
               "name": "fan plugged into CPU_FAN",
-              "hint": "The cooler's fan plugs into the CPU_FAN header on the board, so the board can speed it up when the CPU gets hot.",
+              "hint": "Plug the cooler's fan into the CPU_FAN header on the board, so the board can speed it up when the CPU gets hot.",
               "role": "The fan is plugged in: the board now spins it faster as the CPU warms up."
             }
           }
@@ -756,25 +824,25 @@
             "Desk/TowerSpot": {
               "accepts": "tower",
               "name": "tower spot",
-              "hint": "This spot is for the tower, the big case the other parts plug into.",
+              "hint": "Put the tower on the spot marked Tower: it's the big case the other parts plug into.",
               "role": "The tower is the computer itself: the processor, memory and storage are inside it."
             },
             "Desk/MonitorSpot": {
               "accepts": "monitor",
               "name": "monitor spot",
-              "hint": "This spot is for the monitor, the screen you look at.",
+              "hint": "Put the monitor on the spot marked Monitor: it's the screen you look at.",
               "role": "The monitor is an output device: it shows you what the computer is doing."
             },
             "Desk/KeyboardSpot": {
               "accepts": "keyboard",
               "name": "keyboard spot",
-              "hint": "This spot is for the keyboard, the one you type on.",
+              "hint": "Put the keyboard on the spot marked Keyboard: it's the one you type on.",
               "role": "The keyboard is an input device: it sends what you type into the computer."
             },
             "Desk/MouseSpot": {
               "accepts": "mouse",
               "name": "mouse spot",
-              "hint": "This spot is for the mouse, the one you point and click with.",
+              "hint": "Put the mouse on the spot marked Mouse: it's the one you point and click with.",
               "role": "The mouse is an input device: it sends your moves and clicks into the computer."
             }
           }
@@ -819,25 +887,25 @@
             "Tower/GpuHdmi": {
               "accepts": "hdmi",
               "name": "graphics card HDMI port",
-              "hint": "The picture comes from the graphics card's port, the one lower down on the back.",
+              "hint": "Plug the HDMI cable into the graphics card's port, the one lower down on the tower's back: the picture comes from there.",
               "role": "The graphics card makes the picture and sends it out through this port."
             },
             "Monitor/HdmiIn": {
               "accepts": "hdmi",
               "name": "monitor HDMI port",
-              "hint": "The monitor's HDMI port takes the picture that comes from the computer.",
+              "hint": "Plug the HDMI cable into the monitor's port too: it takes the picture that comes from the computer.",
               "role": "The picture comes into the monitor here, so the monitor is an output device."
             },
             "Tower/Usb1": {
               "accepts": "usb",
               "name": "first USB port",
-              "hint": "Keyboard and mouse are input devices: they send information into the computer.",
+              "hint": "Plug the keyboard and the mouse into the USB ports: they're input devices, so they send information into the computer.",
               "role": "This cable carries input into the computer: every key press and click goes down it."
             },
             "Tower/Usb2": {
               "accepts": "usb",
               "name": "second USB port",
-              "hint": "Keyboard and mouse are input devices: they send information into the computer.",
+              "hint": "Plug the keyboard and the mouse into the USB ports: they're input devices, so they send information into the computer.",
               "role": "This cable carries input into the computer: every key press and click goes down it."
             }
           }
@@ -845,13 +913,13 @@
         {
           "id": "power_on",
           "title": "Plug in power and watch it boot",
-          "description": "Give the tower and the monitor power, plug into the wall last, and watch the PC start up.",
+          "description": "Give the tower and the monitor power, plug into the power strip last, and watch the PC start up.",
           "topic": "Power and booting",
           "difficulty": "Intermediate",
           "scene": "res://scenes/setup_pc/power_on.tscn",
           "intro": [
-            "Everything is connected except power.",
-            "Plug a power cable into the tower and one into the monitor. Then plug both into the wall: the wall always comes last."
+            "Everything is connected except power. This PC is set to start as soon as it gets power; most wait for you to press the power button.",
+            "Plug a power cable into the tower and one into the monitor. Then plug both into the power strip: wall power always comes last."
           ],
           "success": [
             "It boots! First the PC tests its own hardware (POST), then the BIOS finds the drive, then the operating system loads from storage into memory."
@@ -889,13 +957,13 @@
             "Tower/PowerIn": {
               "accepts": "power_plug",
               "name": "power socket on the tower",
-              "hint": "A power plug goes in here, on the power supply at the bottom of the tower's back.",
+              "hint": "Plug a power cable into the power supply, at the bottom of the tower's back.",
               "role": "The power supply turns wall power into the low voltages the parts inside the tower use."
             },
             "Monitor/PowerIn": {
               "accepts": "power_plug",
               "name": "power socket on the monitor",
-              "hint": "A power plug goes in here. The monitor needs power of its own.",
+              "hint": "Plug a power cable into the monitor: it needs power of its own.",
               "role": "The monitor has its own power: the HDMI cable carries the picture, not power."
             },
             "Wall/Socket": {
@@ -905,9 +973,9 @@
                 "Tower/PowerIn",
                 "Monitor/PowerIn"
               ],
-              "name": "wall socket",
-              "hint": "Always plug into the wall last, after everything else is connected.",
-              "role": "Power now flows from the wall to that device."
+              "name": "power strip",
+              "hint": "Always plug into wall power last, after everything else is connected.",
+              "role": "Power now flows from the wall, through the power strip, to that device."
             }
           }
         },
@@ -916,7 +984,7 @@
           "title": "Connect to the network",
           "description": "Run an Ethernet cable from the PC to the router and watch the link light come on.",
           "topic": "Networks",
-          "difficulty": "Intermediate",
+          "difficulty": "Beginner",
           "scene": "res://scenes/setup_pc/go_online.tscn",
           "intro": [
             "The PC works, but it can't reach any other computer yet.",
@@ -953,13 +1021,13 @@
             "Tower/Ethernet": {
               "accepts": "ethernet",
               "name": "tower network port",
-              "hint": "The network (LAN) port is the square one beside the USB ports.",
+              "hint": "Plug the Ethernet cable into the network (LAN) port, the yellow one near the top of the tower's back.",
               "role": "The network port is how the PC sends and receives data over a cable."
             },
             "Router/Lan1": {
               "accepts": "ethernet",
               "name": "router LAN port",
-              "hint": "The router connects your computer to other networks, including the internet.",
+              "hint": "Plug the Ethernet cable into the router's LAN port too: the router connects your computer to other networks, including the internet.",
               "role": "The router connects your computer to other networks, including the internet."
             }
           }
@@ -984,13 +1052,14 @@
             "Plug one end of the blue Cat6 cable into PC A's LAN port and the other end into PC B's."
           ],
           "success": [
-            "That's a network! Two devices joined by a cable can share data.",
-            "A cable between two computers is the smallest network: two devices that can share data."
+            "That's a network!",
+            "Two devices joined by a cable can share data. It's the smallest network there is."
           ],
           "scoring": {
             "full": 100,
             "per_mistake": 10
           },
+          "goal_hint": "Plug one end of the blue cable into PC A's LAN port and the other end into PC B's.",
           "goal": {
             "connected": [
               "pc_a",
@@ -1056,6 +1125,7 @@
             "full": 100,
             "per_mistake": 10
           },
+          "goal_hint": "Each PC needs its own cable: one end in its LAN port, the other in any free port on the switch.",
           "goal": {
             "connected": [
               "pc_a",
@@ -1133,7 +1203,7 @@
               "accepts": "ethernet",
               "name": "Switch port 1",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1141,7 +1211,7 @@
               "accepts": "ethernet",
               "name": "Switch port 2",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1149,7 +1219,7 @@
               "accepts": "ethernet",
               "name": "Switch port 3",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1157,7 +1227,7 @@
               "accepts": "ethernet",
               "name": "Switch port 4",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1165,7 +1235,7 @@
               "accepts": "ethernet",
               "name": "Switch port 5",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1173,7 +1243,7 @@
               "accepts": "ethernet",
               "name": "Switch port 6",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1181,7 +1251,7 @@
               "accepts": "ethernet",
               "name": "Switch port 7",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1189,7 +1259,7 @@
               "accepts": "ethernet",
               "name": "Switch port 8",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             }
@@ -1215,6 +1285,7 @@
             "full": 100,
             "per_mistake": 10
           },
+          "goal_hint": "Two cables to add: the switch to a LAN port on the router, and the wall's Internet jack to the router's WAN port.",
           "goal": {
             "reach": "internet",
             "from": [
@@ -1308,64 +1379,64 @@
             "Switch/Port1": {
               "accepts": "ethernet",
               "name": "Switch port 1",
-              "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "The switch's ports are for the PCs and the router's LAN port. The internet cable goes in the router's WAN port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port2": {
               "accepts": "ethernet",
               "name": "Switch port 2",
-              "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "The switch's ports are for the PCs and the router's LAN port. The internet cable goes in the router's WAN port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port3": {
               "accepts": "ethernet",
               "name": "Switch port 3",
-              "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "The switch's ports are for the PCs and the router's LAN port. The internet cable goes in the router's WAN port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port4": {
               "accepts": "ethernet",
               "name": "Switch port 4",
-              "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "The switch's ports are for the PCs and the router's LAN port. The internet cable goes in the router's WAN port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port5": {
               "accepts": "ethernet",
               "name": "Switch port 5",
-              "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "The switch's ports are for the PCs and the router's LAN port. The internet cable goes in the router's WAN port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port6": {
               "accepts": "ethernet",
               "name": "Switch port 6",
-              "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "The switch's ports are for the PCs and the router's LAN port. The internet cable goes in the router's WAN port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port7": {
               "accepts": "ethernet",
               "name": "Switch port 7",
-              "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "The switch's ports are for the PCs and the router's LAN port. The internet cable goes in the router's WAN port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port8": {
               "accepts": "ethernet",
               "name": "Switch port 8",
-              "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "The switch's ports are for the PCs and the router's LAN port. The internet cable goes in the router's WAN port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1395,7 +1466,7 @@
             },
             "Jack/Jack": {
               "accepts": "wan",
-              "name": "Internet Internet jack",
+              "name": "Internet wall jack",
               "hint": "The wall's Internet jack only takes the internet cable, which goes to the router's WAN port.",
               "role": "The wall jack is where the internet comes into the room.",
               "optional": true,
@@ -1423,6 +1494,7 @@
             "full": 100,
             "per_mistake": 10
           },
+          "goal_hint": "Drop the message card in PC A's Outbox.",
           "goal": {
             "delivered": {
               "from": "pc_a",
@@ -1507,7 +1579,7 @@
               "accepts": "ethernet",
               "name": "Switch port 1",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1515,7 +1587,7 @@
               "accepts": "ethernet",
               "name": "Switch port 2",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1523,7 +1595,7 @@
               "accepts": "ethernet",
               "name": "Switch port 3",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1531,7 +1603,7 @@
               "accepts": "ethernet",
               "name": "Switch port 4",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1539,7 +1611,7 @@
               "accepts": "ethernet",
               "name": "Switch port 5",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1547,7 +1619,7 @@
               "accepts": "ethernet",
               "name": "Switch port 6",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1555,7 +1627,7 @@
               "accepts": "ethernet",
               "name": "Switch port 7",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1563,7 +1635,7 @@
               "accepts": "ethernet",
               "name": "Switch port 8",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1588,13 +1660,14 @@
             "Pull out the marked cable, watch what happens, then plug it back in."
           ],
           "success": [
-            "The packets got through again once the cable was back.",
+            "With a way through again, the packets carried on.",
             "With only one path, one broken cable stops everything after it."
           ],
           "scoring": {
             "full": 100,
             "per_mistake": 10
           },
+          "goal_hint": "The marked cable joins the switch to the server. Pull out one end, watch the packets, then plug it back in.",
           "goal": {
             "cut_then_restore": [
               "switch:port3",
@@ -1662,7 +1735,7 @@
               "accepts": "ethernet",
               "name": "Switch port 1",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1670,7 +1743,7 @@
               "accepts": "ethernet",
               "name": "Switch port 2",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1678,7 +1751,7 @@
               "accepts": "ethernet",
               "name": "Switch port 3",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1686,7 +1759,7 @@
               "accepts": "ethernet",
               "name": "Switch port 4",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1694,7 +1767,7 @@
               "accepts": "ethernet",
               "name": "Switch port 5",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1702,7 +1775,7 @@
               "accepts": "ethernet",
               "name": "Switch port 6",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1710,7 +1783,7 @@
               "accepts": "ethernet",
               "name": "Switch port 7",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1718,7 +1791,7 @@
               "accepts": "ethernet",
               "name": "Switch port 8",
               "hint": "A switch connects many devices on the same local network and passes data only to the port it's meant for.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1740,7 +1813,7 @@
         {
           "id": "redundancy",
           "title": "Add redundancy",
-          "description": "Add a second path so that cutting any one cable doesn't split the network.",
+          "description": "Add a second path so that cutting a cable between the switches doesn't split the network.",
           "topic": "Fault tolerance",
           "difficulty": "Advanced",
           "image": "task_build_network_redundancy",
@@ -1751,19 +1824,28 @@
           ],
           "success": [
             "Cut any one cable between the switches and every PC is still connected.",
-            "Fault tolerance: a second path means the network keeps working when one part fails."
+            "The extra cable is redundancy: it makes the network fault tolerant. Real switches have to support it, as plain ones send data round in a loop."
           ],
           "scoring": {
             "full": 100,
             "per_mistake": 10
           },
+          "goal_hint": "Plug the spare cable into a free port on Switch 1 and a free port on Switch 2.",
           "goal": {
             "survives_any_single_cut": [
               "pc_a",
               "pc_b",
               "pc_c",
               "pc_d"
+            ],
+            "between": [
+              "sw1",
+              "sw2"
             ]
+          },
+          "stream": {
+            "from": "pc_a",
+            "to": "pc_c"
           },
           "parts": {
             "CableA/EndA": {
@@ -1872,7 +1954,7 @@
               "accepts": "ethernet",
               "name": "Switch 1 port 1",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1880,7 +1962,7 @@
               "accepts": "ethernet",
               "name": "Switch 1 port 2",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1888,7 +1970,7 @@
               "accepts": "ethernet",
               "name": "Switch 1 port 3",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1896,7 +1978,7 @@
               "accepts": "ethernet",
               "name": "Switch 1 port 4",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1904,7 +1986,7 @@
               "accepts": "ethernet",
               "name": "Switch 1 port 5",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1912,7 +1994,7 @@
               "accepts": "ethernet",
               "name": "Switch 1 port 6",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1920,7 +2002,7 @@
               "accepts": "ethernet",
               "name": "Switch 1 port 7",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1928,7 +2010,7 @@
               "accepts": "ethernet",
               "name": "Switch 1 port 8",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1936,7 +2018,7 @@
               "accepts": "ethernet",
               "name": "Switch 2 port 1",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1944,7 +2026,7 @@
               "accepts": "ethernet",
               "name": "Switch 2 port 2",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1952,7 +2034,7 @@
               "accepts": "ethernet",
               "name": "Switch 2 port 3",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1960,7 +2042,7 @@
               "accepts": "ethernet",
               "name": "Switch 2 port 4",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1968,7 +2050,7 @@
               "accepts": "ethernet",
               "name": "Switch 2 port 5",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1976,7 +2058,7 @@
               "accepts": "ethernet",
               "name": "Switch 2 port 6",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1984,7 +2066,7 @@
               "accepts": "ethernet",
               "name": "Switch 2 port 7",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
@@ -1992,7 +2074,7 @@
               "accepts": "ethernet",
               "name": "Switch 2 port 8",
               "hint": "Fault tolerance: a second path means the network keeps working when one part fails.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             }
@@ -2007,18 +2089,19 @@
           "image": "task_build_network_distribute",
           "scene": "res://scenes/network/distribute.tscn",
           "intro": [
-            "One big job: 12 render tiles. One machine would take 12 seconds.",
+            "One big job: 12 render tiles. One machine doing them one after another (sequential) would take 12 seconds.",
             "Drag the tiles onto the Mac minis' Job slots. Use at least 3 machines; the time bar shows the speedup."
           ],
           "success": [
             "The job is done, split across the machines.",
-            "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too."
+            "Computers sharing one job is distributed computing; working at the same time is parallel. Speedup is one machine's time divided by the shared time."
           ],
           "scoring": {
             "full": 90,
             "per_mistake": 10,
             "balanced_bonus": 10
           },
+          "goal_hint": "Cable Mac mini D to the switch too. The busiest machine sets the time, so share the tiles evenly.",
           "goal": {
             "jobs_done": 12,
             "min_machines": 3
@@ -2109,7 +2192,7 @@
             "MiniA/Eth0": {
               "accepts": "ethernet",
               "name": "Mac mini A LAN port",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
               "role": "The Mac mini's LAN port: it gets its work over the network.",
               "optional": true,
               "removable": true
@@ -2117,7 +2200,7 @@
             "MiniA/Job": {
               "accepts": "job",
               "name": "Mac mini A's Job slot",
-              "hint": "Render tiles go on a Mac mini's Job slot. Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Render tiles go on a Mac mini's Job slot. The machines then work on them at the same time.",
               "role": "Mac mini A works on its tiles at the same time as the others.",
               "capacity": 4,
               "optional": true,
@@ -2126,7 +2209,7 @@
             "MiniB/Eth0": {
               "accepts": "ethernet",
               "name": "Mac mini B LAN port",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
               "role": "The Mac mini's LAN port: it gets its work over the network.",
               "optional": true,
               "removable": true
@@ -2134,7 +2217,7 @@
             "MiniB/Job": {
               "accepts": "job",
               "name": "Mac mini B's Job slot",
-              "hint": "Render tiles go on a Mac mini's Job slot. Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Render tiles go on a Mac mini's Job slot. The machines then work on them at the same time.",
               "role": "Mac mini B works on its tiles at the same time as the others.",
               "capacity": 4,
               "optional": true,
@@ -2143,7 +2226,7 @@
             "MiniC/Eth0": {
               "accepts": "ethernet",
               "name": "Mac mini C LAN port",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
               "role": "The Mac mini's LAN port: it gets its work over the network.",
               "optional": true,
               "removable": true
@@ -2151,7 +2234,7 @@
             "MiniC/Job": {
               "accepts": "job",
               "name": "Mac mini C's Job slot",
-              "hint": "Render tiles go on a Mac mini's Job slot. Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Render tiles go on a Mac mini's Job slot. The machines then work on them at the same time.",
               "role": "Mac mini C works on its tiles at the same time as the others.",
               "capacity": 4,
               "optional": true,
@@ -2160,7 +2243,7 @@
             "MiniD/Eth0": {
               "accepts": "ethernet",
               "name": "Mac mini D LAN port",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
               "role": "The Mac mini's LAN port: it gets its work over the network.",
               "optional": true,
               "removable": true
@@ -2168,7 +2251,7 @@
             "MiniD/Job": {
               "accepts": "job",
               "name": "Mac mini D's Job slot",
-              "hint": "Render tiles go on a Mac mini's Job slot. Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Render tiles go on a Mac mini's Job slot. The machines then work on them at the same time.",
               "role": "Mac mini D works on its tiles at the same time as the others.",
               "capacity": 4,
               "optional": true,
@@ -2177,64 +2260,64 @@
             "Switch/Port1": {
               "accepts": "ethernet",
               "name": "Switch port 1",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port2": {
               "accepts": "ethernet",
               "name": "Switch port 2",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port3": {
               "accepts": "ethernet",
               "name": "Switch port 3",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port4": {
               "accepts": "ethernet",
               "name": "Switch port 4",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port5": {
               "accepts": "ethernet",
               "name": "Switch port 5",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port6": {
               "accepts": "ethernet",
               "name": "Switch port 6",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port7": {
               "accepts": "ethernet",
               "name": "Switch port 7",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port8": {
               "accepts": "ethernet",
               "name": "Switch port 8",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             }
@@ -2249,7 +2332,7 @@
           "image": "task_build_network_server_rack",
           "scene": "res://scenes/network/server_rack.tscn",
           "intro": [
-            "A server rack holds many machines in a small space, each in its own bay. This one lies on its back so you can see every machine's front.",
+            "A server rack holds many machines in a small space, each in its own bay. This one lies on its back so you can reach every machine.",
             "Slide the three servers and the switch into the rack's four bays. Then cable each server to the switch."
           ],
           "success": [
@@ -2260,6 +2343,7 @@
             "full": 100,
             "per_mistake": 10
           },
+          "goal_hint": "Fill all four bays first. Then run a cable from each server's LAN port to the switch.",
           "goal": {
             "connected": [
               "server_1",
@@ -2448,13 +2532,18 @@
           ],
           "success": [
             "The cluster did the job together.",
-            "A cluster is many small computers working on one job over a network. Adding a machine adds speed, which is how big computing jobs are done."
+            "A cluster is many computers sharing one job over a network: distributed computing. Each extra one helps a little less, because sending the work takes time."
           ],
           "scoring": {
             "full": 90,
             "per_mistake": 10,
             "balanced_bonus": 10
           },
+          "words": {
+            "machine": "Pi",
+            "machines": "Pis"
+          },
+          "goal_hint": "Cable every Pi to the switch first. Then give each Pi the same number of tiles.",
           "goal": {
             "jobs_done": 12,
             "min_machines": 4
@@ -2545,7 +2634,7 @@
             "PiA/Eth0": {
               "accepts": "ethernet",
               "name": "Pi A LAN port",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
               "role": "The Raspberry Pi's LAN port: it gets its work over the network.",
               "optional": true,
               "removable": true
@@ -2553,7 +2642,7 @@
             "PiA/Job": {
               "accepts": "job",
               "name": "Pi A's Job slot",
-              "hint": "Render tiles go on a Raspberry Pi's Job slot. Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Render tiles go on a Raspberry Pi's Job slot. The machines then work on them at the same time.",
               "role": "Pi A works on its tiles at the same time as the others.",
               "capacity": 4,
               "optional": true,
@@ -2562,7 +2651,7 @@
             "PiB/Eth0": {
               "accepts": "ethernet",
               "name": "Pi B LAN port",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
               "role": "The Raspberry Pi's LAN port: it gets its work over the network.",
               "optional": true,
               "removable": true
@@ -2570,7 +2659,7 @@
             "PiB/Job": {
               "accepts": "job",
               "name": "Pi B's Job slot",
-              "hint": "Render tiles go on a Raspberry Pi's Job slot. Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Render tiles go on a Raspberry Pi's Job slot. The machines then work on them at the same time.",
               "role": "Pi B works on its tiles at the same time as the others.",
               "capacity": 4,
               "optional": true,
@@ -2579,7 +2668,7 @@
             "PiC/Eth0": {
               "accepts": "ethernet",
               "name": "Pi C LAN port",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
               "role": "The Raspberry Pi's LAN port: it gets its work over the network.",
               "optional": true,
               "removable": true
@@ -2587,7 +2676,7 @@
             "PiC/Job": {
               "accepts": "job",
               "name": "Pi C's Job slot",
-              "hint": "Render tiles go on a Raspberry Pi's Job slot. Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Render tiles go on a Raspberry Pi's Job slot. The machines then work on them at the same time.",
               "role": "Pi C works on its tiles at the same time as the others.",
               "capacity": 4,
               "optional": true,
@@ -2596,7 +2685,7 @@
             "PiD/Eth0": {
               "accepts": "ethernet",
               "name": "Pi D LAN port",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
               "role": "The Raspberry Pi's LAN port: it gets its work over the network.",
               "optional": true,
               "removable": true
@@ -2604,7 +2693,7 @@
             "PiD/Job": {
               "accepts": "job",
               "name": "Pi D's Job slot",
-              "hint": "Render tiles go on a Raspberry Pi's Job slot. Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
+              "hint": "Render tiles go on a Raspberry Pi's Job slot. The machines then work on them at the same time.",
               "role": "Pi D works on its tiles at the same time as the others.",
               "capacity": 4,
               "optional": true,
@@ -2613,64 +2702,64 @@
             "Switch/Port1": {
               "accepts": "ethernet",
               "name": "Switch port 1",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port2": {
               "accepts": "ethernet",
               "name": "Switch port 2",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port3": {
               "accepts": "ethernet",
               "name": "Switch port 3",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port4": {
               "accepts": "ethernet",
               "name": "Switch port 4",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port5": {
               "accepts": "ethernet",
               "name": "Switch port 5",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port6": {
               "accepts": "ethernet",
               "name": "Switch port 6",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port7": {
               "accepts": "ethernet",
               "name": "Switch port 7",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             },
             "Switch/Port8": {
               "accepts": "ethernet",
               "name": "Switch port 8",
-              "hint": "Parallel computing splits a job so many machines work at once. It's faster, but sending the work takes time too.",
-              "role": "Any free port works: the switch learns which PC is on which port.",
+              "hint": "Network cables go here. The work reaches each machine over the network.",
+              "role": "Any free port works: the switch learns which device is on which port.",
               "optional": true,
               "removable": true
             }
@@ -2695,10 +2784,10 @@
           "intro": [
             "Build a PC for $800 or less that runs the game at 60 fps or more.",
             "Prices are on the shelf tags. The monitor shows what your PC can do once it starts.",
-            "Hint: the slower of the CPU and the graphics card sets the fps."
+            "Hint: the slower of the CPU and the graphics card sets the fps (frames per second)."
           ],
           "success": [
-            "It boots! Here's how your build did on the challenge."
+            "It boots! The slower of the CPU and the graphics card is the bottleneck: spending more on the other one adds no fps."
           ],
           "scoring": {
             "full": 80,
@@ -2724,10 +2813,10 @@
           "intro": [
             "Build a PC for $1,500 or less that exports the video in 50 seconds or less.",
             "Prices are on the shelf tags. The monitor shows what your PC can do once it starts.",
-            "Hint: a video export is mostly the CPU's work, and it needs enough memory."
+            "Hint: a video export is mostly the CPU's work, and it needs enough memory. The graphics card helps too."
           ],
           "success": [
-            "It boots! Here's how your build did on the challenge."
+            "It boots! A video export leans most on the CPU, and the graphics card helps, so those two are worth the money."
           ],
           "scoring": {
             "full": 80,
@@ -2744,19 +2833,19 @@
         {
           "id": "cheapest",
           "like": "build_computer.build_your_own",
-          "title": "Challenge: a working PC for $400",
-          "description": "Build a PC that works for $400 or less.",
+          "title": "Challenge: a working PC for $450",
+          "description": "Build a PC that works for $450 or less.",
           "topic": "Budget",
           "difficulty": "Intermediate",
           "image": "task_build_challenges_cheapest",
           "scene": "res://scenes/build_pc/challenge_cheapest.tscn",
           "intro": [
-            "Build a PC that works for $400 or less.",
+            "Build a PC that works for $450 or less.",
             "Prices are on the shelf tags. The monitor shows what your PC can do once it starts.",
             "Hint: every part still has to fit the others, and the power supply has to be big enough."
           ],
           "success": [
-            "It boots! Here's how your build did on the challenge."
+            "It boots! A cheap PC still needs matching parts and a big enough power supply."
           ],
           "scoring": {
             "full": 80,
@@ -2764,7 +2853,7 @@
             "balanced_bonus": 0
           },
           "challenge": {
-            "budget": 400,
+            "budget": 450,
             "bonus": 20
           }
         }
@@ -2788,13 +2877,18 @@
             "Put the packet in your laptop's Outbox, then watch it hop from router to router."
           ],
           "success": [
-            "The packet went hop by hop: each router passed it one step closer to the server.",
+            "The packet hopped from link to link to the server. Routers pass each packet one step closer to where it's going.",
             "Everything you send online travels like this: many short hops, not one long wire."
           ],
           "scoring": {
             "full": 100,
             "per_mistake": 10
           },
+          "words": {
+            "message": "packet",
+            "cable": "link"
+          },
+          "goal_hint": "Put the packet in your laptop's Outbox.",
           "goal": {
             "followed": {
               "from": "laptop",
@@ -2847,13 +2941,13 @@
               "accepts": "packet",
               "name": "Outbox",
               "hint": "A packet leaves from your laptop's Outbox.",
-              "role": "Sent! Now watch where it goes."
+              "role": "The packet is on its way. Watch where it goes."
             },
             "Laptop/Port1": {
               "accepts": "link",
               "name": "Your laptop port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -2861,7 +2955,7 @@
               "accepts": "link",
               "name": "Router A port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -2869,7 +2963,7 @@
               "accepts": "link",
               "name": "Router A port 2",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -2877,7 +2971,7 @@
               "accepts": "link",
               "name": "Router A port 3",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -2885,7 +2979,7 @@
               "accepts": "link",
               "name": "Router A port 4",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -2893,7 +2987,7 @@
               "accepts": "link",
               "name": "Router B port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -2901,7 +2995,7 @@
               "accepts": "link",
               "name": "Router B port 2",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -2909,7 +3003,7 @@
               "accepts": "link",
               "name": "Router B port 3",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -2917,7 +3011,7 @@
               "accepts": "link",
               "name": "Router B port 4",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -2925,7 +3019,7 @@
               "accepts": "link",
               "name": "Router C port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -2933,7 +3027,7 @@
               "accepts": "link",
               "name": "Router C port 2",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -2941,7 +3035,7 @@
               "accepts": "link",
               "name": "Router C port 3",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -2949,7 +3043,7 @@
               "accepts": "link",
               "name": "Router C port 4",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -2957,7 +3051,7 @@
               "accepts": "link",
               "name": "Server port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -2965,7 +3059,7 @@
               "accepts": "link",
               "name": "Server port 2",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -2973,7 +3067,7 @@
               "accepts": "link",
               "name": "Server port 3",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -2981,7 +3075,7 @@
               "accepts": "link",
               "name": "Server port 4",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             }
@@ -2997,16 +3091,21 @@
           "scene": "res://scenes/cloud/addresses_dns.tscn",
           "intro": [
             "Your packet is for ocs.cloud, but the routers only understand IP addresses, the numbers over each server.",
-            "Ask the DNS server first: put the packet in its Look up tray. Then send it from your Outbox."
+            "Ask the DNS server first: put the packet in its lookup tray. Then send it from your laptop's Outbox."
           ],
           "success": [
-            "DNS turned the name ocs.cloud into the address 10.0.0.2, and the routers took the packet there.",
-            "Every time you type a website's name, DNS looks up its address first."
+            "DNS turned the name ocs.cloud into the address 10.0.0.2, and the packet went there.",
+            "When you open a website by its name, DNS finds its address."
           ],
           "scoring": {
             "full": 100,
             "per_mistake": 10
           },
+          "words": {
+            "message": "packet",
+            "cable": "link"
+          },
+          "goal_hint": "First the DNS server's lookup tray, then your laptop's Outbox.",
           "goal": {
             "delivered": {
               "from": "laptop",
@@ -3081,7 +3180,7 @@
           "slots": {
             "Dns/Lookup": {
               "accepts": "packet",
-              "name": "DNS Look up tray",
+              "name": "DNS server's lookup tray",
               "pass_through": true,
               "lookup": true,
               "hint": "Ask DNS first: the DNS server turns a name into an IP address.",
@@ -3091,7 +3190,7 @@
               "accepts": "packet",
               "name": "Outbox",
               "hint": "The routers need an IP address, not a name. Look the name up at the DNS server first.",
-              "role": "Sent! Now watch where it goes.",
+              "role": "The packet is on its way. Watch where it goes.",
               "requires": [
                 "Dns/Lookup"
               ]
@@ -3100,7 +3199,7 @@
               "accepts": "link",
               "name": "Your laptop port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3108,7 +3207,7 @@
               "accepts": "link",
               "name": "DNS server port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3116,7 +3215,7 @@
               "accepts": "link",
               "name": "DNS server port 2",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3124,7 +3223,7 @@
               "accepts": "link",
               "name": "DNS server port 3",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3132,7 +3231,7 @@
               "accepts": "link",
               "name": "DNS server port 4",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3140,7 +3239,7 @@
               "accepts": "link",
               "name": "Router A port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3148,7 +3247,7 @@
               "accepts": "link",
               "name": "Router A port 2",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3156,7 +3255,7 @@
               "accepts": "link",
               "name": "Router A port 3",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3164,7 +3263,7 @@
               "accepts": "link",
               "name": "Router A port 4",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3172,7 +3271,7 @@
               "accepts": "link",
               "name": "Router B port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3180,7 +3279,7 @@
               "accepts": "link",
               "name": "Router B port 2",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3188,7 +3287,7 @@
               "accepts": "link",
               "name": "Router B port 3",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3196,7 +3295,7 @@
               "accepts": "link",
               "name": "Router B port 4",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3204,7 +3303,7 @@
               "accepts": "link",
               "name": "Server 10.0.0.1 port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3212,7 +3311,7 @@
               "accepts": "link",
               "name": "Server 10.0.0.1 port 2",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3220,7 +3319,7 @@
               "accepts": "link",
               "name": "Server 10.0.0.1 port 3",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3228,7 +3327,7 @@
               "accepts": "link",
               "name": "Server 10.0.0.1 port 4",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3236,7 +3335,7 @@
               "accepts": "link",
               "name": "Server 10.0.0.2 port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3244,7 +3343,7 @@
               "accepts": "link",
               "name": "Server 10.0.0.2 port 2",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3252,7 +3351,7 @@
               "accepts": "link",
               "name": "Server 10.0.0.2 port 3",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3260,7 +3359,7 @@
               "accepts": "link",
               "name": "Server 10.0.0.2 port 4",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3268,7 +3367,7 @@
               "accepts": "link",
               "name": "Server 10.0.0.3 port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3276,7 +3375,7 @@
               "accepts": "link",
               "name": "Server 10.0.0.3 port 2",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3284,7 +3383,7 @@
               "accepts": "link",
               "name": "Server 10.0.0.3 port 3",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3292,7 +3391,7 @@
               "accepts": "link",
               "name": "Server 10.0.0.3 port 4",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             }
@@ -3311,13 +3410,17 @@
             "Plug the spare link in so there's another way round, through Router C."
           ],
           "success": [
-            "The routers found the new path through Router C, and the packets got through.",
+            "There's a new path round the broken link, and the packets got through.",
             "The internet has many paths, so when one link breaks, routers send packets another way."
           ],
           "scoring": {
             "full": 100,
             "per_mistake": 10
           },
+          "words": {
+            "cable": "link"
+          },
+          "goal_hint": "Router C already links to the server. Join Router A to Router C with the spare link.",
           "goal": {
             "rerouted": {
               "from": "laptop",
@@ -3382,7 +3485,7 @@
               "accepts": "link",
               "name": "Your laptop port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3390,7 +3493,7 @@
               "accepts": "link",
               "name": "Router A port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3398,7 +3501,7 @@
               "accepts": "link",
               "name": "Router A port 2",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3406,7 +3509,7 @@
               "accepts": "link",
               "name": "Router A port 3",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3414,20 +3517,20 @@
               "accepts": "link",
               "name": "Router A port 4",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
             "RouterB/Port1": {
               "working": true,
               "name": "Router B port 1 (broken link)",
-              "hint": "That link is broken. Find another way round: join a spare link through Router C."
+              "hint": "That link is broken. Find another way round: use the spare link to go through Router C."
             },
             "RouterB/Port2": {
               "accepts": "link",
               "name": "Router B port 2",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3435,7 +3538,7 @@
               "accepts": "link",
               "name": "Router B port 3",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3443,7 +3546,7 @@
               "accepts": "link",
               "name": "Router B port 4",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3451,7 +3554,7 @@
               "accepts": "link",
               "name": "Router C port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3459,7 +3562,7 @@
               "accepts": "link",
               "name": "Router C port 2",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3467,7 +3570,7 @@
               "accepts": "link",
               "name": "Router C port 3",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3475,7 +3578,7 @@
               "accepts": "link",
               "name": "Router C port 4",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3483,20 +3586,20 @@
               "accepts": "link",
               "name": "Router D port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
             "RouterD/Port2": {
               "working": true,
               "name": "Router D port 2 (broken link)",
-              "hint": "That link is broken. Find another way round: join a spare link through Router C."
+              "hint": "That link is broken. Find another way round: use the spare link to go through Router C."
             },
             "RouterD/Port3": {
               "accepts": "link",
               "name": "Router D port 3",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3504,7 +3607,7 @@
               "accepts": "link",
               "name": "Router D port 4",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3512,7 +3615,7 @@
               "accepts": "link",
               "name": "Server port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3520,7 +3623,7 @@
               "accepts": "link",
               "name": "Server port 2",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3528,7 +3631,7 @@
               "accepts": "link",
               "name": "Server port 3",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3536,7 +3639,7 @@
               "accepts": "link",
               "name": "Server port 4",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             }
@@ -3552,7 +3655,7 @@
         {
           "id": "rebuild_route",
           "title": "Rebuild a route when a link fails",
-          "description": "There's only one path to the server. Add backup links so any one link can fail and packets still get through.",
+          "description": "There's only one path to the server. Add a second one, so a link can fail and packets still get through.",
           "topic": "Fault tolerance",
           "difficulty": "Intermediate",
           "image": "task_cloud_rebuild_route",
@@ -3562,13 +3665,18 @@
             "If any one link failed, everything would stop. Use the two spare links to add a second path, through Router C."
           ],
           "success": [
-            "Now any one link can fail and the routers rebuild the route the other way.",
-            "This is fault tolerance: more than one path, so one failure doesn't stop everything."
+            "Now any one link between the routers and the server can fail: the routers send packets another way.",
+            "The extra path is redundancy, and it makes the network fault tolerant. Your laptop's own link still has no backup."
           ],
           "scoring": {
             "full": 100,
             "per_mistake": 10
           },
+          "words": {
+            "cable": "link",
+            "between": "the routers and the server"
+          },
+          "goal_hint": "Link Router A to Router C, then Router C to the server.",
           "goal": {
             "survives_any_single_cut": [
               "laptop",
@@ -3626,7 +3734,7 @@
               "accepts": "link",
               "name": "Your laptop port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3634,7 +3742,7 @@
               "accepts": "link",
               "name": "Router A port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3642,7 +3750,7 @@
               "accepts": "link",
               "name": "Router A port 2",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3650,7 +3758,7 @@
               "accepts": "link",
               "name": "Router A port 3",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3658,7 +3766,7 @@
               "accepts": "link",
               "name": "Router A port 4",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3666,7 +3774,7 @@
               "accepts": "link",
               "name": "Router B port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3674,7 +3782,7 @@
               "accepts": "link",
               "name": "Router B port 2",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3682,7 +3790,7 @@
               "accepts": "link",
               "name": "Router B port 3",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3690,7 +3798,7 @@
               "accepts": "link",
               "name": "Router B port 4",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3698,7 +3806,7 @@
               "accepts": "link",
               "name": "Router C port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3706,7 +3814,7 @@
               "accepts": "link",
               "name": "Router C port 2",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3714,7 +3822,7 @@
               "accepts": "link",
               "name": "Router C port 3",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3722,7 +3830,7 @@
               "accepts": "link",
               "name": "Router C port 4",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3730,7 +3838,7 @@
               "accepts": "link",
               "name": "Server port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3738,7 +3846,7 @@
               "accepts": "link",
               "name": "Server port 2",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3746,7 +3854,7 @@
               "accepts": "link",
               "name": "Server port 3",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3754,7 +3862,7 @@
               "accepts": "link",
               "name": "Server port 4",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             }
@@ -3774,13 +3882,20 @@
           ],
           "success": [
             "The job is done, split across the servers.",
-            "Parallel computing splits a job so many computers work at once. It's faster, but sending the work out takes time too."
+            "Doing parts of a job at the same time is parallel computing. Sharing it between many computers is distributed computing."
           ],
           "scoring": {
             "full": 90,
             "per_mistake": 10,
             "balanced_bonus": 10
           },
+          "words": {
+            "cable": "link",
+            "tiles": "blocks",
+            "machine": "server",
+            "machines": "servers"
+          },
+          "goal_hint": "Link Server 4 to the router with the spare link. The busiest server sets the time, so share the blocks evenly.",
           "goal": {
             "jobs_done": 12,
             "min_machines": 3
@@ -3872,7 +3987,7 @@
               "accepts": "link",
               "name": "Router port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3880,7 +3995,7 @@
               "accepts": "link",
               "name": "Router port 2",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3888,7 +4003,7 @@
               "accepts": "link",
               "name": "Router port 3",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3896,7 +4011,7 @@
               "accepts": "link",
               "name": "Router port 4",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3904,7 +4019,7 @@
               "accepts": "link",
               "name": "Server 1 port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3912,7 +4027,7 @@
               "accepts": "link",
               "name": "Server 1 port 2",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3920,7 +4035,7 @@
               "accepts": "link",
               "name": "Server 1 port 3",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3928,7 +4043,7 @@
               "accepts": "link",
               "name": "Server 1 port 4",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3936,7 +4051,7 @@
               "accepts": "link",
               "name": "Server 2 port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3944,7 +4059,7 @@
               "accepts": "link",
               "name": "Server 2 port 2",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3952,7 +4067,7 @@
               "accepts": "link",
               "name": "Server 2 port 3",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3960,7 +4075,7 @@
               "accepts": "link",
               "name": "Server 2 port 4",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3968,7 +4083,7 @@
               "accepts": "link",
               "name": "Server 3 port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3976,7 +4091,7 @@
               "accepts": "link",
               "name": "Server 3 port 2",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3984,7 +4099,7 @@
               "accepts": "link",
               "name": "Server 3 port 3",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -3992,7 +4107,7 @@
               "accepts": "link",
               "name": "Server 3 port 4",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -4000,7 +4115,7 @@
               "accepts": "link",
               "name": "Server 4 port 1",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -4008,7 +4123,7 @@
               "accepts": "link",
               "name": "Server 4 port 2",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -4016,7 +4131,7 @@
               "accepts": "link",
               "name": "Server 4 port 3",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
@@ -4024,7 +4139,7 @@
               "accepts": "link",
               "name": "Server 4 port 4",
               "hint": "Links join the towers: each end goes in a port, and packets ride along the link from one tower to the next.",
-              "role": "Linked! Packets can now hop between these two.",
+              "role": "That end is in.",
               "optional": true,
               "removable": true
             },
