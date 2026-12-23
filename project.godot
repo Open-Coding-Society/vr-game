@@ -28,6 +28,12 @@ OcsAccount="*res://scripts/net/ocs_account.gd"
 window/size/viewport_width=1280
 window/size/viewport_height=720
 
+[importer_defaults]
+
+scene={
+"import_script/path": "res://tools/model_import.gd"
+}
+
 [rendering]
 
 renderer/rendering_method="mobile"

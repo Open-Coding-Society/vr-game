@@ -36,7 +36,7 @@ cd vr-game
 
 ### 3. Open and play
 
-1. Open Godot. In the Project Manager click **Import**, pick `vr-game/project.godot`, then **Import & Edit**. The first open takes a minute while Godot builds its `.godot/` cache.
+1. Open Godot. In the Project Manager click **Import**, pick `vr-game/project.godot`, then **Import & Edit**. The first open takes about 10 to 15 minutes, once, while Godot compresses every model's textures for the laptop and the Quest.
 2. Press **F5** (or the ▶ Play button, top right).
 3. The home menu opens. Choose **Play locally**, then **Free Play** or **Story Mode**, and pick a task. In a mission, **press on a part, drag it, and let go** over where it belongs. About 6 seconds after you finish, the game goes back to the menu.
 
@@ -58,6 +58,7 @@ $GODOT --headless --script res://tests/run_save_tests.gd
 $GODOT --headless --script res://tests/run_api_tests.gd
 $GODOT --headless --script res://tests/run_tool_tests.gd
 $GODOT --headless --script res://tests/run_open_world_tests.gd
+$GODOT --headless --script res://tests/run_perf_tests.gd
 $GODOT --headless --script res://tools/e2e_menu_flow.gd
 ```
 
@@ -73,6 +74,7 @@ $GODOT = "C:\Godot\Godot_v4.7.2-stable_win64_console.exe"
 & $GODOT --headless --script res://tests/run_api_tests.gd
 & $GODOT --headless --script res://tests/run_tool_tests.gd
 & $GODOT --headless --script res://tests/run_open_world_tests.gd
+& $GODOT --headless --script res://tests/run_perf_tests.gd
 & $GODOT --headless --script res://tools/e2e_menu_flow.gd
 ```
 
@@ -186,4 +188,5 @@ Building the Android app needs the export templates, Java 17, the Android SDK an
 | Panel says "Score not saved: no account is set up" | Expected without part B. With part B, check the settings file or variables, and that the backend is running. |
 | "Score not saved. Sign-in failed (HTTP 401)" | Wrong `uid` or password, or the account isn't activated. The seeded `hop` account works. |
 | "Can't reach the server" | The backend isn't running, or `base_url` is wrong. |
+| Models look wrong or load slowly, or `run_perf_tests.gd` says textures aren't compressed | Your copy was imported before Dec 2026, with the old settings. Close Godot, run `git clean -fd models` in `vr-game` (it only removes files Godot made there; add `-n` first to see the list), then open the project again. |
 | Tests print `SCRIPT ERROR` and no `ALL PASSED` | Run `--headless --import` first (after pulling new files), then run the tests again. |
