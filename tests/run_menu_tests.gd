@@ -70,7 +70,7 @@ func _tests() -> Array:
 		_test_settings_resets_ask_first, _test_menu_images_are_linked, _test_image_tool_keeps_the_art,
 		_test_room_kit_closes, _test_room_fixtures_on_their_snaps, _test_room_lighting,
 		_test_desk_anchor_math, _test_room_on_the_real_desk, _test_every_scene_follows_the_anchor, _test_desk_lineup_in_settings,
-		_test_every_task_has_its_own_picture, _test_login_page_signs_in, _test_onscreen_keyboard_types]
+		_test_vr_menu_is_in_front, _test_every_task_has_its_own_picture, _test_login_page_signs_in, _test_onscreen_keyboard_types]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1857,6 +1857,37 @@ func _shoot(rig: HeadsetRig, menu: Node3D, button_name: String) -> void:
 	for i in 2:
 		await physics_frame
 	await process_frame
+
+
+## Wherever they stand in their play area, the menu opens in front of them.
+func _test_vr_menu_is_in_front() -> void:
+	var saves := root.get_node("SaveService")
+	saves.set_setting("comfort", "standing")
+	var kept := DeskAnchor.to_setting(REAL_LEFT, _real_right())
+	saves.set_setting(DeskAnchor.SETTING, kept)
+	var rig := HeadsetRig.new(self)
+	rig.start()
+	rig.put_head(Vector3(0.9, 1.6, 0.7), 90.0)
+	var menu := await _menu()
+	rig.put_head(Vector3(0.9, 1.6, 0.7), 90.0)
+	var camera: Node3D = menu.get_node("XROrigin3D/XRCamera3D")
+	var away := func() -> float: return camera.global_position.distance_to(menu.screen.global_position)
+	check("the menu opens straight ahead", absf(rig.turn_to(menu.screen.global_position)) < 5.0, rig.turn_to(menu.screen.global_position))
+	check("at reading distance", away.call() < 1.4, away.call())
+	rig.put_head(Vector3(0.9, 1.6, 0.7), -90.0)
+	await process_frame
+	check("turning round doesn't bring it along", absf(rig.turn_to(menu.screen.global_position)) > 90.0)
+	rig.xr.pose_recentered.emit()
+	check("recentring does", absf(rig.turn_to(menu.screen.global_position)) < 5.0 and away.call() < 1.4, rig.turn_to(menu.screen.global_position))
+	menu.choose_setting("comfort", "seated")
+	check("Comfort still raises the player, and leaves them where they are", is_equal_approx(rig.origin().position.y, 0.2)
+		and absf(rig.turn_to(menu.screen.global_position)) < 5.0)
+	check("the desk's saved corners are untouched", saves.setting(DeskAnchor.SETTING) == kept)
+	saves.set_setting("comfort", "standing")
+	saves.set_setting(DeskAnchor.SETTING, null)
+	menu.queue_free()
+	await process_frame
+	rig.stop()
 
 
 # --- Phase 13: menu images ------------------------------------------------------

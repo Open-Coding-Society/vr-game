@@ -581,7 +581,8 @@ func _headset_tests() -> Array:
 	return [_test_vr_only_the_button_that_grabbed_lets_go, _test_vr_hand_to_hand, _test_vr_letting_go_near_a_wrist_is_free,
 		_test_vr_big_parts_by_their_edges, _test_vr_every_part_can_be_taken, _test_vr_not_through_a_closed_panel,
 		_test_vr_parts_on_a_board_dont_block_it, _test_vr_trigger_grabs_or_leaves_not_both, _test_vr_back_button_in_every_mission,
-		_test_vr_hands_feel_it, _test_vr_open_world_trigger_does_one_thing, _test_vr_open_world_by_the_shell,
+		_test_vr_hands_feel_it, _test_vr_player_is_put_at_the_desk,
+		_test_vr_real_desk_stays_on_the_desk, _test_vr_open_world_trigger_does_one_thing, _test_vr_open_world_by_the_shell,
 		]
 
 
@@ -884,6 +885,58 @@ func _test_vr_hands_feel_it() -> void:
 	rig.xr.pulses.clear()
 	await _press(rig.right)
 	check("so does touching a drive before the strap is on", hands.held == null and rig.xr.pulses.size() == 2, rig.xr.pulses)
+	await _headset_off()
+
+
+## Someone off to the side of their play area, turned away: the game comes to
+## them, once as a scene loads and again when they recentre.
+func _test_vr_player_is_put_at_the_desk() -> void:
+	var saves := root.get_node("SaveService")
+	saves.set_setting("comfort", "standing")
+	rig = HeadsetRig.new(self)
+	rig.start()
+	rig.put_head(Vector3(0.9, 1.6, 0.7), 90.0)
+	var mission := await _in_headset(Workbench)
+	var camera: Node3D = mission.get_node("Room/XROrigin3D/XRCamera3D")
+	rig.put_head(Vector3(0.9, 1.6, 0.7), 90.0)
+	var focus: Vector3 = mission.get_node("Room").focus
+	check("the desk is straight ahead of the player", absf(rig.turn_to(focus)) < 5.0, rig.turn_to(focus))
+	check("from the standing spot, at their own height", camera.global_position.distance_to(Vector3(0, 1.6, 0.55)) < 0.01, camera.global_position)
+	rig.put_head(Vector3(0.6, 1.5, 0.7), 60.0)
+	await _settle()
+	var origin_before: Transform3D = rig.origin().transform
+	await _settle(10)
+	check("after that the player moves themselves: the game never moves them", rig.origin().transform == origin_before
+		and camera.global_position.distance_to(Vector3(0, 1.6, 0.55)) > 0.2)
+	rig.xr.pose_recentered.emit()
+	check("until they recentre: at once, in one step", absf(rig.turn_to(focus)) < 5.0
+		and Vector2(camera.global_position.x, camera.global_position.z).distance_to(Vector2(0, 0.55)) < 0.01, camera.global_position)
+	check("the floor stays the floor", is_equal_approx(rig.origin().position.y, 0.0))
+	# Looking down at the desk still says which way they face.
+	rig.head.set_pose(&"default", Transform3D(Basis(Vector3.UP, 1.0) * Basis(Vector3.RIGHT, -PI / 2.0), Vector3(0.3, 1.5, 0.2)),
+		Vector3.ZERO, Vector3.ZERO, XRPose.XR_TRACKING_CONFIDENCE_HIGH)
+	await _settle()
+	rig.xr.pose_recentered.emit()
+	check("even looking straight down", absf(angle_difference(rig.origin().rotation.y, -1.0)) < 0.05, rig.origin().rotation.y)
+	await _headset_off()
+
+
+## On a lined-up real desk the desk says where the player is, not the head.
+func _test_vr_real_desk_stays_on_the_desk() -> void:
+	var saves := root.get_node("SaveService")
+	var l := Vector3(1.0, 0.74, -0.7)
+	var r := Vector3(1.0, 0.74, 0.7)
+	saves.set_setting(DeskAnchor.SETTING, DeskAnchor.to_setting(l, r))
+	var mission := await _in_headset(Workbench)
+	var room = mission.get_node("Room")
+	room.apply_desk_anchor(true)
+	rig.put_head(Vector3(0.7, 1.6, 0.2), -70.0)
+	await _settle()
+	rig.xr.pose_recentered.emit()
+	await _settle()
+	check("recentring leaves the game's desk on the real one", rig.origin().transform.is_equal_approx(DeskAnchor.origin_for(l, r)))
+	check("and the saved corners as they were", saves.setting(DeskAnchor.SETTING) == DeskAnchor.to_setting(l, r))
+	saves.set_setting(DeskAnchor.SETTING, null)
 	await _headset_off()
 
 
