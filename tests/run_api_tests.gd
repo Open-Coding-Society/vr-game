@@ -67,7 +67,16 @@ func _run() -> void:
 			_test_scores_go_back_to_this_computers_account_after_sign_out,
 			_test_a_slow_start_never_lands_on_the_next_mission, _test_a_result_is_read_when_the_mission_ends,
 			_test_a_retry_never_goes_to_another_account, _test_desk_line_up_stays_on_its_headset,
-			_test_sync_refused_says_why]:
+			_test_sync_refused_says_why,
+			_test_a_damaged_save_never_reaches_the_account, _test_a_reply_that_is_not_a_save, _test_a_full_device_still_saves_online,
+			_test_first_sign_in_on_a_used_headset, _test_guest_progress_goes_to_one_account, _test_an_old_headset_has_given_its_guest_save,
+			_test_the_newest_desk_wins, _test_a_reset_stays, _test_two_headsets_in_the_same_second,
+			_test_a_very_big_desk,
+			_test_odd_user_ids_save_on_this_device, _test_the_sync_tries_again_by_itself,
+			_test_a_run_out_login_keeps_playing, _test_bob_signs_in_after_adas_login_ran_out, _test_sign_in_pressed_twice,
+			_test_a_late_answer_about_the_old_login, _test_the_login_is_not_sent_on,
+			_test_unsent_scores_go_later, _test_a_score_is_never_sent_twice, _test_a_score_survives_quitting,
+			_test_scores_wait_for_the_learner]:
 		_reset()
 		await test.call()
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
@@ -91,6 +100,8 @@ func _reset() -> void:
 	reporter.uid = "hop"
 	reporter.password = "test-password"
 	reporter.session_id = ""
+	reporter.set("queue_path_format", "user://test_ocsvr_scores_%s.json")
+	_clear_files()
 
 
 ## The fake transport: records the request, returns the next scripted reply.
@@ -176,7 +187,10 @@ func _test_not_configured() -> void:
 	reporter.password = ""
 	await _play()
 	check("with no account set up, nothing is sent", requests.is_empty(), _paths())
-	check("and the panel is told why", reports == [[false, "Score not saved: no account is set up on this computer."]], reports)
+	# The score is in the save on this device, so the panel never says it's lost.
+	check("and the panel says it's saved on this device, and that signing in keeps it in their OCS account", reports.size() == 1
+		and reports[0][1].contains("saved on this device") and reports[0][1].contains("Sign in") and reports[0][1].contains("OCS account")
+		and not reports[0][1].contains("not saved"), reports)
 
 
 func _test_practice_not_sent() -> void:
@@ -194,11 +208,12 @@ func _test_sign_in_refused() -> void:
 
 func _test_start_failed_still_completes() -> void:
 	reporter.api.token = "TOKEN123"
-	replies = [{"code": 0, "headers": [], "body": null},
-		{"code": 201, "headers": [], "body": {"session_id": "new-1", "learner_id": "hop", "status": "completed"}}]
+	replies = [{"code": 0, "headers": [], "body": null}, _session({"session_id": "new-1"}),
+		{"code": 200, "headers": [], "body": {"session_id": "new-1", "learner_id": "hop", "status": "completed"}}]
 	await _play()
-	check("if starting failed, complete still saves the result (without a session_id)",
-		_paths() == ["/api/sessions/start", "/api/sessions/complete"] and not requests[1].body.has("session_id"), requests.map(func(r): return r.body))
+	# Without a session, a lost answer would make a second score when it's sent again.
+	check("if starting failed, it starts one at the end, then completes it",
+		_paths() == ["/api/sessions/start", "/api/sessions/start", "/api/sessions/complete"] and requests[2].body.get("session_id") == "new-1", requests.map(func(r): return r.body))
 	check("and reports success", reports.size() == 1 and reports[0][0], reports)
 
 
@@ -275,11 +290,17 @@ func _account() -> Node:
 		account.sign_out()
 	account.api.token = ""
 	account.uid = ""
-	for f in [TEST_ACCOUNT, TEST_GUEST, TEST_LEARNER_SAVE % "ada", TEST_SYNC % "ada", TEST_SYNC % ""]:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
+	_clear_files()
 	saves.use_backend(LocalSaveBackend.new(TEST_GUEST))
 	requests.clear()
 	return account
+
+
+## Every file these tests make, except the save the whole suite plays on.
+func _clear_files() -> void:
+	for f in DirAccess.get_files_at("user://"):
+		if f.begins_with("test_ocsvr_") and f != "test_ocsvr_save.json":
+			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://" + f))
 
 
 ## Signs in as ada through the fake server, with `then` the replies the cloud
@@ -329,7 +350,9 @@ func _test_account_kept_login_expired() -> void:
 	file.save(TEST_ACCOUNT)
 	replies = [{"code": 401, "headers": [], "body": {"message": "Token expired"}}]
 	await account.restore()
-	check("a kept login the server no longer takes signs out", not account.is_signed_in() and not FileAccess.file_exists(TEST_ACCOUNT))
+	check("a kept login the server no longer takes isn't used, but whose game it is stays", not account.is_signed_in() and account.uid == "ada"
+		and account.api.token == "" and not FileAccess.get_file_as_string(TEST_ACCOUNT).contains("OLD"), [account.uid, account.api.token])
+	await _account()
 
 
 func _test_scores_go_to_the_signed_in_account() -> void:
@@ -689,7 +712,7 @@ func _test_a_retry_never_goes_to_another_account() -> void:
 	reporter.retry_wait_s = 0.0
 	check("signing out while a score is retried stops the retries", before >= 1
 		and _paths().count("/api/sessions/complete") == before, _paths())
-	check("and the panel says so", reports == [[false, "Score not saved: ada signed out before it was sent."]], reports)
+	check("and the panel says it's kept for her", reports == [[false, "Score kept on this device. ada signed out, so it will be sent when they sign in again."]], reports)
 	await _account()
 
 
@@ -739,4 +762,790 @@ func _test_sync_refused_says_why() -> void:
 	await _sign_in(account, [{"code": 401, "headers": [], "body": {"message": "Token expired"}}])
 	check("a sign-in the server no longer takes (401) says to sign in again",
 		saves.cloud.status.contains("sign in again") and not saves.cloud.status.contains("can't reach"), saves.cloud.status)
+	await _account()
+
+
+# --- a server that keeps vr-backend's rules, and a second headset ----------------
+# The tests above script each reply. These use one server with accounts, a
+# clock in whole seconds, 404, 409 and the 256 KB limit, as vr-backend has, so
+# whole stories (two headsets, a week later, a damaged file) can be played.
+
+const Account := preload("res://scripts/net/ocs_account.gd")
+const SaveServiceScript := preload("res://scripts/save/save_service.gd")
+## uid -> {version, data (JSON text), t}: the profiles the server keeps.
+var school := {}
+## The scores the server keeps: [uid, module, session_id].
+var school_scores: Array = []
+## The server's clock, in seconds.
+var school_t := 1000
+## What's wrong with the server: "", "down", "401", "403", "not a save",
+## "wifi page" (HTML for every GET), or "lost reply" (it does it, but the answer is lost).
+var school_says := ""
+
+
+func _school_time(t: int) -> String:
+	return Time.get_datetime_string_from_unix_time(1766500000 + t) + "Z"
+
+
+func _school_read(uid: String) -> Dictionary:
+	return {"learner_id": uid, "schema_version": school[uid].version, "data": JSON.parse_string(school[uid].data), "updated_at": _school_time(school[uid].t)}
+
+
+## The account's saved game, as the server has it.
+func _on_server(uid: String) -> Dictionary:
+	return JSON.parse_string(school[uid].data) if school.has(uid) else {}
+
+
+func _school_server(method: int, url: String, headers: PackedStringArray, text: String) -> Dictionary:
+	var path := url.replace("http://test.local:8587", "")
+	var token := ""
+	for h in headers:
+		if h.begins_with("Authorization: Bearer "):
+			token = h.trim_prefix("Authorization: Bearer ")
+	var body = JSON.parse_string(text) if text != "" else {}
+	requests.append({"method": method, "path": path, "token": token, "body": body})
+	var says := school_says
+	if delay > 0.0:
+		await create_timer(delay).timeout
+	if says == "down":
+		return _answer(0, null)
+	if says == "wifi page" and method == HTTPClient.METHOD_GET:
+		return _answer(404, null)
+	if says == "not a save":
+		return _answer(200, {"message": "Welcome to the Wi-Fi"})
+	var out := _school_answer(method, path, token, body, says)
+	return _answer(0, null) if says == "lost reply" and method != HTTPClient.METHOD_GET else out
+
+
+func _school_answer(method: int, path: String, token: String, body, says: String) -> Dictionary:
+	if path == "/api/authenticate":
+		if body.password != "pw":
+			return _answer(401, {"message": "Invalid user id or password"})
+		return {"code": 200, "headers": PackedStringArray(["Set-Cookie: jwt_python_flask=T-%s; Path=/" % body.uid]), "body": {"message": "ok"}}
+	if says == "401" or not token.begins_with("T-"):
+		return _answer(401, {"message": "Token has expired!"})
+	if says == "403":
+		return _answer(403, {"message": "This type of account is not allowed to do that."})
+	var uid := token.trim_prefix("T-")
+	match path:
+		"/api/id":
+			return _answer(200, {"uid": uid, "name": uid.capitalize()})
+		"/api/sessions/start":
+			return _answer(201, {"session_id": "s%d-%s" % [requests.size(), uid], "learner_id": uid})
+		"/api/sessions/complete":
+			var id := str(body.get("session_id", ""))
+			if id != "" and not id.ends_with("-" + uid):
+				return _answer(404, {"message": "No training session with that session_id for this account"})
+			if id == "" or not school_scores.any(func(s) -> bool: return s[2] == id):
+				school_scores.append([uid, body.module, id])
+			return _answer(200, {"learner_id": uid})
+	if path != "/api/vr/profile":
+		return _answer(200, {"summary": {}})
+	if method == HTTPClient.METHOD_GET:
+		return _answer(200, _school_read(uid)) if school.has(uid) else _answer(404, {"message": "No saved game for this account yet"})
+	var size: int = JSON.stringify(body.data).to_utf8_buffer().size()
+	if size > 256 * 1024:
+		return _answer(400, {"message": "data is %d bytes; a profile can be at most 262144" % size})
+	if school.has(uid) and body.has("updated_at") and _school_time(school[uid].t) > str(body.updated_at):
+		return _answer(409, _school_read(uid))
+	school[uid] = {"version": int(body.schema_version), "data": JSON.stringify(body.data), "t": school_t}
+	return _answer(200, _school_read(uid))
+
+
+func _answer(code: int, body) -> Dictionary:
+	return {"code": code, "headers": PackedStringArray(), "body": body}
+
+
+## Everybody signed out, no test files, an empty server.
+func _school() -> Node:
+	var account := await _account()
+	school.clear()
+	school_scores.clear()
+	school_says = ""
+	school_t += 100
+	account.api.transport = _school_server
+	reporter.api.transport = _school_server
+	reporter.uid = ""
+	reporter.password = ""
+	return account
+
+
+## Signs `uid` in on this headset (or on `there`, a second one).
+func _school_in(uid := "ada", there := []) -> void:
+	var account: Node = there[1] if there else root.get_node("OcsAccount")
+	await account.sign_in(uid, "pw")
+	await _settled(there)
+
+
+## Waits until the cloud sync has nothing left to do.
+func _settled(there := []) -> void:
+	var cloud: Node = there[0].cloud if there else root.get_node("SaveService").cloud
+	var quiet := [0]
+	await _until(func() -> bool:
+		quiet[0] = 0 if cloud._busy else quiet[0] + 1
+		return quiet[0] > 3)
+
+
+## The game started again: the learner's file is read from the disk, then synced.
+func _start_again() -> void:
+	var saves := root.get_node("SaveService")
+	saves.use_backend(LocalSaveBackend.new(TEST_GUEST))
+	await saves.cloud._on_account_changed()
+	await _settled()
+
+
+## A second headset: [its SaveService, its OcsAccount], with its own files.
+func _second_headset() -> Array:
+	var account: Node = Account.new()
+	account.account_path = "user://test_ocsvr_b_account.cfg"
+	root.add_child(account)
+	var saves: Node = SaveServiceScript.new()
+	root.add_child(saves)
+	manager.module_completed.disconnect(saves._on_module_completed)
+	for i in 2:
+		await process_frame
+	root.get_node("OcsAccount").changed.disconnect(saves.cloud._on_account_changed)
+	account.changed.connect(saves.cloud._on_account_changed)
+	account.api.transport = _school_server
+	account.api.base_url = "http://test.local:8587"
+	saves.cloud._account = account
+	saves.cloud.guest_path = "user://test_ocsvr_b_guest.json"
+	saves.cloud.save_path_format = "user://test_ocsvr_b_save_%s.json"
+	saves.cloud.sync_path_format = "user://test_ocsvr_b_sync_%s.cfg"
+	saves.use_backend(LocalSaveBackend.new(saves.cloud.guest_path))
+	return [saves, account]
+
+
+func _put_away(there: Array) -> void:
+	for n in there:
+		n.queue_free()
+	await process_frame
+
+
+const DESK_SPOT := [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0]
+
+
+## A desk with `n` items.
+func _desk(n: int, item := "cpu") -> Array:
+	return range(n).map(func(i) -> Dictionary: return {"item": item, "uid": "i%d" % i, "transform": DESK_SPOT})
+
+
+## Ada, signed in, with a task, a Story step and a desk, all on the server.
+func _ada_with_progress() -> void:
+	var saves := root.get_node("SaveService")
+	await _school_in()
+	saves.record_task_result(MISSION, 100, 50, 1)
+	saves.record_task_result("setup_pc.unbox", 90, 50, 1, "story", "irl")
+	saves.save_world_layout(_desk(2))
+	await _settled()
+	school_t += 100
+
+
+## What of Ada's progress the server has: [the task, the Story step, the desk's size].
+func _ada_on_server() -> Array:
+	var d := _on_server("ada")
+	return [d.free_play.has(MISSION), d.story.irl.completed.has("setup_pc.unbox"), d.open_world.layout.size()]
+
+
+## The learner's file on this device is damaged or gone. The account has the
+## good copy: it comes back, and nothing empty is ever sent up over it.
+func _test_a_damaged_save_never_reaches_the_account() -> void:
+	var account := await _school()
+	var saves := root.get_node("SaveService")
+	await _ada_with_progress()
+	var path := TEST_LEARNER_SAVE % "ada"
+	var text := FileAccess.get_file_as_string(path)
+	var server: Dictionary = school.ada.duplicate()
+	var sync := FileAccess.get_file_as_string(TEST_SYNC % "ada")
+	for how in ["empty", "half", "a list", "missing", "missing, with a .tmp"]:
+		for old in [".tmp", ".bak"]:
+			DirAccess.remove_absolute(path + old)
+		match how:
+			"empty": FileAccess.open(path, FileAccess.WRITE).close()
+			"half": FileAccess.open(path, FileAccess.WRITE).store_string(text.left(text.length() / 2))
+			"a list": FileAccess.open(path, FileAccess.WRITE).store_string("[]")
+			"missing": DirAccess.remove_absolute(path)
+			"missing, with a .tmp": DirAccess.rename_absolute(path, path + ".tmp")
+		# The first save lands before the server has answered, as a quick player's does.
+		saves.use_backend(LocalSaveBackend.new(TEST_GUEST))
+		delay = 0.05
+		saves.cloud._on_account_changed()
+		saves.set_setting("comfort", "seated")
+		await _settled()
+		delay = 0.0
+		check("damaged save (%s): the account keeps everything" % how, _ada_on_server() == [true, true, 2], _ada_on_server())
+		check("damaged save (%s): and it's back on this device" % how, saves.is_task_done(MISSION) and saves.is_story_done("irl", "setup_pc.unbox")
+			and saves.load_world_layout().size() == 2, saves.profile.free_play.keys())
+		school.ada = server.duplicate()
+		FileAccess.open(path, FileAccess.WRITE).store_string(text)
+		FileAccess.open(TEST_SYNC % "ada", FileAccess.WRITE).store_string(sync)
+	account.sign_out()
+	await _account()
+
+
+## A sign-in page on school Wi-Fi, or anything else that isn't a saved game,
+## never becomes one, here or in the account.
+func _test_a_reply_that_is_not_a_save() -> void:
+	await _school()
+	var saves := root.get_node("SaveService")
+	await _ada_with_progress()
+	for odd in ["not a save", "wifi page"]:
+		school_says = odd
+		await saves.cloud.sync_now()
+		await _settled()
+		var here: bool = saves.is_task_done(MISSION)
+		check("%s: nothing here changes, and it doesn't say it saved" % odd, here and not saves.cloud.status.contains("is saved to")
+			and not saves.cloud.status.contains("came from"), [here, saves.cloud.status])
+		school_says = ""
+		school_t += 5
+		saves.set_setting("comfort", "seated" if saves.setting("comfort") == "standing" else "standing")
+		await _settled()
+		check("%s: and the account keeps everything" % odd, _ada_on_server() == [true, true, 2], _ada_on_server())
+	await _account()
+
+
+## This device can't write its file (full): the account still gets the save,
+## and the old file left here never goes up over it at the next start.
+func _test_a_full_device_still_saves_online() -> void:
+	await _school()
+	var saves := root.get_node("SaveService")
+	await _ada_with_progress()
+	var path: String = saves.backend.path
+	saves.backend.path = "user://no_such_folder/save.json"
+	saves.record_task_result("setup_pc.power_on", 70, 5, 1)
+	await _settled()
+	check("a device that can't save still sends the save to the account", _on_server("ada").free_play.has("setup_pc.power_on"), _on_server("ada").free_play.keys())
+	check("and says which one has it", saves.cloud.status.contains("this device couldn't"), saves.cloud.status)
+	saves.backend.path = path
+	school_t += 5
+	await _start_again()
+	saves.set_setting("comfort", "seated")
+	await _settled()
+	check("its old file never replaces the account's newer save", _on_server("ada").free_play.has("setup_pc.power_on") and saves.is_task_done("setup_pc.power_on"),
+		[_on_server("ada").free_play.keys(), saves.profile.free_play.keys()])
+	await _account()
+
+
+## Ada signs in for the first time on a headset somebody has already played on:
+## her desk, settings and place in the Story stay hers, and she gains the results.
+func _test_first_sign_in_on_a_used_headset() -> void:
+	var account := await _school()
+	var saves := root.get_node("SaveService")
+	await _ada_with_progress()
+	saves.set_setting("comfort", "seated")
+	saves.set_setting("reduce_motion", "on")
+	saves.set_story_current("irl", "setup_pc.connect_peripherals")
+	await _settled()
+	school_t += 100
+	var there := await _second_headset()
+	there[0].record_task_result("setup_pc.power_on", 40, 50, 1)
+	there[0].set_setting("pointer_hand", "left")
+	there[0].set_setting(DeskAnchor.SETTING, DeskAnchor.to_setting(Vector3(-0.6, 0.75, -0.4), Vector3(0.6, 0.75, -0.4)))
+	there[0].set_story_current("irl", "setup_pc.unbox")
+	there[0].save_world_layout(_desk(1, "ssd"))
+	await _school_in("ada", there)
+	var d := _on_server("ada")
+	check("a used headset: her Open World desk stays hers", d.open_world.layout.size() == 2 and d.open_world.layout[0].item == "cpu", d.open_world.layout.size())
+	check("a used headset: so do her settings", d.settings.comfort == "seated" and d.settings.get("reduce_motion") == "on" and d.settings.pointer_hand == "right", d.settings)
+	check("a used headset: and her place in the Story", d.story.irl.current == "setup_pc.connect_peripherals", d.story.irl.current)
+	check("a used headset: she gains what was played there", d.free_play.has("setup_pc.power_on") and d.free_play.has(MISSION), d.free_play.keys())
+	check("a used headset: the desk line-up is still this headset's", there[0].setting(DeskAnchor.SETTING) != null)
+	await _put_away(there)
+	account.sign_out()
+	await _account()
+
+
+## What was played without an account goes into the first account that signs in
+## on this device, once. Nobody else gets it, and the guest save starts fresh.
+func _test_guest_progress_goes_to_one_account() -> void:
+	var account := await _school()
+	var saves := root.get_node("SaveService")
+	saves.record_task_result(MISSION, 100, 5, 1, "story", "irl")
+	saves.save_world_layout(_desk(3))
+	await _school_in("ada")
+	check("the first account to sign in gets what was played before", _on_server("ada").story.irl.completed == [MISSION]
+		and _on_server("ada").open_world.layout.size() == 3, _on_server("ada").get("story"))
+	account.sign_out()
+	await _settled()
+	check("the guest save then starts fresh", not saves.is_story_done("irl", MISSION) and saves.load_world_layout().is_empty(), saves.profile.story.irl)
+	check("with a copy kept on the device", FileAccess.get_file_as_string(TEST_GUEST + ".moved").contains(MISSION))
+	await _school_in("bob")
+	check("the next account doesn't get it", not _on_server("bob").story.irl.completed.has(MISSION), _on_server("bob").story.irl.completed)
+	account.sign_out()
+	await _settled()
+	saves.record_task_result("setup_pc.power_on", 60, 5, 1)
+	await _school_in("cleo")
+	check("nor does anyone get what a later guest played", not _on_server("cleo").free_play.has("setup_pc.power_on"), _on_server("cleo").free_play.keys())
+	account.sign_out()
+	await _settled()
+	check("which stays in the guest save", saves.is_task_done("setup_pc.power_on"))
+	await _account()
+
+
+## A headset that had accounts on it before this rule: its guest save was
+## already copied into the first of them.
+func _test_an_old_headset_has_given_its_guest_save() -> void:
+	var account := await _school()
+	var saves := root.get_node("SaveService")
+	await _school_in("ada")
+	account.sign_out()
+	await _settled()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_GUEST + ".moved"))
+	saves.record_task_result(MISSION, 100, 5, 1)
+	await _school_in("bob")
+	check("a headset with an account's save on it already gives the guest's to nobody", not _on_server("bob").free_play.has(MISSION), _on_server("bob").free_play.keys())
+	account.sign_out()
+	await _settled()
+	check("and the guest keeps it", saves.is_task_done(MISSION))
+	await _account()
+
+
+## Two headsets with different desks: the one changed last wins, whichever
+## headset merges.
+func _test_the_newest_desk_wins() -> void:
+	var old := {"open_world": {"layout": _desk(1), "saved_at": "2026-12-10T10:00:00.000Z"}}
+	var new := {"open_world": {"layout": _desk(3), "saved_at": "2026-12-11T10:00:00.000Z"}}
+	var unstamped := {"open_world": {"layout": _desk(2)}}
+	check("merging keeps the desk changed last, either way round", CloudSync.merge(old, new).open_world.layout.size() == 3
+		and CloudSync.merge(new, old).open_world.layout.size() == 3)
+	check("a desk from before desks were stamped loses to a stamped one", CloudSync.merge(unstamped, old).open_world.layout.size() == 1
+		and CloudSync.merge(old, unstamped).open_world.layout.size() == 1)
+	await _school()
+	var saves := root.get_node("SaveService")
+	await _school_in()
+	saves.save_world_layout(_desk(1))
+	await _settled()
+	school_t += 5
+	var there := await _second_headset()
+	await _school_in("ada", there)
+	school_says = "down"
+	saves.record_task_result(MISSION, 80, 5, 1)
+	await _settled()
+	school_says = ""
+	school_t += 5
+	await create_timer(0.02).timeout
+	there[0].save_world_layout(_desk(3))
+	await _settled(there)
+	school_t += 5
+	await saves.cloud.sync_now()
+	await _settled()
+	check("a headset that was offline doesn't put its old desk over the newer one", _on_server("ada").open_world.layout.size() == 3
+		and saves.load_world_layout().size() == 3 and _on_server("ada").free_play.has(MISSION), _on_server("ada").open_world.layout.size())
+	await _put_away(there)
+	await _account()
+
+
+## A reset stays a reset, though another copy of the save still has the results.
+func _test_a_reset_stays() -> void:
+	var account := await _school()
+	var saves := root.get_node("SaveService")
+	await _ada_with_progress()
+	saves.set_story_current("irl", "setup_pc.power_on")
+	await _settled()
+	school_says = "lost reply"
+	saves.record_task_result("setup_pc.power_on", 70, 5, 1)
+	await _settled()
+	school_says = ""
+	school_t += 5
+	await create_timer(0.02).timeout
+	saves.reset_free_play()
+	saves.reset_story()
+	await _settled()
+	check("a reset stays after a save whose reply was lost", saves.profile.free_play.is_empty() and saves.profile.story.irl.completed.is_empty()
+		and saves.story_current("irl") == "" and _on_server("ada").free_play.is_empty(), [saves.profile.free_play.keys(), saves.profile.story.irl.completed, saves.story_current("irl")])
+	saves.record_task_result(MISSION, 55, 5, 1)
+	await _settled()
+	check("what's played after it is kept", _on_server("ada").free_play.has(MISSION))
+	school_t += 5
+	var there := await _second_headset()
+	await _school_in("ada", there)
+	school_says = "down"
+	there[0].set_setting("comfort", "seated")
+	await _settled(there)
+	school_says = ""
+	school_t += 5
+	await create_timer(0.02).timeout
+	saves.reset_free_play()
+	await _settled()
+	school_t += 5
+	await there[0].cloud.sync_now()
+	await _settled(there)
+	school_t += 5
+	await saves.cloud.sync_now()
+	await _settled()
+	check("another headset's unsent setting doesn't bring the results back", saves.profile.free_play.is_empty() and _on_server("ada").free_play.is_empty()
+		and there[0].profile.free_play.is_empty(), saves.profile.free_play.keys())
+	check("and the setting still arrives", _on_server("ada").settings.comfort == "seated")
+	await _put_away(there)
+	account.sign_out()
+	await _account()
+	# A guest who reset their own scores must not reset the account they sign in to.
+	await _school()
+	await _ada_with_progress()
+	account.sign_out()
+	there = await _second_headset()
+	there[0].record_task_result("setup_pc.power_on", 40, 5, 1)
+	there[0].reset_free_play()
+	there[0].reset_story()
+	await _school_in("ada", there)
+	check("a guest's reset never clears the account they sign in to", _ada_on_server() == [true, true, 2], _ada_on_server())
+	await _put_away(there)
+	await _account()
+
+
+## vr-backend's stamps are whole seconds, so two headsets saving in the same
+## second get the same one. Neither may lose a task.
+func _test_two_headsets_in_the_same_second() -> void:
+	await _school()
+	var saves := root.get_node("SaveService")
+	await _school_in()
+	var there := await _second_headset()
+	await _school_in("ada", there)
+	school_t += 5
+	saves.record_task_result(MISSION, 80, 5, 1)
+	await _settled()
+	there[0].record_task_result("setup_pc.unbox", 80, 5, 1)
+	await _settled(there)
+	school_t += 5
+	saves.record_task_result("setup_pc.power_on", 80, 5, 1)
+	await _settled()
+	school_t += 5
+	await there[0].cloud.sync_now()
+	await _settled(there)
+	check("two headsets saving in the same second keep both tasks", _on_server("ada").free_play.size() == 3
+		and there[0].profile.free_play.size() == 3 and saves.profile.free_play.size() == 3, [_on_server("ada").free_play.keys(), there[0].profile.free_play.keys()])
+	# Even a save that was overwritten on the server comes back from the headset that made it.
+	there[0].record_task_result("build_network.switch", 80, 5, 1)
+	await _settled(there)
+	school.ada = {"version": 2, "data": JSON.stringify(saves.profile), "t": school_t + 1}
+	school_t += 5
+	await there[0].cloud.sync_now()
+	await _settled(there)
+	check("a task lost from the account comes back from the headset that has it", _on_server("ada").free_play.has("build_network.switch"), _on_server("ada").free_play.keys())
+	await _put_away(there)
+	await _account()
+
+
+## A desk too big for the server (256 KB) stays on this device; everything else
+## still goes up, and the account keeps the desk it had.
+func _test_a_very_big_desk() -> void:
+	await _school()
+	var saves := root.get_node("SaveService")
+	await _ada_with_progress()
+	var cables := []
+	for i in 900:
+		var spot := range(12).map(func(_x) -> float: return randf())
+		cables.append({"item": "cable_ethernet", "uid": "i%d" % i, "transform": spot, "ends": [{"transform": spot, "in": {"uid": "i1", "port": "Port1"}}, {"transform": spot}]})
+	saves.save_world_layout(cables.slice(0, 500))
+	await _settled()
+	check("a desk with 500 cables fits (places are rounded)", _on_server("ada").open_world.layout.size() == 500, saves.cloud.status.left(120))
+	school_t += 5
+	saves.save_world_layout(cables)
+	await _settled()
+	school_t += 5
+	saves.record_task_result("setup_pc.power_on", 60, 5, 1)
+	await _settled()
+	check("with a desk too big to send, a finished task still goes up", _on_server("ada").free_play.has("setup_pc.power_on"), saves.cloud.status.left(120))
+	check("and the page says the desk didn't", saves.cloud.status.contains("desk is too big"), saves.cloud.status.left(120))
+	check("the account keeps the desk it had", _on_server("ada").open_world.layout.size() == 500, _on_server("ada").open_world.layout.size())
+	var there := await _second_headset()
+	await _school_in("ada", there)
+	school_t += 5
+	there[0].record_task_result("build_network.switch", 60, 5, 1)
+	await _settled(there)
+	school_t += 5
+	await _start_again()
+	check("and this device keeps its big one when the account's save comes in", saves.load_world_layout().size() == 900
+		and saves.is_task_done("build_network.switch"), saves.load_world_layout().size())
+	await _put_away(there)
+	await _account()
+
+
+## A user ID that can't be a file name still gets its own save on this device.
+func _test_odd_user_ids_save_on_this_device() -> void:
+	var seen := {}
+	for uid in ["a/b", "a:b", "x".repeat(255), "..", "a%sb"]:
+		var account := await _school()
+		var saves := root.get_node("SaveService")
+		await _school_in(uid)
+		saves.record_task_result(MISSION, 60, 5, 1)
+		await _settled()
+		var here := _read_json(saves.backend.path)
+		check("user ID \"%s\" saves on this device" % uid.left(12), here.get("free_play", {}).has(MISSION) and saves.backend.path != TEST_GUEST
+			and not seen.has(saves.backend.path), saves.backend.path.left(80))
+		seen[saves.backend.path] = true
+		account.sign_out()
+		await _settled()
+	var account := await _school()
+	await _school_in("Ada-Lovelace_1")
+	check("an ordinary user ID keeps the file name it had", root.get_node("SaveService").backend.path == TEST_LEARNER_SAVE % "Ada-Lovelace_1")
+	account.sign_out()
+	await _account()
+
+
+## A save that couldn't go up is tried again after a while, without waiting for
+## the next save.
+func _test_the_sync_tries_again_by_itself() -> void:
+	await _school()
+	var saves := root.get_node("SaveService")
+	saves.cloud.set("retry_first_s", 0.1)
+	await _school_in()
+	school_says = "down"
+	saves.record_task_result(MISSION, 60, 5, 1)
+	await _settled()
+	school_says = ""
+	school_t += 5
+	await _until(func() -> bool: return _on_server("ada").free_play.has(MISSION), 2.0)
+	check("once the server is back, the save goes up by itself", _on_server("ada").free_play.has(MISSION), saves.cloud.status)
+	saves.cloud.set("retry_first_s", 30.0)
+	await _account()
+
+
+## A week later the kept login has run out. The learner keeps playing in their
+## own save, is told, and what they play goes up once they sign in again.
+func _test_a_run_out_login_keeps_playing() -> void:
+	var account := await _school()
+	var saves := root.get_node("SaveService")
+	await _ada_with_progress()
+	school_says = "401"
+	account.api.token = ""
+	account.uid = ""
+	saves.use_backend(LocalSaveBackend.new(TEST_GUEST))
+	await account.restore()
+	await _settled()
+	check("a login that ran out: their own progress is still there", saves.is_task_done(MISSION) and saves.backend.path == TEST_LEARNER_SAVE % "ada", saves.backend.path)
+	check("a login that ran out: the game says to sign in again", saves.cloud.status.contains("sign in again"), saves.cloud.status)
+	saves.record_task_result("setup_pc.power_on", 95, 50, 1)
+	await _settled()
+	await _start_again()
+	check("a login that ran out: the same after a restart", saves.is_task_done("setup_pc.power_on") and not account.is_signed_in() and account.uid == "ada", account.uid)
+	school_says = ""
+	school_t += 5
+	await _school_in("ada")
+	check("what was played meanwhile goes up after signing in again", _on_server("ada").free_play.has("setup_pc.power_on") and _on_server("ada").free_play.has(MISSION),
+		_on_server("ada").free_play.keys())
+	# It can run out in the middle of playing, too.
+	school_says = "401"
+	saves.record_task_result("build_network.switch", 95, 50, 1)
+	await _settled()
+	check("a login that runs out while playing says so", not account.is_signed_in() and account.uid == "ada" and saves.cloud.status.contains("sign in again"), saves.cloud.status)
+	school_says = ""
+	account.sign_out()
+	await _settled()
+	check("signing out then goes back to the guest save", account.uid == "" and saves.backend.path == TEST_GUEST and not saves.is_task_done(MISSION), saves.backend.path)
+	await _account()
+
+
+## Ada's login has run out and Bob signs in on her headset: nothing of hers may
+## go out on his login, not even in between the sign-in's two replies.
+func _test_bob_signs_in_after_adas_login_ran_out() -> void:
+	var account := await _school()
+	var saves := root.get_node("SaveService")
+	await _ada_with_progress()
+	school_says = "401"
+	await saves.cloud.sync_now()
+	await _settled()
+	school_says = ""
+	delay = 0.1
+	account.sign_in("bob", "pw")
+	await create_timer(0.15).timeout
+	saves.record_task_result("setup_pc.power_on", 95, 50, 1)
+	await _until(func() -> bool: return account.is_signed_in() and account.uid == "bob")
+	await _settled()
+	delay = 0.0
+	check("bob's account has none of ada's progress", school.has("bob") and _on_server("bob").free_play.is_empty(), _on_server("bob").get("free_play"))
+	account.sign_out()
+	school_t += 5
+	await _school_in("ada")
+	check("ada's is there when she signs in", _on_server("ada").free_play.has("setup_pc.power_on"), _on_server("ada").free_play.keys())
+	await _account()
+
+
+## Sign in pressed twice, with the second reply lost: still signed in, and
+## Sign out still works.
+func _test_sign_in_pressed_twice() -> void:
+	var account := await _school()
+	var saves := root.get_node("SaveService")
+	delay = 0.1
+	account.sign_in("ada", "pw")
+	await create_timer(0.15).timeout
+	account.sign_in("ada", "pw")
+	await create_timer(0.1).timeout
+	school_says = "down"
+	await create_timer(0.3).timeout
+	school_says = ""
+	await _settled()
+	delay = 0.0
+	check("pressing Sign in twice is one sign-in", requests.filter(func(r) -> bool: return r.path == "/api/authenticate").size() == 1, _paths())
+	check("pressing it twice never leaves you half signed out", account.is_signed_in() == (saves.backend.path != TEST_GUEST), [account.uid, account.api.token, saves.backend.path])
+	account.sign_out()
+	await _settled()
+	check("and Sign out still goes back to the guest save", saves.backend.path == TEST_GUEST, saves.backend.path)
+	await _account()
+
+
+## The launch check of an old login answers late, after somebody has signed in.
+func _test_a_late_answer_about_the_old_login() -> void:
+	var account := await _school()
+	var file := ConfigFile.new()
+	file.set_value("account", "uid", "old")
+	file.set_value("account", "name", "old")
+	file.set_value("account", "token", "T-old")
+	file.save(TEST_ACCOUNT)
+	delay = 0.4
+	school_says = "401"
+	account.restore()
+	await process_frame
+	delay = 0.0
+	school_says = ""
+	account.sign_out()
+	await _school_in("ada")
+	await create_timer(0.6).timeout
+	check("a late answer about the old login doesn't sign out the new one", account.uid == "ada" and account.is_signed_in(), [account.uid, account.api.token])
+	await _account()
+
+
+## The login never follows a redirect to another address.
+func _test_the_login_is_not_sent_on() -> void:
+	var here := TCPServer.new()
+	var there := TCPServer.new()
+	here.listen(0, "127.0.0.1")
+	there.listen(0, "127.0.0.1")
+	var api := TrainingApi.new()
+	root.add_child(api)
+	api.base_url = "http://127.0.0.1:%d" % here.get_local_port()
+	api.token = "SECRET"
+	var reply := []
+	var ask := func() -> void: reply.append(await api.who_am_i())
+	ask.call()
+	await _until(func() -> bool: return here.is_connection_available())
+	var peer := here.take_connection()
+	await create_timer(0.1).timeout
+	peer.put_data(("HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:%d/api/id\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" % there.get_local_port()).to_utf8_buffer())
+	await _until(func() -> bool: return not reply.is_empty() or there.is_connection_available(), 3.0)
+	check("a redirect to another address doesn't get the login", not there.is_connection_available() and reply.size() == 1 and reply[0].has("error"), reply)
+	api.queue_free()
+	await process_frame
+
+
+## Plays a mission to its end and waits for what the panel is told.
+func _play_and_wait(id := MISSION) -> void:
+	reports.clear()
+	await _play(id)
+	await _until(func() -> bool: return not reports.is_empty())
+	await _settled()
+
+
+## A score that can't be sent is kept on this device and sent later, once, to
+## the learner who earned it.
+func _test_unsent_scores_go_later() -> void:
+	var account := await _school()
+	await _school_in("ada")
+	school_says = "down"
+	await _play_and_wait()
+	check("offline: the panel says the score is kept, not lost", reports.size() == 1 and not reports[0][0] and reports[0][1].contains("kept on this device"), reports)
+	school_says = ""
+	await _play_and_wait(OTHER_MISSION)
+	await _until(func() -> bool: return school_scores.size() >= 2, 1.0)
+	var modules := school_scores.map(func(s) -> String: return s[0] + " " + s[1])
+	modules.sort()
+	check("back online: both scores are in ada's progress, once each", modules == ["ada " + OTHER_MISSION, "ada " + MISSION], school_scores)
+	# Offline again, then somebody else signs in.
+	school_says = "down"
+	await _play_and_wait()
+	school_says = ""
+	account.sign_out()
+	await _settled()
+	school_scores.clear()
+	await _school_in("bob")
+	await _play_and_wait(OTHER_MISSION)
+	check("another learner never gets it", school_scores.map(func(s) -> Array: return [s[0], s[1]]) == [["bob", OTHER_MISSION]], school_scores)
+	account.sign_out()
+	await _settled()
+	await _school_in("ada")
+	await _until(func() -> bool: return school_scores.size() >= 2, 1.0)
+	check("it's sent when she signs in again", school_scores.size() == 2 and school_scores[1][0] == "ada" and school_scores[1][1] == MISSION, school_scores)
+	account.sign_out()
+	await _account()
+
+
+## The server saved it but the answer was lost: sent again later, it's still
+## one score, even when the mission's start never got through.
+func _test_a_score_is_never_sent_twice() -> void:
+	await _school()
+	await _school_in("ada")
+	manager.now_ms = func() -> int: return 0
+	manager.begin(MISSION)
+	await process_frame
+	manager.note_grab()
+	school_says = "lost reply"
+	manager.complete()
+	await _until(func() -> bool: return not reports.is_empty())
+	school_says = ""
+	await _play_and_wait(OTHER_MISSION)
+	await _until(func() -> bool: return school_scores.size() >= 2, 1.0)
+	check("a score whose answer was lost is one score", school_scores.filter(func(s) -> bool: return s[1] == MISSION).size() == 1, school_scores)
+	school_scores.clear()
+	school_says = "down"
+	manager.begin(MISSION)
+	await process_frame
+	manager.note_grab()
+	school_says = "lost reply"
+	reports.clear()
+	manager.complete()
+	await _until(func() -> bool: return not reports.is_empty())
+	school_says = ""
+	await _play_and_wait(OTHER_MISSION)
+	await _until(func() -> bool: return school_scores.size() >= 2, 1.0)
+	check("so is one whose mission started offline", school_scores.filter(func(s) -> bool: return s[1] == MISSION).size() == 1, school_scores)
+	await _account()
+
+
+## Quitting before the server has answered: the score is already written down.
+func _test_a_score_survives_quitting() -> void:
+	await _school()
+	await _school_in("ada")
+	delay = 0.3
+	manager.begin(MISSION)
+	manager.note_grab()
+	manager.complete()
+	await process_frame
+	var kept := FileAccess.get_file_as_string("user://test_ocsvr_scores_ada.json")
+	check("a finished mission's score is on this device before the server answers", kept.contains(MISSION), kept.left(200))
+	await _until(func() -> bool: return not reports.is_empty())
+	check("and gone from there once it's saved", not FileAccess.get_file_as_string("user://test_ocsvr_scores_ada.json").contains(MISSION))
+	delay = 0.0
+	await _settled()
+	await _account()
+
+
+## The login ran out: scores wait for that learner. The account set up on this
+## computer never gets them. The list has a limit, and one the server will
+## never take is dropped.
+func _test_scores_wait_for_the_learner() -> void:
+	var account := await _school()
+	await _school_in("ada")
+	reporter.uid = "hop"
+	reporter.password = "pw"
+	school_says = "401"
+	await root.get_node("SaveService").cloud.sync_now()
+	await _settled()
+	school_says = ""
+	await _play_and_wait()
+	check("with the login run out, the score waits and the panel says to sign in again", school_scores.is_empty() and reports.size() == 1
+		and not reports[0][0] and reports[0][1].contains("sign in again"), [school_scores, reports])
+	await _school_in("ada")
+	await _until(func() -> bool: return not school_scores.is_empty(), 1.0)
+	check("signing in again sends it to her", school_scores.size() == 1 and school_scores[0][0] == "ada", school_scores)
+	school_says = "down"
+	reporter.max_tries = 1
+	reporter.set("queue_max", 5)
+	for i in 7:
+		await _play_and_wait()
+	reporter.set("queue_max", 200)
+	reporter.max_tries = 3
+	check("the waiting scores have a limit, and the newest are kept", _read_json("user://test_ocsvr_scores_ada.json").get("results", []).size() == 5,
+		_read_json("user://test_ocsvr_scores_ada.json").get("results", []).size())
+	school_says = ""
+	account.sign_out()
 	await _account()

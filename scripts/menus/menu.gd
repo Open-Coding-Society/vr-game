@@ -41,6 +41,7 @@ func _ready() -> void:
 	apply_look()
 	apply_comfort()
 	apply_background()
+	_listen_to_the_account()
 	var manager_for_story := _manager()
 	story = StoryMap.load_from(manager_for_story.registry if manager_for_story else null)
 	for problem in story.errors:
@@ -73,6 +74,7 @@ func show_page(name: String, arg := "") -> void:
 		screen.ui_root.remove_child(child)
 		child.queue_free()
 	page = name
+	_page_arg = arg
 	var content: Control
 	match name:
 		"home":
@@ -107,6 +109,7 @@ func show_page(name: String, arg := "") -> void:
 	else:
 		frame.add_child(content)
 	screen.ui_root.add_child(frame)
+	_show_account_note()
 	MenuTheme.page_enter(frame)
 
 
@@ -197,6 +200,8 @@ func _login_page() -> Control:
 
 ## What the Log in page said last (why a sign-in failed), shown once.
 var _login_message := ""
+## The user ID last typed there, so a wrong password doesn't clear it.
+var _login_uid := ""
 
 
 func _sign_in_form() -> Control:
@@ -207,14 +212,21 @@ func _sign_in_form() -> Control:
 	var form := VBoxContainer.new()
 	form.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
 	form.custom_minimum_size = Vector2(560, 0)
-	form.add_child(MenuTheme.label("Sign in to save your progress to your OCS account, so it follows you to any headset or laptop.",
-		MenuTheme.SIZE_BODY))
-	(form.get_child(0) as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var account := get_node_or_null("/root/OcsAccount")
+	var ran_out: bool = account != null and account.ran_out()
+	var note := MenuTheme.label("Your sign-in ran out. Sign in again to save your progress to your OCS account." if ran_out
+		else "Sign in to save your progress to your OCS account, so it follows you to any headset or laptop.",
+		MenuTheme.SIZE_BODY, MenuTheme.WORLD_NOTE_COLOR if ran_out else MenuTheme.TEXT)
+	note.name = "LoginNote"
+	form.add_child(note)
 	var uid_field := _field("UidField", "OCS user ID", false)
 	var password_field := _field("PasswordField", "Password", true)
 	form.add_child(uid_field)
 	form.add_child(password_field)
-	var sign_in := _button("SignInButton", MenuTheme.primary_button("Sign in"), func() -> void: sign_in_with(uid_field.text, password_field.text))
+	uid_field.text = _login_uid if _login_uid != "" else (account.uid if ran_out else "")
+	var waiting: bool = account != null and account.signing_in
+	var sign_in := _button("SignInButton", MenuTheme.primary_button("Signing in..." if waiting else "Sign in"), func() -> void: sign_in_with(uid_field.text, password_field.text))
+	sign_in.disabled = waiting
 	form.add_child(sign_in)
 	if _login_message != "":
 		var why := MenuTheme.label(_login_message, MenuTheme.SIZE_SMALL, MenuTheme.WORLD_NOTE_COLOR)
@@ -222,16 +234,21 @@ func _sign_in_form() -> Control:
 		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		form.add_child(why)
 		_login_message = ""
-	var play := _button("PlayLocallyButton", MenuTheme.secondary_button("Play locally"), func(): show_page("modes"))
+	var play := _button("PlayLocallyButton", MenuTheme.secondary_button("Keep playing" if ran_out else "Play locally"), func(): show_page("modes"))
 	form.add_child(play)
+	if ran_out:
+		# Somebody else's turn: this learner's save is put away.
+		form.add_child(_button("SignOutButton", MenuTheme.secondary_button("Sign out"), sign_out))
 	row.add_child(form)
 	var keyboard: Node = OnscreenKeyboard.new()
 	keyboard.name = "Keyboard"
-	keyboard.target = uid_field
+	# With the user ID there already, the password is next.
+	var first := password_field if uid_field.text != "" else uid_field
+	keyboard.target = first
 	uid_field.focus_entered.connect(func() -> void: keyboard.target = uid_field)
 	password_field.focus_entered.connect(func() -> void: keyboard.target = password_field)
 	row.add_child(keyboard)
-	uid_field.call_deferred("grab_focus")
+	first.call_deferred("grab_focus")
 	return row
 
 
@@ -250,14 +267,103 @@ func _field(field_name: String, hint: String, secret: bool) -> LineEdit:
 
 
 ## Signs in with what was typed; the page then shows the account, or why not.
+## The button says so while the server is asked, and can't be pressed again.
 func sign_in_with(uid_text: String, password_text: String) -> void:
 	var account := get_node_or_null("/root/OcsAccount")
-	if account == null:
+	if account == null or account.signing_in:
 		return
+	_login_uid = uid_text.strip_edges()
+	var button := find_button("SignInButton")
+	if button:
+		button.text = "Signing in..."
+		button.disabled = true
 	var why: String = await account.sign_in(uid_text, password_text)
 	_login_message = why
+	if why == "":
+		_login_uid = ""
 	if is_inside_tree() and page == "login":
 		show_page("login")
+
+
+# ------------------------------------------- the account and the saved game
+
+## What the page was opened with, so it can be drawn again.
+var _page_arg := ""
+
+
+## The account's save can come in, a sign-in can run out, and the device can
+## stop taking saves while the menu is open: the page says so, and shows it.
+func _listen_to_the_account() -> void:
+	var saves := get_node_or_null("/root/SaveService")
+	if saves:
+		saves.profile_loaded.connect(_on_profile_loaded)
+		saves.problem_changed.connect(func(_why: String) -> void: _show_account_note())
+		if saves.cloud:
+			saves.cloud.synced.connect(_on_synced)
+	var account := get_node_or_null("/root/OcsAccount")
+	if account:
+		account.changed.connect(_on_account_changed)
+
+
+## Another save is in use (the account's came in, or somebody signed in or
+## out): its settings apply, and a page that shows progress is drawn again.
+func _on_profile_loaded() -> void:
+	apply_pointer_hand()
+	apply_look()
+	apply_comfort()
+	apply_background()
+	if page not in ["modes", "free_play", "story", "roadmap", "settings"]:
+		return
+	_remember_settings_scroll()
+	var list := screen.ui_root.find_child("TaskList", true, false) as ScrollContainer
+	var at := list.scroll_vertical if list else 0
+	show_page(page, _page_arg)
+	list = screen.ui_root.find_child("TaskList", true, false) as ScrollContainer
+	if list and at > 0:
+		await get_tree().process_frame
+		if is_instance_valid(list):
+			list.scroll_vertical = at
+
+
+## The Log in page showed who's signed in, and their login has just run out:
+## it becomes the form, to sign in again.
+func _on_account_changed() -> void:
+	if page == "login" and screen.ui_root.find_child("SignedIn", true, false) and get_node("/root/OcsAccount").ran_out():
+		show_page("login")
+	else:
+		_show_account_note()
+
+
+## The first sync can end after the page was drawn.
+func _on_synced(_ok: bool, message: String) -> void:
+	var line := screen.ui_root.find_child("SyncStatus", true, false) as Label
+	if line:
+		line.text = message
+
+
+## One line for something the player should know wherever they are: the device
+## can't save, or (on Home) their sign-in ran out. Under the page's header, or
+## Home's buttons.
+func _show_account_note() -> void:
+	var old := screen.ui_root.find_child("AccountNote", true, false)
+	if old:
+		old.get_parent().remove_child(old)
+		old.queue_free()
+	var saves := get_node_or_null("/root/SaveService")
+	var account := get_node_or_null("/root/OcsAccount")
+	var text: String = saves.problem if saves else ""
+	if text == "" and page == "home" and account and account.ran_out():
+		text = "%s, your sign-in ran out. Sign in again to keep your progress in your OCS account." % account.display_name
+	if text == "":
+		return
+	var beside := find_button("PlayLocallyButton") if page == "home" else find_button("BackButton")
+	if beside == null:
+		return
+	var note := MenuTheme.label(text, MenuTheme.SIZE_SMALL, MenuTheme.WORLD_NOTE_COLOR)
+	note.name = "AccountNote"
+	# Home: after the last button. Other pages: after the header row.
+	var row: Node = beside if page == "home" else beside.get_parent()
+	row.add_sibling(note)
 
 
 func _signed_in_view(account: Node) -> Control:
@@ -268,7 +374,7 @@ func _signed_in_view(account: Node) -> Control:
 	who.name = "SignedInAs"
 	view.add_child(who)
 	var saves := get_node_or_null("/root/SaveService")
-	var sync_line := MenuTheme.label(saves.cloud.status if saves and saves.cloud and saves.cloud.status != "" else "Your saved game is kept in step with your account.",
+	var sync_line := MenuTheme.label(saves.cloud.status if saves and saves.cloud and saves.cloud.status != "" else "Checking your saved game...",
 		MenuTheme.SIZE_BODY, MenuTheme.MUTED)
 	sync_line.name = "SyncStatus"
 	view.add_child(sync_line)
@@ -445,8 +551,15 @@ var _just_saved_key := ""
 ## (tracking space), and what the line-up page says.
 var _lineup_points: Array = []
 var _lineup_message := ""
-## The controllers' trigger, as the line-up page listens to it.
+## The controllers' trigger, as the line-up page listens to it, and the
+## buttons that leave it.
 const LINEUP_ACTIONS := ["trigger_click", "select_button"]
+const LINEUP_BACK_ACTIONS := ["by_button", "menu_button"]
+## The dot shown at each controller's tip while lining up: how far ahead of
+## the controller (meters, along where it points). The dot's own place is what
+## is saved, so it's right however the controller is held or shaped.
+const DOT_AHEAD := 0.05
+const DOT_RADIUS := 0.004
 
 
 ## Settings' "Line up my desk" row (headset only): opens the line-up page.
@@ -486,7 +599,7 @@ func start_desk_lineup() -> void:
 
 func _lineup_page() -> Control:
 	var column := _page_column("Line up your desk", "settings")
-	var steps := ["Touch the front LEFT corner of your desk with a controller's tip, and pull the trigger.",
+	var steps := ["Put the yellow dot on the front LEFT corner of your desk, and pull the trigger.",
 		"Now the front RIGHT corner, and pull the trigger."]
 	var step := MenuTheme.label(steps[mini(_lineup_points.size(), 1)], MenuTheme.SIZE_HEADING)
 	step.name = "LineupStep"
@@ -505,17 +618,19 @@ func _lineup_page() -> Control:
 	return column
 
 
-## A touched corner (tracking space: the controller's place under the
-## XROrigin3D). The second one checks and saves the desk, then goes back to
-## Settings; a corner pair that isn't a desk says why and starts again.
+## A touched corner (tracking space: the dot's place under the XROrigin3D).
+## The second one checks and saves the desk, then goes back to Settings; a
+## corner pair that isn't a desk says why and starts again. Touched right
+## corner first, they're put in order: the player is in front of the desk.
 func lineup_point(point: Vector3) -> void:
 	_lineup_points.append(point)
 	if _lineup_points.size() < 2:
 		_lineup_message = ""
 		show_page("desk_lineup")
 		return
-	var left: Vector3 = _lineup_points[0]
-	var right: Vector3 = _lineup_points[1]
+	var pair := DeskAnchor.in_order(_lineup_points[0], _lineup_points[1], $XROrigin3D/XRCamera3D.transform)
+	var left: Vector3 = pair[0]
+	var right: Vector3 = pair[1]
 	var why := DeskAnchor.problem(left, right)
 	_lineup_points.clear()
 	if why != "":
@@ -539,13 +654,45 @@ func _listen_for_corners(on: bool) -> void:
 		for conn in c.button_pressed.get_connections():
 			if conn.callable.get_method() == "_on_corner_pressed":
 				c.button_pressed.disconnect(conn.callable)
+		if on or c.has_node("CornerDot"):
+			_corner_dot(c).visible = on
 		if on:
 			c.button_pressed.connect(_on_corner_pressed.bind(c))
 
 
+## The dot at a controller's tip, made the first time it's needed. It shows
+## through the desk, so it can be seen on the corner itself, and it isn't the
+## pointer ray's blue, which runs through it.
+func _corner_dot(hand: XRController3D) -> Node3D:
+	var dot := hand.get_node_or_null("CornerDot") as MeshInstance3D
+	if dot:
+		return dot
+	dot = MeshInstance3D.new()
+	dot.name = "CornerDot"
+	var ball := SphereMesh.new()
+	ball.radius = DOT_RADIUS
+	ball.height = DOT_RADIUS * 2.0
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.no_depth_test = true
+	mat.albedo_color = MenuTheme.WORLD_NOTE_COLOR
+	ball.material = mat
+	dot.mesh = ball
+	dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	dot.position = Vector3(0, 0, -DOT_AHEAD)
+	hand.add_child(dot)
+	return dot
+
+
+## A trigger pull takes the corner under that controller's dot, unless it's
+## pointing at the page: then it's a click there (Back, the rail).
 func _on_corner_pressed(action: String, hand: XRController3D) -> void:
-	if action in LINEUP_ACTIONS and page == "desk_lineup":
-		lineup_point(hand.position)
+	if page != "desk_lineup":
+		return
+	if action in LINEUP_BACK_ACTIONS:
+		show_page("settings")
+	elif action in LINEUP_ACTIONS and not pointer.is_on_screen(hand):
+		lineup_point($XROrigin3D.global_transform.affine_inverse() * _corner_dot(hand).global_position)
 
 
 ## The reset waiting for its second press ("story" or "free_play"), or "".
