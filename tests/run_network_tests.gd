@@ -64,9 +64,11 @@ func _tests() -> Array:
 		_test_goal_connected, _test_goal_reach, _test_goal_delivered, _test_goal_cut_then_restore,
 		_test_goal_survives_any_single_cut, _test_registry_checks_between,
 		_test_registry_checks_words, _test_goal_jobs_done, _test_registry_checks_goals,
+		_test_registry_checks_goal_text,
 		_test_registry_optional_slots, _test_optional_slot_is_not_needed, _test_old_mission_finishes_the_old_way,
 		_test_goal_mission_ignores_full_slots, _test_cable_start_ports,
-		_test_build_network_is_in_the_registry, _test_network_scenes_load, _test_connect_two,
+		_test_build_network_is_in_the_registry, _test_network_scenes_load,
+		_test_goal_missions_keep_a_hint, _test_connect_two,
 		_test_first_end_asks_for_the_other, _test_mission_panels_use_the_theme,
 		_test_connect_two_power_socket_is_a_mistake, _test_unplugging_in_a_mission, _test_switch_any_ports,
 		_test_router_starts_cabled,
@@ -661,6 +663,11 @@ func _test_registry_checks_goals() -> void:
 		check("registry: goal %s reads cleanly" % goal.keys()[0], r.errors.is_empty(), r.errors)
 
 
+func _test_registry_checks_goal_text() -> void:
+	var r = _registry_with({"goal": {"connected": ["a", "b"]}, "goal_hint": ""})
+	check("registry: an empty goal_hint is an error", r.errors.size() == 1 and r.errors[0].contains("goal_hint"), r.errors)
+
+
 ## A registry with one small mission, plus `extra` fields on the mission.
 func _registry_with(extra: Dictionary, slots := {}) -> Object:
 	var m := {"id": "m", "title": "T", "scene": "res://scenes/setup_pc/go_online.tscn", "intro": ["a"], "success": ["b"],
@@ -821,6 +828,25 @@ func _test_network_scenes_load() -> void:
 		check("%s: the scene loads with no problems" % id, mission.problems.is_empty(), mission.problems)
 		check("%s: every port is an optional slot" % id, mission.goals.is_empty() and mission.zones.size() > 0)
 		check("%s: it starts in Intro, not finished" % id, manager.state == manager.State.INTRO and not mission.finished)
+
+
+## Every mission with a goal: once the intro is gone, a hint still says how.
+func _test_goal_missions_keep_a_hint() -> void:
+	var none := []
+	var too_tall := []
+	for id in manager.registry.missions:
+		var m: Dictionary = manager.registry.mission(id)
+		if not m.has("goal"):
+			continue
+		var mission := await _mission(m.scene)
+		mission.get_node("Room/MouseGrabber").part_grabbed.emit(null)
+		if not mission.panel.hint_showing() or mission.panel.hint == "":
+			none.append(id)
+		await process_frame
+		if mission.panel.overflows():
+			too_tall.append(id)
+	check("goal missions: after the first grab the panel still has a hint, in all of them", none.is_empty(), none)
+	check("goal missions: and it fits on the panel", too_tall.is_empty(), too_tall)
 
 
 func _test_connect_two() -> void:

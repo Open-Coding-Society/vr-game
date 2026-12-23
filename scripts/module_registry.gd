@@ -294,6 +294,9 @@ func _read_mission(module_id: String, module_title: String, m, category := "comp
 	_read_monitor(full_id, m)
 	_read_goal(full_id, m)
 	_read_words(full_id, m)
+	# How to reach the goal: the hint box shows it once the intro is gone.
+	if m.has("goal_hint") and not _is_text(m.goal_hint):
+		errors.append("%s.goal_hint: must be text" % full_id)
 	_read_cloud(full_id, m)
 	# Phase 5: touching a "sensitive" part without the wrist strap on costs a
 	# mistake, so the mission needs somewhere to wear the strap.
