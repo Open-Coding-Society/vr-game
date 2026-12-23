@@ -59,7 +59,7 @@ const BESIDE := 0.028
 ## How much of its length it hangs, at most: it never dips below its lower end.
 const HANG := 0.1
 ## The wire's mesh: how many straight pieces, and how many sides.
-const PIECES := 10
+const PIECES := 8
 const SIDES := 6
 ## A plug let go over nothing lies at least this far from any port (meters), so
 ## it can't be taken for plugged in.
@@ -78,6 +78,10 @@ var _placed := false
 var port_a: Area3D = null
 var port_b: Area3D = null
 
+## What every wire's mesh has in common: the corners round it, and which points
+## make its triangles.
+static var _corners := PackedVector2Array()
+static var _triangles := PackedInt32Array()
 ## The wire as last drawn: its two ends and the bend between them.
 var _drawn := PackedVector3Array()
 ## Half the wire's width and half its height (a Cloud link is a flat band).
@@ -297,6 +301,14 @@ func _take_wire_look() -> void:
 	if look and wire.material_override == null:
 		wire.material_override = wire.get_active_material(0)
 	wire.mesh = ArrayMesh.new()
+	if _triangles.is_empty():
+		for j in SIDES:
+			_corners.append(Vector2.from_angle(TAU * j / SIDES))
+		for i in PIECES:
+			for j in SIDES:
+				var a := i * SIDES + j
+				var b := i * SIDES + (j + 1) % SIDES
+				_triangles.append_array([a, b, a + SIDES, b, b + SIDES, a + SIDES])
 
 
 ## Draws the wire again if one of its ends has moved.
@@ -310,33 +322,29 @@ func _stretch() -> void:
 	if _drawn.size() == 3 and now[0].is_equal_approx(_drawn[0]) and now[1].is_equal_approx(_drawn[1]) and now[2].is_equal_approx(_drawn[2]):
 		return
 	_drawn = now
-	var middle := (now[0] + now[1]) * 0.5
-	wire.global_transform = Transform3D(Basis(), middle)
+	wire.global_transform = Transform3D(Basis(), (now[0] + now[1]) * 0.5)
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
-	var indices := PackedInt32Array()
-	var side := Vector3.ZERO
+	points.resize((PIECES + 1) * SIDES)
+	normals.resize(points.size())
+	var along := now[1] - now[0]
+	var side := along.cross(Vector3.UP if absf(along.normalized().y) < 0.9 else Vector3.RIGHT)
+	var n := 0
 	for i in PIECES + 1:
 		var t := float(i) / PIECES
-		var at := _bend(now[0], now[1], now[2], t)
-		var ahead := (_bend(now[0], now[1], now[2], t + 0.01) - _bend(now[0], now[1], now[2], t - 0.01)).normalized()
-		if i == 0:
-			side = ahead.cross(Vector3.UP if absf(ahead.y) < 0.9 else Vector3.RIGHT)
+		var at := along * (t - 0.5) + now[2] * (4.0 * t * (1.0 - t))
+		var ahead := (along + now[2] * (4.0 - 8.0 * t)).normalized()
 		side = (side - ahead * side.dot(ahead)).normalized()
 		var top := side.cross(ahead)
-		for j in SIDES:
-			var turn := TAU * j / SIDES
-			points.append(at - middle + side * cos(turn) * _radius.x + top * sin(turn) * _radius.y)
-			normals.append((side * cos(turn) / _radius.x + top * sin(turn) / _radius.y).normalized())
-			if i < PIECES:
-				var a := i * SIDES + j
-				var b := i * SIDES + (j + 1) % SIDES
-				indices.append_array([a, b, a + SIDES, b, b + SIDES, a + SIDES])
+		for corner in _corners:
+			points[n] = at + side * (corner.x * _radius.x) + top * (corner.y * _radius.y)
+			normals[n] = (side * (corner.x * _radius.y) + top * (corner.y * _radius.x)).normalized()
+			n += 1
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = points
 	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_INDEX] = indices
+	arrays[Mesh.ARRAY_INDEX] = _triangles
 	var mesh := wire.mesh as ArrayMesh
 	mesh.clear_surfaces()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
