@@ -1023,6 +1023,9 @@ func _test_vr_open_world_by_the_shell() -> void:
 		var part = world.place(id, Transform3D(Basis(), Vector3(0, 0.9, 0)))
 		if not part is GrabbablePart:
 			continue
+		# Standing on the desk, as it does in the game: placed by its origin,
+		# the wall jack is inside the table.
+		world._put(part, Vector3(0, 0.9, 0))
 		await _settle(2)
 		var box: AABB
 		for shape in part.find_children("*", "CollisionShape3D", false, false):
