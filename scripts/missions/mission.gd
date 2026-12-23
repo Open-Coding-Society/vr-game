@@ -401,11 +401,11 @@ func _show_checklist(feedback: String, missed := false) -> void:
 
 
 ## The hint for the step the player is on: the first slot still to fill that
-## can be filled now. A mission with a goal of its own lists the goal, so it
-## has none.
+## can be filled now. A mission with a goal of its own lists the goal, so its
+## hint is its own too: "goal_hint" in the registry.
 func _current_hint() -> String:
 	if config.has("goal"):
-		return ""
+		return str(config.get("goal_hint", ""))
 	for zone in goals:
 		if not zone.is_filled() and zone.is_unlocked():
 			return zone.hint

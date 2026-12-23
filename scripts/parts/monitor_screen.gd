@@ -12,6 +12,13 @@ extends "res://scripts/ui/info_panel.gd"
 ## status light comes on (link_light), e.g. "Connected" when the network link
 ## is up. The mission script hands that text over; the light listens to its
 ## slots, so none of it needs code of its own.
+##
+## A slot can also change the screen when its part goes in, with a "screen"
+## field in the registry (Diagnose a failure, Execute a task):
+## - a list of text: those lines on a dark screen, as a PC that can't start;
+## - "off": the screen goes dark;
+## - a picture's path (res://...): the picture fills the screen, and the part
+##   that brought it (the photo's file) isn't in front of it any more.
 
 ## The boot lines have all been shown.
 signal boot_finished
@@ -29,6 +36,9 @@ const DESKTOP_COLOR := Color(0.09, 0.3, 0.52)
 var linked_title := ""
 var linked_lines: PackedStringArray = []
 
+## The picture on the screen, or null.
+var picture: Texture2D = null
+
 var is_on := false
 var is_booting := false
 
@@ -37,6 +47,7 @@ var is_booting := false
 ## shown on it, so it sits exactly on the model's glass. Null with no model.
 var model_screen: MeshInstance3D
 var _model_on: StandardMaterial3D
+var _picture_rect: TextureRect
 
 
 func _ready() -> void:
@@ -62,6 +73,28 @@ func _ready() -> void:
 	var light := get_node_or_null(link_light)
 	if light and light.has_signal("lit"):
 		light.lit.connect(func() -> void: show_desktop(linked_title, linked_lines))
+	# The mission has read its registry entry once it is ready.
+	if owner and "config" in owner:
+		owner.ready.connect(_follow_slots)
+
+
+## Watches the mission's slots that say what the screen shows.
+func _follow_slots() -> void:
+	var slots: Dictionary = owner.config.get("slots", {})
+	for path in slots:
+		var slot := owner.get_node_or_null(path)
+		if slot and slots[path].has("screen"):
+			slot.snapped.connect(func(_zone, part) -> void: _show_for_slot(slots[path].screen, part))
+
+
+func _show_for_slot(what, part: Node3D) -> void:
+	if typeof(what) == TYPE_ARRAY:
+		show_message(PackedStringArray(what))
+	elif what == "off":
+		turn_off()
+	else:
+		show_picture(load(what) as Texture2D)
+		part.visible = false
 
 
 ## The OCS monitor's screen surface next to this screen (in the same monitor
@@ -82,8 +115,35 @@ func uses_glass() -> bool:
 	return false
 
 
+## Turns the screen off: the monitor's own dark glass.
+func turn_off() -> void:
+	is_on = false
+	visible = false
+
+
+## Fills the screen with a picture (an opened photo).
+func show_picture(new_picture: Texture2D) -> void:
+	if _picture_rect == null:
+		_picture_rect = TextureRect.new()
+		_picture_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_picture_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_picture_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		_viewport.add_child(_picture_rect)
+	_set_picture(new_picture)
+	is_on = true
+	visible = true
+
+
+func _set_picture(new_picture: Texture2D) -> void:
+	picture = new_picture
+	if _picture_rect:
+		_picture_rect.texture = new_picture
+		_picture_rect.visible = new_picture != null
+
+
 ## Turns the screen on with the desktop's colour and this text.
 func show_desktop(new_title: String, new_lines: PackedStringArray) -> void:
+	_set_picture(null)
 	is_on = true
 	visible = true
 	_style.bg_color = DESKTOP_COLOR
@@ -93,6 +153,7 @@ func show_desktop(new_title: String, new_lines: PackedStringArray) -> void:
 ## Shows plain lines on a dark screen, as a PC does when it can't start:
 ## e.g. why the build won't boot.
 func show_message(message_lines: PackedStringArray) -> void:
+	_set_picture(null)
 	is_on = true
 	visible = true
 	_style.bg_color = BOOT_COLOR
@@ -102,6 +163,7 @@ func show_message(message_lines: PackedStringArray) -> void:
 ## Plays a start-up: every line but the last comes up in turn on a dark
 ## screen, then the last line is shown as the desktop.
 func play_boot(boot_lines: PackedStringArray) -> void:
+	_set_picture(null)
 	is_on = true
 	is_booting = true
 	visible = true

@@ -16,14 +16,16 @@ extends "res://scripts/missions/mission.gd"
 
 const NetworkGraph := preload("res://scripts/network/network_graph.gd")
 const NetworkDevice := preload("res://scripts/network/network_device.gd")
+const PacketFlow := preload("res://scripts/network/packet_flow.gd")
 
 ## The network changed: a cable went in or came out.
 signal network_changed
 ## The redundancy check has cut every link in turn and shown the results.
 signal cuts_tested(passed: bool)
 
-## How long the redundancy check shows each cut (seconds). Tests set 0.
-@export var cut_step_s := 0.8
+## How long the redundancy check shows each cut (seconds): long enough to see
+## a packet turn and take the other way. Tests set 0.
+@export var cut_step_s := 1.5
 
 var graph := NetworkGraph.new()
 ## Device id -> its node.
@@ -36,8 +38,8 @@ var cables: Array = []
 
 ## Whole messages that have arrived: "from>to" -> how many packets they had.
 var delivered: Dictionary = {}
-## cut_then_restore: the marked cable was pulled out, then the two devices
-## were joined again, and packets arrived after that.
+## cut_then_restore: the marked cable was pulled out, packets have a way
+## through again right now, and this many arrived since they have.
 var was_cut := false
 var restored := false
 var arrived_since_restore := 0
@@ -51,12 +53,16 @@ var screens_in_use: Dictionary = {}
 ## it is running now.
 var cut_report := PackedStringArray()
 var testing_cuts := false
-var _retest := false
+## Which run of the check this is, so one that was stopped knows it, and the
+## link it is showing as cut ({} between cuts).
+var _cut_run := 0
+var _cutting := {}
 ## What the redundancy check last told the player, kept on the panel when a
 ## plug's own "Yes!" text comes after it.
 var _cut_note := ""
 ## The scene's packets (scripts/network/packet_flow.gd, a child named
-## PacketFlow), or null in a mission without them.
+## PacketFlow, or one made here for a mission with a "stream" and no such
+## child), or null in a mission without them.
 var flow: Node = null
 ## Distributed work: the job board (scripts/network/job_board.gd, a child
 ## named JobBoard) and each machine's Job slot by device id.
@@ -66,26 +72,39 @@ var job_zones: Dictionary = {}
 @export var job_host := "switch"
 
 
+## The shared text with this mission's own words in it ("words" in its
+## registry entry): a link in the Cloud where the desk has a cable.
+func say(key: String, values := {}) -> String:
+	return super(key, values.merged(manager.registry.words_for(config)))
+
+
 func _ready() -> void:
 	super._ready()
 	if config.is_empty():
 		return
 	_build_network()
+	var stream: Dictionary = config.get("stream", {})
 	flow = find_child("PacketFlow", true, false)
+	if flow == null and not stream.is_empty():
+		flow = PacketFlow.new()
+		flow.name = "PacketFlow"
+		add_child(flow)
 	if flow:
 		flow.setup(self)
 		flow.packet_arrived.connect(func(from_id, to_id, _i) -> void: note_packet_arrived(from_id, to_id))
 		flow.message_delivered.connect(func(from_id, to_id, packets, _text) -> void: note_delivered(from_id, to_id, packets))
 	job_board = find_child("JobBoard", true, false)
+	if job_board:
+		job_board.say = say
+		job_board.machines_word = _first_up(manager.registry.words_for(config).machines)
 	for id in devices:
 		var job := devices[id].get_node_or_null("Job") as SnapZone
 		if job and zones.has(job):
 			job_zones[id] = job
 			job.gate = func(_part) -> String: return "" if _on_network(id) else \
-				"%s isn't on the network. Cable it to the switch first, then it can take work." % _name(id)
+				say("off_network", {"name": _name(id), "host": _in_text(job_host)})
 	for cable in cables:
 		cable.plug_in_start_ports()
-	var stream: Dictionary = config.get("stream", {})
 	if flow and not stream.is_empty():
 		flow.stream(stream.from, stream.to)
 	_changed()
@@ -100,7 +119,7 @@ func _build_network() -> void:
 			_problem('device "%s" needs a device_id of its own' % get_path_to(node))
 			continue
 		devices[node.device_id] = node
-		graph.add_device(node.device_id, node.kind)
+		graph.add_device(node.device_id, node.kind, node.ports().size())
 		for zone in node.ports():
 			var id: String = node.port_id(zone)
 			port_of[zone] = id
@@ -144,7 +163,7 @@ func goal_devices() -> Array:
 	for key in goal:
 		var value = goal[key]
 		match key:
-			"connected", "survives_any_single_cut", "from":
+			"connected", "survives_any_single_cut", "between", "from":
 				out.append_array(value)
 			"reach":
 				out.append(value)
@@ -159,14 +178,39 @@ func goal_devices() -> Array:
 ## says who it is "to") is sent as packets.
 func _on_snapped(zone: SnapZone, part: GrabbablePart) -> void:
 	super(zone, part)
-	if _cut_note != "" and not finished and manager.state == manager.State.ACTIVE:
+	var cable := part.get_parent()
+	if _cut_note != "" and cables.has(cable) and cable.is_plugged() and not finished and manager.state == manager.State.ACTIVE:
 		_show_checklist(_cut_note)
 	var entry: Dictionary = config.parts.get(str(get_path_to(part)), {})
 	var device := zone.get_parent()
 	if entry.has("to") and flow and device.get_script() == NetworkDevice and manager.state == manager.State.ACTIVE:
 		flow.send(device.device_id, entry.to, int(entry.get("packets", 4)), str(entry.get("text", "")))
+		if _stuck_note() != "":
+			_show_checklist("")
 	if job_zones.values().has(zone):
 		_changed()
+		if manager.state == manager.State.ACTIVE:
+			_show_checklist(_installed_text(zone, part))  # _changed drew the list without it
+
+
+## A cable joins nothing until both its ends are in, so after the first one
+## the panel asks for the other.
+func _installed_text(zone: SnapZone, part: GrabbablePart) -> String:
+	var cable := part.get_parent()
+	if not cables.has(cable) or not port_of.has(zone):
+		return super(zone, part)
+	if not cable.is_plugged():
+		return "%s %s" % [super(zone, part), say("other_end")]
+	var a := NetworkGraph.device_of(port_of[cable.port_a])
+	var b := NetworkGraph.device_of(port_of[cable.port_b])
+	if a == b:
+		return say("same_device", {"name": _in_text(a)})
+	return _joined_text(zone, part, a, b)
+
+
+## Both ends of a cable are in, one in device `a` and one in `b`.
+func _joined_text(zone: SnapZone, part: GrabbablePart, _a: String, _b: String) -> String:
+	return super._installed_text(zone, part)
 
 
 func _on_removed(zone: SnapZone, part: GrabbablePart) -> void:
@@ -189,10 +233,7 @@ func _on_cable_unplugged(_cable: Node, zone_a: Area3D, zone_b: Area3D) -> void:
 func note_plugged(a: String, b: String) -> void:
 	if not graph.connect_ports(a, b):
 		return
-	if was_cut and not restored and _cut_devices_joined():
-		restored = true
-		for port in _cut_ports():
-			_show_port(port, "off")
+	_check_restored()
 	_show_port(a, "up")
 	_show_port(b, "up")
 	_changed()
@@ -201,12 +242,25 @@ func note_plugged(a: String, b: String) -> void:
 ## The cable that joined ports a and b came out.
 func note_unplugged(a: String, b: String) -> void:
 	graph.disconnect_ports(a, b)
-	var cut := _is_cut_link(a, b) and not restored
-	if cut:
-		was_cut = true
-	_show_port(a, "cut" if cut else "off")
-	_show_port(b, "cut" if cut else "off")
+	_show_port(a, "off")
+	_show_port(b, "off")
+	was_cut = was_cut or _is_cut_link(a, b)
+	_check_restored()
 	_changed()
+
+
+## Whether the packets have a way through again after the marked cable came
+## out, as the network is now: plugged back in and pulled out again before one
+## arrives, they don't. Its two ports are red while they have none.
+func _check_restored() -> void:
+	if not was_cut:
+		return
+	var joined := _cut_devices_joined()
+	if joined != restored:
+		restored = joined
+		arrived_since_restore = 0
+	for port in _cut_ports():
+		_show_port(port, "cut" if not restored else ("up" if graph.port_in_use(port) else "off"))
 
 
 ## A whole message of `packets` packets arrived (scripts/network/packet_flow.gd).
@@ -224,6 +278,8 @@ func note_packet_arrived(_from_id: String, _to_id: String) -> void:
 
 
 func _changed() -> void:
+	if testing_cuts:
+		_stop_cut_test()
 	_count_jobs()
 	_update_screens()
 	network_changed.emit()
@@ -265,11 +321,7 @@ func _count_jobs() -> void:
 		if _on_network(id):
 			job_counts[id] = job_zones[id].installed_parts.size()
 	if job_board:
-		var all := _all_job_counts()
-		var placed := 0
-		for c in all:
-			placed += c
-		job_board.show_times(int(config.goal.get("jobs_done", placed)), job_counts.values(), placed)
+		job_board.show_times(int(config.goal.jobs_done), job_counts.values())
 
 
 ## Jobs on every machine in the scene, on the network or not, in scene order.
@@ -282,62 +334,101 @@ func _result_extras() -> PackedStringArray:
 	if job_board and not job_zones.is_empty():
 		out.append(job_board.summary(int(config.goal.jobs_done), job_counts.values()))
 		if job_board.is_even(_all_job_counts()):
-			out.append(say("bonus", {"why": "Spread evenly across every machine", "points": config.scoring.balanced_bonus}))
+			out.append(say("bonus", {"why": say("bonus_even"), "points": config.scoring.balanced_bonus}))
 		else:
-			out.append(say("bonus_missed", {"how": "Spread the tiles evenly across all the machines", "points": config.scoring.balanced_bonus}))
+			out.append(say("bonus_missed", {"how": say("bonus_share"), "points": config.scoring.balanced_bonus}))
 	return out
 
 
 # --- The redundancy check -----------------------------------------------------
 
 ## Once the devices are all connected, the game tests the network for real:
-## it cuts each link in turn (its lights go red), says what that cut did,
-## and puts it back. If no one cut splits them, the mission is done.
+## it takes each link down in turn (its lights go red and packets have to go
+## another way), says what that cut did, and puts it back. If no one cut
+## splits them, the mission is done.
 func _redundancy_changed() -> void:
 	if finished or manager.state != manager.State.ACTIVE:
 		return
-	var ids: Array = config.goal.survives_any_single_cut
+	var ids := _cut_goal_devices()
 	_cut_note = ""
-	if not graph.all_connected(ids):
+	if graph.all_connected(ids):
+		_test_cuts(ids)
+	else:
 		cut_report.clear()
-		_show_checklist("")
-		return
-	if testing_cuts:
-		_retest = true
-		return
-	_test_cuts(ids)
+		_show_checklist("")  # says who is cut off: _standing_note
 
 
 func _test_cuts(ids: Array) -> void:
 	testing_cuts = true
+	_cut_run += 1
+	var run := _cut_run
 	cut_report.clear()
 	var passed := true
 	for result in graph.cut_results(ids, true):
+		_cutting = result
+		graph.set_link_up(result.a, result.b, false)
+		if flow:
+			flow.step(0.0)  # packets leave the link in the same frame it goes red
 		_show_port(result.a, "cut")
 		_show_port(result.b, "cut")
-		var what := "still connected" if result.ok else "%s cut off" % _names(result.cut_off)
+		# The PCs that lost their way; the switches only when no PC did.
+		var lost: Array = result.cut_off.filter(func(id) -> bool: return id in config.goal.survives_any_single_cut)
+		var what := say("cut_ok") if result.ok else say("cut_lost", {"names": _names(lost if not lost.is_empty() else result.cut_off)})
 		cut_report.append("%s %s: %s" % ["[x]" if result.ok else "[  ]", _link_name(result.a, result.b), what])
 		passed = passed and result.ok
-		_show_checklist("Testing: cutting each cable in turn...")
+		_show_checklist(say("cut_testing"))
 		if cut_step_s > 0.0:
 			await get_tree().create_timer(cut_step_s).timeout
-			if not is_inside_tree():
+			if not is_inside_tree() or run != _cut_run:
 				return
-		_show_port(result.a, "up" if graph.is_link_up(result.a, result.b) else "off")
-		_show_port(result.b, "up" if graph.is_link_up(result.a, result.b) else "off")
+		_end_cut()
 	testing_cuts = false
-	if _retest:
-		# The network changed while it was being tested: test it again.
-		_retest = false
-		_redundancy_changed()
-		return
 	passed = passed and _goal_survives_any_single_cut(ids)
 	cuts_tested.emit(passed)
 	if passed:
 		_finish()
 	else:
-		_cut_note = "One cut still splits the network. Add a second path around it."
+		_cut_note = say("cut_split")
 		_show_checklist(_cut_note)
+
+
+## The network changed while it was being tested: what the test found so far is
+## about a network that isn't there any more. _changed starts it again if the
+## devices are still connected.
+func _stop_cut_test() -> void:
+	_cut_run += 1
+	testing_cuts = false
+	_end_cut()
+	cut_report.clear()
+
+
+## Puts back the link the check is showing as cut.
+func _end_cut() -> void:
+	if _cutting.is_empty():
+		return
+	graph.set_link_up(_cutting.a, _cutting.b, true)
+	for port in [_cutting.a, _cutting.b]:
+		_show_port(port, "up" if graph.port_in_use(port) else "off")
+	_cutting = {}
+
+
+## Why the redundancy check can't start: who isn't connected ("" when all are).
+func _apart_note(ids: Array) -> String:
+	if graph.all_connected(ids):
+		return ""
+	var unplugged := ids.filter(func(id) -> bool: return not graph.links.any(
+		func(l) -> bool: return id in [NetworkGraph.device_of(l.a), NetworkGraph.device_of(l.b)]))
+	if not unplugged.is_empty():
+		return say("unplugged", {"names": _first_up(_names(unplugged))})
+	var lost := ids.filter(func(id) -> bool: return graph.path(ids[0], id).is_empty())
+	return _first_up(say("cut_apart", {"from": _in_text(ids[0]), "names": _names(lost)}))
+
+
+## What must stay joined in the redundancy check: the goal's devices, and the
+## switches it says need a second path between them ("between"). Without
+## those, every PC on one switch would pass with no second path at all.
+func _cut_goal_devices() -> Array:
+	return config.goal.survives_any_single_cut + config.goal.get("between", [])
 
 
 ## "Switch 1 port 8 to Switch 2 port 8".
@@ -361,7 +452,7 @@ func goal_met() -> bool:
 	if goal.has("cut_then_restore"):
 		return _goal_cut_then_restore()
 	if goal.has("survives_any_single_cut"):
-		return _goal_survives_any_single_cut(goal.survives_any_single_cut)
+		return _goal_survives_any_single_cut(_cut_goal_devices())
 	if goal.has("jobs_done"):
 		return _goal_jobs_done(goal.jobs_done, goal.get("min_machines", 1))
 	return false
@@ -388,7 +479,7 @@ func _goal_cut_then_restore() -> bool:
 	return was_cut and restored and arrived_since_restore > 0
 
 
-## No one cable's cut splits `ids` (a PC's own, only cable isn't tested:
+## No one cable's cut splits `ids` (a one-port PC's own cable isn't tested:
 ## see NetworkGraph.survives_any_single_cut).
 func _goal_survives_any_single_cut(ids: Array) -> bool:
 	return graph.survives_any_single_cut(ids, true)
@@ -407,6 +498,69 @@ func _goal_jobs_done(count: int, min_machines: int) -> bool:
 
 # --- What the player sees -----------------------------------------------------
 
+## With nothing new to say, the panel says what is wrong right now, if anything.
+func _show_checklist(feedback: String, missed := false) -> void:
+	super(feedback if feedback != "" else _standing_note(), missed)
+
+
+## The goal's hint, as long as there is something to do about it: not while the
+## packets are on their way or the links are being tested, nor when something
+## else has to be put right first (the note says what).
+func _current_hint() -> String:
+	var note := _standing_note()
+	if testing_cuts or restored or not _on_the_way().is_empty() or (note != "" and note != _cut_note):
+		return ""
+	return super()
+
+
+## What the player should know about the network as it is now ("" when all is
+## well). It stays on the panel until it's put right.
+func _standing_note() -> String:
+	var goal: Dictionary = config.get("goal", {})
+	if finished:
+		return ""
+	if goal.has("survives_any_single_cut"):
+		if testing_cuts:
+			return say("cut_testing")
+		return _cut_note if _cut_note != "" else _apart_note(_cut_goal_devices())
+	for id in job_zones:
+		var waiting: int = job_zones[id].installed_parts.size()
+		if waiting > 0 and not _on_network(id):
+			return say("work_waiting", {"name": _name(id), "count": waiting, "host": _in_text(job_host)})
+	if _stuck_note() != "":
+		return _stuck_note()
+	return say("packet_sent") if not _on_the_way().is_empty() else ""
+
+
+## What the player sends from one device to another in this mission, as
+## {from, to}, or {} when it isn't about that.
+func _trip() -> Dictionary:
+	return config.get("goal", {}).get("delivered", {})
+
+
+## The packets of that trip that haven't arrived yet.
+func _on_the_way() -> Array:
+	var trip := _trip()
+	if flow == null or trip.is_empty():
+		return []
+	return (flow.live + flow.queued).filter(func(p) -> bool: return p.from == str(trip.from) and p.to == str(trip.to))
+
+
+## Says so when what the player sends can't get there, and where it is stuck
+## if it's sent already ("" when there's a way).
+func _stuck_note() -> String:
+	var trip := _trip()
+	if trip.is_empty():
+		return ""
+	var loose := cables.any(func(c) -> bool: return not c.is_plugged())
+	var said := {"from": _in_text(str(trip.from)), "to": _destination_text(str(trip.to)), "fix": say("fix_loose" if loose else "fix_ports")}
+	for p in _on_the_way():
+		var at := str(p.get("at", p.from))
+		if graph.path(at, p.to).is_empty():
+			said.at = _in_text(at)
+			return say("packet_stuck", said)
+	return say("no_way", said) if _on_the_way().is_empty() and graph.path(str(trip.from), str(trip.to)).is_empty() else ""
+
 ## The checklist: what the goal needs, ticked as it comes true.
 func _status_lines() -> PackedStringArray:
 	var goal: Dictionary = config.get("goal", {})
@@ -414,21 +568,21 @@ func _status_lines() -> PackedStringArray:
 	if goal.has("connected"):
 		# Slots that must be filled first (a rack's bays) come before the goal.
 		out.append_array(super._status_lines())
-		out.append(_tick(_goal_connected(goal.connected)) + "%s can reach each other" % _names(goal.connected))
+		out.append(_tick(_goal_connected(goal.connected)) + _first_up(say("goal_connected", {"names": _names(goal.connected)})))
 	elif goal.has("reach"):
 		for id in goal.from:
-			out.append(_tick(_goal_reach(goal.reach, [id])) + "%s reaches the %s" % [_name(id), _name(goal.reach)])
+			out.append(_tick(_goal_reach(goal.reach, [id])) + _first_up(say("goal_reach", {"name": _in_text(id), "target": _in_text(goal.reach)})))
 	elif goal.has("delivered"):
 		var d: Dictionary = goal.delivered
-		out.append(_tick(_goal_delivered(d)) + "The message gets from %s to %s" % [_name(d.from), _name(d.to)])
+		out.append(_tick(_goal_delivered(d)) + say("goal_delivered", {"from": _in_text(d.from), "to": _destination_text(d.to)}))
 	elif goal.has("cut_then_restore"):
-		out.append(_tick(was_cut) + "Pull out the marked cable")
-		out.append(_tick(restored) + "Plug it back in")
-		out.append(_tick(_goal_cut_then_restore()) + "Packets flow again")
+		out.append(_tick(was_cut) + say("goal_cut"))
+		out.append(_tick(restored) + say("goal_restored"))
+		out.append(_tick(_goal_cut_then_restore()) + say("goal_flowing"))
 	elif goal.has("survives_any_single_cut"):
 		var ids: Array = goal.survives_any_single_cut
-		out.append(_tick(graph.all_connected(ids)) + "%s are connected" % _names(ids))
-		out.append(_tick(finished) + "They stay connected when any one cable is cut")
+		out.append(_tick(graph.all_connected(ids)) + _first_up(say("goal_joined", {"names": _names(ids)})))
+		out.append(_tick(finished) + say("goal_survives"))
 		out.append_array(cut_report)
 	elif goal.has("jobs_done"):
 		var total := 0
@@ -437,8 +591,8 @@ func _status_lines() -> PackedStringArray:
 			total += job_counts[id]
 			used += 1 if job_counts[id] > 0 else 0
 		var need_machines: int = goal.get("min_machines", 1)
-		out.append(_tick(total >= goal.jobs_done) + "Jobs done: %d of %d" % [total, goal.jobs_done])
-		out.append(_tick(used >= need_machines) + "Machines working: %d (at least %d)" % [used, need_machines])
+		out.append(_tick(total >= goal.jobs_done) + say("goal_jobs", {"done": total, "total": int(goal.jobs_done)}))
+		out.append(_tick(used >= need_machines) + say("goal_machines", {"need": need_machines, "used": used}))
 	return out
 
 
@@ -483,11 +637,13 @@ func _is_cut_link(a: String, b: String) -> bool:
 	return marked.size() == 2 and ((marked[0] == a and marked[1] == b) or (marked[0] == b and marked[1] == a))
 
 
-## The two devices the marked cable joined have a way to each other again
-## (back in the same ports, or in others).
+## The two devices the marked cable joined have a way to each other (in the
+## same ports or in others), or the stream has its own way around them.
 func _cut_devices_joined() -> bool:
 	var marked := _cut_ports()
-	return marked.size() == 2 and not graph.path(NetworkGraph.device_of(marked[0]), NetworkGraph.device_of(marked[1])).is_empty()
+	var stream: Dictionary = config.get("stream", {})
+	return (marked.size() == 2 and not graph.path(NetworkGraph.device_of(marked[0]), NetworkGraph.device_of(marked[1])).is_empty()) \
+		or (not stream.is_empty() and not graph.path(str(stream.from), str(stream.to)).is_empty())
 
 
 ## A device's name for the player ("PC A"), or its id when it has none.
@@ -496,9 +652,31 @@ func _name(id: String) -> String:
 	return device.display_name if device and device.display_name != "" else id
 
 
-## "PC A and PC B", "PC A, PC B and PC C".
+## A device's name in the middle of a sentence: "PC A" and "Switch 1" as they
+## are, "your laptop", and "the server" for one that's the only one.
+func _in_text(id: String) -> String:
+	var said := _name(id)
+	var last := said.get_slice(" ", said.get_slice_count(" ") - 1)
+	if last.length() == 1 or last.left(1).is_valid_int():
+		return said
+	if said.begins_with("Your "):
+		return "your " + said.substr(5)
+	var first := said.get_slice(" ", 0)
+	return "the " + (said if first == first.to_upper() else said.left(1).to_lower() + said.substr(1))
+
+
+## Where a message is going, as the checklist says it.
+func _destination_text(id: String) -> String:
+	return _in_text(id)
+
+
+static func _first_up(text: String) -> String:
+	return text.left(1).to_upper() + text.substr(1)
+
+
+## "PC A and PC B", "PC A, PC B and PC C", "your laptop and the server".
 func _names(ids: Array) -> String:
-	var names := ids.map(func(id) -> String: return _name(id))
+	var names := ids.map(func(id) -> String: return _in_text(id))
 	if names.size() <= 1:
 		return "".join(names)
 	return "%s and %s" % [", ".join(names.slice(0, names.size() - 1)), names.back()]

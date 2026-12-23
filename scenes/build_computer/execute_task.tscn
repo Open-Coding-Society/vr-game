@@ -9,7 +9,8 @@
 [ext_resource type="PackedScene" path="res://models/cpu/cpu_visual.tscn" id="v_cpu"]
 [ext_resource type="PackedScene" path="res://models/ram/ram_visual.tscn" id="v_ram"]
 [ext_resource type="PackedScene" path="res://models/ssd_m2/ssd_m2_visual.tscn" id="v_ssd_m2"]
-[ext_resource type="PackedScene" path="res://models/monitor/monitor_visual.tscn" id="v_monitor"]
+[ext_resource type="PackedScene" path="res://scenes/setup_pc/props/monitor.tscn" id="v_monitor"]
+[ext_resource type="Script" path="res://scripts/parts/monitor_screen.gd" id="6_screen"]
 
 [sub_resource type="BoxShape3D" id="R1"]
 size = Vector3(0.305, 0.004, 0.244)
@@ -18,18 +19,10 @@ size = Vector3(0.305, 0.004, 0.244)
 size = Vector3(0.05, 0.12, 0.15)
 
 [sub_resource type="BoxShape3D" id="R3"]
-size = Vector3(0.06, 0.12, 0.05)
-
-[sub_resource type="StandardMaterial3D" id="R4"]
-albedo_color = Color(0.2, 0.3, 0.5, 1)
-roughness = 0.6
-
-[sub_resource type="BoxMesh" id="R5"]
-material = SubResource("R4")
-size = Vector3(0.16, 0.002, 0.06)
+size = Vector3(0.044, 0.12, 0.042)
 
 [sub_resource type="BoxShape3D" id="R6"]
-size = Vector3(0.2, 0.12, 0.1)
+size = Vector3(0.42, 0.34, 0.56)
 
 [sub_resource type="StandardMaterial3D" id="R7"]
 albedo_color = Color(0.95, 0.75, 0.2, 1)
@@ -69,8 +62,16 @@ transform = Transform3D(0, 0, -0.800531, 0, 0.800531, 0, 0.800531, 0, 0, -0.0518
 [node name="SsdCard" parent="Board" instance=ExtResource("v_ssd_m2")]
 transform = Transform3D(0, 0, 0.8014, 0, 0.8014, 0, -0.8014, 0, 0, 0.027386, 0.000975, -0.008463)
 
-[node name="Monitor" parent="." instance=ExtResource("v_monitor")]
-transform = Transform3D(0.8192, 0, -0.5736, 0, 1, 0, 0.5736, 0, 0.8192, 0.45, 0.9, -0.1)
+[node name="Monitor" type="Node3D" parent="."]
+transform = Transform3D(0.76604444, 0, -0.6427876, 0, 1, 0, 0.6427876, 0, 0.76604444, 0.49, 0.9, -0.2)
+
+[node name="Shape" parent="Monitor" instance=ExtResource("v_monitor")]
+
+[node name="MonitorScreen" type="Node3D" parent="Monitor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.185, -0.002)
+script = ExtResource("6_screen")
+size = Vector2(0.34, 0.21)
+pixels_per_meter = 2400
 
 [node name="MemoryStage" type="Area3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.051898, 0.903374, -0.001535)
@@ -88,33 +89,22 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.005429, 0.903199, -0.00057
 script = ExtResource("4_zone")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="CpuStage"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0.03)
 shape = SubResource("R3")
 
 [node name="SnapPoint" type="Marker3D" parent="CpuStage"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.006, 0)
 
 [node name="ScreenStage" type="Area3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.28, 0.906, 0.14)
+transform = Transform3D(0.76604444, 0, -0.6427876, 0, 1, 0, 0.6427876, 0, 0.76604444, 0.49, 1.03, -0.2)
 script = ExtResource("4_zone")
 
-[node name="Mesh" type="MeshInstance3D" parent="ScreenStage"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.001, 0)
-mesh = SubResource("R5")
-
 [node name="CollisionShape3D" type="CollisionShape3D" parent="ScreenStage"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.03, 0.02, -0.2)
 shape = SubResource("R6")
 
 [node name="SnapPoint" type="Marker3D" parent="ScreenStage"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.004, 0)
-
-[node name="Label" type="Label3D" parent="ScreenStage"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.003, 0)
-pixel_size = 0.0005
-text = "Screen"
-font_size = 48
-outline_size = 8
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0.02)
 
 [node name="PhotoFile" type="RigidBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.027386, 0.905975, -0.058463)

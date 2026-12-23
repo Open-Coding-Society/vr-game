@@ -10,7 +10,10 @@
 [ext_resource type="PackedScene" path="res://models/ram/ram_visual.tscn" id="v_ram"]
 [ext_resource type="PackedScene" path="res://models/psu/psu_visual.tscn" id="v_psu"]
 [ext_resource type="PackedScene" path="res://models/ssd_sata/ssd_sata_visual.tscn" id="v_ssd_sata"]
-[ext_resource type="PackedScene" path="res://models/power_cable/power_cable_visual.tscn" id="v_power_cable"]
+[ext_resource type="Script" path="res://scripts/model_visual.gd" id="6_visual"]
+[ext_resource type="PackedScene" path="res://models/ocs/cable_power/cable_power.glb" id="ocs_cable_power"]
+[ext_resource type="PackedScene" path="res://models/ocs/power_strip/power_strip.glb" id="ocs_power_strip"]
+[ext_resource type="PackedScene" path="res://scenes/parts/cable.tscn" id="7_cable"]
 
 [sub_resource type="StandardMaterial3D" id="R1"]
 albedo_color = Color(0.16, 0.17, 0.19, 1)
@@ -69,28 +72,20 @@ size = Vector3(0.1, 0.002, 0.07)
 [sub_resource type="BoxShape3D" id="R15"]
 size = Vector3(0.12, 0.12, 0.09)
 
-[sub_resource type="StandardMaterial3D" id="R16"]
-albedo_color = Color(0.08, 0.08, 0.09, 1)
-roughness = 0.6
-
-[sub_resource type="BoxMesh" id="R17"]
-material = SubResource("R16")
-size = Vector3(0.03, 0.03, 0.03)
-
 [sub_resource type="BoxShape3D" id="R18"]
-size = Vector3(0.08, 0.12, 0.1)
+size = Vector3(0.1, 0.14, 0.1)
 
 [sub_resource type="BoxShape3D" id="R19"]
 size = Vector3(0.305, 0.03, 0.244)
 
 [sub_resource type="BoxShape3D" id="R20"]
-size = Vector3(0.15, 0.086, 0.09)
+size = Vector3(0.137, 0.069, 0.12)
 
 [sub_resource type="BoxShape3D" id="R21"]
 size = Vector3(0.1, 0.012, 0.07)
 
 [sub_resource type="BoxShape3D" id="R22"]
-size = Vector3(0.16, 0.0285, 0.13)
+size = Vector3(0.05, 0.08, 0.05)
 
 [node name="AssembleSystem" type="Node3D"]
 script = ExtResource("1_mission")
@@ -177,19 +172,22 @@ font_size = 48
 outline_size = 8
 
 [node name="PowerSocket" type="Area3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.27, 0.9, 0.08)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.25, 0.9, 0.04)
 script = ExtResource("4_zone")
-
-[node name="Mesh" type="MeshInstance3D" parent="PowerSocket"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.016, 0)
-mesh = SubResource("R17")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="PowerSocket"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
 shape = SubResource("R18")
 
 [node name="SnapPoint" type="Marker3D" parent="PowerSocket"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0, 0)
+transform = Transform3D(0, 1, 0, 0, 0, 1, 1, 0, 0, -0.0433, 0.038, 0)
+
+[node name="Label" type="Label3D" parent="PowerSocket"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0.03, 0.003, 0.035)
+pixel_size = 0.0005
+text = "Power"
+font_size = 48
+outline_size = 8
 
 [node name="Motherboard" type="RigidBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4, 0.9, 0.13)
@@ -220,13 +218,14 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.42, 0.9, 0.18)
 script = ExtResource("3_part")
 
 [node name="Mesh" parent="Psu" instance=ExtResource("v_psu")]
+transform = Transform3D(1.337, 0, 0, 0, 1.337, 0, 0, 0, 1.337, 0, 0, 0)
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Psu"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.043, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0345, 0)
 shape = SubResource("R20")
 
 [node name="Name" type="Label3D" parent="Psu"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.11599999999999999, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
 billboard = 1
 pixel_size = 0.0004
 font_size = 48
@@ -250,21 +249,46 @@ font_size = 48
 outline_size = 10
 
 [node name="PowerCable" type="RigidBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.22, 0.9, 0.28)
+transform = Transform3D(0, 1, 0, 0, 0, 1, 1, 0, 0, 0.33, 0.915, -0.03)
 script = ExtResource("3_part")
 
-[node name="Mesh" parent="PowerCable" instance=ExtResource("v_power_cable")]
+[node name="Mesh" parent="PowerCable" instance=ExtResource("ocs_cable_power")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.4, 0, 0)
+script = ExtResource("6_visual")
+hide_nodes = PackedStringArray("cable_power_end_a", "cable_power_wire")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="PowerCable"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01425, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
 shape = SubResource("R22")
 
 [node name="Name" type="Label3D" parent="PowerCable"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, 0.045)
 billboard = 1
 pixel_size = 0.0004
 font_size = 48
 outline_size = 10
+
+[node name="Tail" type="Marker3D" parent="PowerCable"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.038, 0)
+
+[node name="PowerStrip" type="Node3D" parent="."]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 0.5, 0.9, -0.12)
+
+[node name="OcsModel" parent="PowerStrip" instance=ExtResource("ocs_power_strip")]
+transform = Transform3D(0.6, 0, 0, 0, 0.6, 0, 0, 0, 0.6, 0, 0, 0)
+
+[node name="WallPlug" parent="PowerStrip" instance=ExtResource("ocs_cable_power")]
+transform = Transform3D(0.8, 0, 0, 0, 0.8, 0, 0, 0, 0.8, 0.0378, 0.0235, -0.0021)
+script = ExtResource("6_visual")
+hide_nodes = PackedStringArray("cable_power_end_b", "cable_power_wire")
+
+[node name="CordEnd" type="Marker3D" parent="PowerStrip"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0378, 0.055, -0.0021)
+
+[node name="PowerWire" parent="." instance=ExtResource("7_cable")]
+fixed_end = NodePath("../PowerCable/Tail")
+fixed_end_b = NodePath("../PowerStrip/CordEnd")
+wire_lift = 0.0
 
 [node name="InfoPanel" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.9063, 0.4226, 0, -0.4226, 0.9063, 0, 1.12, -0.32)
