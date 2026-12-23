@@ -47,7 +47,9 @@ func _run() -> void:
 			# Phase 8: from the critique pass
 			_test_broken_entries_dont_wipe_the_desk, _test_ram_into_a_board_in_the_case_with_the_mouse,
 			_test_the_whole_desk_can_be_reached, _test_a_card_the_psu_has_no_cable_for, _test_more_connections_saved,
-			_test_the_cooler_keeps_the_cpu_in]:
+			_test_the_cooler_keeps_the_cpu_in,
+			# After the audit: nothing is lost, and the mouse can do all of it
+			_test_closing_the_game_keeps_the_desk, _test_the_desk_saves_itself, _test_an_untouched_desk_isnt_saved]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -901,3 +903,186 @@ func _test_the_cooler_keeps_the_cpu_in() -> void:
 	cooler.grab()
 	world._changed()
 	check("take the cooler off and it can", cpu.can_grab())
+
+
+# ---------------------------------------------------------------- after the audit
+
+## The mouse itself, as the window gets it: a press at `from`, the move, and
+## the release at `to` (in the window's pixels).
+func _mouse_drag(from: Vector2, to: Vector2) -> void:
+	_mouse_move(from)
+	_mouse_button(from, true)
+	for i in 4:
+		_mouse_move(from.lerp(to, (i + 1) / 4.0))
+	await _settle(2)
+	_mouse_button(to, false)
+	await _settle(2)
+
+
+func _mouse_move(at: Vector2) -> void:
+	var move := InputEventMouseMotion.new()
+	move.position = at
+	move.global_position = at
+	move.button_mask = MOUSE_BUTTON_MASK_LEFT
+	root.push_input(move, true)
+
+
+func _mouse_button(at: Vector2, down: bool) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = at
+	click.global_position = at
+	click.pressed = down
+	root.push_input(click, true)
+
+
+## Where a point of the room is in the window.
+func _seen(world: Node3D, point: Vector3) -> Vector2:
+	return (world.get_node("Room/Camera3D") as Camera3D).unproject_position(point)
+
+
+func _middle(part: Node3D) -> Vector3:
+	return (part.get_node("CollisionShape3D") as Node3D).global_position
+
+
+func _spot(x: float, z: float) -> Transform3D:
+	return Transform3D(Basis(), Vector3(x, 0.9, z))
+
+
+## What the player sees of a part, as a box in the room (its link lights and
+## name tags left out). With `inside`, what's snapped into it too.
+func _box(part: Node3D, inside := true) -> AABB:
+	var box := AABB()
+	var first := true
+	for piece in part.find_children("*", "VisualInstance3D", true, false):
+		if piece is Label3D or piece.name == "Light" or not piece.is_visible_in_tree():
+			continue
+		if not inside and _part_of(piece) != part:
+			continue
+		var b: AABB = piece.global_transform * piece.get_aabb()
+		box = b if first else box.merge(b)
+		first = false
+	return box
+
+
+func _part_of(piece: Node) -> Node:
+	var at := piece
+	while at and not at is RigidBody3D:
+		at = at.get_parent()
+	return at
+
+
+## The loose things on the desk that are inside each other by more than 3 mm.
+func _tangled(world: Node3D) -> Array:
+	var loose := []
+	for n in world.items():
+		for part in (n.get_meta("ends") if n.has_meta("ends") else [n]):
+			if not part.is_installed:
+				loose.append(part)
+	var out := []
+	for i in loose.size():
+		for j in range(i + 1, loose.size()):
+			var a := _box(loose[i]).grow(-0.0015)
+			if a.intersects(_box(loose[j]).grow(-0.0015)) and not (loose[i].has_meta("cable") and loose[j].has_meta("cable")
+					and loose[i].get_meta("cable") == loose[j].get_meta("cable")):
+				out.append("%s in %s" % [loose[i].display_name, loose[j].display_name])
+	return out
+
+
+func _saved_items() -> Array:
+	return saves.load_world_layout().map(func(e) -> String: return e.item)
+
+
+func _test_closing_the_game_keeps_the_desk() -> void:
+	for how in [[Node.NOTIFICATION_WM_CLOSE_REQUEST, "closing the window"], [Node.NOTIFICATION_APPLICATION_PAUSED, "the headset going to sleep"]]:
+		saves.save_world_layout([])
+		var world := await _world()
+		world.spawn("board_mid")
+		await _settle()
+		world.propagate_notification(how[0])
+		check("%s saves the desk" % how[1], _saved_items() == ["board_mid"], _saved_items())
+	saves.save_world_layout([])
+	var world := await _world()
+	var gpu = world.spawn("gpu_mid")
+	await _settle()
+	var grabber = world.get_node("Room/MouseGrabber")
+	var at := _seen(world, _middle(gpu))
+	_mouse_move(at)
+	_mouse_button(at, true)
+	gpu.global_position = Vector3(0.1, 1.35, 0.1)
+	check("a part is in the hand", grabber.held == gpu)
+	world.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	var saved: Array = saves.load_world_layout()
+	check("a part still in the hand is saved on the desk, not in mid-air", saved.size() == 1 and saved[0].transform[10] < 0.95,
+		saved.map(func(e) -> float: return e.transform[10]))
+	grabber.release()
+
+
+func _test_the_desk_saves_itself() -> void:
+	saves.save_world_layout([])
+	var world := await _world()
+	var psu = world.spawn("psu_mid")
+	await create_timer(2.5).timeout
+	check("a moment after a part arrives, the desk is saved", _saved_items() == ["psu_mid"], _saved_items())
+	await _drag(world, psu, Vector3(0.3, 0.9, 0.1))
+	await create_timer(2.5).timeout
+	var at = saves.load_world_layout()[0].transform[9] if not saves.load_world_layout().is_empty() else 0.0
+	check("and after it's moved", absf(at - psu.global_position.x) < 0.001, [at, psu.global_position.x])
+	check("the panel says so", not "when you leave" in world.menus.status.text, world.menus.status.text)
+	check("positions are saved to a tenth of a millimetre, so a big desk stays small to send",
+		not saves.load_world_layout().is_empty() and saves.load_world_layout()[0].transform.all(func(n) -> bool: return str(n).length() <= 7),
+		saves.load_world_layout())
+
+
+func _test_an_untouched_desk_isnt_saved() -> void:
+	var entry := {"item": "cpu_mid", "uid": "i1", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0.9, 0.2]}
+	saves.save_world_layout([entry])
+	var world := await _world()
+	# The first sync ends after Open World opened: another headset's desk.
+	saves.profile.open_world.layout = [entry, {"item": "ram_mid", "uid": "i2", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, 0.9, 0.2]}]
+	saves.profile_changed.emit()
+	await _settle()
+	check("a newer desk from the account shows, as nothing was touched here", world.items().size() == 2, world.items().size())
+	world.leave()
+	check("leaving an untouched desk doesn't write over it", _saved_items() == ["cpu_mid", "ram_mid"], _saved_items())
+
+
+## Which cable has a plug for a port.
+const PLUG_FOR := {"atx24": "cable_24pin", "eps8": "cable_cpu_8pin", "pcie8": "cable_pcie", "12v2x6": "cable_12v2x6",
+	"sata": "cable_sata_data", "sata_power": "cable_sata_power", "ac": "cable_power", "mains": "cable_power", "ethernet": "cable_ethernet"}
+
+
+## Drags the right plug onto each of an item's plug ports with the mouse,
+## aiming at the port. Returns the ports it didn't go into.
+func _ports_missed(world: Node3D, item: Node3D) -> Array:
+	var missed := []
+	var cables := {}
+	for port in WorldPower.ports(item):
+		var id: String = PLUG_FOR.get(String(port.accepts), "")
+		if id == "":
+			continue
+		if not cables.has(id):
+			cables[id] = world.place(id, _spot(0.45, 0.27))
+		var plug = cables[id].get_meta("ends").filter(func(e) -> bool: return e.part_type == port.accepts)[0]
+		for end in cables[id].get_meta("ends"):
+			end.move_home(_spot(0.4 if end == plug else 0.5, 0.29))
+		await _settle(2)
+		await _mouse_drag(_seen(world, _middle(plug)), _seen(world, port.snap_transform().origin))
+		if plug.installed_zone != port:
+			missed.append("%s of %s went to %s" % [port.name, item.display_name, plug.installed_zone.name if plug.is_installed else "nothing"])
+		if plug.is_installed:
+			plug.installed_zone.remove(plug)
+		for end in cables[id].get_meta("ends"):
+			end.move_home(_spot(0.4, -0.3))
+	return missed
+
+
+## What a layout says of each item, without the order they're in.
+func _places(layout: Array) -> Array:
+	var out := layout.map(func(e) -> Array: return [e.uid, e.item, e.get("in", {}), e.get("ends", []).map(func(end) -> Dictionary: return end.get("in", {}))])
+	out.sort_custom(func(a, b) -> bool: return a[0] < b[0])
+	return out
+
+
+func _screen_text(world: Node3D) -> String:
+	return "%s\n%s" % [world.monitor.title, "\n".join(world.monitor.lines)]

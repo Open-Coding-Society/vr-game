@@ -144,7 +144,7 @@ func build_tools(root: Control, actions: Dictionary) -> void:
 			b.pressed.connect(actions[tool[2]])
 		grid.add_child(b)
 	column.add_child(grid)
-	status = MenuTheme.label("Your desk saves when you leave.", MenuTheme.SIZE_CAPTION, MenuTheme.MUTED)
+	status = MenuTheme.label("Your desk saves itself.", MenuTheme.SIZE_CAPTION, MenuTheme.MUTED)
 	status.name = "Status"
 	status.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

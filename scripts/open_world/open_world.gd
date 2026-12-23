@@ -18,7 +18,8 @@ extends Node3D
 ## - Saving: the layout, through SaveService, as the design plan's
 ##   {item, transform} entries. Phase 8 adds optional fields (uid, in, ends)
 ##   for what's snapped into what and where each cable is plugged in, so a
-##   v1 layout still loads. It's saved when you leave, and with Save now.
+##   v1 layout still loads. It saves itself: a moment after each change, and
+##   when you leave, close the game or the headset goes to sleep.
 
 const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const PartsCatalog := preload("res://scripts/parts/parts_catalog.gd")
@@ -40,6 +41,12 @@ const DESK_HALF := Vector2(0.57, 0.32)
 ## spot is taken.
 const SPAWN_AT := Vector3(-0.05, TABLE_TOP, 0.05)
 const SPAWN_STEP := 0.13
+## How long after a change the desk saves itself (seconds): long enough that a
+## run of changes is one save, short enough that a crash loses very little.
+const AUTOSAVE_SECONDS := 1.5
+## Positions are saved to this (meters): finer than anyone can see, and it
+## keeps a big desk small enough to sync.
+const SAVE_STEP := 0.0001
 ## How many ping lines the tools panel's status shows.
 const NETWORK_LINES := 4
 ## How long a note about a part that didn't fit stays up (seconds).
@@ -79,6 +86,16 @@ var _count := 0
 var _spawned: Array[String] = []
 var _leaving := false
 var _note_left := 0.0
+## The player changed something that isn't saved yet, and how long until it is.
+var _unsaved := false
+var _save_in := 0.0
+## The player changed something since Open World opened: from then on this desk
+## is the newest one, not the one a late sync brings.
+var _touched := false
+## The layout as the save has it, to tell when a sync brings another.
+var _last_saved := []
+## The layout is being put back: nothing is saved or worked out until it's done.
+var _loading := false
 
 
 func _ready() -> void:
@@ -110,6 +127,8 @@ func _ready() -> void:
 	note_label.visible = false
 	add_child(note_label)
 	load_layout()
+	if saves:
+		saves.profile_changed.connect(_on_profile_changed)
 
 
 ## The wrist menu: a small panel on `hand` (the off hand) for quick spawning.
@@ -183,6 +202,7 @@ func place(item_id: String, at: Transform3D, uid := "") -> Node3D:
 	else:
 		for end in made.get_meta("ends"):
 			end.removed.connect(_on_part_removed)
+	_touch()
 	_changed()
 	return made
 
@@ -203,6 +223,7 @@ func remove_item(target: Node3D) -> void:
 			zone.remove(part)
 			_set_down(part)
 	target.queue_free()
+	_touch()
 	_changed.call_deferred()
 
 
@@ -224,6 +245,7 @@ func clear_desk() -> void:
 	_spawned.clear()
 	powered.clear()
 	monitor.visible = false
+	_touch()
 	_changed.call_deferred()
 
 
@@ -235,6 +257,7 @@ func clear_desk() -> void:
 func _on_part_dropped(part) -> void:
 	if not items_node.is_ancestor_of(part):
 		return
+	_touch()
 	var zone = part.zone_for_drop()
 	if zone and zone.monitoring:
 		try_install(part, zone)
@@ -293,14 +316,19 @@ func _on_part_removed(part, _zone) -> void:
 	var home: Node = part.get_meta("cable") if part.has_meta("cable") else items_node
 	if part.get_parent() != home:
 		part.reparent(home, true)
+	_touch()
 	_changed.call_deferred()
 
 
 ## Sets a loose part down on the desk, upright, where it was let go (moved
 ## back onto the desk if it was dropped off the edge).
 func _set_down(part) -> void:
-	var at: Vector3 = part.global_position
-	part.move_home(Transform3D(Basis(), Vector3(clampf(at.x, -DESK_HALF.x, DESK_HALF.x), TABLE_TOP, clampf(at.z, -DESK_HALF.y, DESK_HALF.y))))
+	part.move_home(_on_desk(part, part.global_position))
+
+
+## `part` standing on the desk at (or by the edge nearest) a point.
+func _on_desk(_part, at: Vector3) -> Transform3D:
+	return Transform3D(Basis(), Vector3(clampf(at.x, -DESK_HALF.x, DESK_HALF.x), TABLE_TOP, clampf(at.z, -DESK_HALF.y, DESK_HALF.y)))
 
 
 # ---------------------------------------------------------------- power
@@ -470,6 +498,45 @@ func _changed() -> void:
 
 # ---------------------------------------------------------------- saving
 
+## The player changed the desk: it saves itself in a moment.
+func _touch() -> void:
+	if _loading:
+		return
+	_touched = true
+	_unsaved = true
+	_save_in = AUTOSAVE_SECONDS
+
+
+## Closing the window, or the headset going to sleep or quitting (which only
+## pauses the app, and may never come back), saves what isn't saved yet.
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_WM_GO_BACK_REQUEST, NOTIFICATION_APPLICATION_PAUSED,
+			NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		_save_if_changed()
+
+
+func _save_if_changed() -> void:
+	if _unsaved and is_inside_tree() and not is_queued_for_deletion():
+		save_layout()
+
+
+## The save changed under Open World: a sync brought the account's desk after
+## this one opened. It replaces this one if nothing here has been touched.
+func _on_profile_changed() -> void:
+	if _touched or _leaving or _same_desk(saves.load_world_layout()):
+		return
+	for n in items_node.get_children():
+		items_node.remove_child(n)
+		n.queue_free()
+	powered.clear()
+	monitor.visible = false
+	load_layout()
+
+
+func _same_desk(other) -> bool:
+	return JSON.stringify(other) == JSON.stringify(_last_saved)
+
+
 ## The layout to save: one {item, transform} per item, the transform as 12
 ## numbers (basis x, y, z, then the origin), as in the design plan §6. Phase 8
 ## adds, all optional: uid (the item's name in this layout), in {uid, port}
@@ -478,12 +545,12 @@ func _changed() -> void:
 func layout() -> Array:
 	var out := []
 	for n in items():
-		var entry := {"item": n.get_meta("item"), "uid": n.get_meta("uid"), "transform": _numbers(n.global_transform)}
+		var entry := {"item": n.get_meta("item"), "uid": n.get_meta("uid"), "transform": _numbers(_place_to_save(n))}
 		if n is GrabbablePart and n.is_installed:
 			entry["in"] = _where(n)
 		if n.has_meta("ends"):
 			entry["ends"] = n.get_meta("ends").map(func(e) -> Dictionary:
-				var end := {"transform": _numbers(e.global_transform)}
+				var end := {"transform": _numbers(_place_to_save(e))}
 				if e.is_installed:
 					end["in"] = _where(e)
 				return end)
@@ -496,9 +563,18 @@ func _where(part) -> Dictionary:
 	return {"uid": host.get_meta("uid") if host else "", "port": String(part.installed_zone.name)}
 
 
+## Where to save a part: where it is, or for one still in the hand, on the
+## desk under it (it isn't there to hold it up next time).
+func _place_to_save(part: Node3D) -> Transform3D:
+	if part is GrabbablePart and part.is_held:
+		return _on_desk(part, part.global_position)
+	return part.global_transform
+
+
 static func _numbers(t: Transform3D) -> Array:
 	return [t.basis.x.x, t.basis.x.y, t.basis.x.z, t.basis.y.x, t.basis.y.y, t.basis.y.z,
-		t.basis.z.x, t.basis.z.y, t.basis.z.z, t.origin.x, t.origin.y, t.origin.z]
+		t.basis.z.x, t.basis.z.y, t.basis.z.z, t.origin.x, t.origin.y, t.origin.z].map(
+		func(n: float) -> float: return snappedf(n, SAVE_STEP))
 
 
 static func _transform(n) -> Variant:
@@ -508,8 +584,10 @@ static func _transform(n) -> Variant:
 
 
 func save_layout() -> void:
+	_unsaved = false
 	if saves:
-		saves.save_world_layout(layout())
+		_last_saved = layout()
+		saves.save_world_layout(_last_saved)
 
 
 ## Save now: the desk as it is, without leaving.
@@ -526,6 +604,8 @@ func load_layout() -> void:
 	if saves == null:
 		return
 	var loaded = saves.load_world_layout()
+	_last_saved = loaded if typeof(loaded) == TYPE_ARRAY else []
+	_loading = true
 	var entries: Array = loaded.filter(func(e) -> bool: return typeof(e) == TYPE_DICTIONARY) if typeof(loaded) == TYPE_ARRAY else []
 	for entry in entries:
 		var uid := str(entry.get("uid", ""))
@@ -571,6 +651,7 @@ func load_layout() -> void:
 				waiting.erase(w)
 				progress = true
 	_spawned.clear()
+	_loading = false
 	_changed()
 
 
@@ -587,7 +668,7 @@ func leave() -> void:
 	if _leaving:
 		return
 	_leaving = true
-	save_layout()
+	_save_if_changed()
 	var target := MENU_SCENE
 	if manager and manager.return_scene != "":
 		target = manager.return_scene
@@ -608,6 +689,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if pointer.in_vr and pointer.hand:
 		hover(_item_hit(pointer.hand.global_position, -pointer.hand.global_transform.basis.z))
+	if _unsaved:
+		_save_in -= delta
+		if _save_in <= 0.0:
+			_save_if_changed()
 	if _note_left > 0.0:
 		_note_left -= delta
 		if _note_left <= 0.0:
