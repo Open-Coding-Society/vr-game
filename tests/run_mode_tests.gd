@@ -85,8 +85,12 @@ func _tests() -> Array:
 		_test_parts_have_prices_and_numbers, _test_build_stats_come_from_the_parts, _test_challenges_judge_builds,
 		_test_every_challenge_has_a_choice,
 		_test_registry_reads_challenges, _test_monitor_shows_the_stats, _test_challenge_mission_plays,
-		_test_missed_challenge_can_be_tried_again, _test_build_results_fit_the_panel,
-		_test_monitor_and_keyboard_are_the_ocs_models]
+		_test_monitor_and_keyboard_are_the_ocs_models, _test_diagnose_screen_shows_the_fault,
+		_test_photo_opens_on_the_screen, _test_nothing_covers_the_instructions,
+		_test_power_cable_ends_in_the_power_supply, _test_parts_in_the_wrong_socket,
+		_test_names_can_be_read_at_the_end, _test_hints_start_with_what_to_do,
+		_test_opening_a_pc_is_taught_safely, _test_missed_challenge_can_be_tried_again,
+		_test_build_results_fit_the_panel]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -286,8 +290,8 @@ func _test_setup_pc_is_in_the_registry() -> void:
 		if m.description == "" or m.topic == "" or m.difficulty == "":
 			thin.append(id)
 	check("each one has the description, topic and difficulty Free Play shows", thin.is_empty(), str(thin))
-	check("the first two are Beginner tasks and the last two Intermediate",
-		ids.map(func(id) -> String: return registry.mission(id).difficulty) == ["Beginner", "Beginner", "Intermediate", "Intermediate"])
+	check("three are Beginner tasks; power, where the order matters, is Intermediate",
+		ids.map(func(id) -> String: return registry.mission(id).difficulty) == ["Beginner", "Beginner", "Intermediate", "Beginner"])
 
 
 func _test_unbox_perfect_run() -> void:
@@ -324,7 +328,7 @@ func _test_unbox_wrong_spot() -> void:
 		manager.mistakes == 1 and not keyboard.is_installed and keyboard.global_position.is_equal_approx(keyboard.home_transform.origin),
 		"%s %s" % [manager.mistakes, keyboard.global_position])
 	check("the panel says what that spot is for",
-		"The keyboard doesn't go there. This spot is for the tower" in mission.panel.text(), mission.panel.text())
+		"The keyboard doesn't go there. Put the tower on the spot marked Tower" in mission.panel.text(), mission.panel.text())
 	await _drag(mission, "Mouse", _over(mission, "Desk/KeyboardSpot"))
 	check("so is the mouse on the keyboard's spot", manager.mistakes == 2 and not mission.get_node("Mouse").is_installed, manager.mistakes)
 	await _drag_all(mission, [["Mouse", "Desk/MouseSpot"], ["Keyboard", "Desk/KeyboardSpot"],
@@ -369,15 +373,15 @@ func _test_connect_wrong_ports() -> void:
 		manager.mistakes == 1 and not hdmi.is_installed and hdmi.global_position.is_equal_approx(hdmi.home_transform.origin),
 		"%s %s" % [manager.mistakes, hdmi.global_position])
 	check("the panel says what USB ports are for",
-		"The HDMI plug doesn't go there. Keyboard and mouse are input devices" in mission.panel.text(), mission.panel.text())
+		"The HDMI plug doesn't go there. Plug the keyboard and the mouse into the USB ports" in mission.panel.text(), mission.panel.text())
 	await _drag(mission, "MouseCable/EndB", _over(mission, "Monitor/HdmiIn"))
 	check("the mouse's plug on the monitor's HDMI port is turned away too",
 		manager.mistakes == 2 and not mission.get_node("MouseCable/EndB").is_installed, manager.mistakes)
 	check("and the panel says what that port takes",
-		"The mouse plug doesn't go there. The monitor's HDMI port takes the picture" in mission.panel.text(), mission.panel.text())
+		"The mouse plug doesn't go there. Plug the HDMI cable into the monitor's port" in mission.panel.text(), mission.panel.text())
 	await _drag(mission, "KeyboardCable/EndB", _over(mission, "Tower/GpuHdmi"))
 	check("the keyboard's plug on the graphics card's port gets the hint about that port",
-		manager.mistakes == 3 and "the one lower down on the back" in mission.panel.text(), mission.panel.text())
+		manager.mistakes == 3 and "the one lower down on the tower's back" in mission.panel.text(), mission.panel.text())
 	# Either end of the HDMI cable fits either HDMI port, and either USB port
 	# takes the keyboard or the mouse.
 	await _drag_all(mission, [["MouseCable/EndB", "Tower/Usb1"], ["KeyboardCable/EndB", "Tower/Usb2"],
@@ -500,9 +504,9 @@ func _test_power_wall_goes_last() -> void:
 		manager.mistakes == 1 and not wall_plug.is_installed and wall_plug.global_position.is_equal_approx(wall_plug.home_transform.origin),
 		"%s %s" % [manager.mistakes, wall_plug.global_position])
 	check("the panel says what has to come first, and why",
-		"Not yet. First finish: power socket on the tower, power socket on the monitor. Always plug into the wall last" in mission.panel.text(), mission.panel.text())
+		"Not yet. First finish: power socket on the tower, power socket on the monitor. Always plug into wall power last" in mission.panel.text(), mission.panel.text())
 	check("and the checklist marks the wall socket as waiting",
-		"[  ] wall socket (0 of 2)  (after: power socket on the tower, power socket on the monitor)" in mission.panel.text(), mission.panel.text())
+		"[  ] power strip (0 of 2)  (after: power socket on the tower, power socket on the monitor)" in mission.panel.text(), mission.panel.text())
 	await _drag(mission, "TowerPower/EndA", _over(mission, "Tower/PowerIn"))
 	await _drag(mission, "TowerPower/EndB", _over(mission, "Wall/Socket"))
 	check("with only the tower's cable in, the wall is still blocked: the monitor's comes first too",
@@ -512,7 +516,7 @@ func _test_power_wall_goes_last() -> void:
 		manager.mistakes == 3 and "The monitor power plug doesn't go there." in mission.panel.text(), mission.panel.text())
 	await _drag_all(mission, [["MonitorPower/EndA", "Monitor/PowerIn"], ["MonitorPower/EndB", "Wall/Socket"]])
 	check("once both devices have their cable, a wall plug goes in",
-		mission.get_node("MonitorPower/EndB").is_installed and "[  ] wall socket (1 of 2)" in mission.panel.text(), mission.panel.text())
+		mission.get_node("MonitorPower/EndB").is_installed and "[  ] power strip (1 of 2)" in mission.panel.text(), mission.panel.text())
 	await _drag(mission, "TowerPower/EndB", _over(mission, "Wall/Socket"))
 	check("both wall plugs in finishes the mission, three mistakes down",
 		manager.state == manager.State.SUCCESS and manager.score == 70, "%s %s" % [manager.state, manager.score])
@@ -531,7 +535,7 @@ func _test_power_on_boots() -> void:
 	check("the last plug starts the boot: the monitor comes on with the registry's first boot line",
 		manager.state == manager.State.SUCCESS and screen.is_booting and "POST: checking CPU, memory, storage" in screen.text(), screen.text())
 	check("the success panel waits while it plays, with the checklist all ticked",
-		not "Mission complete!" in mission.panel.text() and "[x] wall socket (2 of 2)" in mission.panel.text(), mission.panel.text())
+		not "Mission complete!" in mission.panel.text() and "[x] power strip (2 of 2)" in mission.panel.text(), mission.panel.text())
 	if screen.is_booting:
 		await screen.boot_finished
 	await process_frame
@@ -2033,3 +2037,189 @@ func _test_monitor_and_keyboard_are_the_ocs_models() -> void:
 	check("and it's drawn at the model screen's size, so its text fits", is_equal_approx(screen.size.x, maxf(glass.x, maxf(glass.y, glass.z))),
 		[screen.size, glass])
 
+
+# --- Acts 2 and 3: the screens, the sockets and the words --------------------
+
+func _act_2_3(mission_name: String) -> Node3D:
+	return await _fresh(load("res://scenes/build_computer/%s.tscn" % mission_name).instantiate())
+
+
+## Lets go with the cursor on `seen`, a point in the picture, as a player aims.
+func _drag_to_sight(mission: Node3D, part_path: String, seen: Vector3) -> void:
+	var part: GrabbablePart = mission.get_node(part_path)
+	var grabber = mission.get_node("Room/MouseGrabber")
+	var camera: Camera3D = mission.get_node("Room/Camera3D")
+	if grabber.try_grab_at(camera.unproject_position((part.get_node("CollisionShape3D") as Node3D).global_position)) != part:
+		check("pressing on %s through the camera picks it up" % part_path, false)
+		return
+	grabber.carry_to(camera.unproject_position(seen))
+	await _settle()
+	grabber.release()
+	await _settle()
+
+
+## Diagnose a failure said "no picture" beside a bright desktop. The screen is
+## the clue: nothing, then the message, then the PC starts.
+func _test_diagnose_screen_shows_the_fault() -> void:
+	var mission := await _act_2_3("diagnose_failure")
+	var screen = mission.get_node("Monitor/MonitorScreen")
+	screen.line_seconds = 0.0
+	check("a PC that beeps with no picture has a dark screen", not screen.is_on and not screen.visible)
+	await _drag(mission, "Ram", _over(mission, "RamProblem"))
+	check("with the RAM fixed the screen says what's still wrong", screen.is_on and "No boot device found" in screen.text(), screen.text())
+	await _drag(mission, "Ssd", _over(mission, "DriveProblem"))
+	await _settle()
+	check("with the drive fixed the PC starts", manager.state == manager.State.SUCCESS and "Desktop" in screen.text(), screen.text())
+	check("and then the success panel comes up", "Fixed!" in mission.panel.text(), mission.panel.text())
+
+
+## Execute a task: the photo was on the screen before it was opened, and the
+## screen itself turned it away.
+func _test_photo_opens_on_the_screen() -> void:
+	var mission := await _act_2_3("execute_task")
+	var screen = mission.get_node("Monitor/MonitorScreen")
+	check("the screen is dark until the photo is opened", not screen.is_on and not screen.visible)
+	await _drag_all(mission, [["PhotoFile", "MemoryStage"], ["PhotoFile", "CpuStage"]])
+	check("and while the CPU works on it", not screen.is_on)
+	var photo: GrabbablePart = mission.get_node("PhotoFile")
+	var glass: MeshInstance3D = screen.model_screen
+	await _drag_to_sight(mission, "PhotoFile", glass.global_transform * glass.get_aabb().get_center())
+	check("let go on the monitor, the photo is on the screen", manager.state == manager.State.SUCCESS and manager.mistakes == 0
+		and screen.is_on and screen.picture != null, "%s %s" % [manager.state, mission.panel.text()])
+	check("and not in front of it any more", not photo.is_visible_in_tree())
+
+
+## Whatever stands on the desk, the laptop player can read the whole panel:
+## the camera can't move to look round it.
+func _test_nothing_covers_the_instructions() -> void:
+	for mission_name in ["identify_components", "assemble_system", "execute_task", "add_capacity", "diagnose_failure", "swap_ssd", "cooler_paste"]:
+		var mission := await _act_2_3(mission_name)
+		var camera: Camera3D = mission.get_node("Room/Camera3D")
+		var board: Node3D = mission.panel
+		var half: Vector2 = board.size / 2.0
+		var corners := PackedVector2Array()
+		for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			corners.append(camera.unproject_position(board.global_transform * Vector3(corner.x * half.x, corner.y * half.y, 0)))
+		var eye := camera.global_position
+		var in_front := {}
+		for mesh in mission.find_children("*", "MeshInstance3D", true, false):
+			if mesh.mesh == null or not mesh.is_visible_in_tree() or board.is_ancestor_of(mesh) or mission.get_node("Room").is_ancestor_of(mesh):
+				continue
+			for point in mesh.mesh.get_faces():
+				var at: Vector3 = mesh.global_transform * point
+				if eye.distance_to(at) < eye.distance_to(board.global_position) and Geometry2D.is_point_in_polygon(camera.unproject_position(at), corners):
+					in_front[mission.get_path_to(mesh)] = true
+					break
+		check("%s: nothing stands in front of the instructions" % mission_name, in_front.is_empty(), in_front.keys())
+
+
+## Assemble the system: the cable lay beside a black cube on the desk. It goes
+## into the power supply's own inlet now, and comes from a power strip.
+func _test_power_cable_ends_in_the_power_supply() -> void:
+	var mission := await _act_2_3("assemble_system")
+	await _drag_all(mission, [["Motherboard", "MotherboardTray"], ["Psu", "PsuBay"], ["Ssd", "DriveBay"], ["PowerCable", "PowerSocket"]])
+	var cable: GrabbablePart = mission.get_node("PowerCable")
+	var inlet: Node3D = mission.get_node("Psu").find_child("snap_ac", true, false)
+	check("the power cable is in the power supply's inlet", cable.is_installed and cable.global_position.distance_to(inlet.global_position) < 0.005,
+		cable.global_position.distance_to(inlet.global_position))
+	check("its plug sticks straight out of it", cable.global_basis.y.normalized().dot(inlet.global_basis.y.normalized()) > 0.99, cable.global_basis.y)
+	var ends: Array = mission.get_node("PowerWire").wire_ends()
+	var strip: AABB = _box_of(mission.get_node("PowerStrip"))
+	check("and its wire comes from the power strip", ends.size() == 2 and strip.grow(0.06).has_point(ends[1]), [ends, strip])
+
+
+func _box_of(node: Node) -> AABB:
+	var out := AABB()
+	var first := true
+	for mesh in node.find_children("*", "MeshInstance3D", true, false):
+		if mesh.is_visible_in_tree() and mesh.mesh:
+			var box: AABB = mesh.global_transform * mesh.get_aabb()
+			out = box if first else out.merge(box)
+			first = false
+	return out
+
+
+## A part lying across the desk reached over three sockets at once, so a wrong
+## socket counted as the right one. Lying the way its slot does, it doesn't.
+func _test_parts_in_the_wrong_socket() -> void:
+	# The cursor is on the socket the player sees; the part itself rides a few
+	# centimetres nearer to the camera than that.
+	for row in [["Ram", "Motherboard/CpuSocket"], ["Ram", "Motherboard/M2Slot"], ["Cpu", "Motherboard/RamSlot"], ["Cpu", "Motherboard/M2Slot"],
+			["Ssd", "Motherboard/CpuSocket"], ["Ssd", "Motherboard/RamSlot"]]:
+		var mission := await _act_2_3("identify_components")
+		await _drag_to_sight(mission, row[0], mission.get_node(row[1] + "/SnapPoint").global_position)
+		check("the cursor on %s, %s doesn't go in its own slot" % [row[1].get_file(), row[0]], not mission.get_node(row[0]).is_installed, mission.panel.text())
+	var right := await _act_2_3("identify_components")
+	for row in [["Cpu", "Motherboard/CpuSocket"], ["Ram", "Motherboard/RamSlot"], ["Ssd", "Motherboard/M2Slot"], ["Keyboard", "UsbPad"]]:
+		await _drag_to_sight(right, row[0], right.get_node(row[1] + "/SnapPoint").global_position)
+	check("and the cursor on the right sockets finishes it with no mistakes", manager.state == manager.State.SUCCESS and manager.mistakes == 0,
+		right.panel.text())
+	var broken := await _act_2_3("diagnose_failure")
+	await _drag_to_sight(broken, "Ram", broken.get_node("CpuCheck/SnapPoint").global_position)
+	check("the spare RAM let go over the CPU doesn't fix the RAM", manager.mistakes == 1 and not broken.get_node("Ram").is_installed, broken.panel.text())
+
+
+## The names of finished work printed over each other ("RAM sticCPU").
+func _test_names_can_be_read_at_the_end() -> void:
+	for row in [
+		["identify_components", [["Cpu", "Motherboard/CpuSocket"], ["Ram", "Motherboard/RamSlot"], ["Ssd", "Motherboard/M2Slot"], ["Keyboard", "UsbPad"]]],
+		["add_capacity", [["Gpu", "GpuSlot"], ["GameRules", "CpuJobs"], ["Password", "CpuJobs"], ["Pixels", "GpuJobs"], ["TrainAi", "GpuJobs"]]],
+	]:
+		var mission := await _act_2_3(row[0])
+		await _drag_all(mission, row[1])
+		check("%s is finished" % row[0], manager.state == manager.State.SUCCESS, manager.state)
+		var camera: Camera3D = mission.get_node("Room/Camera3D")
+		var rects := []
+		for pair in row[1]:
+			var tag: Label3D = mission.get_node(pair[0] + "/Name")
+			if tag.is_visible_in_tree():
+				rects.append([tag.text, _label_rect(camera, tag)])
+		var clashes := []
+		for i in rects.size():
+			for j in range(i + 1, rects.size()):
+				if rects[i][1].intersects(rects[j][1]):
+					clashes.append("%s / %s" % [rects[i][0], rects[j][0]])
+		check("%s: no name is printed over another" % row[0], clashes.is_empty(), clashes)
+
+
+## Where a label that faces the camera is on the screen.
+func _label_rect(camera: Camera3D, tag: Label3D) -> Rect2:
+	var half := ThemeDB.fallback_font.get_string_size(tag.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tag.font_size) * tag.pixel_size / 2.0
+	half.y *= 0.7  # the line's height counts room above and below the letters
+	var at := tag.global_position
+	var a := camera.unproject_position(at - camera.global_basis.x * half.x + camera.global_basis.y * half.y)
+	var b := camera.unproject_position(at + camera.global_basis.x * half.x - camera.global_basis.y * half.y)
+	return Rect2(a, b - a).abs()
+
+
+## The words a hint can open with: what to do, not what the slot is.
+const HINT_VERBS := ["Put", "Plug", "Drop", "Lay", "Lift", "Use", "Wipe", "Swap", "Give", "Always"]
+
+func _test_hints_start_with_what_to_do() -> void:
+	var registry = ModuleRegistry.load_from()
+	var idle := []
+	var unnamed := []
+	for id in registry.missions:
+		if not (id.begins_with("setup_pc.") or id.begins_with("build_computer.")) or id == "build_computer.build_your_own":
+			continue
+		var slots: Dictionary = registry.mission(id).slots
+		for path in slots:
+			var slot: Dictionary = slots[path]
+			if not slot.get("working", false) and not slot.hint.get_slice(" ", 0) in HINT_VERBS:
+				idle.append("%s: %s" % [path, slot.hint])
+			# "The old SSD goes in the old SSD out": a step's name isn't a
+			# place, so it needs its own sentence for when it's done.
+			if not slot.has("tool") and not slot.get("working", false) and not slot.has("role") and slot.name.split(" ")[-1] in ["on", "off", "in", "out", "back", "strap", "found\"", "picture"]:
+				unnamed.append(path)
+	check("every hint in Acts 1 to 3 starts with what to do", idle.is_empty(), "\n".join(idle))
+	check("every step says in its own words that it's done", unnamed.is_empty(), unnamed)
+
+
+## Switch off and unplug before opening a PC, and a new drive is empty until
+## the old one is copied to it.
+func _test_opening_a_pc_is_taught_safely() -> void:
+	var registry = ModuleRegistry.load_from()
+	for id in ["build_computer.swap_ssd", "build_computer.cooler_paste"]:
+		check("%s says the PC is off and unplugged" % id, "off and unplugged" in " ".join(registry.mission(id).intro), registry.mission(id).intro)
+	check("Swap in an SSD says the files were copied first", "copied" in " ".join(registry.mission("build_computer.swap_ssd").intro),
+		registry.mission("build_computer.swap_ssd").intro)
