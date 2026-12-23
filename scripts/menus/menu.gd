@@ -410,9 +410,10 @@ func _settings_page() -> Control:
 		row.add_child(text)
 		var chosen: String = saves.setting(s.key, s.default) if saves else s.default
 		for option in s.options:
-			var look: Button = MenuTheme.primary_button(option[1]) if option[0] == chosen else MenuTheme.secondary_button(option[1])
+			var look: Button = MenuTheme.selected_button(option[1]) if option[0] == chosen else MenuTheme.secondary_button(option[1])
 			var b := _button("Setting_%s_%s" % [s.key, option[0]], look, choose_setting.bind(s.key, option[0]))
 			b.custom_minimum_size = Vector2(250 if s.options.size() <= 2 else 130, 80)
+			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			b.disabled = asleep
 			row.add_child(b)
 		rows.add_child(row)

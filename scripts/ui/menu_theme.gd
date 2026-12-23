@@ -268,6 +268,8 @@ static func secondary_button(text: String) -> Button:
 
 ## A pill for the chosen one of several (a tab, a setting): an accent tint
 ## and rim, so the white main button stays the one main action on a screen.
+## When it can't be used (a headset setting on a laptop) it still shows which
+## one is chosen, dimmer.
 static func selected_button(text: String) -> Button:
 	var b := _button(text, ACCENT_SOFT, ACCENT_SOFT, ACCENT_SOFT, TEXT, ACCENT)
 	b.add_theme_stylebox_override("disabled", box(Color(ACCENT_SOFT, ACCENT_SOFT.a * 0.5), Color(ACCENT, 0.4), RADIUS_PILL, SPACE_LG))

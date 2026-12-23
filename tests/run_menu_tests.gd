@@ -69,6 +69,7 @@ func _tests() -> Array:
 		_test_every_task_has_its_own_picture, _test_double_click_is_one_click, _test_reset_needs_two_real_presses,
 		_test_scroll_bar_can_be_dragged, _test_wheel_reaches_the_end, _test_card_lets_go_off_the_panel,
 		_test_long_user_id_fits_the_header, _test_account_settings_apply_at_once,
+		_test_settings_show_what_is_chosen, 
 		_test_done_marks_are_drawn, _test_pictures_keep_their_edges,
 		_test_tiles_hold_what_is_in_them, 
 		_test_login_page_signs_in, _test_onscreen_keyboard_types]
@@ -2078,6 +2079,26 @@ func _test_account_settings_apply_at_once() -> void:
 	await process_frame
 	check("and going back to this device's save puts them back", not MenuTheme.solid and not MenuTheme.reduce_motion)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_ocsvr_save_theirs.json"))
+	menu.queue_free()
+	await process_frame
+
+
+func _test_settings_show_what_is_chosen() -> void:
+	var saves := root.get_node("SaveService")
+	saves.set_setting("desk_height", "100")
+	var menu := await _menu()
+	menu.show_page("settings")
+	await process_frame
+	var chosen: StyleBoxFlat = menu.find_button("Setting_desk_height_100").get_theme_stylebox("disabled")
+	var other: StyleBoxFlat = menu.find_button("Setting_desk_height_90").get_theme_stylebox("disabled")
+	check("greyed out on a laptop, a row still shows which option is chosen", menu.find_button("Setting_desk_height_100").disabled
+		and chosen.bg_color != other.bg_color and chosen.border_width_left > 0, [chosen.bg_color, other.bg_color])
+	var white := []
+	for b in menu.screen.ui_root.find_children("Setting_*", "Button", true, false):
+		if b.get_theme_stylebox("normal").bg_color == MenuTheme.PRIMARY:
+			white.append(b.name)
+	check("chosen options have the accent, not the main button's white", white.is_empty(), white)
+	saves.set_setting("desk_height", "90")
 	menu.queue_free()
 	await process_frame
 
