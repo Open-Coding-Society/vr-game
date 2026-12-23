@@ -71,7 +71,7 @@ func _tests() -> Array:
 		_test_long_user_id_fits_the_header, _test_home_when_signed_in, _test_account_settings_apply_at_once,
 		_test_free_play_comes_back_to_the_task, _test_settings_show_what_is_chosen, _test_bridge_belongs_to_story,
 		_test_help_names_the_pointing_hand, _test_done_marks_are_drawn, _test_pictures_keep_their_edges,
-		_test_tiles_hold_what_is_in_them, 
+		_test_menu_fills_the_laptop_window, _test_tiles_hold_what_is_in_them, 
 		_test_login_page_signs_in, _test_onscreen_keyboard_types]
 
 
@@ -2232,6 +2232,19 @@ func _test_pictures_keep_their_edges() -> void:
 			if ratio < 0.9 or ratio > 1.1:
 				cropped.append("%s %s in %s" % [frame.name, picture, frame.size])
 	check("no picture loses more than a tenth of itself to its box", cropped.is_empty(), cropped.slice(0, 5))
+	menu.queue_free()
+	await process_frame
+
+
+## On a laptop the panel fills most of the window, so its text can be read.
+func _test_menu_fills_the_laptop_window() -> void:
+	var menu := await _menu()
+	var camera: Camera3D = menu.get_node("Camera3D")
+	var away: float = camera.global_position.distance_to(menu.screen.global_position)
+	var share: float = menu.screen.size.y / (2.0 * away * tan(deg_to_rad(camera.fov) / 2.0))
+	check("the menu panel is 75% to 90% of the window's height", share >= 0.75 and share <= 0.9, share)
+	# 4 by 3 is the narrowest window anyone is likely to use.
+	check("and its sides still show in a 4 by 3 window", menu.screen.size.x / (2.0 * away * tan(deg_to_rad(camera.fov) / 2.0) * 4.0 / 3.0) <= 1.0)
 	menu.queue_free()
 	await process_frame
 
