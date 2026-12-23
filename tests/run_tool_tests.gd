@@ -762,14 +762,17 @@ func _test_vr_every_part_can_be_taken() -> void:
 		for part in mission.find_children("*", "RigidBody3D", true, false):
 			if not part is GrabbablePart or not part.can_grab():
 				continue
+			# The old SSD is shut in its case until the panel is off (checked in
+			# _test_vr_not_through_a_closed_panel).
+			if part.name == "OldSsd":
+				continue
 			count += 1
 			var at: Transform3D = _box_of(part)[0]
 			var half: Vector3 = _box_of(part)[1]
 			var spots := [Vector3(0, half.y + 0.01, 0), Vector3(0, 0, half.z + 0.01), Vector3(-half.x - 0.01, 0, 0), Vector3(half.x + 0.01, 0, 0)]
 			if not spots.any(func(s) -> bool: return hands.part_near(at * s) == part):
 				stuck.append("%s %s" % [path.get_file(), mission.get_path_to(part)])
-	check("every part in every mission can be taken by a hand touching it (%d)" % count, stuck.is_empty() and count > 200,
-		stuck.filter(func(s) -> bool: return not "OldSsd" in s))
+	check("every part in every mission can be taken by a hand touching it (%d)" % count, stuck.is_empty() and count > 200, stuck)
 	await _headset_off()
 
 
