@@ -5,12 +5,39 @@ extends Node
 ## VR rule 5: this is the only script that knows about the mouse. Parts and
 ## SnapZones only see grab() and drop(), so a controller or hand grabber can
 ## replace this node later without touching the game.
+##
+## What the player points at is what counts:
+## - A held part rides in front of whatever is under the cursor, so it never
+##   disappears behind a tower or under a panel.
+## - Let go, it's judged by what the middle of the part covers on the screen:
+##   the slot seen there (see aim_at), or the surface there.
+## - It doesn't jump when it's picked up. The part keeps the place it had under
+##   the cursor, and its middle eases to the cursor as it's carried away. A
+##   click that goes nowhere puts it back, whatever it's lying on.
 
 const GrabbablePart := preload("res://scripts/grabbable_part.gd")
+const SnapZone := preload("res://scripts/snap_zone.gd")
 
 ## Emitted when a part is picked up or let go, for hints and sounds.
 signal part_grabbed(part)
 signal part_dropped(part)
+
+## The window height the pixel distances below are for; they grow with it.
+const PIXELS_FOR := 720.0
+## Let go closer than this to where it was pressed (pixels), it was a click.
+const CLICK_PX := 6.0
+## A part is centered on the cursor once it has been carried this far (pixels).
+const EASE_PX := 48.0
+## A held part stays this far in front of what's under the cursor (meters).
+const IN_FRONT := 0.025
+## And no further from the eye than this, so it doesn't go through the wall.
+const FURTHEST := 1.5
+## How far behind the front of something solid a plug or a slot can still be
+## reached (meters): a port sits in its tower's box, not in front of it.
+const INTO_BODY := 0.2
+## The cursor is on a slot when it's this close to where the part would go
+## (meters), even if it points past the slot's box at that height.
+const ON_PLACE := 0.015
 
 ## The camera the mouse looks through.
 @export var camera: Camera3D
@@ -19,82 +46,232 @@ signal part_dropped(part)
 @export var carry_height: float = 0.95
 ## How far the mouse ray reaches (meters).
 @export var reach: float = 5.0
-## Open World: a held part rides on whatever the mouse points at (a case's
-## upright motherboard, the top of a power supply), so a laptop can reach
-## slots that aren't on the desk; over nothing, it's at carry_height.
-## Off in the missions: there it's carried at carry_height.
+## Open World asks for this; every scene has it now.
 @export var carry_on_surfaces := false
 
 var held: GrabbablePart = null
+
+## The cursor now, where it was pressed, and the furthest it has been from there.
+var _cursor := Vector2.ZERO
+var _pressed_at := Vector2.ZERO
+var _travel := 0.0
+## Where on the part it was pressed: how far along the ray that was, and the
+## part's middle seen from there.
+var _press_depth := 0.0
+var _press_offset := Vector3.ZERO
+## What a held part must stay in front of: [[to its own space, its box], ...].
+var _in_the_way: Array = []
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			try_grab_at(event.position)
-		else:
+		elif held:
+			carry_to(event.position)
 			release()
 	elif event is InputEventMouseMotion and held:
-		carry_to(event.position)
+		if event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			carry_to(event.position)
+		else:
+			# The button came up where the game couldn't hear it.
+			cancel()
+
+
+func _notification(what: int) -> void:
+	# Alt+Tab in the middle of a drag: the release goes to another window.
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		cancel()
 
 
 ## Picks up the part under a screen position, if there is one. Returns it, or null.
 func try_grab_at(screen_pos: Vector2) -> GrabbablePart:
 	if held or camera == null:
 		return null
-	var part := part_at(screen_pos)
+	var hit := _part_hit(screen_pos)
+	var part: GrabbablePart = hit.get("part")
+	if part:
+		part.waits_for_pull = true
 	if part and part.grab():
 		held = part
+		_cursor = screen_pos
+		_pressed_at = screen_pos
+		_travel = 0.0
+		_press_depth = camera.project_ray_origin(screen_pos).distance_to(hit.position)
+		_press_offset = part.middle() - hit.position
+		_in_the_way = _boxes_around(part)
 		part_grabbed.emit(part)
-		carry_to(screen_pos)
 		return part
 	return null
 
 
-## Moves the held part to where the mouse ray meets the carry plane.
+## Carries the held part to a screen position.
 func carry_to(screen_pos: Vector2) -> void:
 	if held == null or camera == null:
 		return
+	_cursor = screen_pos
+	_travel = maxf(_travel, screen_pos.distance_to(_pressed_at) / _pixel_scale())
+	if held.is_installed:
+		if _travel < CLICK_PX:
+			return  # Still a click: the plug stays in its port.
+		held.pull()
 	var origin := camera.project_ray_origin(screen_pos)
 	var direction := camera.project_ray_normal(screen_pos)
-	var hit = Plane(Vector3.UP, carry_height).intersects_ray(origin, direction)
-	if carry_on_surfaces:
-		var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * reach)
-		# Not the part itself, nor anything installed in it (a board's CPU).
-		var skip: Array[RID] = [held.get_rid()]
-		for body in held.find_children("*", "CollisionObject3D", true, false):
-			skip.append(body.get_rid())
-		query.exclude = skip
-		var surface := camera.get_world_3d().direct_space_state.intersect_ray(query)
-		if surface and surface.collider is GrabbablePart:
-			hit = surface.position
-	if hit != null:
-		held.global_position = hit
+	var picked_up := origin + direction * _press_depth + _press_offset
+	var riding := origin + direction * _carry_depth(origin, direction)
+	held.move_middle(picked_up.lerp(riding, smoothstep(0.0, EASE_PX, _travel)))
 
 
 ## Lets go of the held part without dropping it anywhere: it goes straight
-## back home. Missions use it for a part that can't be touched yet.
+## back where it was. Missions use it for a part that can't be touched yet.
 func cancel() -> void:
 	if held == null:
 		return
-	var part := held
-	held = null
+	var part := _let_go()
 	part.cancel_grab()
+	if part.free_placement and not part.is_installed:
+		part_dropped.emit(part)  # Open World sets it down, or back in its port.
 
 
 func release() -> void:
 	if held == null:
 		return
-	var part := held
-	held = null
-	part.drop()
+	if _cursor.distance_to(_pressed_at) < CLICK_PX * _pixel_scale():
+		cancel()
+		return
+	var aim := aim_at(camera.unproject_position(held.middle()), held)
+	var part := _let_go()
+	part.drop(aim.point, aim.zones)
 	part_dropped.emit(part)
 
 
 ## The grabbable part under a screen position, or null.
 func part_at(screen_pos: Vector2) -> GrabbablePart:
+	return _part_hit(screen_pos).get("part")
+
+
+## Where a screen position points, for dropping `part` there: {point, zones}.
+## `zones` are the slots under the cursor and `point` is where on the nearest
+## one; with none, `point` is on the surface under the cursor.
+##
+## A slot's box can reach well above the place the player sees, so the ray
+## often passes through the boxes of slots in front of the one it points at.
+## Those only count when it points at no slot's own place, and only if they take
+## the part: passing over the wrong slot is no mistake.
+func aim_at(screen_pos: Vector2, part: GrabbablePart) -> Dictionary:
+	var origin := camera.project_ray_origin(screen_pos)
+	var direction := camera.project_ray_normal(screen_pos)
+	var solid := _first_body(origin, direction, part)
+	var on := []
+	var through := []
+	for zone: SnapZone in get_tree().get_nodes_in_group(SnapZone.GROUP):
+		if not zone.is_listening() or part.is_ancestor_of(zone):
+			continue
+		var span := zone.ray_span(origin, direction)
+		if span == Vector2.ZERO:
+			continue
+		var best := {}
+		for place: Vector3 in zone.places_for(part):
+			var nearest := (place - origin).dot(direction)
+			var miss := place.distance_to(origin + direction * nearest)
+			# The ray at the height of the place, if that's in the slot's box.
+			var depth := (place.y - origin.y) / direction.y if absf(direction.y) > 0.01 else nearest
+			var is_on := depth >= span.x and depth <= span.y
+			if not is_on:
+				depth = clampf(nearest, span.x, span.y)
+			if best.is_empty() or miss < best.miss:
+				best = {"zone": zone, "miss": miss, "depth": depth, "on": is_on or miss <= ON_PLACE}
+		if solid == 0.0 or best.depth <= solid + INTO_BODY:
+			(on if best.on else through).append(best)
+	var aimed: Array = on if not on.is_empty() else through.filter(func(a) -> bool: return a.zone.can_take(part))
+	if aimed.is_empty():
+		var floor_depth := solid if solid > 0.0 else _plane_depth(origin, direction)
+		return {"point": origin + direction * minf(floor_depth, FURTHEST), "zones": []}
+	aimed.sort_custom(func(a, b) -> bool: return a.miss < b.miss)
+	return {"point": origin + direction * aimed[0].depth, "zones": aimed.map(func(a): return a.zone)}
+
+
+func _let_go() -> GrabbablePart:
+	var part := held
+	held = null
+	_in_the_way = []
+	return part
+
+
+func _pixel_scale() -> float:
+	return maxf(camera.get_viewport().get_visible_rect().size.y / PIXELS_FOR, 0.1)
+
+
+## The part under a screen position and where the ray meets it: {part,
+## position}, or {} for none. The ray goes on past a body that can't be picked
+## up, because a tower's or a switch's box covers the plugs in its ports.
+func _part_hit(screen_pos: Vector2) -> Dictionary:
 	var origin := camera.project_ray_origin(screen_pos)
 	var query := PhysicsRayQueryParameters3D.create(origin, origin + camera.project_ray_normal(screen_pos) * reach)
+	var skip: Array[RID] = []
+	var first := -1.0
+	for i in 16:
+		query.exclude = skip
+		var hit := camera.get_world_3d().direct_space_state.intersect_ray(query)
+		if hit.is_empty():
+			return {}
+		var depth := origin.distance_to(hit.position)
+		if first >= 0.0 and depth > first + INTO_BODY:
+			return {}
+		if hit.collider is GrabbablePart and hit.collider.can_grab():
+			return {"part": hit.collider, "position": hit.position}
+		# A button or a panel is there to be pressed, not reached through.
+		if hit.collider.has_meta("menu_screen") or hit.collider.get_parent().has_signal("pressed"):
+			return {}
+		if first < 0.0:
+			first = depth
+		skip.append(hit.rid)
+	return {}
+
+
+## How far away the first body under the cursor is, the held part and what's
+## in it aside. 0 for none.
+func _first_body(origin: Vector3, direction: Vector3, part: GrabbablePart) -> float:
+	var query := PhysicsRayQueryParameters3D.create(origin, origin + direction * reach)
+	var skip: Array[RID] = [part.get_rid()]
+	for body in part.find_children("*", "CollisionObject3D", true, false):
+		skip.append(body.get_rid())
+	query.exclude = skip
 	var hit := camera.get_world_3d().direct_space_state.intersect_ray(query)
-	var part := (hit.collider as GrabbablePart) if hit else null
-	return part if part and part.can_grab() else null
+	return origin.distance_to(hit.position) if hit else 0.0
+
+
+## How far along the ray a held part rides: at carry_height, or in front of
+## the first thing under the cursor when that's nearer.
+func _carry_depth(origin: Vector3, direction: Vector3) -> float:
+	var depth := minf(_plane_depth(origin, direction), FURTHEST)
+	for thing in _in_the_way:
+		var box: AABB = thing[1]
+		var to_box: Transform3D = thing[0]
+		var from := to_box * origin
+		if box.has_point(from):
+			continue  # The sky, the grid: we're inside it.
+		var hit = box.intersects_ray(from, to_box.basis * direction)
+		if hit != null:
+			depth = minf(depth, origin.distance_to(to_box.affine_inverse() * hit) - IN_FRONT)
+	return maxf(depth, 0.2)
+
+
+func _plane_depth(origin: Vector3, direction: Vector3) -> float:
+	var hit = Plane(Vector3.UP, carry_height).intersects_ray(origin, direction)
+	return origin.distance_to(hit) if hit != null else INF
+
+
+## The boxes of everything seen around `part`: the room itself aside, and the
+## wires, which move with it.
+func _boxes_around(part: GrabbablePart) -> Array:
+	var out := []
+	var scene: Node = get_parent().get_parent() if get_parent() else null
+	if scene == null:
+		return out
+	for mesh: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		if mesh.mesh == null or not mesh.is_visible_in_tree() or get_parent().is_ancestor_of(mesh) or part.is_ancestor_of(mesh) \
+				or mesh.get_parent().has_method("wire_ends"):
+			continue
+		out.append([mesh.global_transform.affine_inverse(), mesh.get_aabb()])
+	return out

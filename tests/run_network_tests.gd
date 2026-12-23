@@ -67,9 +67,10 @@ func _tests() -> Array:
 		_test_registry_checks_goal_text,
 		_test_registry_optional_slots, _test_optional_slot_is_not_needed, _test_old_mission_finishes_the_old_way,
 		_test_goal_mission_ignores_full_slots, _test_cable_start_ports,
-		_test_build_network_is_in_the_registry, _test_network_scenes_load,
-		_test_goal_missions_keep_a_hint, _test_connect_two,
-		_test_first_end_asks_for_the_other, _test_mission_panels_use_the_theme,
+		_test_tiles_never_share_a_place, _test_a_full_slot_says_so, _test_a_pulled_plug_lies_in_the_open,
+		_test_redundancy_shows_two_cables, _test_a_click_does_not_unplug, _test_build_network_is_in_the_registry, _test_network_scenes_load,
+		_test_connect_two, _test_mission_panels_use_the_theme, _test_goal_missions_keep_a_hint,
+		_test_first_end_asks_for_the_other,
 		_test_connect_two_power_socket_is_a_mistake, _test_unplugging_in_a_mission, _test_switch_any_ports,
 		_test_router_starts_cabled,
 		_test_router_list_reads_well, _test_router_wan_lan_swapped, _test_router_perfect_run,
@@ -763,8 +764,106 @@ func _test_cable_start_ports() -> void:
 	check("start ports: and says so, like a player plugging it", events == [[p1, p2]], events)
 	var a: GrabbablePart = cable.get_node("EndA")
 	a.grab()
+	a.global_position = Vector3(-0.3, 0.0, 0.2)
 	a.drop()
 	check("start ports: pulled out and let go, a plug goes to where it started on the table", not a.is_installed and a.global_position.is_equal_approx(Vector3(-0.2, 0, 0)), a.global_position)
+
+
+## Moving tiles about never puts one inside another, and a row has no gap.
+func _test_tiles_never_share_a_place() -> void:
+	var mission := await _mission(DISTRIBUTE)
+	var row: SnapZone = mission.get_node("MiniA/Job")
+	var spots := func() -> Array: return row.installed_parts.map(func(p) -> float: return snappedf((row.snap_transform().affine_inverse() * p.global_position).x / row.stack_spacing, 0.01))
+	for n in [1, 2, 3]:
+		await _plug(mission, "Tiles/Tile%d" % n, "MiniA/Job")
+	await _drag(mission, "Tiles/Tile1", Vector3(-0.05, 0.9, 0.24))
+	check("a tile taken off the front: the others move up", spots.call() == [0.0, 1.0], spots.call())
+	await _plug(mission, "Tiles/Tile1", "MiniA/Job")
+	check("put back, it has a place of its own", spots.call() == [0.0, 1.0, 2.0], spots.call())
+	await _plug(mission, "Tiles/Tile2", "MiniB/Job")
+	await _plug(mission, "Tiles/Tile4", "MiniA/Job")
+	check("so does the next one after a tile has moved to another machine", spots.call() == [0.0, 1.0, 2.0], spots.call())
+	var order: Array = row.installed_parts.duplicate()
+	var front: GrabbablePart = order[0]
+	front.grab()
+	front.cancel_grab()
+	check("a click on a tile leaves the row as it was", row.installed_parts == order and spots.call() == [0.0, 1.0, 2.0], spots.call())
+
+
+## A slot with no room left says so, and trying it isn't a mistake.
+func _test_a_full_slot_says_so() -> void:
+	var mission := await _mission(DISTRIBUTE)
+	for n in [1, 2, 3, 4, 5]:
+		await _plug(mission, "Tiles/Tile%d" % n, "MiniA/Job")
+	check("a fifth tile on a machine that takes four goes home, and the panel says why",
+		mission.get_node("MiniA/Job").installed_parts.size() == 4 and not mission.get_node("Tiles/Tile5").is_installed
+			and "No room left: the %s takes 4." % mission.get_node("MiniA/Job").display_name in mission.panel.text(), mission.panel.text())
+	await _drag(mission, "CableD/EndB", _over(mission, "Switch/Port1"))
+	check("a plug on a port in use is told the same", not mission.get_node("CableD/EndB").is_installed and "takes 1." in mission.panel.text(), mission.panel.text())
+	check("and neither is a mistake", manager.mistakes == 0, manager.mistakes)
+
+
+## A plug that started in its port, pulled out and let go over nothing, lies
+## somewhere the player can see it's out and can pick it up again: not in front
+## of its port as if it were still in, and not behind a device.
+func _test_a_pulled_plug_lies_in_the_open() -> void:
+	for full_id in ["build_network.router", "build_network.send_packets", "build_network.interrupt", "build_network.redundancy",
+			"build_network.distribute", "build_network.pi_cluster", "cloud_internet.follow_a_packet", "cloud_internet.addresses_dns",
+			"cloud_internet.routing", "cloud_parallel.rebuild_route", "cloud_parallel.split_job"]:
+		var mission := await _mission(manager.registry.mission(full_id).scene)
+		var grabber = mission.get_node("Room/MouseGrabber")
+		var camera: Camera3D = mission.get_node("Room/Camera3D")
+		manager.note_grab()
+		var bad := []
+		for part: GrabbablePart in mission.parts:
+			if not part.is_installed or not part.can_grab():
+				continue
+			part.grab()
+			part.global_position = Vector3(0.0, 1.6, 0.2)
+			part.drop()
+			await _settle(2)
+			var where := str(mission.get_path_to(part))
+			if part.is_installed:
+				bad.append(where + " is in a port")
+				continue
+			for zone in mission.zones:
+				if zone.accepts == part.part_type and zone.snap_transform().origin.distance_to(part.global_position) < 0.05:
+					bad.append("%s looks plugged into %s" % [where, mission.get_path_to(zone)])
+			for other in mission.parts:
+				if other != part and other.global_position.distance_to(part.global_position) < 0.015:
+					bad.append("%s lies in %s" % [where, mission.get_path_to(other)])
+			if grabber.part_at(camera.unproject_position((part.get_node("CollisionShape3D") as Node3D).global_position)) != part:
+				bad.append(where + " can't be picked up")
+		check("%s: every pulled plug lies loose, in the open" % full_id, bad.is_empty(), "; ".join(bad))
+
+
+## Clicking a plug isn't pulling it out: in Interrupt a connection the cable has
+## to be dragged out, and it takes no click for cut and restored.
+func _test_a_click_does_not_unplug() -> void:
+	var mission := await _mission("res://scenes/network/interrupt.tscn")
+	var grabber = mission.get_node("Room/MouseGrabber")
+	var camera: Camera3D = mission.get_node("Room/Camera3D")
+	var plug: GrabbablePart = mission.get_node("MarkedCable/EndA")
+	var port: SnapZone = plug.installed_zone
+	var came_out := [0]
+	mission.get_node("MarkedCable").unplugged.connect(func(_c, _a, _b) -> void: came_out[0] += 1)
+	var at := camera.unproject_position((plug.get_node("CollisionShape3D") as Node3D).global_position)
+	grabber.try_grab_at(at)
+	grabber.carry_to(at + Vector2(0.1, 0.1))
+	grabber.release()
+	check("interrupt: a click on the marked cable leaves it in",
+		came_out[0] == 0 and plug.installed_zone == port and not plug.is_held and not mission.was_cut, [came_out[0], mission.was_cut])
+	await _drag(mission, "MarkedCable/EndA", Vector3(0.1, 0.9, 0.25))
+	check("interrupt: dragged away, it's out", came_out[0] == 1 and not plug.is_installed and mission.was_cut and not mission.restored)
+
+
+func _test_redundancy_shows_two_cables() -> void:
+	var mission := await _mission("res://scenes/network/redundancy.tscn")
+	mission.cut_step_s = 0.0
+	await _plug(mission, "Spare/EndA", "Sw1/Port7")
+	await _plug(mission, "Spare/EndB", "Sw2/Port6")
+	var gap: float = mission.get_node("Spare").wire_point(0.5).distance_to(mission.get_node("Link").wire_point(0.5))
+	check("the second path is a second line, not hidden on the first", mission.get_node("Spare").is_plugged() and gap >= 0.02, gap)
 
 
 # --- Step 5: missions 1-3 -----------------------------------------------------
@@ -781,14 +880,13 @@ func _mission(path: String) -> Node3D:
 	return await _fresh(load(path).instantiate())
 
 
-## The middle of a slot's drop area: where a carried part has to be for the
-## slot to see it.
+## Where a slot's part goes: the place the player sees and aims at.
 func _over(mission: Node3D, slot_path: String) -> Vector3:
-	return (mission.get_node(slot_path).get_node("CollisionShape3D") as Node3D).global_position
+	return mission.get_node(slot_path).snap_transform().origin
 
 
 ## The real input path, as the mouse does it: press on the part through the
-## camera, carry it above the table to over `to`, let go.
+## camera, carry it until the cursor is on `to`, let go.
 func _drag(mission: Node3D, part_path: String, to: Vector3) -> void:
 	var part: GrabbablePart = mission.get_node(part_path)
 	var grabber = mission.get_node("Room/MouseGrabber")
@@ -797,7 +895,7 @@ func _drag(mission: Node3D, part_path: String, to: Vector3) -> void:
 	if grabber.try_grab_at(camera.unproject_position(middle)) != part:
 		check("pressing on %s through the camera picks it up" % part_path, false)
 		return
-	grabber.carry_to(camera.unproject_position(Vector3(to.x, grabber.carry_height, to.z)))
+	grabber.carry_to(camera.unproject_position(to))
 	await _settle()
 	grabber.release()
 	await _settle()
