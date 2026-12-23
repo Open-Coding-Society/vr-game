@@ -9,6 +9,7 @@ extends Node3D
 ## part then (vr_grabber.gd).
 
 const VRGrabber := preload("res://scripts/input/vr_grabber.gd")
+const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
 
 ## The camera the mouse looks through (laptop).
 @export var camera: Camera3D
@@ -37,8 +38,8 @@ func _ready() -> void:
 	mesh.height = 1.0
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	# Dark, so the thin ray shows against the light room and screen
-	mat.albedo_color = Color("#26231F")
+	# The menus' blue, so the thin ray shows on their dark panels.
+	mat.albedo_color = MenuTheme.ACCENT
 	mesh.material = mat
 	_ray.mesh = mesh
 	_ray.visible = false

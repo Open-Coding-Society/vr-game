@@ -70,7 +70,8 @@ func _tests() -> Array:
 		_test_settings_resets_ask_first, _test_menu_images_are_linked, _test_image_tool_keeps_the_art,
 		_test_room_kit_closes, _test_room_fixtures_on_their_snaps, _test_room_lighting,
 		_test_desk_anchor_math, _test_room_on_the_real_desk, _test_every_scene_follows_the_anchor, _test_desk_lineup_in_settings,
-		_test_vr_lineup_can_be_left, _test_vr_lineup_takes_the_dot, _test_lineup_in_the_wrong_order, _test_vr_menu_is_in_front, _test_every_task_has_its_own_picture, _test_login_page_signs_in, _test_onscreen_keyboard_types]
+		_test_vr_lineup_can_be_left, _test_vr_lineup_takes_the_dot, _test_lineup_in_the_wrong_order, _test_vr_menu_is_in_front, _test_vr_ray_shows_on_the_menu,
+		_test_every_task_has_its_own_picture, _test_login_page_signs_in, _test_onscreen_keyboard_types]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1975,6 +1976,19 @@ func _test_vr_menu_is_in_front() -> void:
 	check("the desk's saved corners are untouched", saves.setting(DeskAnchor.SETTING) == kept)
 	saves.set_setting("comfort", "standing")
 	saves.set_setting(DeskAnchor.SETTING, null)
+	menu.queue_free()
+	await process_frame
+	rig.stop()
+
+
+func _test_vr_ray_shows_on_the_menu() -> void:
+	var rig := HeadsetRig.new(self)
+	rig.start()
+	var menu := await _menu()
+	var ray: MeshInstance3D = menu.pointer._ray
+	var color: Color = (ray.mesh as CylinderMesh).material.albedo_color
+	check("the pointer's ray is on in the headset, and stands out on the menu's panel", ray.visible
+		and _contrast(color, MenuTheme.PANEL) >= 4.5, "contrast %.2f" % _contrast(color, MenuTheme.PANEL))
 	menu.queue_free()
 	await process_frame
 	rig.stop()
