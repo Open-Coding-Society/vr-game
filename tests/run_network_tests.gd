@@ -81,7 +81,7 @@ func _tests() -> Array:
 		_test_job_board_sums, _test_job_board_even_spread, _test_distribute_scene, _test_unconnected_mini_turns_work_away,
 		_test_distribute_even_run, _test_distribute_uneven_run, _test_tiles_can_move, _test_slot_gate,
 		_test_cables_have_the_ocs_plugs, _test_server_rack_units_are_the_ocs_models,
-		_test_network_ports_are_the_models_own, _test_router_is_a_sane_size]
+		_test_network_ports_are_the_models_own, _test_marked_cable_is_marked, _test_router_is_a_sane_size]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1517,6 +1517,15 @@ func _test_network_ports_are_the_models_own() -> void:
 			["the drop areas of different ports don't overlap", PortChecks.drop_areas_overlap(mission)],
 		]:
 			check("%s: %s" % [scene_name, row[0]], row[1].is_empty(), "; ".join(row[1]))
+
+
+func _test_marked_cable_is_marked() -> void:
+	var mission := await _interrupt_mission()
+	var color := func(cable: String) -> Color:
+		return (mission.get_node(cable + "/Wire") as MeshInstance3D).get_active_material(0).albedo_color
+	check("interrupt: the marked cable's wire has a colour of its own", color.call("MarkedCable") != color.call("CableA"), color.call("MarkedCable"))
+	check("interrupt: its label is on the cable's plug, so it goes where the plug goes",
+		mission.get_node("MarkedCable/EndB").find_children("*", "Label3D", true, false).any(func(l) -> bool: return l.text == "Marked cable"))
 
 
 func _test_router_is_a_sane_size() -> void:
