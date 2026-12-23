@@ -606,6 +606,9 @@ func _test_parts_catalog_loads() -> void:
 	check("a part keeps its id and its specs",
 		cpu.get("id") == "cpu_mid" and cpu.get("name") == "AMD Ryzen 5 7600" and cpu.get("socket") == "AM5" and cpu.get("watts") == 65, str(cpu))
 	check("a part the catalog doesn't have is an empty spec", catalog.spec("cpu_quantum").is_empty())
+	var no_card: Array = catalog.power_on.checks.filter(func(c) -> bool: return c.id == "gpu")
+	check("with no graphics card the monitor doesn't say nothing else can make a picture: all three CPUs can",
+		"this monitor gets its picture from a graphics card" in no_card[0].says, no_card[0].says)
 	check("each tier has a name and a colour",
 		PartsCatalog.TIER_NAMES["high"] == "High-end" and PartsCatalog.TIER_COLORS["mid"].is_equal_approx(Color("2F81F7")))
 

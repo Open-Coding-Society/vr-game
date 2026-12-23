@@ -121,7 +121,7 @@
       {"id": "cpu", "says": "Fans spin, then nothing: there's no CPU, so nothing can run the start-up test. Put a CPU in the socket."},
       {"id": "cpu_power", "says": "Fans spin, but the CPU stays off: plug the CPU 8-pin cable from the power supply into the board."},
       {"id": "ram", "says": "Beeps, no picture: there's no memory (RAM), so the start-up memory test fails. Add RAM to the board."},
-      {"id": "gpu", "says": "It starts, but the screen stays black: there's no graphics card to make the picture. Put one in the PCIe slot."},
+      {"id": "gpu", "says": "It starts, but the screen stays black: this monitor gets its picture from a graphics card, and there isn't one. Put one in the PCIe slot."},
       {"id": "gpu_power", "says": "The screen stays black: the graphics card has no power cable. Plug its power cable into the power supply."},
       {"id": "storage", "says": "\"No boot device found\": there's no drive with the operating system. Add an M.2 drive, or a SATA drive with its data and power cables."},
       {"id": "parts_work", "says": ""}
