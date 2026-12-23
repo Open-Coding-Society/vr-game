@@ -52,7 +52,7 @@ func _run() -> void:
 		root.add_child(manager)
 	for test in [
 		_test_registry_loads, _test_registry_catches_mistakes, _test_manager_flow,
-		_test_right_part_snaps, _test_drop_outside_goes_home, _test_wrong_part_is_rejected,
+		_test_right_part_snaps, _test_names_hide_in_their_slots, _test_drop_outside_goes_home, _test_wrong_part_is_rejected,
 		_test_installed_part_cannot_be_grabbed, _test_mouse_grabber_end_to_end,
 		_test_practice_mission_from_registry_only, _test_mission_intro, _test_mission_perfect_run,
 		_test_mission_mistake_gives_hint_and_costs_points, _test_every_mission_scene_is_clean, _test_drop_on_what_you_see,
@@ -270,8 +270,28 @@ func _test_right_part_snaps() -> void:
 	check("RAM dropped over the RAM slot snaps in", ram.is_installed and events.size() == 1)
 	check("the slot reports the RAM as installed", slot.installed_part == ram)
 	var snap: Transform3D = slot.get_node("SnapPoint").global_transform
+	check("its name is hidden while it's in, so names don't pile up on the board", not ram.get_node("Name").visible)
 	check("the RAM sits exactly on the slot's snap point",
 		ram.global_transform.origin.distance_to(snap.origin) < 0.0001, str(ram.global_transform.origin, " vs ", snap.origin))
+
+
+## A plug's name goes with it: gone while it's in a port, back when it's out.
+func _test_names_hide_in_their_slots() -> void:
+	for full_id in ["setup_pc.connect_peripherals", "build_network.router"]:
+		var mission := await _fresh(load(manager.registry.mission(full_id).scene))
+		for part: GrabbablePart in mission.parts:
+			if part.is_installed:
+				continue
+			for zone in mission.zones:
+				if zone.can_take(part):
+					zone.judge(part)
+					break
+		var shown: Array = mission.parts.filter(func(p) -> bool: return p.is_installed and p.has_node("Name") and p.get_node("Name").visible)
+		check("%s: no plug in a port shows its name" % full_id, shown.is_empty(), str(shown.map(func(p): return p.name)))
+		var plug: GrabbablePart = mission.parts.back()
+		if plug.can_grab():
+			plug.grab()
+			check("%s: pulled out, the plug has its name again" % full_id, plug.get_node("Name").visible)
 
 
 func _test_drop_outside_goes_home() -> void:

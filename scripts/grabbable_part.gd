@@ -54,6 +54,8 @@ var let_go_at := Vector3.ZERO
 ## Where it was when it was picked up, and the slot it was pulled out of.
 var picked_from: Transform3D
 var _pulled_from: Area3D = null
+## Whether its name showed before it went into a slot.
+var _name_shown := false
 
 ## Slots whose places are this close together (meters) are one spot: the steps
 ## at the CPU, or two ports side by side.
@@ -283,6 +285,12 @@ func move_home(at: Transform3D) -> void:
 ## Called by the SnapZone that accepted the part.
 func install(zone: Node3D, at: Transform3D) -> void:
 	global_transform = at
+	var tag := get_node_or_null("Name") as Label3D
+	if tag:
+		# In its slot the part speaks for itself: its name would pile up on
+		# the slot's and its neighbours'.
+		_name_shown = tag.visible
+		tag.visible = false
 	is_installed = true
 	installed_zone = zone
 	installed.emit(self, zone)
@@ -305,5 +313,8 @@ func _leave_zone() -> void:
 	var zone := installed_zone
 	is_installed = false
 	installed_zone = null
+	var tag := get_node_or_null("Name") as Label3D
+	if tag and _name_shown:
+		tag.visible = true
 	if zone:
 		removed.emit(self, zone)
