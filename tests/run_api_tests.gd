@@ -900,8 +900,16 @@ func _second_headset() -> Array:
 	account.account_path = "user://test_ocsvr_b_account.cfg"
 	root.add_child(account)
 	var saves: Node = SaveServiceScript.new()
+	# Its own files from the start: with the first headset signed in, it would
+	# open that learner's save among the real ones, and sync it.
+	saves.use_backend(LocalSaveBackend.new("user://test_ocsvr_b_guest.json"))
 	root.add_child(saves)
+	saves.cloud.guest_path = saves.backend.path
+	saves.cloud.save_path_format = "user://test_ocsvr_b_save_%s.json"
+	saves.cloud.sync_path_format = "user://test_ocsvr_b_sync_%s.cfg"
 	manager.module_completed.disconnect(saves._on_module_completed)
+	# Connected already, so the cloud sync doesn't start on the first headset's account.
+	root.get_node("OcsAccount").changed.connect(saves.cloud._on_account_changed)
 	for i in 2:
 		await process_frame
 	root.get_node("OcsAccount").changed.disconnect(saves.cloud._on_account_changed)
@@ -909,10 +917,6 @@ func _second_headset() -> Array:
 	account.api.transport = _school_server
 	account.api.base_url = "http://test.local:8587"
 	saves.cloud._account = account
-	saves.cloud.guest_path = "user://test_ocsvr_b_guest.json"
-	saves.cloud.save_path_format = "user://test_ocsvr_b_save_%s.json"
-	saves.cloud.sync_path_format = "user://test_ocsvr_b_sync_%s.cfg"
-	saves.use_backend(LocalSaveBackend.new(saves.cloud.guest_path))
 	return [saves, account]
 
 
