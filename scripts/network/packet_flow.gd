@@ -8,9 +8,12 @@ extends Node3D
 ## `speed`, pausing at each switch or router. Each one also waits a small
 ## random time before it leaves, so they can arrive out of order.
 ##
-## If a link on a packet's way goes down (a cable is pulled out), the packet
-## stops at the last device it reached and waits; the sender's screen says
-## "Connection lost". As soon as there is a way again, it carries on.
+## If a link on a packet's way goes down (a cable is pulled out, or the
+## redundancy check cuts it), the packet goes back to the last device it
+## reached and takes another way from there. With no other way it waits in line
+## at the port it would leave by, and the sender's screen says "Connection
+## lost" until there is one. A stream stops sending while a few are waiting. If
+## only the sender has a way, a packet waiting further on is sent again.
 ##
 ## Kept cheap for the Quest: packets are plain Node3Ds moved in step(), with
 ## no physics, and no more than `max_packets` are on the cables at once; the
@@ -35,6 +38,15 @@ signal packet_hopped(from_id: String, to_id: String, index: int, at_id: String)
 @export var speed := 0.3
 ## How long a packet stops at a switch or a router (seconds).
 @export var pause_s := 0.4
+## Packets that have to go another way leave this long after each other
+## (seconds), so they don't travel as one.
+@export var leave_gap_s := 0.4
+## Waiting packets stand in line, this far apart (meters). The Cloud's token is
+## about twice the size of the cube.
+@export var line_gap := 0.026
+@export var token_line_gap := 0.048
+## A stream holds back once this many of its sender's packets are stuck.
+@export var most_waiting := 5
 ## Each packet waits up to this long before it leaves (seconds), so packets
 ## can arrive out of order.
 @export var delay_spread := 0.8
@@ -48,20 +60,25 @@ signal packet_hopped(from_id: String, to_id: String, index: int, at_id: String)
 ## Set by setup(): the mission whose network the packets use.
 var mission: Node = null
 ## Packets on their way: [{node, from, to, index, count, message, at, path,
-## hop, link, dist, wait, stuck}]
+## hop, link, dist, wait, stuck, port, in_turn}], port being where it waits and in_turn whether it
+## leaves behind others that were stuck there
 var live: Array = []
 ## Packets waiting at their sender for room on the cables (max_packets).
 var queued: Array = []
 ## Messages being sent: [{from, to, count, text, arrived}]
 var messages: Array = []
-## Streams: [{from, to, next_index, timer}]
+## Streams: [{from, to, next_index, timer, arrived}]
 var streams: Array = []
+## Streams that have stopped. The sender's screen still says how many arrived.
+var stopped_streams: Array = []
 ## The most packets ever on the cables at once (tests check the cap).
 var peak := 0
 ## Delays (seconds) to use, in order, before random ones (tests set them).
 var next_delays: Array = []
 ## Packets that have arrived: "from>to" -> how many.
 var _arrived: Dictionary = {}
+## The port packets last left a device by: "device>to" -> "device:port".
+var _way_out: Dictionary = {}
 
 var _rng := RandomNumberGenerator.new()
 
@@ -92,6 +109,7 @@ func stream(from_id: String, to_id: String) -> void:
 
 
 func stop_streams() -> void:
+	stopped_streams.append_array(streams)
 	streams.clear()
 
 
@@ -116,7 +134,8 @@ func step(delta: float) -> void:
 		return
 	for s in streams:
 		s.timer -= delta
-		if s.timer <= 0.0 and live.size() + queued.size() < max_packets:
+		var waiting := live.filter(func(p) -> bool: return p.from == s.from and p.stuck).size()
+		if s.timer <= 0.0 and live.size() + queued.size() < max_packets and waiting < most_waiting:
 			s.timer = stream_every_s
 			_queue({"from": s.from, "to": s.to, "index": s.next_index, "count": 0, "message": {}, "stream": s})
 			s.next_index += 1
@@ -127,6 +146,7 @@ func step(delta: float) -> void:
 		lost_before[p.from] = lost_before.get(p.from, false) or p.stuck
 	for p in live.duplicate():
 		_move(p, delta)
+	_line_up()
 	var senders := {}
 	for p in live:
 		senders[p.from] = true
@@ -157,9 +177,13 @@ func _launch(packet: Dictionary) -> void:
 	packet.link = {}
 	packet.dist = 0.0
 	packet.stuck = false
+	packet.port = ""
 	packet.wait = next_delays.pop_front() if not next_delays.is_empty() else _rng.randf_range(0.0, delay_spread)
+	packet.in_turn = false
 	node.global_position = _device_position(packet.from)
 	live.append(packet)
+	if live.any(func(p) -> bool: return p != packet and p.at == packet.at and p.in_turn and p.wait > 0.0):
+		_leave_in_turn(packet)  # behind the ones that were stuck here
 	peak = maxi(peak, live.size())
 
 
@@ -175,22 +199,31 @@ func _move(p: Dictionary, delta: float) -> void:
 		p.path = graph.path(p.at, p.to)
 		p.hop = 0
 		if p.path.is_empty():
-			p.stuck = true
+			_get_stuck(p)
 			return
-	var link := graph.link_between(p.path[p.hop], p.path[p.hop + 1])
-	if link.is_empty():
-		# The cable on this hop is gone: back to the last device, and wait for
-		# a way on (the same cable plugged back in, or another path).
-		p.stuck = true
-		p.path = []
+		if p.stuck:
+			_leave_in_turn(p)
+			return
+	# It stays on the cable it's on, even if another one joins the same two.
+	if p.link.is_empty():
+		p.link = graph.link_between(p.path[p.hop], p.path[p.hop + 1])
+		p.dist = 0.0
+		if not p.link.is_empty():
+			_way_out["%s>%s" % [p.at, p.to]] = p.link.a
+	if p.link.is_empty() or not graph.is_link_up(p.link.a, p.link.b):
+		# The cable on this hop is gone: back to the last device, and on from
+		# there another way, if there is one.
+		p.path = graph.path(p.at, p.to)
+		p.hop = 0
 		p.link = {}
 		p.dist = 0.0
-		p.node.global_position = _device_position(p.at)
+		if p.path.is_empty():
+			_get_stuck(p)
+		else:
+			p.port = _way_out.get("%s>%s" % [p.at, p.to], p.port)
+			_leave_in_turn(p)
 		return
-	p.stuck = false
-	if link != p.link:
-		p.link = link
-		p.dist = 0.0
+	var link: Dictionary = p.link
 	var from := _port_position(link.a)
 	var to := _port_position(link.b)
 	var length := maxf(from.distance_to(to), 0.001)
@@ -208,6 +241,8 @@ func _move(p: Dictionary, delta: float) -> void:
 	p.node.global_position = to
 	p.hop += 1
 	p.at = p.path[p.hop]
+	p.port = link.b
+	p.in_turn = false
 	p.link = {}
 	p.dist = 0.0
 	packet_hopped.emit(p.from, p.to, p.index, p.at)
@@ -215,6 +250,40 @@ func _move(p: Dictionary, delta: float) -> void:
 		_arrive(p)
 	elif graph.devices.get(p.at) in NetworkGraph.FORWARDS:
 		p.wait = pause_s
+
+
+## A packet with no way on waits where it is, unless its sender has a way: then
+## it's sent again from there, as a real network does with a lost packet.
+func _get_stuck(p: Dictionary) -> void:
+	p.stuck = true
+	if p.at != p.from and not mission.graph.path(p.from, p.to).is_empty():
+		p.at = p.from
+	p.port = _way_out.get("%s>%s" % [p.at, p.to], "" if p.at == p.from else p.port)
+
+
+## Stands the packets waiting at each port in line, towards the player.
+func _line_up() -> void:
+	var in_line := {}
+	for p in live:
+		if p.dist > 0.0 or not (p.stuck or p.wait > 0.0):
+			continue
+		var spot := _port_position(p.port) if p.port != "" else _device_position(p.at)
+		var key := str(spot)
+		var place: int = in_line.get(key, 0)
+		in_line[key] = place + 1
+		p.node.global_position = spot + Vector3(0, 0, place * (token_line_gap if packet_scene else line_gap))
+
+
+## A packet that has a way on again leaves after the others waiting where it is.
+func _leave_in_turn(p: Dictionary) -> void:
+	p.stuck = false
+	p.in_turn = true
+	p.wait = 0.0
+	var last := 0.0
+	for other in live:
+		if other.at == p.at and not other.stuck:
+			last = maxf(last, other.wait)
+	p.wait = last + leave_gap_s
 
 
 func _arrive(p: Dictionary) -> void:
@@ -250,7 +319,7 @@ func _show_sender(id: String) -> void:
 		for m in messages:
 			if m.from == id:
 				lines.append("To %s: %d of %d packets arrived" % [_name(m.to), m.arrived.size(), m.count])
-		for s in streams:
+		for s in streams + stopped_streams:
 			if s.from == id:
 				lines.append("Sending to %s" % _name(s.to))
 				lines.append("Packets arrived: %d" % s.arrived)
