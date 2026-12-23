@@ -580,7 +580,7 @@ var rig: HeadsetRig
 func _headset_tests() -> Array:
 	return [_test_vr_only_the_button_that_grabbed_lets_go, _test_vr_hand_to_hand, _test_vr_letting_go_near_a_wrist_is_free,
 		_test_vr_big_parts_by_their_edges, _test_vr_every_part_can_be_taken, _test_vr_not_through_a_closed_panel,
-		_test_vr_parts_on_a_board_dont_block_it, _test_vr_open_world_by_the_shell,
+		_test_vr_parts_on_a_board_dont_block_it, _test_vr_hands_feel_it, _test_vr_open_world_by_the_shell,
 		]
 
 
@@ -808,6 +808,43 @@ func _test_vr_parts_on_a_board_dont_block_it() -> void:
 	check("the CPU is in the board, held there", cpu.is_installed and not cpu.can_grab())
 	var over: Vector3 = _box_of(cpu)[0].origin + Vector3(0, 0.03, 0)
 	check("a hand over it lifts the board", hands.part_near(over) == board, hands.part_near(over))
+	await _headset_off()
+
+
+func _test_vr_hands_feel_it() -> void:
+	var mission := await _in_headset(Workbench)
+	XRServer.primary_interface = rig.xr
+	var hands = mission.get_node("Room").grabber
+	var ram: GrabbablePart = mission.get_node("RamStick")
+	var strengths := func() -> Array: return rig.xr.pulses.map(func(p) -> float: return p[1])
+	await _reach(rig.right, ram.global_position)
+	await _press(rig.right)
+	check("picking a part up gives one light buzz in that hand", rig.xr.pulses.size() == 1 and rig.xr.pulses[0][0] == &"right_hand", rig.xr.pulses)
+	var light: float = rig.xr.pulses[0][1] if not rig.xr.pulses.is_empty() else 0.0
+	rig.xr.pulses.clear()
+	await _reach(rig.right, Vector3(0.45, 1.3, 0.3))
+	await _let_go(rig.right)
+	check("letting go over nothing is quiet", rig.xr.pulses.is_empty(), rig.xr.pulses)
+	await _reach(rig.right, ram.global_position)
+	await _press(rig.right)
+	rig.xr.pulses.clear()
+	var offset: Vector3 = ram.global_position - hands.hand_holding().global_position
+	await _reach(rig.right, _over(mission, "Motherboard/RamSlot") - offset)
+	await _let_go(rig.right)
+	check("a part going in gives one firmer buzz", ram.is_installed and rig.xr.pulses.size() == 1 and strengths.call()[0] > light, rig.xr.pulses)
+	mission = await _in_headset(SwapSsd)
+	hands = mission.get_node("Room").grabber
+	var screwdriver: GrabbablePart = mission.get_node("ToolRack/Screwdriver")
+	await _reach(rig.right, screwdriver.grab_position())
+	await _press(rig.right)
+	rig.xr.pulses.clear()
+	await _reach(rig.right, _over(mission, "OldTray"))
+	await _let_go(rig.right)
+	check("a wrong drop gives two", manager.mistakes == 1 and rig.xr.pulses.size() == 2, [manager.mistakes, rig.xr.pulses])
+	await _reach(rig.right, mission.get_node("NewSsd").global_position)
+	rig.xr.pulses.clear()
+	await _press(rig.right)
+	check("so does touching a drive before the strap is on", hands.held == null and rig.xr.pulses.size() == 2, rig.xr.pulses)
 	await _headset_off()
 
 

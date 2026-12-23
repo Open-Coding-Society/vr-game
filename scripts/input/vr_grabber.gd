@@ -32,6 +32,15 @@ signal part_dropped(part)
 ## Controller actions that count as "grab", from openxr_action_map.tres.
 @export var grab_actions: PackedStringArray = ["grip_click", "trigger_click"]
 
+## Vibration, as [strength 0 to 1, seconds]: light for a part in the hand,
+## firm for one that went in. A wrong drop buzzes twice, WRONG_GAP apart.
+const FEEL_GRAB := [0.25, 0.03]
+const FEEL_RIGHT := [0.8, 0.08]
+const FEEL_WRONG := [0.5, 0.06]
+const WRONG_GAP := 0.12
+## The action the vibration goes out on, in openxr_action_map.tres.
+const HAPTIC := "haptic"
+
 ## The part being carried, and the hand carrying it (one part at a time, like
 ## the mouse grabber).
 var held: GrabbablePart = null
@@ -62,6 +71,7 @@ func _on_pressed(action: String, hand: XRController3D) -> void:
 		try_grab_with(hand, action)
 	elif hand != _holding_hand and _in_reach(held, hand.global_position):
 		_carry_with(hand, action)
+		_buzz(hand, FEEL_GRAB)
 
 
 func _on_released(action: String, hand: XRController3D) -> void:
@@ -83,6 +93,8 @@ func try_grab_with(hand: XRController3D, action := "") -> GrabbablePart:
 		held = part
 		_carry_with(hand, action)
 		part_grabbed.emit(part)
+		# A mission can call the grab off as it hears of it (no wrist strap yet).
+		_buzz(hand, FEEL_GRAB if held else FEEL_WRONG, held == null)
 		return part
 	return null
 
@@ -105,10 +117,28 @@ func cancel() -> void:
 func release() -> void:
 	if held == null:
 		return
+	var hand := _holding_hand
 	var part := _let_go()
 	_leave_wrists_alone(part)
+	# What the slot it's over says about it, to feel it in the hand.
+	var said := [""]
+	var right := func(_zone, _part) -> void: said[0] = "right"
+	var wrong := func(_zone, _part) -> void: said[0] = "wrong"
+	var zone := part.zone_for_drop()
+	if zone:
+		zone.snapped.connect(right)
+		for turned_away in [zone.rejected, zone.blocked, zone.refused]:
+			turned_away.connect(wrong)
 	part.drop()
 	part_dropped.emit(part)
+	if zone and is_instance_valid(zone):
+		zone.snapped.disconnect(right)
+		for turned_away in [zone.rejected, zone.blocked, zone.refused]:
+			turned_away.disconnect(wrong)
+	if said[0] == "right":
+		_buzz(hand, FEEL_RIGHT)
+	elif said[0] == "wrong":
+		_buzz(hand, FEEL_WRONG, true)
 
 
 ## The hand is empty again. Returns what it held.
@@ -127,6 +157,14 @@ func _leave_wrists_alone(part: GrabbablePart) -> void:
 	for zone in part.zones_under.duplicate():
 		if zone is WristZone and not zone.hands.is_empty() and zone.accepts != part.part_type:
 			part.zones_under.erase(zone)
+
+
+func _buzz(hand: XRController3D, feel: Array, twice := false) -> void:
+	if hand == null or not hand.is_inside_tree():
+		return
+	hand.trigger_haptic_pulse(HAPTIC, 0.0, feel[0], feel[1], 0.0)
+	if twice:
+		hand.trigger_haptic_pulse(HAPTIC, 0.0, feel[0], feel[1], WRONG_GAP)
 
 
 # ---------------------------------------------------------------- reach
