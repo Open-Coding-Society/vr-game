@@ -105,7 +105,15 @@ func _on_account_changed() -> void:
 
 ## The learner's save on this device.
 func learner_path(uid: String) -> String:
-	return save_path_format % uid
+	return save_path_format % file_id(uid)
+
+
+## A user ID as part of a file name: itself, or for one that can't be (a slash,
+## a colon, very long) what's left of it and a fingerprint, so no two share one.
+static func file_id(uid: String) -> String:
+	if uid.is_valid_filename() and uid.to_utf8_buffer().size() <= 100:
+		return uid
+	return uid.left(24).validate_filename().strip_edges() + "_" + uid.sha256_text().left(16)
 
 
 ## The first sign-in on this device: what was played without an account goes
@@ -408,7 +416,7 @@ static func _merge_results(a: Dictionary, b: Dictionary, account_first := false)
 ## device's updated_at, for the learner `uid`.
 func _kept(uid: String) -> Dictionary:
 	var file := ConfigFile.new()
-	file.load(sync_path_format % uid)
+	file.load(sync_path_format % file_id(uid))
 	return {"remote": str(file.get_value("sync", "remote", "")), "local": str(file.get_value("sync", "local", ""))}
 
 
@@ -416,12 +424,12 @@ func _remember(uid: String, remote: String, local: String) -> void:
 	var file := ConfigFile.new()
 	file.set_value("sync", "remote", remote)
 	file.set_value("sync", "local", local)
-	file.save(sync_path_format % uid)
+	file.save(sync_path_format % file_id(uid))
 
 
 ## The two sides are matched from scratch next time, as on a first sign-in.
 func _forget(uid: String) -> void:
-	DirAccess.remove_absolute(sync_path_format % uid)
+	DirAccess.remove_absolute(sync_path_format % file_id(uid))
 
 
 ## Still signed in as `uid`. A reply that comes after signing out or switching

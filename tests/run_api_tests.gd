@@ -71,7 +71,8 @@ func _run() -> void:
 			_test_a_damaged_save_never_reaches_the_account, _test_a_reply_that_is_not_a_save,
 			_test_first_sign_in_on_a_used_headset, _test_guest_progress_goes_to_one_account, _test_an_old_headset_has_given_its_guest_save,
 			_test_the_newest_desk_wins, _test_a_reset_stays, _test_two_headsets_in_the_same_second,
-			_test_a_very_big_desk]:
+			_test_a_very_big_desk,
+			_test_odd_user_ids_save_on_this_device]:
 		_reset()
 		await test.call()
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
@@ -1222,6 +1223,28 @@ func _test_a_very_big_desk() -> void:
 	check("and this device keeps its big one when the account's save comes in", saves.load_world_layout().size() == 900
 		and saves.is_task_done("build_network.switch"), saves.load_world_layout().size())
 	await _put_away(there)
+	await _account()
+
+
+## A user ID that can't be a file name still gets its own save on this device.
+func _test_odd_user_ids_save_on_this_device() -> void:
+	var seen := {}
+	for uid in ["a/b", "a:b", "x".repeat(255), "..", "a%sb"]:
+		var account := await _school()
+		var saves := root.get_node("SaveService")
+		await _school_in(uid)
+		saves.record_task_result(MISSION, 60, 5, 1)
+		await _settled()
+		var here := _read_json(saves.backend.path)
+		check("user ID \"%s\" saves on this device" % uid.left(12), here.get("free_play", {}).has(MISSION) and saves.backend.path != TEST_GUEST
+			and not seen.has(saves.backend.path), saves.backend.path.left(80))
+		seen[saves.backend.path] = true
+		account.sign_out()
+		await _settled()
+	var account := await _school()
+	await _school_in("Ada-Lovelace_1")
+	check("an ordinary user ID keeps the file name it had", root.get_node("SaveService").backend.path == TEST_LEARNER_SAVE % "Ada-Lovelace_1")
+	account.sign_out()
 	await _account()
 
 
