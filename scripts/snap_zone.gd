@@ -41,8 +41,8 @@ extends Area3D
 ##   after `capacity` uses. Anything else dropped here, bare hands included, is
 ##   turned away with the hint ("Use the screwdriver for that."). A child
 ##   named "Fasteners" shows what the tool works on: one of its children (a
-##   screw) is hidden per use. Children of "Fastens" do the opposite: one
-##   appears per use (a screw going in).
+##   screw) is hidden per use, the one the tool was on. Children of "Fastens"
+##   do the opposite: one appears per use (a screw going in).
 ##
 ## - `probe`: what the multimeter reads here (Phase 5, Diagnose a failure).
 ##   Dropping the multimeter on the zone tests the part under it (`probed`):
@@ -54,6 +54,14 @@ extends Area3D
 
 const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const Compatibility := preload("res://scripts/parts/compatibility.gd")
+
+## Every zone is in this group, for the mouse to find the one under the cursor.
+const GROUP := &"snap_zones"
+## A box this close to the slot (meters) belongs to it. A drive bay's second box
+## is over the board's M.2 slot, across the case.
+const SLOT_NEAR := 0.05
+## This close to a box (meters) is in it.
+const EDGE := 0.005
 
 ## A part of the right type was dropped here and is now installed.
 signal snapped(zone, part)
@@ -120,6 +128,7 @@ var installed_part: GrabbablePart = null
 
 
 func _ready() -> void:
+	add_to_group(GROUP)
 	body_entered.connect(_on_body_entered)
 	body_exited.connect(_on_body_exited)
 
@@ -132,6 +141,114 @@ func is_filled() -> bool:
 ## it; without one, the zone's own origin is used.
 func snap_transform() -> Transform3D:
 	return _snap_point.global_transform if _snap_point else global_transform
+
+
+## The points of this zone a part can be brought to: the slot itself, and where
+## the middle of a part of this type ends up (GrabbablePart.middle: a graphics
+## card's is a hand's width from its slot), and the middle of a second box away
+## from the slot. For a tool step, each thing left to work on (the screws still
+## in).
+func places_for(part: GrabbablePart) -> Array:
+	var things := _to_work_on().map(func(f) -> Vector3: return f.global_position)
+	if not things.is_empty():
+		return things
+	var out := [snap_transform().origin]
+	if part.part_type == accepts and part.middle_offset() != Vector3.ZERO:
+		out.append(snap_transform() * part.middle_offset())
+	for box in _boxes():
+		if not box[2]:
+			out.append(box[0] * box[1].get_center())
+	return out
+
+
+## How far a point is from the nearest of those (meters). A second box away
+## from the slot is a place all over: it has no slot of its own to be right on.
+func distance_for(part: GrabbablePart, point: Vector3) -> float:
+	var best: float = places_for(part).map(func(at) -> float: return at.distance_to(point)).min()
+	for box in _boxes():
+		if not box[2]:
+			best = minf(best, _gap(box, point))
+	return best
+
+
+## How far `part`, with its middle at `point`, is from being on this zone
+## (meters): 0 when the point is in its box, or when the part's own way in is.
+func gap_for(part: GrabbablePart, point: Vector3) -> float:
+	var gap := gap_to(point)
+	if part.part_type == accepts:
+		var off := point - snap_transform() * part.middle_offset()
+		gap = minf(gap, gap_to(snap_transform().origin + off))
+	return gap
+
+
+## True when the zone notices parts at all (Open World switches some off).
+func is_listening() -> bool:
+	return monitoring and collision_layer != 0 and is_inside_tree()
+
+
+## False for a part this zone has nothing to say about: a zone that follows the
+## player's own hand (the wrist) is always under whatever that hand carries.
+func is_about(part: GrabbablePart) -> bool:
+	var hands = get("hands")
+	return hands == null or hands.is_empty() or part.part_type == accepts
+
+
+## True once a tool step is done: there is nothing left here to work on, so it
+## has no say in what's dropped on it.
+func is_step_over() -> bool:
+	return required_tool != &"" and is_filled()
+
+
+## How far a point is from the zone's box (meters): 0 inside it.
+func gap_to(point: Vector3) -> float:
+	var best := INF
+	for box in _boxes():
+		best = minf(best, _gap(box, point))
+	return best
+
+
+static func _gap(box: Array, point: Vector3) -> float:
+	var at: Vector3 = box[0].affine_inverse() * point
+	var gap: float = (box[0] * at.clamp(box[1].position, box[1].end)).distance_to(point)
+	return gap if gap > EDGE else 0.0
+
+
+## Where a ray goes into the zone's box and out again, as distances along it,
+## or Vector2.ZERO when it misses.
+func ray_span(origin: Vector3, direction: Vector3) -> Vector2:
+	for box in _boxes():
+		var to_box: Transform3D = box[0].affine_inverse()
+		var edges: AABB = box[1].grow(EDGE)
+		var from := to_box * origin
+		var along := to_box.basis * direction
+		var into := 0.0
+		var out := INF
+		for axis in 3:
+			if absf(along[axis]) < 0.00001:
+				if from[axis] < edges.position[axis] or from[axis] > edges.end[axis]:
+					out = -1.0
+				continue
+			var a: float = (edges.position[axis] - from[axis]) / along[axis]
+			var b: float = (edges.end[axis] - from[axis]) / along[axis]
+			into = maxf(into, minf(a, b))
+			out = minf(out, maxf(a, b))
+		if out > into:
+			return Vector2(into, out)
+	return Vector2.ZERO
+
+
+## The zone's boxes: [[where, AABB, at the slot], ...]. One that hangs just over its slot is
+## stretched down to it: the slot is what the player points at.
+func _boxes() -> Array:
+	var out := []
+	var slot := snap_transform().origin
+	for child in get_children():
+		if child is CollisionShape3D and child.shape and not child.disabled:
+			var box: AABB = AABB(-child.shape.size * 0.5, child.shape.size) if child.shape is BoxShape3D else child.shape.get_debug_mesh().get_aabb()
+			var at: Vector3 = child.global_transform.affine_inverse() * slot
+			var near := at.distance_to(at.clamp(box.position, box.end)) < SLOT_NEAR
+			out.append([child.global_transform, box.expand(at) if near else box, near])
+	return out
 
 
 ## True when this zone would install the part right now.
@@ -169,9 +286,9 @@ func judge(part: GrabbablePart) -> void:
 	elif can_take(part) and required_tool != &"":
 		# A tool step: the tool is used here, not installed, so it's free to
 		# go back to its rack (GrabbablePart.drop sends it home).
+		_work_on_nearest(part.let_go_at)
 		installed_parts.append(part)
 		installed_part = part
-		_show_fasteners()
 		snapped.emit(self, part)
 	elif can_take(part):
 		if is_filled():
@@ -235,7 +352,7 @@ func eject_all() -> void:
 	var leaving := installed_parts.duplicate()
 	installed_parts.clear()
 	installed_part = null
-	_show_fasteners()
+	_undo_work()
 	for part in leaving:
 		part.uninstall()
 		removed.emit(self, part)
@@ -243,19 +360,37 @@ func eject_all() -> void:
 		get_node("Replaced").visible = true
 
 
-## A tool step's fasteners: one child of "Fasteners" is hidden per use, so
-## the screws come out one by one, and one child of "Fastens" shows per use
-## (screwing in). Undoing the step puts them back as they were.
-func _show_fasteners() -> void:
-	var uses := installed_parts.size()
-	var fasteners := get_node_or_null("Fasteners")
-	if fasteners:
-		for i in fasteners.get_child_count():
-			fasteners.get_child(i).visible = i >= uses
-	var fastens := get_node_or_null("Fastens")
-	if fastens:
-		for i in fastens.get_child_count():
-			fastens.get_child(i).visible = i < uses
+## A tool step's things still to work on: the "Fasteners" children still there
+## (the screws come out one by one), and the "Fastens" ones not there yet (they
+## go in).
+func _to_work_on() -> Array:
+	var out := []
+	if required_tool == &"":
+		return out
+	for row in [["Fasteners", true], ["Fastens", false]]:
+		var group := get_node_or_null(row[0])
+		if group:
+			out.append_array(group.get_children().filter(func(f) -> bool: return f is Node3D and f.visible == row[1]))
+	return out
+
+
+## One use of the tool at `point`: the nearest thing to work on is done.
+func _work_on_nearest(point: Vector3) -> void:
+	var nearest: Node3D = null
+	for thing in _to_work_on():
+		if nearest == null or thing.global_position.distance_to(point) < nearest.global_position.distance_to(point):
+			nearest = thing
+	if nearest:
+		nearest.visible = not nearest.visible
+
+
+## Undoing the step puts them all back as they were.
+func _undo_work() -> void:
+	for row in [["Fasteners", true], ["Fastens", false]]:
+		var group := get_node_or_null(row[0])
+		if group:
+			for thing in group.get_children():
+				thing.visible = row[1]
 
 
 func _on_body_entered(body: Node) -> void:

@@ -714,6 +714,7 @@ func _test_cable_start_ports() -> void:
 	check("start ports: and says so, like a player plugging it", events == [[p1, p2]], events)
 	var a: GrabbablePart = cable.get_node("EndA")
 	a.grab()
+	a.global_position = Vector3(-0.3, 0.0, 0.2)
 	a.drop()
 	check("start ports: pulled out and let go, a plug goes to where it started on the table", not a.is_installed and a.global_position.is_equal_approx(Vector3(-0.2, 0, 0)), a.global_position)
 
@@ -732,14 +733,13 @@ func _mission(path: String) -> Node3D:
 	return await _fresh(load(path).instantiate())
 
 
-## The middle of a slot's drop area: where a carried part has to be for the
-## slot to see it.
+## Where a slot's part goes: the place the player sees and aims at.
 func _over(mission: Node3D, slot_path: String) -> Vector3:
-	return (mission.get_node(slot_path).get_node("CollisionShape3D") as Node3D).global_position
+	return mission.get_node(slot_path).snap_transform().origin
 
 
 ## The real input path, as the mouse does it: press on the part through the
-## camera, carry it above the table to over `to`, let go.
+## camera, carry it until the cursor is on `to`, let go.
 func _drag(mission: Node3D, part_path: String, to: Vector3) -> void:
 	var part: GrabbablePart = mission.get_node(part_path)
 	var grabber = mission.get_node("Room/MouseGrabber")
@@ -748,7 +748,7 @@ func _drag(mission: Node3D, part_path: String, to: Vector3) -> void:
 	if grabber.try_grab_at(camera.unproject_position(middle)) != part:
 		check("pressing on %s through the camera picks it up" % part_path, false)
 		return
-	grabber.carry_to(camera.unproject_position(Vector3(to.x, grabber.carry_height, to.z)))
+	grabber.carry_to(camera.unproject_position(to))
 	await _settle()
 	grabber.release()
 	await _settle()

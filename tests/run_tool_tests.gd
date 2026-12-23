@@ -92,14 +92,13 @@ func _carry_and_drop(part: GrabbablePart, to: Vector3) -> void:
 	await _settle()
 
 
-## The middle of a slot's drop area: where a carried part has to be for the
-## slot to see it.
+## Where a slot's part goes: the place the player sees and aims at.
 func _over(mission: Node3D, slot_path: String) -> Vector3:
-	return (mission.get_node(slot_path).get_node("CollisionShape3D") as Node3D).global_position
+	return mission.get_node(slot_path).snap_transform().origin
 
 
 ## The real input path, as the mouse does it: press on the part through the
-## camera, carry it above the table to over `to`, let go.
+## camera, carry it until the cursor is on `to`, let go.
 func _drag(mission: Node3D, part_path: String, to: Vector3) -> void:
 	var part: GrabbablePart = mission.get_node(part_path)
 	var grabber = mission.get_node("Room/MouseGrabber")
@@ -111,7 +110,7 @@ func _drag(mission: Node3D, part_path: String, to: Vector3) -> void:
 		if got:
 			grabber.cancel()
 		return
-	grabber.carry_to(camera.unproject_position(Vector3(to.x, grabber.carry_height, to.z)))
+	grabber.carry_to(camera.unproject_position(to))
 	await _settle()
 	grabber.release()
 	await _settle()
