@@ -27,6 +27,9 @@ const TOOLS := [
 ]
 const TOOL_COLUMNS := 3
 
+## A category's tiles came up, on the spawn panel or the wrist menu.
+signal category_shown(id)
+
 var catalog
 ## The category showing on the spawn panel and on the wrist menu.
 var category := ""
@@ -107,6 +110,7 @@ func show_category(id: String) -> void:
 	for c in _pages:
 		_pages[c].visible = c == id
 	_heading.text = catalog.category_name(id)
+	category_shown.emit(id)
 	var rail: Node = _rail.values()[0].get_parent() if not _rail.is_empty() else null
 	if rail:
 		_fill_rail(rail)
@@ -201,6 +205,7 @@ func show_wrist(id: String) -> void:
 	if _wrist_grid == null or catalog.in_category(id).is_empty():
 		return
 	wrist_category = id
+	category_shown.emit(id)
 	_wrist_title.text = catalog.category_name(id)
 	for b in _wrist_grid.get_children():
 		_wrist_grid.remove_child(b)

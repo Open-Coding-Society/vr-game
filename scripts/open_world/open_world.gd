@@ -119,6 +119,12 @@ var refreshes := 0
 var _fixtures: Array[AABB] = []
 var _keep_seen: Array[Vector3] = []
 
+## Models being got ready before they're asked for (_load_ahead): still to
+## load, loading now, and loaded.
+var _to_load: Array[String] = []
+var _loading_look := ""
+var _ready_looks: Array = []
+
 ## Every item, in the order they were put down.
 var _items: Array[Node3D] = []
 ## A change is waiting to be worked out at the end of the frame.
@@ -158,6 +164,7 @@ func _ready() -> void:
 	room.back_button.pressed.connect(leave)
 	room.back_button.position = $BackButtonSpot.position
 	menus = WorldMenus.new(catalog, func(id: String) -> void: spawn(id))
+	menus.category_shown.connect(_load_ahead)
 	_draw_only_when_seen(monitor)
 	menus.build_spawn(screen.ui_root)
 	var actions := {"undo": undo, "away": put_away, "save": save_now, "power": power_on_all, "network": check_network, "back": leave}
@@ -241,6 +248,33 @@ func spawn(item_id: String) -> Node3D:
 	_last_held = made
 	_say("")
 	return made
+
+
+## A category came up: its models are loaded in the background, one at a time,
+## so the first of each doesn't freeze the picture as it's spawned. Only the
+## category showing is kept ready, for the headset's memory.
+func _load_ahead(category: String) -> void:
+	_to_load.assign(catalog.in_category(category).map(func(id) -> String: return WorldItem.look_path(catalog.item(id))))
+	_ready_looks.clear()
+
+
+func _load_next() -> void:
+	if _loading_look != "":
+		if ResourceLoader.load_threaded_get_status(_loading_look) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return
+		_ready_looks.append(ResourceLoader.load_threaded_get(_loading_look))
+		_loading_look = ""
+	if not _to_load.is_empty():
+		var path: String = _to_load.pop_front()
+		if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
+			_loading_look = path
+
+
+## A model still loading as the scene closes is waited for, not left behind.
+func _exit_tree() -> void:
+	if _loading_look != "":
+		ResourceLoader.load_threaded_get(_loading_look)
+		_loading_look = ""
 
 
 # ---------------------------------------------------------------- room on the desk
@@ -1156,6 +1190,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	_load_next()
 	if pointer.in_vr and pointer.hand:
 		hover(_item_hit(pointer.hand.global_position, -pointer.hand.global_transform.basis.z))
 	if _clear_asked > 0.0:

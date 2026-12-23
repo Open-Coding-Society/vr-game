@@ -56,7 +56,7 @@ func _run() -> void:
 			_test_parts_put_down_near_others_stay, _test_clearing_asks_and_can_be_undone, _test_put_away_takes_one_item,
 			_test_a_cleared_pc_turns_the_monitor_off, _test_the_monitor_moves_on_to_the_next_part,
 			_test_a_dead_pc_never_finishes_starting, _test_several_pcs_are_counted, _test_every_graphics_card_is_checked,
-			_test_labels_say_where_a_drive_goes, _test_a_big_desk_changes_once_a_frame]:
+			_test_labels_say_where_a_drive_goes, _test_a_big_desk_changes_once_a_frame, _test_a_category_loads_ahead]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -1425,6 +1425,18 @@ func _test_a_big_desk_changes_once_a_frame() -> void:
 	world._changed()
 	var ms := (Time.get_ticks_usec() - at) / 1000.0
 	check("one change on a 60 item desk is quick (under 14 ms here)", ms < 14.0, "%.1f ms" % ms)
+
+
+func _test_a_category_loads_ahead() -> void:
+	var world := await _world()
+	await _click(world, "Tab_tools")
+	var path := "res://models/ocs/tool_crimper/tool_crimper.glb"
+	for i in 600:
+		if ResourceLoader.has_cached(path) and world._to_load.is_empty() and world._loading_look == "":
+			break
+		await process_frame
+	check("opening a category gets its models ready, so the first spawn doesn't freeze", ResourceLoader.has_cached(path))
+	check("a PC part changing doesn't work the network out again", await _network_stays_put(world))
 
 
 func _network_stays_put(world: Node3D) -> bool:

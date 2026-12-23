@@ -46,13 +46,20 @@ static func make(catalog, id: String, uid: String) -> Node3D:
 	return node
 
 
+## The file an item's look comes from: its model, or a device's scene.
+static func look_path(entry: Dictionary) -> String:
+	if entry.get("type") == "device":
+		return entry.scene
+	var model: String = entry.get("model", entry.id)
+	return MODEL_PATH % [model, model]
+
+
 static func _part(catalog, entry: Dictionary) -> GrabbablePart:
 	var look: Node3D
 	if entry.get("type") == "device":
 		look = _device(entry)
 	else:
-		var model: String = entry.get("model", entry.id)
-		var path := MODEL_PATH % [model, model]
+		var path := look_path(entry)
 		if not ResourceLoader.exists(path):
 			push_error("Open World: %s has no model at %s" % [entry.id, path])
 			return null
