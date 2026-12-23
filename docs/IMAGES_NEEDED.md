@@ -50,7 +50,7 @@ Every image below has a file name. Save the finished image as **`ui/images/<name
 | `task_cloud_split_job.png` | Free Play, Cloud: "Split a job across servers" | 460 × 300 | One job split into tiles across several servers. |
 | `task_build_challenges_gaming_800.png` | Free Play: "Challenge: 60 fps for $800" | 460 × 300 | A graphics card and a CPU with a bronze price tag. |
 | `task_build_challenges_editing_1500.png` | Free Play: "Challenge: a video editing PC for $1,500" | 460 × 300 | A high-end CPU and two memory sticks with a bronze price tag. |
-| `task_build_challenges_cheapest.png` | Free Play: "Challenge: a working PC for $400" | 460 × 300 | The starter power supply, SATA drive and CPU with a bronze price tag. |
+| `task_build_challenges_cheapest.png` | Free Play: "Challenge: a working PC for $450" | 460 × 300 | The starter power supply, SATA drive and CPU with a bronze price tag. |
 
 Every image above is the finished art now (Phase 9 and 13). The three Build Challenges' pictures (Phase 13) are rendered from the OCS models in the same look by `tools/make_task_images.gd`: the parts in a 3/4 view on the cream tile, with a bronze price tag as the accent. Add a new task's picture there the same way (a list of models and where they sit).
 

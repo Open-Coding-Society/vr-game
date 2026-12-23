@@ -7,7 +7,9 @@ extends VBoxContainer
 const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
 
 const LETTERS := ["1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"]
-const SYMBOLS := ["1234567890", "!@#$%^&*()", "-_=+.,:;?", "/\\'\"<>~"]
+## Every symbol a real keyboard has: the password rule asks for one of the
+## first row's, ` or ~ (vr-backend model/user.py), and a password may have any.
+const SYMBOLS := ["1234567890", "!@#$%^&*()", "-_=+.,:;?|", "/\\'\"<>~`[]{}"]
 
 ## The field the keys type into.
 var target: LineEdit
@@ -66,6 +68,7 @@ func _build() -> void:
 	last.add_child(_key("KeySymbols", "abc" if symbols else "#+=", func() -> void:
 		symbols = not symbols
 		_build(), 2))
+	last.add_child(_key("KeySpace", "Space", type.bind(" "), 2))
 	last.add_child(_key("KeyBackspace", "Delete", backspace, 2))
 	add_child(last)
 
