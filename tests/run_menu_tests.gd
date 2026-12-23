@@ -67,7 +67,7 @@ func _tests() -> Array:
 		_test_room_kit_closes, _test_room_fixtures_on_their_snaps, _test_room_lighting,
 		_test_desk_anchor_math, _test_room_on_the_real_desk, _test_every_scene_follows_the_anchor, _test_desk_lineup_in_settings,
 		_test_every_task_has_its_own_picture, _test_double_click_is_one_click, _test_reset_needs_two_real_presses,
-		_test_account_settings_apply_at_once,
+		_test_long_user_id_fits_the_header, _test_account_settings_apply_at_once,
 		_test_login_page_signs_in, _test_onscreen_keyboard_types]
 
 
@@ -1950,6 +1950,37 @@ func _test_reset_needs_two_real_presses() -> void:
 	await _click_again(menu, at)
 	check("a second press after a moment resets", not saves.is_task_done("build_computer.install_ram"))
 	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
+## GitHub allows IDs of 39 letters. The header stays one row, whatever it is.
+func _test_long_user_id_fits_the_header() -> void:
+	var account := root.get_node("OcsAccount")
+	account.api.transport = _menu_server
+	var menu := await _menu()
+	account.api.token = "TOK"
+	var wrong := []
+	for id in ["nighthawkcoders", "nighthawkcodersocs2027studentaccountname"]:
+		account.uid = id
+		for spec in [["home", ""], ["modes", ""], ["free_play", "computer"], ["story", ""], ["roadmap", "irl"], ["roadmap", "cloud"], ["settings", ""]]:
+			menu.show_page(spec[0], spec[1])
+			for i in 3:
+				await process_frame
+			var what := "%s, %d letters" % [spec[0], id.length()]
+			var page := menu.screen.ui_root.get_child(0) as Control
+			if page.size.y > menu.screen.viewport.size.y + 1.0 or page.size.x > menu.screen.viewport.size.x + 1.0:
+				wrong.append("%s: the page is %s" % [what, page.size])
+			var title := _page_title(menu)
+			if title and (title.get_line_count() > 1 or title.get_visible_line_count() < 1 or title.size.x + 1.0 < title.get_theme_font("font").get_string_size(
+					title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, MenuTheme.SIZE_TITLE).x):
+				wrong.append("%s: the title is cut or wraps" % what)
+			var back: Button = menu.find_button("BackButton")
+			if back and back.size.y > MenuTheme.BUTTON_HEIGHT_SMALL + 1.0:
+				wrong.append("%s: Back is %s" % [what, back.size])
+	check("with a long user ID every page keeps its title on one line and fits the screen", wrong.is_empty(), wrong)
+	account.uid = ""
+	account.api.token = ""
 	menu.queue_free()
 	await process_frame
 

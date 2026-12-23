@@ -120,7 +120,12 @@ const SIZE_LABEL := SIZE_SMALL + 2
 ## Layout sizes the pages share (pixels on a menu screen).
 const TAB_SIZE := Vector2(220, BUTTON_HEIGHT_SMALL)
 const TASK_COLUMNS := 3
-const TASK_IMAGE_HEIGHT := 170
+## A task picture is 460 x 300: this height gives its box the same shape.
+const TASK_IMAGE_HEIGHT := 218
+## How wide a scroll bar is: enough to see, and to hold with a ray.
+const SCROLL_WIDTH := 14
+## The longest a header chip ("Signed in: ada") gets before it ends in "...".
+const CHIP_MAX := 300
 ## Room for two lines of body text.
 const TWO_LINES_BODY := 2 * SIZE_BODY + SPACE_SM
 ## The Story path (scripts/ui/story_path.gd): round steps on one winding
@@ -264,7 +269,11 @@ static func secondary_button(text: String) -> Button:
 ## A pill for the chosen one of several (a tab, a setting): an accent tint
 ## and rim, so the white main button stays the one main action on a screen.
 static func selected_button(text: String) -> Button:
-	return _button(text, ACCENT_SOFT, ACCENT_SOFT, ACCENT_SOFT, TEXT, ACCENT)
+	var b := _button(text, ACCENT_SOFT, ACCENT_SOFT, ACCENT_SOFT, TEXT, ACCENT)
+	b.add_theme_stylebox_override("disabled", box(Color(ACCENT_SOFT, ACCENT_SOFT.a * 0.5), Color(ACCENT, 0.4), RADIUS_PILL, SPACE_LG))
+	_flatten(b)
+	b.add_theme_color_override("font_disabled_color", MUTED)
+	return b
 
 
 static func _button(text: String, fill: Color, hover: Color, pressed: Color, font: Color, border: Color) -> Button:
@@ -279,9 +288,19 @@ static func _button(text: String, fill: Color, hover: Color, pressed: Color, fon
 	b.add_theme_stylebox_override("hover", box(hover, border, RADIUS_PILL, SPACE_LG))
 	b.add_theme_stylebox_override("pressed", box(pressed, border, RADIUS_PILL, SPACE_LG))
 	b.add_theme_stylebox_override("disabled", box(LOCKED_SURFACE, Color(0, 0, 0, 0), RADIUS_PILL, SPACE_LG))
+	_flatten(b)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.custom_minimum_size = Vector2(0, BUTTON_HEIGHT)
 	return b
+
+
+## Little room above and below the words, so a button is as tall as its
+## minimum size says (a pill), not taller (an oval).
+static func _flatten(b: Button) -> void:
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var style := b.get_theme_stylebox(state) as StyleBoxFlat
+		style.content_margin_top = SPACE_XS
+		style.content_margin_bottom = SPACE_XS
 
 
 ## The interim tile shown for an image that isn't made yet (ui/images/).
@@ -329,7 +348,8 @@ static func image(name: String, size: Vector2) -> Control:
 
 ## A small rounded tag, e.g. a topic or "Done". It stays the size of its
 ## text: a row or column it sits in can't stretch it into a wide or tall blob.
-static func tag(text: String, fill := TAG_FILL, font := MUTED) -> PanelContainer:
+## `longest` (pixels, 0 for no limit) ends a longer text in "...".
+static func tag(text: String, fill := TAG_FILL, font := MUTED, longest := 0) -> PanelContainer:
 	var p := PanelContainer.new()
 	var pill := box(fill, Color(0, 0, 0, 0), RADIUS_PILL, 0)
 	pill.content_margin_left = SPACE_MD
@@ -342,6 +362,10 @@ static func tag(text: String, fill := TAG_FILL, font := MUTED) -> PanelContainer
 	var l := label(text, SIZE_SMALL, font)
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if longest > 0 and l.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE_SMALL).x > longest:
+		l.clip_text = true
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		l.custom_minimum_size.x = longest
 	p.add_child(l)
 	return p
 

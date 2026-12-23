@@ -883,8 +883,9 @@ func _page_column(heading: String, back_to: String) -> VBoxContainer:
 	var back := _button("BackButton", MenuTheme.secondary_button("Back"), func(): show_page(back_to))
 	back.custom_minimum_size = Vector2(HEADER_SIDE, MenuTheme.BUTTON_HEIGHT_SMALL)
 	back.add_theme_font_size_override("font_size", MenuTheme.SIZE_SMALL + 2)
+	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(back)
-	var title := MenuTheme.label(heading, MenuTheme.SIZE_TITLE)
+	var title := _nowrap(MenuTheme.label(heading, MenuTheme.SIZE_TITLE))
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -896,7 +897,8 @@ func _page_column(heading: String, back_to: String) -> VBoxContainer:
 	side.alignment = BoxContainer.ALIGNMENT_END
 	if RAIL_SECTION.has(page):
 		var account := get_node_or_null("/root/OcsAccount")
-		var chip := MenuTheme.tag("Signed in: " + account.uid if account and account.is_signed_in() else "Playing locally")
+		var chip := MenuTheme.tag("Signed in: " + account.uid if account and account.is_signed_in() else "Playing locally",
+			MenuTheme.TAG_FILL, MenuTheme.MUTED, MenuTheme.CHIP_MAX)
 		chip.name = "PlayingChip"
 		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		side.add_child(chip)
