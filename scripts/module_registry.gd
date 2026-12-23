@@ -44,6 +44,46 @@ const MESSAGE_DEFAULTS := {
 	"too_early": "Not yet. First finish: {first}. {hint}",
 	"strap_first": "Put on the anti-static wrist strap first: a spark of static from your hand can kill a part you touch.",
 	"probe": "Multimeter on the {slot}: {reads}. {means}",
+	"goal_connected": "{names} can reach each other",
+	"goal_reach": "{name} reaches {target}",
+	"goal_delivered": "The {message} gets from {from} to {to}",
+	"goal_cut": "Pull out the marked {cable}",
+	"goal_restored": "Plug it back in, or make another way through",
+	"goal_flowing": "Packets flow again",
+	"goal_joined": "{names} are connected",
+	"goal_survives": "They stay connected when any one {cable} between {between} is cut",
+	"goal_jobs": "Jobs done: {done} of {total}",
+	"goal_machines": "At least {need} {machines} at work ({used} now)",
+	"goal_lookup": "Look up {host} at {dns}",
+	"goal_send": "Send the packet from {from}",
+	"goal_pass": "Passes {name}",
+	"goal_arrive": "Arrives at {name}",
+	"goal_path": "A path from {from} to {to}",
+	"goal_through": "Packets get through ({done} of {total})",
+	"cut_testing": "Testing: cutting each {cable} in turn...",
+	"cut_ok": "still connected",
+	"cut_lost": "{names} cut off",
+	"cut_split": "One cut still splits the network. Add a second path around it.",
+	"cut_apart": "{from} can't reach {names} now. Join them up again first.",
+	"unplugged": "Unplugged: {names}. Plug the loose {cable} back in.",
+	"packet_stuck": "The {message} is stuck at {at}: there's no way through to {to}. {fix}",
+	"no_way": "There's no way through from {from} to {to}. {fix}",
+	"fix_loose": "Plug the loose {cable} back in.",
+	"fix_ports": "Check which ports each {cable} is in.",
+	"packet_sent": "The {message} is on its way. Watch where it goes.",
+	"off_network": "{name} isn't on the network. Connect it to {host} first, then it can take work.",
+	"work_waiting": "{name} is off the network, so its {tiles} are waiting ({count}). Connect it to {host} again.",
+	"other_end": "Now plug in the other end.",
+	"linked": "Linked! Packets can now hop between {a} and {b}.",
+	"same_device": "Both ends are in {name}, so this {cable} joins nothing. Move one end.",
+	"dns_answer": "DNS: {host} is at {ip}. Now the routers know where to send it.",
+	"board_title": "Time for the job",
+	"board_title_part": "Time so far",
+	"board_one": "Sequential: {time}",
+	"board_split": "Sequential: {time} → Parallel: {split} · Speedup {speedup}×",
+	"board_handed": "Handed out: {done} of {total} · {kind}: {used}",
+	"bonus_even": "Spread evenly across every {machine}",
+	"bonus_share": "Share the {tiles} evenly between all the {machines}",
 	"result_title": "Mission complete!",
 	"result_score": "Score: {score}   Time: {time}   Mistakes: {mistakes}",
 	"stat_score": "Score",
@@ -54,6 +94,18 @@ const MESSAGE_DEFAULTS := {
 	"back_to": "Back to {label} in {seconds} seconds",
 	"next_mission": "Next: {title} in {seconds} seconds",
 	"saving": "Saving your score...",
+}
+
+## The words the network missions' shared text uses for what is on the desk. A
+## mission with other things in it says so in its "words": the Cloud has links
+## and blocks, not cables and tiles.
+const WORD_DEFAULTS := {
+	"cable": "cable",
+	"between": "the switches",
+	"message": "message",
+	"tiles": "tiles",
+	"machine": "machine",
+	"machines": "machines",
 }
 
 ## MESSAGE_DEFAULTS, with any rewording from the file.
@@ -116,6 +168,11 @@ func _read_messages(given) -> void:
 ## say("wrong_part", {"part": "RAM stick", "hint": "..."}).
 func say(key: String, values := {}) -> String:
 	return str(messages.get(key, MESSAGE_DEFAULTS.get(key, key))).format(values)
+
+
+## A mission's words for its shared text: its own, and the usual ones for the rest.
+func words_for(m: Dictionary) -> Dictionary:
+	return WORD_DEFAULTS.merged(m.get("words", {}), true)
 
 
 static func _placeholders(text: String) -> Array:
@@ -236,6 +293,10 @@ func _read_mission(module_id: String, module_title: String, m, category := "comp
 	_read_on_complete(full_id, m)
 	_read_monitor(full_id, m)
 	_read_goal(full_id, m)
+	_read_words(full_id, m)
+	# How to reach the goal: the hint box shows it once the intro is gone.
+	if m.has("goal_hint") and not _is_text(m.goal_hint):
+		errors.append("%s.goal_hint: must be text" % full_id)
 	_read_cloud(full_id, m)
 	# Phase 5: touching a "sensitive" part without the wrist strap on costs a
 	# mistake, so the mission needs somewhere to wear the strap.
@@ -327,7 +388,8 @@ func _read_goal(full_id: String, m: Dictionary) -> void:
 	var ok := true
 	match kind:
 		"connected", "survives_any_single_cut":
-			ok = _is_text_list(value) and value.size() >= 2
+			ok = _is_text_list(value) and value.size() >= 2 \
+				and (not goal.has("between") or (_is_text_list(goal.between) and goal.between.size() >= 2))
 		"reach":
 			ok = typeof(value) == TYPE_STRING and value != "" and _is_text_list(goal.get("from"))
 		"delivered":
@@ -346,10 +408,19 @@ func _read_goal(full_id: String, m: Dictionary) -> void:
 		errors.append("%s.goal.%s: %s" % [full_id, kind, GOAL_SHAPES[kind]])
 
 
+## Optional mission field "words": its own names for WORD_DEFAULTS' things.
+func _read_words(full_id: String, m: Dictionary) -> void:
+	if not m.has("words"):
+		return
+	if typeof(m.words) != TYPE_DICTIONARY or not m.words.values().all(_is_text) \
+			or not m.words.keys().all(func(w) -> bool: return w in WORD_DEFAULTS):
+		errors.append("%s.words: must give text for some of %s" % [full_id, ", ".join(WORD_DEFAULTS.keys())])
+
+
 ## What each goal kind needs, for the error message when it's written wrong.
 const GOAL_SHAPES := {
 	"connected": "must list two or more device ids",
-	"survives_any_single_cut": "must list two or more device ids",
+	"survives_any_single_cut": "must list two or more device ids, and so must \"between\" (the switches that need a second path between them)",
 	"reach": "must be a device id, with \"from\": a list of device ids",
 	"delivered": "must be {from, to, packets (1-20)}",
 	"cut_then_restore": "must be the two ports the cable joins, e.g. [\"switch:port3\", \"server:eth0\"]",
