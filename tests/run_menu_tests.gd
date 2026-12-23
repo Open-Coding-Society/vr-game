@@ -67,6 +67,7 @@ func _tests() -> Array:
 		_test_room_kit_closes, _test_room_fixtures_on_their_snaps, _test_room_lighting,
 		_test_desk_anchor_math, _test_room_on_the_real_desk, _test_every_scene_follows_the_anchor, _test_desk_lineup_in_settings,
 		_test_every_task_has_its_own_picture, _test_double_click_is_one_click, _test_reset_needs_two_real_presses,
+		_test_scroll_bar_can_be_dragged, _test_wheel_reaches_the_end, _test_card_lets_go_off_the_panel,
 		_test_long_user_id_fits_the_header, _test_account_settings_apply_at_once,
 		_test_login_page_signs_in, _test_onscreen_keyboard_types]
 
@@ -1950,6 +1951,73 @@ func _test_reset_needs_two_real_presses() -> void:
 	await _click_again(menu, at)
 	check("a second press after a moment resets", not saves.is_task_done("build_computer.install_ram"))
 	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
+## The scroll bar has a width, so it shows, and it can be dragged.
+func _test_scroll_bar_can_be_dragged() -> void:
+	var menu := await _menu()
+	for spec in [["free_play", "computer", "TaskList"], ["roadmap", "irl", "Roadmap"], ["settings", "", "SettingsList"]]:
+		menu.show_page(spec[0], spec[1])
+		for i in 4:
+			await process_frame
+		var list := menu.screen.ui_root.find_child(spec[2], true, false) as ScrollContainer
+		var bar := list.get_v_scroll_bar()
+		check("%s: its scroll bar is wide enough to see and hold" % spec[0], bar.visible and bar.size.x >= 10.0, bar.size)
+		list.scroll_vertical = 0
+		await process_frame
+		var top := bar.get_global_rect().position + Vector2(bar.size.x / 2.0, 20)
+		while menu.screen.has_method("takes_clicks") and not menu.screen.takes_clicks():
+			await process_frame
+		menu.screen.pointer_move(top)
+		menu.screen.pointer_button(top, true)
+		menu.screen.pointer_move(top + Vector2(0, 60))
+		menu.screen.pointer_move(top + Vector2(0, 150))
+		menu.screen.pointer_button(top + Vector2(0, 150), false)
+		await process_frame
+		check("%s: dragging it moves the list" % spec[0], list.scroll_vertical > 100, list.scroll_vertical)
+	menu.queue_free()
+	await process_frame
+
+
+func _test_wheel_reaches_the_end() -> void:
+	var menu := await _menu()
+	menu.show_page("free_play", "computer")
+	for i in 4:
+		await process_frame
+	var list := menu.screen.ui_root.find_child("TaskList", true, false) as ScrollContainer
+	var end := list.get_v_scroll_bar().max_value - list.get_v_scroll_bar().page
+	var notches := 0
+	var middle := list.get_global_rect().get_center()
+	menu.screen.pointer_move(middle)
+	while list.scroll_vertical < end - 1.0 and notches < 200:
+		menu.screen.pointer_scroll(middle, 1)
+		notches += 1
+	check("the wheel or the stick reaches the end of the longest list in 40 steps or fewer", notches <= 40 and notches > 5, notches)
+	menu.queue_free()
+	await process_frame
+
+
+## Letting go off the panel lets go of the card too, and opens nothing.
+func _test_card_lets_go_off_the_panel() -> void:
+	var menu := await _menu()
+	menu.show_page("modes")
+	await process_frame
+	await process_frame
+	var card: Button = menu.find_button("StoryCard")
+	var at: Vector2 = card.get_global_rect().get_center()
+	menu.screen.pointer_move(at)
+	menu.screen.pointer_button(at, true)
+	await process_frame
+	var held: bool = card.button_pressed or card.get_draw_mode() == BaseButton.DRAW_PRESSED or card.get_draw_mode() == BaseButton.DRAW_HOVER_PRESSED
+	menu.screen.pointer_exit()
+	await process_frame
+	menu.screen.pointer_move(at)
+	await process_frame
+	check("a card let go off the panel isn't still pressed when the pointer comes back", held
+		and card.get_draw_mode() == BaseButton.DRAW_HOVER, [held, card.get_draw_mode()])
+	check("and nothing opened", menu.page == "modes", menu.page)
 	menu.queue_free()
 	await process_frame
 

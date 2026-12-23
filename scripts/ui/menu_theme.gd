@@ -376,8 +376,13 @@ static func scroll() -> ScrollContainer:
 	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	s.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var bar := s.get_v_scroll_bar()
-	# A slim pill and no track, so it's there without drawing the eye.
-	bar.add_theme_stylebox_override("scroll", StyleBoxEmpty.new())
+	# A slim pill and no track, so it's there without drawing the eye. The
+	# track's margins are what gives the bar its width (and the list the room
+	# beside it): an empty track with none is 0 pixels wide.
+	var track := StyleBoxEmpty.new()
+	track.content_margin_left = SCROLL_WIDTH / 2.0
+	track.content_margin_right = SCROLL_WIDTH / 2.0
+	bar.add_theme_stylebox_override("scroll", track)
 	bar.add_theme_stylebox_override("grabber", box(FAINT, Color(0, 0, 0, 0), RADIUS_PILL, 3))
 	bar.add_theme_stylebox_override("grabber_highlight", box(MUTED, Color(0, 0, 0, 0), RADIUS_PILL, 3))
 	bar.add_theme_stylebox_override("grabber_pressed", box(ACCENT, Color(0, 0, 0, 0), RADIUS_PILL, 3))
