@@ -100,7 +100,7 @@ func _build_network() -> void:
 			_problem('device "%s" needs a device_id of its own' % get_path_to(node))
 			continue
 		devices[node.device_id] = node
-		graph.add_device(node.device_id, node.kind)
+		graph.add_device(node.device_id, node.kind, node.ports().size())
 		for zone in node.ports():
 			var id: String = node.port_id(zone)
 			port_of[zone] = id
@@ -144,7 +144,7 @@ func goal_devices() -> Array:
 	for key in goal:
 		var value = goal[key]
 		match key:
-			"connected", "survives_any_single_cut", "from":
+			"connected", "survives_any_single_cut", "between", "from":
 				out.append_array(value)
 			"reach":
 				out.append(value)
@@ -292,7 +292,7 @@ func _result_extras() -> PackedStringArray:
 func _redundancy_changed() -> void:
 	if finished or manager.state != manager.State.ACTIVE:
 		return
-	var ids: Array = config.goal.survives_any_single_cut
+	var ids := _cut_goal_devices()
 	_cut_note = ""
 	if not graph.all_connected(ids):
 		cut_report.clear()
@@ -311,7 +311,9 @@ func _test_cuts(ids: Array) -> void:
 	for result in graph.cut_results(ids, true):
 		_show_port(result.a, "cut")
 		_show_port(result.b, "cut")
-		var what := "still connected" if result.ok else "%s cut off" % _names(result.cut_off)
+		# The PCs that lost their way; the switches only when no PC did.
+		var lost: Array = result.cut_off.filter(func(id) -> bool: return id in config.goal.survives_any_single_cut)
+		var what := "still connected" if result.ok else "%s cut off" % _names(lost if not lost.is_empty() else result.cut_off)
 		cut_report.append("%s %s: %s" % ["[x]" if result.ok else "[  ]", _link_name(result.a, result.b), what])
 		passed = passed and result.ok
 		_show_checklist("Testing: cutting each cable in turn...")
@@ -336,6 +338,13 @@ func _test_cuts(ids: Array) -> void:
 		_show_checklist(_cut_note)
 
 
+## What must stay joined in the redundancy check: the goal's devices, and the
+## switches it says need a second path between them ("between"). Without
+## those, every PC on one switch would pass with no second path at all.
+func _cut_goal_devices() -> Array:
+	return config.goal.survives_any_single_cut + config.goal.get("between", [])
+
+
 ## "Switch 1 port 8 to Switch 2 port 8".
 func _link_name(a: String, b: String) -> String:
 	var za: Area3D = zone_of.get(a)
@@ -357,7 +366,7 @@ func goal_met() -> bool:
 	if goal.has("cut_then_restore"):
 		return _goal_cut_then_restore()
 	if goal.has("survives_any_single_cut"):
-		return _goal_survives_any_single_cut(goal.survives_any_single_cut)
+		return _goal_survives_any_single_cut(_cut_goal_devices())
 	if goal.has("jobs_done"):
 		return _goal_jobs_done(goal.jobs_done, goal.get("min_machines", 1))
 	return false
@@ -384,7 +393,7 @@ func _goal_cut_then_restore() -> bool:
 	return was_cut and restored and arrived_since_restore > 0
 
 
-## No one cable's cut splits `ids` (a PC's own, only cable isn't tested:
+## No one cable's cut splits `ids` (a one-port PC's own cable isn't tested:
 ## see NetworkGraph.survives_any_single_cut).
 func _goal_survives_any_single_cut(ids: Array) -> bool:
 	return graph.survives_any_single_cut(ids, true)

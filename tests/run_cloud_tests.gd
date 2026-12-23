@@ -62,7 +62,9 @@ func _tests() -> Array:
 		_test_follow_a_packet, _test_follow_wrong_drop_is_a_mistake,
 		_test_dns_send_too_early, _test_dns_perfect_run,
 		_test_routing_broken_ports_take_nothing, _test_routing_perfect_run,
-		_test_rebuild_one_link_is_not_enough, _test_rebuild_perfect_run,
+		_test_rebuild_one_link_is_not_enough,
+		_test_rebuild_needs_two_ways_to_the_server,
+		_test_rebuild_takes_any_second_path, _test_rebuild_perfect_run,
 		_test_split_job_needs_a_link,
 		_test_split_job_one_block_is_no_speedup, _test_split_job_even_run]
 
@@ -119,6 +121,23 @@ func _drag(mission: Node3D, part_path: String, to: Vector3) -> void:
 
 func _plug(mission: Node3D, part_path: String, slot_path: String) -> void:
 	await _drag(mission, part_path, _over(mission, slot_path))
+
+
+## As a hand does it: take the part (out of its port, if it's in one), carry
+## it to `to` and let go.
+func _hand(mission: Node3D, part_path: String, to: Vector3) -> void:
+	var part: GrabbablePart = mission.get_node(part_path)
+	part.grab()
+	mission.get_node("Room/MouseGrabber").part_grabbed.emit(part)
+	part.global_position = to
+	await _settle()
+	part.drop()
+	await _settle()
+
+
+## By hand, a link end into a port.
+func _hand_plug(mission: Node3D, part_path: String, slot_path: String) -> void:
+	await _hand(mission, part_path, _over(mission, slot_path))
 
 
 ## Steps the packets by hand until `done` (or `seconds` of game time pass).
@@ -303,6 +322,42 @@ func _test_rebuild_one_link_is_not_enough() -> void:
 	await _plug(mission, "SpareA/EndA", "RouterA/Port3")
 	await _plug(mission, "SpareA/EndB", "RouterC/Port2")
 	check("rebuild: a link to Router C alone isn't a second path", manager.state == manager.State.ACTIVE)
+
+
+func _test_rebuild_needs_two_ways_to_the_server() -> void:
+	var mission := await _mission(REBUILD)
+	mission.cut_step_s = 0.0
+	await _hand_plug(mission, "SpareA/EndA", "RouterA/Port3")
+	await _hand_plug(mission, "SpareA/EndB", "RouterB/Port3")
+	check("rebuild: a second link from Router A to Router B leaves one link to the server: not done", manager.state == manager.State.ACTIVE,
+		[manager.state, mission.cut_report])
+	mission = await _mission(REBUILD)
+	mission.cut_step_s = 0.0
+	await _hand_plug(mission, "Link1/EndB", "Server/Port3")
+	check("rebuild: nor is the laptop's only link put straight into the server", mission.graph.path("laptop", "server") == ["laptop", "server"]
+		and manager.state == manager.State.ACTIVE, manager.state)
+
+
+func _test_rebuild_takes_any_second_path() -> void:
+	var mission := await _mission(REBUILD)
+	mission.cut_step_s = 0.0
+	await _hand_plug(mission, "SpareA/EndA", "RouterA/Port3")
+	await _hand_plug(mission, "SpareA/EndB", "Server/Port3")
+	check("rebuild: a link straight from Router A to the server is a second path", manager.state == manager.State.SUCCESS, mission.cut_report)
+	mission = await _mission(REBUILD)
+	mission.cut_step_s = 0.0
+	await _hand_plug(mission, "SpareA/EndA", "RouterA/Port3")
+	await _hand_plug(mission, "SpareA/EndB", "RouterB/Port3")
+	await _hand_plug(mission, "SpareB/EndA", "RouterB/Port4")
+	await _hand_plug(mission, "SpareB/EndB", "Server/Port3")
+	check("rebuild: so are two links all the way", manager.state == manager.State.SUCCESS, mission.cut_report)
+	mission = await _mission(REBUILD)
+	mission.cut_step_s = 0.0
+	await _hand_plug(mission, "SpareA/EndA", "RouterC/Port1")
+	await _hand_plug(mission, "SpareA/EndB", "Server/Port4")
+	await _hand_plug(mission, "SpareB/EndA", "RouterC/Port3")
+	await _hand_plug(mission, "SpareB/EndB", "RouterA/Port4")
+	check("rebuild: and Router C, joined in any order and any ports", manager.state == manager.State.SUCCESS, mission.cut_report)
 
 
 func _test_rebuild_perfect_run() -> void:

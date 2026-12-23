@@ -56,12 +56,13 @@ func _tests() -> Array:
 		_test_graph_one_cable_per_port, _test_graph_pc_does_not_forward, _test_graph_link_down,
 		_test_graph_internet_only_through_wan, _test_graph_bridges_line, _test_graph_bridges_ring,
 		_test_graph_bridges_star, _test_graph_survives_any_single_cut, _test_graph_cut_results,
+		_test_graph_own_cable,
 		_test_removable_slot, _test_fixed_slot_keeps_its_part, _test_locked_slot_keeps_its_part,
 		_test_cable_plugged_signals, _test_removing_is_not_a_mistake, _test_link_light_goes_out,
 		_test_device_ports, _test_device_port_ids, _test_device_port_lights, _test_device_other_slots,
 		_test_pc_has_a_screen, _test_cat6_cable,
 		_test_goal_connected, _test_goal_reach, _test_goal_delivered, _test_goal_cut_then_restore,
-		_test_goal_survives_any_single_cut, _test_goal_jobs_done, _test_registry_checks_goals,
+		_test_goal_survives_any_single_cut, _test_registry_checks_between, _test_goal_jobs_done, _test_registry_checks_goals,
 		_test_registry_optional_slots, _test_optional_slot_is_not_needed, _test_old_mission_finishes_the_old_way,
 		_test_goal_mission_ignores_full_slots, _test_cable_start_ports,
 		_test_build_network_is_in_the_registry, _test_network_scenes_load, _test_connect_two, _test_mission_panels_use_the_theme,
@@ -71,7 +72,8 @@ func _tests() -> Array:
 		_test_packets_pause_at_switch, _test_packet_cap, _test_message_needs_the_outbox, _test_registry_checks_messages,
 		_test_interrupt_scene, _test_interrupt_cut_and_restore, _test_interrupt_other_cable_is_not_the_cut,
 		_test_message_waits_for_a_cut_link, _test_redundancy_scene, _test_redundancy_second_path,
-		_test_redundancy_loop_on_one_switch_fails, _test_redundancy_really_cuts, _test_redundancy_ring_and_line,
+		_test_redundancy_loop_on_one_switch_fails,
+		_test_redundancy_needs_a_path_between_the_switches, _test_redundancy_really_cuts, _test_redundancy_ring_and_line,
 		_test_server_rack_scene, _test_server_rack_ports_wait_for_the_rack, _test_server_rack_perfect_run,
 		_test_server_rack_unit_off_the_rack, _test_pi_cluster_scene, _test_pi_cluster_needs_all_four,
 		_test_pi_cluster_even_run,
@@ -249,6 +251,23 @@ func _test_graph_cut_results() -> void:
 	check("graph: cut_results has one entry per working link", r.size() == 3, r.size())
 	check("graph: in a line each cut fails", r.all(func(x) -> bool: return not x.ok))
 	check("graph: cutting leaves every link up afterwards", g.links.all(func(l) -> bool: return l.up))
+
+
+func _test_graph_own_cable() -> void:
+	var g := NetworkGraphScript.new()
+	g.add_device("laptop", "pc")
+	g.add_device("r1", "router")
+	g.add_device("srv", "server", 4)
+	g.connect_ports("laptop:port1", "r1:port1")
+	g.connect_ports("r1:port2", "srv:port1")
+	check("graph: a computer with one port can't have a second path: its cable is its own", g.is_own_cable(g.links[0]))
+	check("graph: a server with ports to spare can, so its only cable is tested", not g.is_own_cable(g.links[1])
+		and not g.survives_any_single_cut(["laptop", "srv"], true))
+	var straight := NetworkGraphScript.new()
+	straight.add_device("laptop", "pc")
+	straight.add_device("srv", "server", 4)
+	straight.connect_ports("laptop:port1", "srv:port1")
+	check("graph: a cable straight from one computer to another is tested too: it's the only path", not straight.survives_any_single_cut(["laptop", "srv"], true))
 
 
 # --- Step 2: removable slots and cables that tell the network ---------------
@@ -587,6 +606,11 @@ func _test_goal_survives_any_single_cut() -> void:
 	check("goal redundancy: a second cable between them meets it", m.goal_met())
 	check("goal redundancy: a PC's only cable isn't counted as a cut to survive", g.is_own_cable(g.links[0]) and not g.is_own_cable(g.links[4]))
 	m.free()
+
+
+func _test_registry_checks_between() -> void:
+	var r = _registry_with({"goal": {"survives_any_single_cut": ["a", "b"], "between": ["sw1"]}})
+	check("registry: between needs two or more devices", r.errors.size() == 1 and r.errors[0].contains("between"), r.errors)
 
 
 func _test_goal_jobs_done() -> void:
@@ -1101,6 +1125,24 @@ func _test_redundancy_loop_on_one_switch_fails() -> void:
 	await _drag(mission, "Spare/EndB", Vector3(0.0, 0.9, 0.3))
 	await _plug(mission, "Spare/EndB", "Sw2/Port3")
 	check("redundancy: moved to the other switch, it passes", manager.state == manager.State.SUCCESS and results.back() == true, results)
+
+
+func _test_redundancy_needs_a_path_between_the_switches() -> void:
+	var mission := await _redundancy_mission()
+	await _plug(mission, "CableC/EndB", "Sw1/Port3")
+	await _plug(mission, "CableD/EndB", "Sw1/Port4")
+	check("redundancy: every PC on Switch 1 isn't a second path between the switches", mission.graph.all_connected(["pc_a", "pc_b", "pc_c", "pc_d"])
+		and manager.state == manager.State.ACTIVE, [manager.state, mission.cut_report])
+	if manager.state != manager.State.ACTIVE:
+		return
+	check("redundancy: and the test says which switch is cut off", "\n".join(mission.cut_report).contains("Switch 2 cut off"), mission.cut_report)
+	await _drag(mission, "Link/EndA", Vector3(0.0, 0.9, 0.3))
+	check("redundancy: nor is it with the switches not joined at all", manager.state == manager.State.ACTIVE)
+	await _plug(mission, "Link/EndA", "Sw1/Port8")
+	await _plug(mission, "Spare/EndA", "Sw1/Port7")
+	await _plug(mission, "Spare/EndB", "Sw2/Port7")
+	check("redundancy: with two cables between the switches it passes, whichever switch the PCs are on", manager.state == manager.State.SUCCESS,
+		mission.cut_report)
 
 
 func _test_redundancy_really_cuts() -> void:

@@ -327,7 +327,8 @@ func _read_goal(full_id: String, m: Dictionary) -> void:
 	var ok := true
 	match kind:
 		"connected", "survives_any_single_cut":
-			ok = _is_text_list(value) and value.size() >= 2
+			ok = _is_text_list(value) and value.size() >= 2 \
+				and (not goal.has("between") or (_is_text_list(goal.between) and goal.between.size() >= 2))
 		"reach":
 			ok = typeof(value) == TYPE_STRING and value != "" and _is_text_list(goal.get("from"))
 		"delivered":
@@ -349,7 +350,7 @@ func _read_goal(full_id: String, m: Dictionary) -> void:
 ## What each goal kind needs, for the error message when it's written wrong.
 const GOAL_SHAPES := {
 	"connected": "must list two or more device ids",
-	"survives_any_single_cut": "must list two or more device ids",
+	"survives_any_single_cut": "must list two or more device ids, and so must \"between\" (the switches that need a second path between them)",
 	"reach": "must be a device id, with \"from\": a list of device ids",
 	"delivered": "must be {from, to, packets (1-20)}",
 	"cut_then_restore": "must be the two ports the cable joins, e.g. [\"switch:port3\", \"server:eth0\"]",

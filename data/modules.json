@@ -1763,6 +1763,10 @@
               "pc_b",
               "pc_c",
               "pc_d"
+            ],
+            "between": [
+              "sw1",
+              "sw2"
             ]
           },
           "parts": {
