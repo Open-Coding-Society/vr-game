@@ -626,7 +626,7 @@ func _test_drop_through_the_mouse_snaps() -> void:
 	# Aim at the board's top over the socket, where the mouse would be.
 	grabber.carry_to(camera.unproject_position(socket.global_position + Vector3(0, 0.035, 0)))
 	await _settle()
-	check("carried over a board, it rides on the board's top (carry_on_surfaces)", cpu.global_position.y > 0.9 and
+	check("carried over a board, it rides on the board's top", cpu.global_position.y > 0.9 and
 		Vector2(cpu.global_position.x - socket.global_position.x, cpu.global_position.z - socket.global_position.z).length() < 0.03, cpu.global_position)
 	grabber.release()
 	await _settle()

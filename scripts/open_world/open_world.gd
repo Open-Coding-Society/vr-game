@@ -162,7 +162,6 @@ func _ready() -> void:
 	pointer.hand = room.get_node("XROrigin3D/LeftHand" if side == "left" else "XROrigin3D/RightHand")
 	pointer.hand.pose = &"aim"
 	pointer.use_vr(room.in_vr)
-	room.mouse_grabber.carry_on_surfaces = true
 	room.grabber.part_dropped.connect(_on_part_dropped)
 	room.grabber.part_grabbed.connect(_on_part_grabbed)
 	room.back_button.pressed.connect(leave)
