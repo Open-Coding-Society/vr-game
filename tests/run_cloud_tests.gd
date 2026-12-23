@@ -63,7 +63,8 @@ func _tests() -> Array:
 		_test_dns_send_too_early, _test_dns_perfect_run,
 		_test_routing_broken_ports_take_nothing, _test_routing_perfect_run,
 		_test_rebuild_one_link_is_not_enough, _test_rebuild_perfect_run,
-		_test_split_job_needs_a_link, _test_split_job_even_run]
+		_test_split_job_needs_a_link,
+		_test_split_job_one_block_is_no_speedup, _test_split_job_even_run]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -332,6 +333,14 @@ func _test_split_job_needs_a_link() -> void:
 	await _plug(mission, "SpareLink/EndB", "Server4/Port1")
 	await _drag(mission, "Jobs/Job1", _over(mission, "Server4/Job"))
 	check("split: linked, it takes work", mission.get_node("Jobs/Job1").is_installed and mission.job_counts.server_4 == 1, mission.job_counts)
+
+
+func _test_split_job_one_block_is_no_speedup() -> void:
+	var mission := await _mission(SPLIT)
+	await _drag(mission, "Jobs/Job1", _over(mission, "Server1/Job"))
+	var line: String = mission.job_board.get_node("TimeBar").lines[0]
+	var said := RegEx.create_from_string("Speedup ([0-9.]+)").search(line)
+	check("split: one block on one server is no faster than one server", said == null or float(said.get_string(1)) <= 1.0, line)
 
 
 func _test_split_job_even_run() -> void:

@@ -265,11 +265,7 @@ func _count_jobs() -> void:
 		if _on_network(id):
 			job_counts[id] = job_zones[id].installed_parts.size()
 	if job_board:
-		var all := _all_job_counts()
-		var placed := 0
-		for c in all:
-			placed += c
-		job_board.show_times(int(config.goal.get("jobs_done", placed)), job_counts.values(), placed)
+		job_board.show_times(int(config.goal.jobs_done), job_counts.values())
 
 
 ## Jobs on every machine in the scene, on the network or not, in scene order.

@@ -64,14 +64,18 @@ func summary(tiles: int, counts: Array) -> String:
 	return "Sequential: %s → Parallel: %s · Speedup %.1f×" % [_secs(sequential_s(tiles)), _secs(parallel_s(counts)), speedup(tiles, counts)]
 
 
-## Shows the job's times for `tiles` tiles spread as `counts` (`placed` of
-## them handed out so far).
-func show_times(tiles: int, counts: Array, placed: int) -> void:
-	var lines := PackedStringArray([summary(tiles, counts)])
-	lines.append("Handed out: %d of %d · Machines: %d" % [placed, tiles, machines_used(counts)])
+## Shows the job's times for `tiles` tiles spread as `counts`. Until they are
+## all handed out it compares the ones that are, on both sides: the whole job
+## on one machine against part of it on many would claim a speedup that isn't
+## there (8 times faster with one tile on one machine).
+func show_times(tiles: int, counts: Array) -> void:
+	var done: int = counts.reduce(func(sum, c) -> int: return sum + c, 0)
+	var compared := done if done > 0 else tiles
+	var lines := PackedStringArray([summary(compared, counts)])
+	lines.append("Handed out: %d of %d · Machines: %d" % [done, tiles, machines_used(counts)])
 	if _panel:
-		_panel.show_text("Time for the job", lines)
-	_set_bar(_sequential_bar, sequential_s(tiles))
+		_panel.show_text("Time for the job" if compared == tiles else "Time so far", lines)
+	_set_bar(_sequential_bar, sequential_s(compared))
 	_set_bar(_parallel_bar, parallel_s(counts))
 
 

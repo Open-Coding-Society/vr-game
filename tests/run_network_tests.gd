@@ -77,7 +77,8 @@ func _tests() -> Array:
 		_test_pi_cluster_even_run,
 		_test_registry_checks_streams,
 		_test_job_board_sums, _test_job_board_even_spread, _test_distribute_scene, _test_unconnected_mini_turns_work_away,
-		_test_distribute_even_run, _test_distribute_uneven_run, _test_tiles_can_move, _test_slot_gate,
+		_test_distribute_even_run,
+		_test_speedup_is_never_more_than_the_machines, _test_distribute_uneven_run, _test_tiles_can_move, _test_slot_gate,
 		_test_cables_have_the_ocs_plugs, _test_server_rack_units_are_the_ocs_models]
 
 
@@ -1202,6 +1203,26 @@ func _test_distribute_even_run() -> void:
 	var bar: Node3D = mission.job_board.get_node("ParallelBar")
 	check("distribute: the parallel bar is shorter than the sequential one", bar.visible and bar.scale.x < mission.job_board.get_node("SequentialBar").scale.x)
 	check("distribute: the results card has the times and the bonus", "\n".join(mission.panel.lines).contains("Speedup 3.4×") and "\n".join(mission.panel.lines).contains("+10"), mission.panel.lines)
+
+
+## The speedup the time bar claims (0 when it claims none).
+func _claimed_speedup(mission: Node3D) -> float:
+	var said := RegEx.create_from_string("Speedup ([0-9.]+)").search(mission.job_board.get_node("TimeBar").lines[0])
+	return float(said.get_string(1)) if said else 0.0
+
+
+func _test_speedup_is_never_more_than_the_machines() -> void:
+	var mission := await _distribute()
+	var wrong := []
+	var spread := ["MiniA", "MiniA", "MiniB", "MiniB", "MiniC", "MiniC"]
+	for i in spread.size():
+		await _tile(mission, i + 1, spread[i])
+		var used: int = JobBoardScript.machines_used(mission.job_counts.values())
+		if _claimed_speedup(mission) > used:
+			wrong.append("%d tiles on %d: %.1f" % [i + 1, used, _claimed_speedup(mission)])
+	check("distribute: the time bar never claims a speedup over the number of machines working", wrong.is_empty(), wrong)
+	check("distribute: and says how many tiles are handed out", mission.job_board.get_node("TimeBar").lines[1].contains("6 of 12"),
+		mission.job_board.get_node("TimeBar").lines)
 
 
 func _test_distribute_uneven_run() -> void:
