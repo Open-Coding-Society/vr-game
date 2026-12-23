@@ -72,7 +72,7 @@ func _run() -> void:
 			_test_first_sign_in_on_a_used_headset, _test_guest_progress_goes_to_one_account, _test_an_old_headset_has_given_its_guest_save,
 			_test_the_newest_desk_wins, _test_a_reset_stays, _test_two_headsets_in_the_same_second,
 			_test_a_very_big_desk,
-			_test_odd_user_ids_save_on_this_device]:
+			_test_odd_user_ids_save_on_this_device, _test_the_sync_tries_again_by_itself]:
 		_reset()
 		await test.call()
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
@@ -1245,6 +1245,24 @@ func _test_odd_user_ids_save_on_this_device() -> void:
 	await _school_in("Ada-Lovelace_1")
 	check("an ordinary user ID keeps the file name it had", root.get_node("SaveService").backend.path == TEST_LEARNER_SAVE % "Ada-Lovelace_1")
 	account.sign_out()
+	await _account()
+
+
+## A save that couldn't go up is tried again after a while, without waiting for
+## the next save.
+func _test_the_sync_tries_again_by_itself() -> void:
+	await _school()
+	var saves := root.get_node("SaveService")
+	saves.cloud.set("retry_first_s", 0.1)
+	await _school_in()
+	school_says = "down"
+	saves.record_task_result(MISSION, 60, 5, 1)
+	await _settled()
+	school_says = ""
+	school_t += 5
+	await _until(func() -> bool: return _on_server("ada").free_play.has(MISSION), 2.0)
+	check("once the server is back, the save goes up by itself", _on_server("ada").free_play.has(MISSION), saves.cloud.status)
+	saves.cloud.set("retry_first_s", 30.0)
 	await _account()
 
 

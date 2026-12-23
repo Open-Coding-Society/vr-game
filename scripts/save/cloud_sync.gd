@@ -11,7 +11,8 @@ extends Node
 ##   in on this device, once (_bring_guest). Then that save starts fresh, so
 ##   nobody gets somebody else's progress.
 ## - Every save is sent up after it's written (one at a time; a save made while
-##   one is on its way goes up next).
+##   one is on its way goes up next). One that couldn't go up is tried again
+##   after a while.
 ## - Signing out goes back to the save of playing without an account.
 ##
 ## Syncing compares both sides with the last time they matched (kept in the
@@ -51,13 +52,23 @@ var sync_path_format := "user://ocsvr_sync_%s.cfg"
 var guest_path := LocalSaveBackend.DEFAULT_PATH
 ## The last line for the player, for the Log in page ("" before the first sync ends).
 var status := ""
+## How long until a save that couldn't go up is tried again; twice as long each
+## time, up to RETRY_MAX_S.
+var retry_first_s := 30.0
+const RETRY_MAX_S := 300.0
 
 var _account: Node
 var _busy := false
 var _again := false
+var _retry: Timer
+var _retry_s := 0.0
 
 
 func _ready() -> void:
+	_retry = Timer.new()
+	_retry.one_shot = true
+	_retry.timeout.connect(func() -> void: sync_now())
+	add_child(_retry)
 	# SaveService loads before the OcsAccount autoload, so look for it a frame later.
 	_connect.call_deferred()
 
@@ -78,6 +89,8 @@ func saves() -> Node:
 ## run out: the same save, without the sync. Signed out: back to playing
 ## without an account.
 func _on_account_changed() -> void:
+	_retry.stop()
+	_retry_s = 0.0
 	status = ""
 	var uid: String = _account.uid if _account else ""
 	if uid == "":
@@ -186,14 +199,14 @@ func _sync() -> void:
 	if not _still(uid):
 		return
 	if remote.has("error") and remote.get("code") != 404:
-		_say(false, _refused(remote, "Saved on this device; can't reach your OCS account right now."))
+		_say(false, _refused(remote, "Saved on this device; can't reach your OCS account right now."), _worth_retrying(remote))
 		return
 	var local: Dictionary = saves().profile
 	if remote.has("error"):
 		await _send(uid, local, {"updated_at": kept.remote})
 		return
 	if not _is_save(remote):
-		_say(false, "Saved on this device; your OCS account sent something the game can't read.")
+		_say(false, "Saved on this device; your OCS account sent something the game can't read.", true)
 		return
 	var here := str(local.updated_at)
 	var there := str(remote.data.get("updated_at", ""))
@@ -235,7 +248,7 @@ func _send(uid: String, data: Dictionary, seen: Dictionary, account_first := fal
 		await _send(uid, _merged(uid, reply.newer, account_first), reply.newer, account_first, false)
 		return
 	if reply.has("error") or typeof(reply.get("updated_at")) != TYPE_STRING:
-		_say(false, _refused(reply, "Saved on this device; your OCS account didn't take it: %s" % reply.get("error", "it sent something the game can't read")))
+		_say(false, _refused(reply, "Saved on this device; your OCS account didn't take it: %s" % reply.get("error", "it sent something the game can't read")), _worth_retrying(reply))
 		return
 	_remember(uid, reply.updated_at, sent)
 	if str(service.profile.updated_at) != sent:
@@ -451,6 +464,18 @@ func _refused(reply: Dictionary, otherwise: String) -> String:
 	return otherwise
 
 
-func _say(ok: bool, message: String) -> void:
+## The server or the way to it failed, so the same request may work later.
+static func _worth_retrying(reply: Dictionary) -> bool:
+	var code := int(reply.get("code", 0))
+	return code == 0 or code >= 500
+
+
+func _say(ok: bool, message: String, try_later := false) -> void:
 	status = message
+	if try_later:
+		_retry_s = minf(_retry_s * 2.0, RETRY_MAX_S) if _retry_s > 0.0 else retry_first_s
+		_retry.start(_retry_s)
+	elif ok:
+		_retry_s = 0.0
+		_retry.stop()
 	synced.emit(ok, message)
