@@ -140,8 +140,8 @@ const PATH_SWAY := 150
 const PATH_LABEL_WIDTH := 360
 const PATH_TRAIL_WIDTH := 10.0
 const PATH_LIP := 7.0
-## How tall a mode or chapter tile's image is.
-const CARD_IMAGE_HEIGHT := 330
+## How tall a mode or chapter tile's image is, for pictures of 860 x 680.
+const CARD_IMAGE_HEIGHT := 266
 ## Open World (Phase 8): the spawn panel's category rail, its tiles (columns,
 ## picture height, the space a tile's name takes) and the desk tools panel's
 ## button columns. The wrist menu is smaller: fewer columns and caption text.

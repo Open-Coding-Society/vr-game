@@ -69,6 +69,8 @@ func _tests() -> Array:
 		_test_every_task_has_its_own_picture, _test_double_click_is_one_click, _test_reset_needs_two_real_presses,
 		_test_scroll_bar_can_be_dragged, _test_wheel_reaches_the_end, _test_card_lets_go_off_the_panel,
 		_test_long_user_id_fits_the_header, _test_account_settings_apply_at_once,
+		_test_pictures_keep_their_edges,
+		_test_tiles_hold_what_is_in_them, 
 		_test_login_page_signs_in, _test_onscreen_keyboard_types]
 
 
@@ -2076,6 +2078,57 @@ func _test_account_settings_apply_at_once() -> void:
 	await process_frame
 	check("and going back to this device's save puts them back", not MenuTheme.solid and not MenuTheme.reduce_motion)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_ocsvr_save_theirs.json"))
+	menu.queue_free()
+	await process_frame
+
+
+## A picture's box has the picture's shape, so its edges aren't cropped away.
+func _test_pictures_keep_their_edges() -> void:
+	var menu := await _menu()
+	var cropped := []
+	for spec in [["home", ""], ["modes", ""], ["story", ""], ["free_play", "computer"], ["free_play", "cloud"]]:
+		menu.show_page(spec[0], spec[1])
+		await process_frame
+		await process_frame
+		for frame in menu.screen.ui_root.find_children("Image_*", "", true, false):
+			var picture: Vector2 = (frame.get_child(0) as TextureRect).texture.get_size()
+			var ratio: float = (frame.size.x / frame.size.y) / (picture.x / picture.y)
+			if ratio < 0.9 or ratio > 1.1:
+				cropped.append("%s %s in %s" % [frame.name, picture, frame.size])
+	check("no picture loses more than a tenth of itself to its box", cropped.is_empty(), cropped.slice(0, 5))
+	menu.queue_free()
+	await process_frame
+
+
+## Every tag, link and line on a card is inside the card, and the first row of
+## Free Play shows its Start pills without scrolling.
+func _test_tiles_hold_what_is_in_them() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	for id in root.get_node("TrainingManager").registry.missions:
+		saves.record_task_result(id, 100, 30, 1)
+	var menu := await _menu()
+	var out := []
+	for spec in [["modes", ""], ["story", ""], ["free_play", "computer"], ["free_play", "cloud"]]:
+		menu.show_page(spec[0], spec[1])
+		for i in 3:
+			await process_frame
+		var cards: Array = menu.screen.ui_root.find_children("TaskCard_*", "", true, false) if spec[0] == "free_play" else \
+			menu.screen.ui_root.find_children("*Card", "Button", true, false) + menu.screen.ui_root.find_children("Chapter_*", "Button", true, false)
+		for card in cards:
+			var room: Rect2 = card.get_global_rect().grow(1.0)
+			for part in card.find_children("*", "PanelContainer", true, false) + card.find_children("*", "Label", true, false):
+				if part.is_visible_in_tree() and not room.encloses(part.get_global_rect()):
+					out.append("%s: %s" % [card.name, part.name])
+	check("everything on a card is inside it, finished or not", out.is_empty(), out.slice(0, 6))
+	menu.show_page("free_play", "computer")
+	for i in 3:
+		await process_frame
+	var list := menu.screen.ui_root.find_child("TaskList", true, false) as Control
+	var first: Control = menu.find_button("Task_build_computer_install_ram").get_parent()
+	check("the first row of tiles shows whole when Free Play opens", first.get_global_rect().end.y <= list.get_global_rect().end.y + 1.0,
+		[first.get_global_rect().end.y, list.get_global_rect().end.y])
+	_clear_progress(saves)
 	menu.queue_free()
 	await process_frame
 

@@ -684,6 +684,8 @@ func apply_pointer_hand() -> void:
 
 func _free_play_page(category: String) -> Control:
 	var column := _page_column("Free Play", "modes")
+	# Closer together than other pages, so the first row of tiles shows whole.
+	column.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
 	for tab in [["computer", "Computer"], ["cloud", "Cloud"]]:
@@ -736,7 +738,9 @@ func _task_row(task: Dictionary, return_page: String) -> Control:
 	tags.add_theme_constant_override("v_separation", MenuTheme.SPACE_XS)
 	for t in [task.topic, task.difficulty, "Practice" if task.practice else ""]:
 		if t != "":
-			tags.add_child(MenuTheme.tag(t))
+			var chip := MenuTheme.tag(t)
+			chip.get_child(0).add_theme_font_size_override("font_size", MenuTheme.SIZE_CAPTION)
+			tags.add_child(chip)
 	inside.add_child(tags)
 	var push := Control.new()
 	push.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -959,13 +963,9 @@ func _card(card_name: String, image_name: String, title: String, text: String, t
 		footer.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
 		for t in tags:
 			footer.add_child(MenuTheme.tag(t))
-	var card := MenuTheme.tile(card_name, image_name, title, text, footer, CARD_IMAGE_HEIGHT)
+	var card := MenuTheme.tile(card_name, image_name, title, text, footer, MenuTheme.CARD_IMAGE_HEIGHT)
 	card.pressed.connect(on_press)
 	return card
-
-
-## How tall a mode or chapter tile's image is.
-const CARD_IMAGE_HEIGHT := 330
 
 
 ## Children of a card pass clicks through to the card.
