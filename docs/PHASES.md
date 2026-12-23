@@ -66,7 +66,7 @@ Where Phase 2 differs from its plan:
 - **Link light:** it comes on when both ends of the network cable are in, not the router end alone.
 - **Wall socket:** it is a power strip on the desk, since the room's wall is out of reach.
 - **Power cable ends:** the plan's one `power` plug type is two here, `power_plug` for the end that goes into a device and `wall_plug` for the other, so the ends can't be mixed up. The monitor has its own power slot, `Monitor/PowerIn`.
-- **Storage rule:** all three motherboards in the catalog have an M.2 slot, so "This board has no M.2 slot for that drive." can't come up in play yet. The rule is written and tested for the day a board without one is added.
+- **Storage rule:** the ASRock H110's M.2 slot is SATA only (`"m2_nvme": false` in the catalog), so it turns the two NVMe drives away: "This board's M.2 slot only takes SATA drives, not NVMe." All three motherboards have an M.2 slot, so "This board has no M.2 slot for that drive." can't come up in play yet.
 - **Free Play order:** the new tasks are listed after the six that were there, so the list's first task is unchanged.
 - **Commits:** steps 1 to 6 are one commit each. From step 7 on there is one commit per change, and so for the fixes after review.
 
@@ -225,7 +225,7 @@ What was left: the three Build Challenges (Phase 9) shared Build your own PC's p
 | # | Step | Checked by |
 |---|---|---|
 | 1 | **`tools/make_task_images.gd`** renders a task picture from the OCS models in the finished art's look: the parts in a 3/4 view on the menus' cream tile, softly lit, with one bronze accent (here a price tag) and no text. It's framed automatically and rendered at twice the size, then scaled down for clean edges. | |
-| 2 | **The Build Challenges' pictures:** a graphics card and a CPU for "60 fps for $800", a high-end CPU and memory for "a video editing PC for $1,500", and the starter power supply, drive and CPU for "a working PC for $400". Each has a price tag. `data/modules.json` points each challenge at its own. | `run_menu_tests.gd`: no two tasks share a picture, every task picture is 460 × 300, no page shows a placeholder |
+| 2 | **The Build Challenges' pictures:** a graphics card and a CPU for "60 fps for $800", a high-end CPU and memory for "a video editing PC for $1,500", and the starter power supply, drive and CPU for "a working PC for $450". Each has a price tag. `data/modules.json` points each challenge at its own. | `run_menu_tests.gd`: no two tasks share a picture, every task picture is 460 × 300, no page shows a placeholder |
 | 3 | **`docs/IMAGES_NEEDED.md`** lists them, and says how to add a new task's picture | |
 
 ## Phase 12 steps
@@ -305,7 +305,7 @@ From `OCSVR_Phase9_Plan.md` in the team Drive and issue #41. Kashyap's phase, bu
 | 7 | **The menu images:** all 34 finished images (the cover, 3 modes, 3 chapters, 27 tasks with the 5 Cloud ones) are in `ui/images/` with their names, so every card shows its picture. `tools/make_menu_images.gd` only makes missing images. `docs/IMAGES_NEEDED.md` lists the Cloud images and says the art is in. | `run_menu_tests.gd`: every image the menus name is a file, no page shows a placeholder, the tool keeps the art |
 | 8 | **Prices and numbers:** every part in `data/parts_catalog.json` has a `price` and its performance numbers (`cpu_score`, `gpu_score`, RAM `gb` and `speed`, storage `read_mbs`) | `run_mode_tests.gd`: every part has them; a higher tier costs more |
 | 9 | **The monitor shows the build's stats** once it starts (`scripts/parts/build_stats.gd`, shown by `build_pc_mission.gd`): fps in a game, video export time, boot time, CPU and graphics card temperatures, and power draw, each with why (e.g. "the CPU can't prepare frames any faster: it holds the graphics card back") | `run_mode_tests.gd`: the numbers come from the parts; the monitor shows them |
-| 10 | **Build Challenges** (a new Free Play module): "60 fps for $800", "a video editing PC for $1,500" (export in 50 s or less), and "a working PC for $400". Each is data: a mission `"like"` Build your own PC with its own title, scene, intro, scoring and `"challenge"` (budget, measure, target, bonus). Prices show on the shelf tags, the success screen shows the money spent and the target, and meeting both earns the bonus. | `run_mode_tests.gd`: builds pass or fail on budget and target; the registry reads and checks challenges; a challenge plays through with and without its bonus |
+| 10 | **Build Challenges** (a new Free Play module): "60 fps for $800", "a video editing PC for $1,500" (export in 50 s or less), and "a working PC for $450". Each is data: a mission `"like"` Build your own PC with its own title, scene, intro, scoring and `"challenge"` (budget, measure, target, bonus). Prices show on the shelf tags, the success screen shows the money spent and the target, and meeting both earns the bonus. A build that boots but misses doesn't finish the challenge (changed in Phase 14): it counts as a mistake, the panel says why, and the player swaps parts and tries again. | `run_mode_tests.gd`: builds pass or fail on budget and target; the registry reads and checks challenges; a challenge plays through with and without its bonus |
 
 Where Phase 9 differs from its plan:
 - **Branch name:** `phase-9-free-play-sync` (from `To_Kashyap_07`), not `phase-9-separate-progress`.

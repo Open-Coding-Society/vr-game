@@ -446,8 +446,13 @@
             "Then add a CPU, memory, storage, a graphics card and a power supply from any row, and press the power button with the finger."
           ],
           "success": [
-            "It boots! Every part in this PC works with the others."
+            "It boots! The CPU's socket and the RAM type match the motherboard, and the power supply is big enough for every part."
           ],
+          "says": {
+            "old_board": "The parts from the old board went back to the shelf.",
+            "missed": "It boots, but it misses the challenge",
+            "try_again": "Swap any part for another one, then press the power button again."
+          },
           "scoring": {
             "full": 90,
             "per_mistake": 10,
@@ -521,9 +526,6 @@
             "Case/PsuBay": {
               "accepts": "psu",
               "swappable": true,
-              "requires": [
-                "Case/BoardTray"
-              ],
               "name": "power supply bay",
               "hint": "The power supply goes here: it feeds every part.",
               "role": "The power supply feeds every part, so it has to be big enough for all of them."
@@ -2756,10 +2758,10 @@
           "intro": [
             "Build a PC for $800 or less that runs the game at 60 fps or more.",
             "Prices are on the shelf tags. The monitor shows what your PC can do once it starts.",
-            "Hint: the slower of the CPU and the graphics card sets the fps."
+            "Hint: the slower of the CPU and the graphics card sets the fps (frames per second)."
           ],
           "success": [
-            "It boots! Here's how your build did on the challenge."
+            "It boots! The slower of the CPU and the graphics card is the bottleneck: spending more on the other one adds no fps."
           ],
           "scoring": {
             "full": 80,
@@ -2785,10 +2787,10 @@
           "intro": [
             "Build a PC for $1,500 or less that exports the video in 50 seconds or less.",
             "Prices are on the shelf tags. The monitor shows what your PC can do once it starts.",
-            "Hint: a video export is mostly the CPU's work, and it needs enough memory."
+            "Hint: a video export is mostly the CPU's work, and it needs enough memory. The graphics card helps too."
           ],
           "success": [
-            "It boots! Here's how your build did on the challenge."
+            "It boots! A video export leans most on the CPU, and the graphics card helps, so those two are worth the money."
           ],
           "scoring": {
             "full": 80,
@@ -2805,19 +2807,19 @@
         {
           "id": "cheapest",
           "like": "build_computer.build_your_own",
-          "title": "Challenge: a working PC for $400",
-          "description": "Build a PC that works for $400 or less.",
+          "title": "Challenge: a working PC for $450",
+          "description": "Build a PC that works for $450 or less.",
           "topic": "Budget",
           "difficulty": "Intermediate",
           "image": "task_build_challenges_cheapest",
           "scene": "res://scenes/build_pc/challenge_cheapest.tscn",
           "intro": [
-            "Build a PC that works for $400 or less.",
+            "Build a PC that works for $450 or less.",
             "Prices are on the shelf tags. The monitor shows what your PC can do once it starts.",
             "Hint: every part still has to fit the others, and the power supply has to be big enough."
           ],
           "success": [
-            "It boots! Here's how your build did on the challenge."
+            "It boots! A cheap PC still needs matching parts and a big enough power supply."
           ],
           "scoring": {
             "full": 80,
@@ -2825,7 +2827,7 @@
             "balanced_bonus": 0
           },
           "challenge": {
-            "budget": 400,
+            "budget": 450,
             "bonus": 20
           }
         }
