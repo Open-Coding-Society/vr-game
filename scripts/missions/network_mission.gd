@@ -38,8 +38,8 @@ var cables: Array = []
 
 ## Whole messages that have arrived: "from>to" -> how many packets they had.
 var delivered: Dictionary = {}
-## cut_then_restore: the marked cable was pulled out, then the two devices
-## were joined again, and packets arrived after that.
+## cut_then_restore: the marked cable was pulled out, packets have a way
+## through again right now, and this many arrived since they have.
 var was_cut := false
 var restored := false
 var arrived_since_restore := 0
@@ -230,10 +230,7 @@ func _on_cable_unplugged(_cable: Node, zone_a: Area3D, zone_b: Area3D) -> void:
 func note_plugged(a: String, b: String) -> void:
 	if not graph.connect_ports(a, b):
 		return
-	if was_cut and not restored and _cut_devices_joined():
-		restored = true
-		for port in _cut_ports():
-			_show_port(port, "off")
+	_check_restored()
 	_show_port(a, "up")
 	_show_port(b, "up")
 	_changed()
@@ -242,12 +239,25 @@ func note_plugged(a: String, b: String) -> void:
 ## The cable that joined ports a and b came out.
 func note_unplugged(a: String, b: String) -> void:
 	graph.disconnect_ports(a, b)
-	var cut := _is_cut_link(a, b) and not restored
-	if cut:
-		was_cut = true
-	_show_port(a, "cut" if cut else "off")
-	_show_port(b, "cut" if cut else "off")
+	_show_port(a, "off")
+	_show_port(b, "off")
+	was_cut = was_cut or _is_cut_link(a, b)
+	_check_restored()
 	_changed()
+
+
+## Whether the packets have a way through again after the marked cable came
+## out, as the network is now: plugged back in and pulled out again before one
+## arrives, they don't. Its two ports are red while they have none.
+func _check_restored() -> void:
+	if not was_cut:
+		return
+	var joined := _cut_devices_joined()
+	if joined != restored:
+		restored = joined
+		arrived_since_restore = 0
+	for port in _cut_ports():
+		_show_port(port, "cut" if not restored else ("up" if graph.port_in_use(port) else "off"))
 
 
 ## A whole message of `packets` packets arrived (scripts/network/packet_flow.gd).
@@ -610,11 +620,13 @@ func _is_cut_link(a: String, b: String) -> bool:
 	return marked.size() == 2 and ((marked[0] == a and marked[1] == b) or (marked[0] == b and marked[1] == a))
 
 
-## The two devices the marked cable joined have a way to each other again
-## (back in the same ports, or in others).
+## The two devices the marked cable joined have a way to each other (in the
+## same ports or in others), or the stream has its own way around them.
 func _cut_devices_joined() -> bool:
 	var marked := _cut_ports()
-	return marked.size() == 2 and not graph.path(NetworkGraph.device_of(marked[0]), NetworkGraph.device_of(marked[1])).is_empty()
+	var stream: Dictionary = config.get("stream", {})
+	return (marked.size() == 2 and not graph.path(NetworkGraph.device_of(marked[0]), NetworkGraph.device_of(marked[1])).is_empty()) \
+		or (not stream.is_empty() and not graph.path(str(stream.from), str(stream.to)).is_empty())
 
 
 ## A device's name for the player ("PC A"), or its id when it has none.
