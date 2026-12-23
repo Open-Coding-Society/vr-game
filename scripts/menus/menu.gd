@@ -445,8 +445,10 @@ var _just_saved_key := ""
 ## (tracking space), and what the line-up page says.
 var _lineup_points: Array = []
 var _lineup_message := ""
-## The controllers' trigger, as the line-up page listens to it.
+## The controllers' trigger, as the line-up page listens to it, and the
+## buttons that leave it.
 const LINEUP_ACTIONS := ["trigger_click", "select_button"]
+const LINEUP_BACK_ACTIONS := ["by_button", "menu_button"]
 
 
 ## Settings' "Line up my desk" row (headset only): opens the line-up page.
@@ -506,8 +508,8 @@ func _lineup_page() -> Control:
 
 
 ## A touched corner (tracking space: the controller's place under the
-## XROrigin3D). The second one checks and saves the desk, then goes back to
-## Settings; a corner pair that isn't a desk says why and starts again.
+## XROrigin3D). The second one checks and saves the desk, then goes back to Settings; a
+## corner pair that isn't a desk says why and starts again.
 func lineup_point(point: Vector3) -> void:
 	_lineup_points.append(point)
 	if _lineup_points.size() < 2:
@@ -543,8 +545,14 @@ func _listen_for_corners(on: bool) -> void:
 			c.button_pressed.connect(_on_corner_pressed.bind(c))
 
 
+## A trigger pull takes the controller's place as a corner, unless it's
+## pointing at the page: then it's a click there (Back, the rail).
 func _on_corner_pressed(action: String, hand: XRController3D) -> void:
-	if action in LINEUP_ACTIONS and page == "desk_lineup":
+	if page != "desk_lineup":
+		return
+	if action in LINEUP_BACK_ACTIONS:
+		show_page("settings")
+	elif action in LINEUP_ACTIONS and not pointer.is_on_screen(hand):
 		lineup_point(hand.position)
 
 

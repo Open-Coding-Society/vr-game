@@ -153,6 +153,11 @@ func _on_hand_released(action: String) -> void:
 	_pressed_screen = null
 
 
+## True when this controller is pointing at a screen, so its trigger is a click.
+func is_on_screen(controller: XRController3D) -> bool:
+	return in_vr and controller == hand and _screen != null
+
+
 ## The grab layer working this hand, or null (the menu room has none).
 func _grabber() -> Node:
 	for g in get_tree().get_nodes_in_group(VRGrabber.GROUP):

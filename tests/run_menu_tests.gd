@@ -70,7 +70,7 @@ func _tests() -> Array:
 		_test_settings_resets_ask_first, _test_menu_images_are_linked, _test_image_tool_keeps_the_art,
 		_test_room_kit_closes, _test_room_fixtures_on_their_snaps, _test_room_lighting,
 		_test_desk_anchor_math, _test_room_on_the_real_desk, _test_every_scene_follows_the_anchor, _test_desk_lineup_in_settings,
-		_test_vr_menu_is_in_front, _test_every_task_has_its_own_picture, _test_login_page_signs_in, _test_onscreen_keyboard_types]
+		_test_vr_lineup_can_be_left, _test_vr_menu_is_in_front, _test_every_task_has_its_own_picture, _test_login_page_signs_in, _test_onscreen_keyboard_types]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1857,6 +1857,31 @@ func _shoot(rig: HeadsetRig, menu: Node3D, button_name: String) -> void:
 	for i in 2:
 		await physics_frame
 	await process_frame
+
+
+func _test_vr_lineup_can_be_left() -> void:
+	var rig := HeadsetRig.new(self)
+	rig.start()
+	var menu := await _menu()
+	check("the menu runs in the headset", menu.in_vr)
+	menu.start_desk_lineup()
+	await process_frame
+	await _shoot(rig, menu, "BackButton")
+	check("on the line-up page, Back goes back to Settings", menu.page == "settings", menu.page)
+	check("and that trigger pull isn't taken as a corner", menu._lineup_points.is_empty(), menu._lineup_points)
+	menu.start_desk_lineup()
+	await process_frame
+	await _shoot(rig, menu, "Nav_story")
+	check("the buttons on the left work too", menu.page != "desk_lineup", menu.page)
+	menu.start_desk_lineup()
+	await process_frame
+	rig.press(rig.left, "by_button")
+	await process_frame
+	rig.let_go(rig.left, "by_button")
+	check("so does B or Y on either controller", menu.page == "settings", menu.page)
+	menu.queue_free()
+	await process_frame
+	rig.stop()
 
 
 ## Wherever they stand in their play area, the menu opens in front of them.
