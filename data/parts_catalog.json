@@ -82,7 +82,7 @@
     "case": [
       {"id": "board", "snaps": ["snap_board_atx"], "snap_for": {"board_starter": "snap_board_starter"}, "accepts": "motherboard", "name": "motherboard standoffs", "hint": "The motherboard stands on the posts on the case's back wall.", "size": [0.3, 0.06, 0.3]},
       {"id": "psu", "snaps": ["snap_psu"], "accepts": "psu", "name": "power supply bay", "hint": "The power supply goes in the bay at the bottom back.", "size": [0.16, 0.1, 0.2]},
-      {"id": "drive", "snaps": ["snap_drive_?"], "accepts": "storage", "compat": "drive_bay", "name": "drive bay", "hint": "The drive bays under the shroud take SATA drives.", "size": [0.1, 0.03, 0.15]}
+      {"id": "drive", "snaps": ["snap_drive_?"], "accepts": "storage", "compat": "drive_bay", "name": "drive bay", "hint": "The drive bays next to the power supply take SATA drives.", "size": [0.1, 0.03, 0.15]}
     ],
     "psu_modular": [
       {"id": "atx24", "snaps": ["snap_24pin"], "accepts": "atx24", "name": "24-pin socket", "hint": "This socket takes the 24-pin cable to the motherboard.", "size": [0.03, 0.03, 0.03]},
