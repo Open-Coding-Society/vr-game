@@ -34,6 +34,9 @@ signal part_dropped(part)
 ## the mouse grabber).
 var held: GrabbablePart = null
 var _holding_hand: XRController3D = null
+## The button that picked it up: only letting go of that one drops it, so a
+## finger resting on the other doesn't. "" for a grab made by code.
+var _holding_action := ""
 ## The part's offset from the hand when it was picked up, so it doesn't jump.
 var _offset := Vector3.ZERO
 
@@ -54,11 +57,11 @@ func _on_pressed(action: String, hand: XRController3D) -> void:
 	if not action in grab_actions:
 		return
 	if held == null:
-		try_grab_with(hand)
+		try_grab_with(hand, action)
 
 
 func _on_released(action: String, hand: XRController3D) -> void:
-	if action in grab_actions and hand == _holding_hand:
+	if hand == _holding_hand and (action == _holding_action or (_holding_action == "" and action in grab_actions)):
 		release()
 
 
@@ -68,20 +71,21 @@ func hand_holding() -> XRController3D:
 
 
 ## Picks up the part the hand is on, if there is one in reach. Returns it, or null.
-func try_grab_with(hand: XRController3D) -> GrabbablePart:
+func try_grab_with(hand: XRController3D, action := "") -> GrabbablePart:
 	if held or hand == null:
 		return null
 	var part := part_near(hand.global_position)
 	if part and part.grab():
 		held = part
-		_carry_with(hand)
+		_carry_with(hand, action)
 		part_grabbed.emit(part)
 		return part
 	return null
 
 
-func _carry_with(hand: XRController3D) -> void:
+func _carry_with(hand: XRController3D, action: String) -> void:
 	_holding_hand = hand
+	_holding_action = action
 	_offset = held.global_position - hand.global_position
 
 
@@ -107,6 +111,7 @@ func _let_go() -> GrabbablePart:
 	var part := held
 	held = null
 	_holding_hand = null
+	_holding_action = ""
 	return part
 
 

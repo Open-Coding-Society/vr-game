@@ -578,7 +578,7 @@ var rig: HeadsetRig
 
 
 func _headset_tests() -> Array:
-	return [_test_vr_big_parts_by_their_edges, _test_vr_every_part_can_be_taken, _test_vr_not_through_a_closed_panel,
+	return [_test_vr_only_the_button_that_grabbed_lets_go, _test_vr_big_parts_by_their_edges, _test_vr_every_part_can_be_taken, _test_vr_not_through_a_closed_panel,
 		_test_vr_parts_on_a_board_dont_block_it, _test_vr_open_world_by_the_shell,
 		]
 
@@ -624,6 +624,29 @@ func _reach(hand: XRControllerTracker, to: Vector3) -> void:
 func _box_of(part: Node3D) -> Array:
 	var shape: CollisionShape3D = part.get_node("CollisionShape3D")
 	return [shape.global_transform, (shape.shape as BoxShape3D).size * 0.5]
+
+
+func _test_vr_only_the_button_that_grabbed_lets_go() -> void:
+	var mission := await _in_headset(Workbench)
+	var hands = mission.get_node("Room").grabber
+	var ram: GrabbablePart = mission.get_node("RamStick")
+	await _reach(rig.right, ram.global_position + Vector3(0, 0.03, 0))
+	await _press(rig.right)
+	check("squeezing the grip near the RAM picks it up", hands.held == ram)
+	await _reach(rig.right, Vector3(0.2, 1.1, 0.1))
+	await _press(rig.right, "trigger_click")
+	await _let_go(rig.right, "trigger_click")
+	check("tapping the trigger while the grip holds it doesn't drop it", hands.held == ram and ram.is_held)
+	await _let_go(rig.right)
+	check("letting go of the grip does", hands.held == null and not ram.is_held)
+	await _reach(rig.right, ram.global_position)
+	await _press(rig.right, "trigger_click")
+	await _press(rig.right)
+	await _let_go(rig.right)
+	check("and the other way round: held by the trigger, the grip doesn't drop it", hands.held == ram)
+	await _let_go(rig.right, "trigger_click")
+	check("the trigger does", hands.held == null)
+	await _headset_off()
 
 
 ## The parts too big for "near its middle", and which part a hand on each
