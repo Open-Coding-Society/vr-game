@@ -63,6 +63,7 @@ func _tests() -> Array:
 		_test_dns_send_too_early, _test_dns_perfect_run,
 		_test_routing_broken_ports_take_nothing,
 		_test_link_text_waits_for_both_ends, _test_routing_perfect_run,
+		_test_routing_packets_get_through_one_by_one,
 		_test_rebuild_one_link_is_not_enough,
 		_test_rebuild_needs_two_ways_to_the_server,
 		_test_rebuild_takes_any_second_path, _test_rebuild_perfect_run,
@@ -330,6 +331,23 @@ func _test_routing_perfect_run() -> void:
 	check("routing: three packets get through, and that finishes the task", manager.state == manager.State.SUCCESS
 		and mission.rerouted_arrived >= 3 and manager.score == 100, [manager.state, mission.rerouted_arrived, manager.score])
 	check("routing: the stream stops when it's done", flow.streams.is_empty())
+
+
+func _test_routing_packets_get_through_one_by_one() -> void:
+	var mission := await _mission(ROUTING)
+	var flow: Node = mission.flow
+	flow.set_process(false)
+	await _run_flow(flow, func() -> bool: return false, 20.0)
+	await _plug(mission, "SpareLink/EndA", "RouterB/Port3")
+	await _plug(mission, "SpareLink/EndB", "RouterC/Port2")
+	var most := 0
+	for i in 1200:
+		if manager.state == manager.State.SUCCESS:
+			break
+		var before: int = mission.rerouted_arrived
+		flow.step(0.05)
+		most = maxi(most, mission.rerouted_arrived - before)
+	check("routing: after a long wait the packets still arrive one by one", manager.state == manager.State.SUCCESS and most == 1, [manager.state, most])
 
 
 # --- Act 2, task 1: Rebuild a route when a link fails ----------------------------

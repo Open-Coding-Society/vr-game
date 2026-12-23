@@ -73,7 +73,8 @@ func _tests() -> Array:
 		_test_router_list_reads_well, _test_router_wan_lan_swapped, _test_router_perfect_run,
 		_test_packet_is_cheap, _test_send_packets_scene, _test_packets_follow_the_path, _test_packets_reordered,
 		_test_packets_pause_at_switch, _test_packet_cap, _test_message_needs_the_outbox, _test_registry_checks_messages,
-		_test_interrupt_scene, _test_interrupt_cut_and_restore, _test_interrupt_other_cable_is_not_the_cut,
+		_test_interrupt_scene, _test_interrupt_cut_and_restore,
+		_test_stuck_packets_wait_in_line, _test_interrupt_other_cable_is_not_the_cut,
 		_test_message_waits_for_a_cut_link, _test_redundancy_scene, _test_redundancy_second_path,
 		_test_redundancy_says_between_the_switches,
 		_test_redundancy_loop_on_one_switch_fails,
@@ -1089,6 +1090,35 @@ func _test_interrupt_cut_and_restore() -> void:
 	check("interrupt: the packets resume, and that finishes it", flow.arrived_count("pc_a", "server") > before and manager.state == manager.State.SUCCESS)
 	check("interrupt: pulling a cable out wasn't a mistake", manager.score == 100, manager.score)
 	check("interrupt: the flow stops when the mission is done", flow.streams.is_empty())
+
+
+func _test_stuck_packets_wait_in_line() -> void:
+	var mission := await _interrupt_mission()
+	var flow: Node = mission.flow
+	await _run_flow(flow, func() -> bool: return flow.arrived_count("pc_a", "server") >= 1)
+	await _drag(mission, "MarkedCable/EndB", Vector3(0.3, 0.9, 0.3))
+	await _run_flow(flow, func() -> bool: return false, 8.0)
+	var stuck: Array = flow.live.filter(func(p) -> bool: return p.stuck)
+	var closest := 1.0
+	for i in stuck.size():
+		for j in range(i + 1, stuck.size()):
+			closest = minf(closest, stuck[i].node.global_position.distance_to(stuck[j].node.global_position))
+	check("interrupt: stuck packets wait in a line, not as one cube", stuck.size() >= 3 and closest > 0.018, [stuck.size(), closest])
+	check("interrupt: PC A stops sending once a few are stuck", flow.live.size() + flow.queued.size() <= 8, flow.live.size() + flow.queued.size())
+	var at_switch: Array = stuck.filter(func(p) -> bool: return p.at == "switch")
+	var port3: Vector3 = mission.zone_of["switch:port3"].snap_transform().origin
+	check("interrupt: at the switch they wait at the port the cable came out of", not at_switch.is_empty()
+		and at_switch.all(func(p) -> bool: return absf(p.node.global_position.x - port3.x) < 0.005), at_switch.map(func(p) -> Vector3: return p.node.global_position - port3))
+	await _plug(mission, "MarkedCable/EndB", "Server/Eth0")
+	var together := 0
+	for i in 200:
+		flow.step(0.05)
+		var riding: Array = flow.live.filter(func(p) -> bool: return p.dist > 0.0)
+		for a in riding:
+			for b in riding:
+				if a.index < b.index and a.node.global_position.distance_to(b.node.global_position) < 0.018:
+					together += 1
+	check("interrupt: plugged back in, they leave one after another", together == 0, together)
 
 
 func _test_interrupt_other_cable_is_not_the_cut() -> void:
