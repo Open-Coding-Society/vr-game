@@ -70,7 +70,8 @@ func _run() -> void:
 			_test_sync_refused_says_why,
 			_test_a_damaged_save_never_reaches_the_account, _test_a_reply_that_is_not_a_save,
 			_test_first_sign_in_on_a_used_headset, _test_guest_progress_goes_to_one_account, _test_an_old_headset_has_given_its_guest_save,
-			_test_the_newest_desk_wins, _test_a_reset_stays, _test_two_headsets_in_the_same_second]:
+			_test_the_newest_desk_wins, _test_a_reset_stays, _test_two_headsets_in_the_same_second,
+			_test_a_very_big_desk]:
 		_reset()
 		await test.call()
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
@@ -1185,6 +1186,41 @@ func _test_two_headsets_in_the_same_second() -> void:
 	await there[0].cloud.sync_now()
 	await _settled(there)
 	check("a task lost from the account comes back from the headset that has it", _on_server("ada").free_play.has("build_network.switch"), _on_server("ada").free_play.keys())
+	await _put_away(there)
+	await _account()
+
+
+## A desk too big for the server (256 KB) stays on this device; everything else
+## still goes up, and the account keeps the desk it had.
+func _test_a_very_big_desk() -> void:
+	await _school()
+	var saves := root.get_node("SaveService")
+	await _ada_with_progress()
+	var cables := []
+	for i in 900:
+		var spot := range(12).map(func(_x) -> float: return randf())
+		cables.append({"item": "cable_ethernet", "uid": "i%d" % i, "transform": spot, "ends": [{"transform": spot, "in": {"uid": "i1", "port": "Port1"}}, {"transform": spot}]})
+	saves.save_world_layout(cables.slice(0, 500))
+	await _settled()
+	check("a desk with 500 cables fits (places are rounded)", _on_server("ada").open_world.layout.size() == 500, saves.cloud.status.left(120))
+	school_t += 5
+	saves.save_world_layout(cables)
+	await _settled()
+	school_t += 5
+	saves.record_task_result("setup_pc.power_on", 60, 5, 1)
+	await _settled()
+	check("with a desk too big to send, a finished task still goes up", _on_server("ada").free_play.has("setup_pc.power_on"), saves.cloud.status.left(120))
+	check("and the page says the desk didn't", saves.cloud.status.contains("desk is too big"), saves.cloud.status.left(120))
+	check("the account keeps the desk it had", _on_server("ada").open_world.layout.size() == 500, _on_server("ada").open_world.layout.size())
+	var there := await _second_headset()
+	await _school_in("ada", there)
+	school_t += 5
+	there[0].record_task_result("build_network.switch", 60, 5, 1)
+	await _settled(there)
+	school_t += 5
+	await _start_again()
+	check("and this device keeps its big one when the account's save comes in", saves.load_world_layout().size() == 900
+		and saves.is_task_done("build_network.switch"), saves.load_world_layout().size())
 	await _put_away(there)
 	await _account()
 
