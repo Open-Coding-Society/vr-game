@@ -7,6 +7,9 @@ extends Node
 ## - Signing in switches to that learner's own save on this device
 ##   (user://ocsvr_save_<uid>.json), then syncs. A sign-in that has run out
 ##   (OcsAccount.ran_out) stays on that save, without the sync.
+## - What was played without an account goes into the first account that signs
+##   in on this device, once (_bring_guest). Then that save starts fresh, so
+##   nobody gets somebody else's progress.
 ## - Every save is sent up after it's written (one at a time; a save made while
 ##   one is on its way goes up next).
 ## - Signing out goes back to the save of playing without an account.
@@ -80,14 +83,17 @@ func _on_account_changed() -> void:
 	var path := learner_path(uid)
 	# Already on this learner's save (they signed in again): keep it as it is.
 	if saves().backend.path != path:
-		if not FileAccess.file_exists(path) and FileAccess.file_exists(guest_path):
-			DirAccess.copy_absolute(ProjectSettings.globalize_path(guest_path), ProjectSettings.globalize_path(path))
+		_bring_guest(uid, path)
 		saves().use_backend(LocalSaveBackend.new(path))
 		saves().profile.learner_uid = uid
 		# Missing, damaged, or an older copy: it isn't what last matched the
 		# account, so it must not go up over it.
 		if str(saves().profile.updated_at) < str(_kept(uid).local):
 			_forget(uid)
+		if not FileAccess.file_exists(path):
+			# New here: the desk line-up is about the headset, so it's already known.
+			_keep_device_settings(saves().profile, LocalSaveBackend.new(guest_path).load_data().get("settings", {}))
+			saves().write()
 	if _account.is_signed_in():
 		await sync_now()
 	else:
@@ -97,6 +103,45 @@ func _on_account_changed() -> void:
 ## The learner's save on this device.
 func learner_path(uid: String) -> String:
 	return save_path_format % uid
+
+
+## The first sign-in on this device: what was played without an account goes
+## into this learner's save, and the guest save starts fresh. The copy kept
+## beside it (.moved) says it has happened, and still has everything. Marked as
+## from nobody's account: no desk or reset stamps, so the account's own desk
+## stays, and a guest's reset never clears the account's results.
+func _bring_guest(uid: String, path: String) -> void:
+	if _guest_is_settled():
+		return
+	var guest: Dictionary = saves().profile if saves().backend.path == guest_path \
+		else saves().read(LocalSaveBackend.new(guest_path).load_data())
+	if str(guest.updated_at) != "":
+		var theirs := guest.duplicate(true)
+		theirs.learner_uid = uid
+		theirs.reset_at = {}
+		theirs.open_world.saved_at = ""
+		if not LocalSaveBackend.new(path).save_data(theirs):
+			return  # the device is full: it stays the guest's, and nothing is lost
+	if not LocalSaveBackend.new(guest_path + ".moved").save_data({"moved_to": uid, "save": guest}):
+		return
+	var fresh: Dictionary = saves().new_profile()
+	_keep_device_settings(fresh, guest.settings)
+	var file := LocalSaveBackend.new(guest_path)
+	if file.save_data(fresh):
+		file.drop_backup()
+
+
+## The guest save has gone into an account already, or may have: before this
+## rule, every account that signed in here started from it.
+func _guest_is_settled() -> bool:
+	if FileAccess.file_exists(guest_path + ".moved"):
+		return true
+	for format in [save_path_format, sync_path_format]:
+		var around: PackedStringArray = format.get_file().split("%s")
+		for f in DirAccess.get_files_at(format.get_base_dir()):
+			if f.begins_with(around[0]) and f.ends_with(around[1]):
+				return true
+	return false
 
 
 ## Called after every save: send it up (or queue it behind one on its way).

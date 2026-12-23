@@ -69,7 +69,8 @@ func _run() -> void:
 			_test_a_retry_never_goes_to_another_account, _test_desk_line_up_stays_on_its_headset,
 			_test_sync_refused_says_why,
 			_test_a_damaged_save_never_reaches_the_account, _test_a_reply_that_is_not_a_save,
-			_test_the_newest_desk_wins, _test_two_headsets_in_the_same_second]:
+			_test_first_sign_in_on_a_used_headset, _test_guest_progress_goes_to_one_account, _test_an_old_headset_has_given_its_guest_save,
+			_test_the_newest_desk_wins, _test_a_reset_stays, _test_two_headsets_in_the_same_second]:
 		_reset()
 		await test.call()
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
@@ -988,6 +989,80 @@ func _test_a_reply_that_is_not_a_save() -> void:
 	await _account()
 
 
+## Ada signs in for the first time on a headset somebody has already played on:
+## her desk, settings and place in the Story stay hers, and she gains the results.
+func _test_first_sign_in_on_a_used_headset() -> void:
+	var account := await _school()
+	var saves := root.get_node("SaveService")
+	await _ada_with_progress()
+	saves.set_setting("comfort", "seated")
+	saves.set_setting("reduce_motion", "on")
+	saves.set_story_current("irl", "setup_pc.connect_peripherals")
+	await _settled()
+	school_t += 100
+	var there := await _second_headset()
+	there[0].record_task_result("setup_pc.power_on", 40, 50, 1)
+	there[0].set_setting("pointer_hand", "left")
+	there[0].set_setting(DeskAnchor.SETTING, DeskAnchor.to_setting(Vector3(-0.6, 0.75, -0.4), Vector3(0.6, 0.75, -0.4)))
+	there[0].set_story_current("irl", "setup_pc.unbox")
+	there[0].save_world_layout(_desk(1, "ssd"))
+	await _school_in("ada", there)
+	var d := _on_server("ada")
+	check("a used headset: her Open World desk stays hers", d.open_world.layout.size() == 2 and d.open_world.layout[0].item == "cpu", d.open_world.layout.size())
+	check("a used headset: so do her settings", d.settings.comfort == "seated" and d.settings.get("reduce_motion") == "on" and d.settings.pointer_hand == "right", d.settings)
+	check("a used headset: and her place in the Story", d.story.irl.current == "setup_pc.connect_peripherals", d.story.irl.current)
+	check("a used headset: she gains what was played there", d.free_play.has("setup_pc.power_on") and d.free_play.has(MISSION), d.free_play.keys())
+	check("a used headset: the desk line-up is still this headset's", there[0].setting(DeskAnchor.SETTING) != null)
+	await _put_away(there)
+	account.sign_out()
+	await _account()
+
+
+## What was played without an account goes into the first account that signs in
+## on this device, once. Nobody else gets it, and the guest save starts fresh.
+func _test_guest_progress_goes_to_one_account() -> void:
+	var account := await _school()
+	var saves := root.get_node("SaveService")
+	saves.record_task_result(MISSION, 100, 5, 1, "story", "irl")
+	saves.save_world_layout(_desk(3))
+	await _school_in("ada")
+	check("the first account to sign in gets what was played before", _on_server("ada").story.irl.completed == [MISSION]
+		and _on_server("ada").open_world.layout.size() == 3, _on_server("ada").get("story"))
+	account.sign_out()
+	await _settled()
+	check("the guest save then starts fresh", not saves.is_story_done("irl", MISSION) and saves.load_world_layout().is_empty(), saves.profile.story.irl)
+	check("with a copy kept on the device", FileAccess.get_file_as_string(TEST_GUEST + ".moved").contains(MISSION))
+	await _school_in("bob")
+	check("the next account doesn't get it", not _on_server("bob").story.irl.completed.has(MISSION), _on_server("bob").story.irl.completed)
+	account.sign_out()
+	await _settled()
+	saves.record_task_result("setup_pc.power_on", 60, 5, 1)
+	await _school_in("cleo")
+	check("nor does anyone get what a later guest played", not _on_server("cleo").free_play.has("setup_pc.power_on"), _on_server("cleo").free_play.keys())
+	account.sign_out()
+	await _settled()
+	check("which stays in the guest save", saves.is_task_done("setup_pc.power_on"))
+	await _account()
+
+
+## A headset that had accounts on it before this rule: its guest save was
+## already copied into the first of them.
+func _test_an_old_headset_has_given_its_guest_save() -> void:
+	var account := await _school()
+	var saves := root.get_node("SaveService")
+	await _school_in("ada")
+	account.sign_out()
+	await _settled()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_GUEST + ".moved"))
+	saves.record_task_result(MISSION, 100, 5, 1)
+	await _school_in("bob")
+	check("a headset with an account's save on it already gives the guest's to nobody", not _on_server("bob").free_play.has(MISSION), _on_server("bob").free_play.keys())
+	account.sign_out()
+	await _settled()
+	check("and the guest keeps it", saves.is_task_done(MISSION))
+	await _account()
+
+
 ## Two headsets with different desks: the one changed last wins, whichever
 ## headset merges.
 func _test_the_newest_desk_wins() -> void:
@@ -1019,6 +1094,64 @@ func _test_the_newest_desk_wins() -> void:
 	await _settled()
 	check("a headset that was offline doesn't put its old desk over the newer one", _on_server("ada").open_world.layout.size() == 3
 		and saves.load_world_layout().size() == 3 and _on_server("ada").free_play.has(MISSION), _on_server("ada").open_world.layout.size())
+	await _put_away(there)
+	await _account()
+
+
+## A reset stays a reset, though another copy of the save still has the results.
+func _test_a_reset_stays() -> void:
+	var account := await _school()
+	var saves := root.get_node("SaveService")
+	await _ada_with_progress()
+	saves.set_story_current("irl", "setup_pc.power_on")
+	await _settled()
+	school_says = "lost reply"
+	saves.record_task_result("setup_pc.power_on", 70, 5, 1)
+	await _settled()
+	school_says = ""
+	school_t += 5
+	await create_timer(0.02).timeout
+	saves.reset_free_play()
+	saves.reset_story()
+	await _settled()
+	check("a reset stays after a save whose reply was lost", saves.profile.free_play.is_empty() and saves.profile.story.irl.completed.is_empty()
+		and saves.story_current("irl") == "" and _on_server("ada").free_play.is_empty(), [saves.profile.free_play.keys(), saves.profile.story.irl.completed, saves.story_current("irl")])
+	saves.record_task_result(MISSION, 55, 5, 1)
+	await _settled()
+	check("what's played after it is kept", _on_server("ada").free_play.has(MISSION))
+	school_t += 5
+	var there := await _second_headset()
+	await _school_in("ada", there)
+	school_says = "down"
+	there[0].set_setting("comfort", "seated")
+	await _settled(there)
+	school_says = ""
+	school_t += 5
+	await create_timer(0.02).timeout
+	saves.reset_free_play()
+	await _settled()
+	school_t += 5
+	await there[0].cloud.sync_now()
+	await _settled(there)
+	school_t += 5
+	await saves.cloud.sync_now()
+	await _settled()
+	check("another headset's unsent setting doesn't bring the results back", saves.profile.free_play.is_empty() and _on_server("ada").free_play.is_empty()
+		and there[0].profile.free_play.is_empty(), saves.profile.free_play.keys())
+	check("and the setting still arrives", _on_server("ada").settings.comfort == "seated")
+	await _put_away(there)
+	account.sign_out()
+	await _account()
+	# A guest who reset their own scores must not reset the account they sign in to.
+	await _school()
+	await _ada_with_progress()
+	account.sign_out()
+	there = await _second_headset()
+	there[0].record_task_result("setup_pc.power_on", 40, 5, 1)
+	there[0].reset_free_play()
+	there[0].reset_story()
+	await _school_in("ada", there)
+	check("a guest's reset never clears the account they sign in to", _ada_on_server() == [true, true, 2], _ada_on_server())
 	await _put_away(there)
 	await _account()
 
