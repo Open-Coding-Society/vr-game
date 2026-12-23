@@ -64,7 +64,7 @@ const MORE_FORMAT := "%d more"
 ## it still fits on one line (pixels in the text texture). "Connect the
 ## monitor, keyboard and mouse" needs 36 beside its picture and count.
 const TITLE_SIZE := 64
-const TITLE_SIZE_MIN := 40
+const TITLE_SIZE_MIN := 36
 ## The smallest a long checklist's steps are drawn, still readable at arm's
 ## length (about 1.3 cm tall on a mission panel).
 const BODY_SIZE_MIN := 26
@@ -457,7 +457,8 @@ func _read_lines() -> void:
 					var note := ""
 					var at := step.find(AFTER)
 					if at >= 0:
-						note = step.substr(at + 2).trim_suffix(")").replace("(", "")
+						# Only the outer pair: a name can have its own, "memory (RAM)".
+						note = step.substr(at + 3).trim_suffix(")")
 						step = step.substr(0, at)
 					# The step you're on: the first one that can be done now.
 					var state := STEP_TODO
@@ -628,7 +629,7 @@ func _step_row(step: Dictionary) -> Control:
 	name_label.text = step.text
 	words.add_child(name_label)
 	if step.note != "":
-		var note := _label(_note_size(), MenuTheme.FAINT)
+		var note := _label(_note_size(), MenuTheme.MUTED)
 		note.text = step.note
 		words.add_child(note)
 	return row

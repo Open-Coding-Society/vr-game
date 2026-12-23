@@ -80,7 +80,7 @@ func _tests() -> Array:
 		_test_build_near_misses_on_the_board, _test_build_parts_land_on_the_board_model,
 		_test_panel_draws_real_steps, _test_panel_title_row, _test_panel_hint_box, _test_panel_miss_fades,
 		_test_panel_success_screen, _test_success_panel_fits_every_mission, _test_success_panel_can_be_left_at_once,
-		_test_panel_long_checklists_fit,
+		_test_panel_notes_keep_their_brackets, _test_no_title_is_cut, _test_panel_long_checklists_fit,
 		_test_parts_have_prices_and_numbers, _test_build_stats_come_from_the_parts, _test_challenges_judge_builds,
 		_test_registry_reads_challenges, _test_monitor_shows_the_stats, _test_challenge_mission_plays,
 		_test_monitor_and_keyboard_are_the_ocs_models]
@@ -1667,6 +1667,31 @@ func _test_success_panel_can_be_left_at_once() -> void:
 	check("pressing Back to menu on the success screen goes back at once", opened == [Mission.MENU_SCENE], opened)
 	manager.return_scene = ""
 	manager.return_label = ""
+
+
+## "after: memory (RAM)", not "after: memory RAM)".
+func _test_panel_notes_keep_their_brackets() -> void:
+	var panel = await _bare_panel()
+	panel.show_steps("Build", PackedStringArray(["[  ] memory (RAM)", "[  ] processor (CPU)  (after: memory (RAM))"]))
+	check("a step's note keeps the brackets in a part's name", panel.step_notes() == ["", "after: memory (RAM)"], panel.step_notes())
+	var faint := []
+	for label in panel.find_child("Steps", true, false).find_children("*", "Label", true, false):
+		if label.get_theme_color("font_color") == panel.MenuTheme.FAINT:
+			faint.append(label.text)
+	check("and is in text you can read, not the faint decoration color", faint.is_empty(), faint)
+
+
+## No mission's title is cut short with "..." once the steps' count shows.
+func _test_no_title_is_cut() -> void:
+	var cut := []
+	var panel = await _bare_panel()
+	for id in manager.registry.missions:
+		var entry: Dictionary = manager.registry.mission(id)
+		panel.set_header(entry.module_title, entry.image)
+		panel.show_steps(entry.title, PackedStringArray(["[  ] a step"]))
+		if panel.title_width() > panel.title_room():
+			cut.append("%s: %d in %d" % [entry.title, panel.title_width(), panel.title_room()])
+	check("every mission's title fits beside its picture and the steps' count", cut.is_empty(), cut)
 
 
 func _test_panel_long_checklists_fit() -> void:
