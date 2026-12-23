@@ -829,6 +829,11 @@
               "hint": "The monitor's HDMI port takes the picture that comes from the computer.",
               "role": "The picture comes into the monitor here, so the monitor is an output device."
             },
+            "Tower/BoardHdmi": {
+              "working": true,
+              "name": "motherboard HDMI port",
+              "hint": "This HDMI port is the motherboard's. This PC has a graphics card, so the monitor plugs into the card, the one lower down on the back."
+            },
             "Tower/Usb1": {
               "accepts": "usb",
               "name": "first USB port",
@@ -956,6 +961,11 @@
               "name": "tower network port",
               "hint": "The network (LAN) port is the square one under the USB ports.",
               "role": "The network port is how the PC sends and receives data over a cable."
+            },
+            "Router/Wan": {
+              "working": true,
+              "name": "router WAN port",
+              "hint": "The blue WAN port goes out to the internet. Your own computers plug into the yellow LAN ports."
             },
             "Router/Lan1": {
               "accepts": "ethernet",

@@ -83,7 +83,8 @@ func _tests() -> Array:
 		_test_panel_success_screen, _test_panel_long_checklists_fit,
 		_test_parts_have_prices_and_numbers, _test_build_stats_come_from_the_parts, _test_challenges_judge_builds,
 		_test_registry_reads_challenges, _test_monitor_shows_the_stats, _test_challenge_mission_plays,
-		_test_monitor_and_keyboard_are_the_ocs_models, _test_act1_ports_are_the_models_own]
+		_test_monitor_and_keyboard_are_the_ocs_models, _test_act1_ports_are_the_models_own,
+		_test_wrong_ports_that_teach]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1849,3 +1850,25 @@ func _test_act1_ports_are_the_models_own() -> void:
 		]:
 			var wrong := Array(row[1]).filter(not_yet)
 			check("%s: %s" % [mission.name, row[0]], wrong.is_empty(), "; ".join(wrong))
+
+
+## The two look-alike ports beside the right ones: neither takes the plug, and
+## each says what it is for.
+func _test_wrong_ports_that_teach() -> void:
+	var mission := await _fresh(ConnectPeripherals.instantiate())
+	var hdmi: GrabbablePart = mission.get_node("HdmiCable/EndA")
+	manager.note_grab()
+	await _carry_and_drop(hdmi, _over(mission, "Tower/BoardHdmi"))
+	check("an HDMI plug on the motherboard's own port is turned away, and the panel says to use the graphics card's",
+		not hdmi.is_installed and manager.mistakes == 1 and "graphics card" in mission.panel.text(), mission.panel.text())
+	await _carry_and_drop(hdmi, _over(mission, "Tower/GpuHdmi"))
+	check("the same plug goes into the graphics card", mission.get_node("Tower/GpuHdmi").installed_part == hdmi)
+	mission = await _fresh(GoOnline.instantiate())
+	var plug: GrabbablePart = mission.get_node("EthernetCable/EndB")
+	manager.note_grab()
+	await _carry_and_drop(plug, _over(mission, "Router/Wan"))
+	check("the PC's cable on the router's WAN port is turned away: a mistake that says what WAN is for",
+		not plug.is_installed and not mission.get_node("Router/Lan1").is_filled() and manager.mistakes == 1
+			and "WAN port goes out to the internet" in mission.panel.text(), mission.panel.text())
+	await _carry_and_drop(plug, _over(mission, "Router/Lan1"))
+	check("and the LAN port beside it takes it", plug.is_installed)

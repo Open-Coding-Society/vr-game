@@ -64,6 +64,17 @@ size = Vector3(0.06, 0.05, 0.05)
 material = SubResource("Rim_lan")
 size = Vector3(0.06, 0.001, 0.002)
 
+[sub_resource type="BoxShape3D" id="Area_Router_Wan"]
+size = Vector3(0.032, 0.05, 0.05)
+
+[sub_resource type="StandardMaterial3D" id="Rim_wan"]
+shading_mode = 0
+albedo_color = Color(0.33, 0.6, 1, 1)
+
+[sub_resource type="BoxMesh" id="Bar_wan_10"]
+material = SubResource("Rim_wan")
+size = Vector3(0.01, 0.001, 0.002)
+
 [node name="GoOnline" type="Node3D"]
 script = ExtResource("1_mission")
 mission_id = "setup_pc.go_online"
@@ -261,3 +272,24 @@ outline_size = 10
 [node name="Bar" type="MeshInstance3D" parent="Router/Lan1"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0004, 0.0068)
 mesh = SubResource("Bar_lan_60")
+
+[node name="Wan" type="Area3D" parent="Router"]
+transform = Transform3D(-1, 0, 0, 0, 0, 1, 0, 1, 0, -0.057375, 0.01125, 0.040875)
+script = ExtResource("8_snap_zone")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Router/Wan"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.01, 0.022, 0.012)
+shape = SubResource("Area_Router_Wan")
+
+[node name="SnapPoint" type="Marker3D" parent="Router/Wan"]
+
+[node name="Label" type="Label3D" parent="Router/Wan"]
+transform = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, 0.012, 0.045, -0.009)
+pixel_size = 0.0004
+text = "WAN"
+font_size = 44
+outline_size = 10
+
+[node name="Bar" type="MeshInstance3D" parent="Router/Wan"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0004, 0.0068)
+mesh = SubResource("Bar_wan_10")

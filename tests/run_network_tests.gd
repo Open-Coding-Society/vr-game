@@ -661,7 +661,7 @@ func _go_online_with(slot_changes: Dictionary) -> Node3D:
 
 func _test_optional_slot_is_not_needed() -> void:
 	var mission := await _go_online_with({"Router/Lan1": {"optional": true}})
-	check("mission: an optional slot isn't on the list of slots to fill", mission.goals.size() == 1 and mission.zones.size() == 2, mission.goals.size())
+	check("mission: an optional slot isn't on the list of slots to fill", mission.goals.size() == 1 and mission.zones.size() == 3, mission.goals.size())
 	mission.get_node("Room/MouseGrabber").part_grabbed.emit(null)
 	var plug: GrabbablePart = mission.get_node("EthernetCable/EndA")
 	await _carry_and_drop(plug, mission.get_node("Tower/Ethernet/CollisionShape3D").global_position)
