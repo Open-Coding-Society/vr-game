@@ -266,7 +266,7 @@ func record_task_result(task_id: String, score: int, duration_s: int, attempts: 
 	entry.attempts = int(entry.attempts) + attempts
 	entry.completions = int(entry.completions) + 1
 	entry.best_time_s = duration_s if int(entry.best_time_s) == 0 else mini(int(entry.best_time_s), duration_s)
-	entry.completed_at = Time.get_datetime_string_from_system(true) + "Z"
+	entry.completed_at = stamp()
 	tasks[task_id] = entry
 	save_profile()
 	profile_changed.emit()
@@ -297,6 +297,7 @@ func story_result(chapter: String, task_id: String) -> Dictionary:
 func reset_story() -> void:
 	for chapter in profile.story:
 		profile.story[chapter] = new_chapter()
+	profile.reset_at.story = stamp()
 	save_profile()
 	profile_changed.emit()
 
@@ -304,6 +305,7 @@ func reset_story() -> void:
 ## Clears every Free Play result. Story progress stays.
 func reset_free_play() -> void:
 	profile.free_play = {}
+	profile.reset_at.free_play = stamp()
 	save_profile()
 	profile_changed.emit()
 

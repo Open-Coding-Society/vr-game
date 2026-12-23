@@ -57,7 +57,11 @@ func who_am_i() -> Dictionary:
 ## {learner_id, schema_version, data, updated_at}, or {"error", "code"} (404
 ## when there's none yet).
 func get_profile() -> Dictionary:
-	return _result(await _send(HTTPClient.METHOD_GET, "/api/vr/profile", {}))
+	var reply: Dictionary = await _send(HTTPClient.METHOD_GET, "/api/vr/profile", {})
+	var out := _result(reply)
+	if reply.code == 404 and typeof(reply.body) != TYPE_DICTIONARY:
+		out.code = 0  # some other page's 404 (school Wi-Fi), not "no saved game yet"
+	return out
 
 
 ## Saves the game (PUT /api/vr/profile). `seen` is the updated_at of the copy
