@@ -33,6 +33,11 @@
     "cut_split": "One cut still splits the network. Add a second path around it.",
     "cut_apart": "{from} can't reach {names} now. Join them up again first.",
     "unplugged": "Unplugged: {names}. Plug the loose {cable} back in.",
+    "packet_stuck": "The {message} is stuck at {at}: there's no way through to {to}. {fix}",
+    "no_way": "There's no way through from {from} to {to}. {fix}",
+    "fix_loose": "Plug the loose {cable} back in.",
+    "fix_ports": "Check which ports each {cable} is in.",
+    "packet_sent": "The {message} is on its way. Watch where it goes.",
     "off_network": "{name} isn't on the network. Connect it to {host} first, then it can take work.",
     "other_end": "Now plug in the other end.",
     "linked": "Linked! Packets can now hop between {a} and {b}.",
@@ -2897,7 +2902,7 @@
               "accepts": "packet",
               "name": "Outbox",
               "hint": "A packet leaves from your laptop's Outbox.",
-              "role": "Sent! Now watch where it goes."
+              "role": "The packet is on its way. Watch where it goes."
             },
             "Laptop/Port1": {
               "accepts": "link",
@@ -3145,7 +3150,7 @@
               "accepts": "packet",
               "name": "Outbox",
               "hint": "The routers need an IP address, not a name. Look the name up at the DNS server first.",
-              "role": "Sent! Now watch where it goes.",
+              "role": "The packet is on its way. Watch where it goes.",
               "requires": [
                 "Dns/Lookup"
               ]

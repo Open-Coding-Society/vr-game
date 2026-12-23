@@ -184,6 +184,8 @@ func _on_snapped(zone: SnapZone, part: GrabbablePart) -> void:
 	var device := zone.get_parent()
 	if entry.has("to") and flow and device.get_script() == NetworkDevice and manager.state == manager.State.ACTIVE:
 		flow.send(device.device_id, entry.to, int(entry.get("packets", 4)), str(entry.get("text", "")))
+		if _stuck_note() != "":
+			_show_checklist("")
 	if job_zones.values().has(zone):
 		_changed()
 
@@ -491,11 +493,46 @@ func _show_checklist(feedback: String, missed := false) -> void:
 ## What the player should know about the network as it is now ("" when all is
 ## well). It stays on the panel until it's put right.
 func _standing_note() -> String:
-	if finished or not config.get("goal", {}).has("survives_any_single_cut"):
+	var goal: Dictionary = config.get("goal", {})
+	if finished:
 		return ""
-	if testing_cuts:
-		return say("cut_testing")
-	return _cut_note if _cut_note != "" else _apart_note(_cut_goal_devices())
+	if goal.has("survives_any_single_cut"):
+		if testing_cuts:
+			return say("cut_testing")
+		return _cut_note if _cut_note != "" else _apart_note(_cut_goal_devices())
+	if _stuck_note() != "":
+		return _stuck_note()
+	return say("packet_sent") if not _on_the_way().is_empty() else ""
+
+
+## What the player sends from one device to another in this mission, as
+## {from, to}, or {} when it isn't about that.
+func _trip() -> Dictionary:
+	return config.get("goal", {}).get("delivered", {})
+
+
+## The packets of that trip that haven't arrived yet.
+func _on_the_way() -> Array:
+	var trip := _trip()
+	if flow == null or trip.is_empty():
+		return []
+	return (flow.live + flow.queued).filter(func(p) -> bool: return p.from == str(trip.from) and p.to == str(trip.to))
+
+
+## Says so when what the player sends can't get there, and where it is stuck
+## if it's sent already ("" when there's a way).
+func _stuck_note() -> String:
+	var trip := _trip()
+	if trip.is_empty():
+		return ""
+	var loose := cables.any(func(c) -> bool: return not c.is_plugged())
+	var said := {"from": _in_text(str(trip.from)), "to": _destination_text(str(trip.to)), "fix": say("fix_loose" if loose else "fix_ports")}
+	for p in _on_the_way():
+		var at := str(p.get("at", p.from))
+		if graph.path(at, p.to).is_empty():
+			said.at = _in_text(at)
+			return say("packet_stuck", said)
+	return say("no_way", said) if _on_the_way().is_empty() and graph.path(str(trip.from), str(trip.to)).is_empty() else ""
 
 ## The checklist: what the goal needs, ticked as it comes true.
 func _status_lines() -> PackedStringArray:

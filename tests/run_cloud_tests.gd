@@ -59,8 +59,11 @@ func _run() -> void:
 func _tests() -> Array:
 	return [_test_registry_has_the_cloud, _test_registry_checks_cloud_fields, _test_story_wires_the_tasks,
 		_test_scenes_load, _test_cloud_space,
-		_test_follow_a_packet, _test_follow_wrong_drop_is_a_mistake,
+		_test_follow_a_packet,
+		_test_follow_says_the_packet_is_stuck,
+		_test_follow_says_watch, _test_follow_wrong_drop_is_a_mistake,
 		_test_dns_send_too_early, _test_dns_perfect_run,
+		_test_dns_says_the_packet_is_stuck,
 		_test_routing_broken_ports_take_nothing,
 		_test_link_text_waits_for_both_ends, _test_routing_perfect_run,
 		_test_routing_packets_get_through_one_by_one,
@@ -138,6 +141,16 @@ func _hand(mission: Node3D, part_path: String, to: Vector3) -> void:
 	part.global_position = to
 	await _settle()
 	part.drop()
+	await _settle()
+
+
+## Takes a link end out of its port with a hand and keeps hold of it, away
+## from every port, while the other hand (the mouse) does something else.
+func _hold(mission: Node3D, part_path: String) -> void:
+	var part: GrabbablePart = mission.get_node(part_path)
+	part.grab()
+	mission.get_node("Room/MouseGrabber").part_grabbed.emit(part)
+	part.global_position = Vector3(0.0, 1.3, 0.5)
 	await _settle()
 
 
@@ -254,6 +267,28 @@ func _test_follow_a_packet() -> void:
 		[manager.state, manager.score])
 
 
+func _test_follow_says_the_packet_is_stuck() -> void:
+	var mission := await _mission(FOLLOW)
+	await _hold(mission, "Link2/EndA")
+	check("follow: with a link out there's no way to the server", mission.graph.path("laptop", "server").is_empty())
+	await _plug(mission, "Packet", "Laptop/Outbox")
+	await _run_flow(mission.flow, func() -> bool: return false, 6.0)
+	check("follow: a stuck packet doesn't look done: arriving is still to do", _panel_text(mission).contains("[  ] Arrives at"), mission.panel.lines)
+	check("follow: and the panel says there's no way through, and what to do", _panel_text(mission).contains("no way through")
+		and _panel_text(mission).contains("Plug the loose link back in"), mission.panel.lines)
+	await _hand_plug(mission, "Link2/EndA", "RouterA/Port1")
+	check("follow: plugged back in, the route is listed again", _panel_text(mission).contains("[  ] Passes Router B")
+		and not _panel_text(mission).contains("no way through"), mission.panel.lines)
+	await _run_flow(mission.flow, func() -> bool: return manager.state == manager.State.SUCCESS)
+	check("follow: and the packet gets there", manager.state == manager.State.SUCCESS)
+
+
+func _test_follow_says_watch() -> void:
+	var mission := await _mission(FOLLOW)
+	await _plug(mission, "Packet", "Laptop/Outbox")
+	check("follow: once sent, the panel says to watch where it goes", _panel_text(mission).to_lower().contains("watch where it goes"), mission.panel.lines)
+
+
 func _test_follow_wrong_drop_is_a_mistake() -> void:
 	var mission := await _mission(FOLLOW)
 	await _drag(mission, "Packet", _over(mission, "RouterA/Port3"))
@@ -290,6 +325,21 @@ func _test_dns_perfect_run() -> void:
 	check("dns: it's delivered, and that finishes the task with no mistakes", manager.state == manager.State.SUCCESS
 		and manager.score == 100 and flow.arrived_count("laptop", "server_2") == 1, [manager.state, manager.score])
 	check("dns: nothing went to the other servers", flow.arrived_count("laptop", "server_1") == 0 and flow.arrived_count("laptop", "server_3") == 0)
+
+
+func _test_dns_says_the_packet_is_stuck() -> void:
+	var mission := await _mission(DNS)
+	var out := ""
+	for i in range(1, 7):
+		# The link on the way to Server 10.0.0.2, whichever that is.
+		var cable: Node = mission.get_node("Link%d" % i)
+		if [cable.port_a, cable.port_b].any(func(z) -> bool: return z != null and z.get_parent().name == "Server2"):
+			out = "Link%d/EndA" % i
+	await _hold(mission, out)
+	await _plug(mission, "Packet", "Dns/Lookup")
+	await _plug(mission, "Packet", "Laptop/Outbox")
+	await _run_flow(mission.flow, func() -> bool: return false, 6.0)
+	check("dns: a packet with no way to go says so", manager.state == manager.State.ACTIVE and _panel_text(mission).contains("no way through"), mission.panel.lines)
 
 
 # --- Act 1, task 3: Route around a broken path ----------------------------------
@@ -450,7 +500,7 @@ func _test_rebuild_unplugging_stops_the_test() -> void:
 	mission.cut_step_s = 0.5
 	await _hand_plug(mission, "SpareA/EndA", "RouterA/Port3")
 	await _hand_plug(mission, "SpareA/EndB", "Server/Port3")
-	await _hand(mission, "Link1/EndA", Vector3(-0.3, 0.95, 0.3))
+	await _hold(mission, "Link1/EndA")
 	await create_timer(1.6).timeout
 	check("rebuild: the laptop's link pulled out mid-test ends the test", mission.cut_report.is_empty() and not mission.testing_cuts, mission.cut_report)
 	check("rebuild: and the panel says the laptop is unplugged", _panel_text(mission).contains("Unplugged: Your laptop")

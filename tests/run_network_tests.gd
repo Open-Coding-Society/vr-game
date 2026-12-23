@@ -75,7 +75,8 @@ func _tests() -> Array:
 		_test_packets_pause_at_switch, _test_packet_cap, _test_message_needs_the_outbox, _test_registry_checks_messages,
 		_test_interrupt_scene, _test_interrupt_cut_and_restore,
 		_test_stuck_packets_wait_in_line, _test_interrupt_other_cable_is_not_the_cut,
-		_test_message_waits_for_a_cut_link, _test_redundancy_scene, _test_redundancy_second_path,
+		_test_message_waits_for_a_cut_link,
+		_test_message_says_there_is_no_way, _test_redundancy_scene, _test_redundancy_second_path,
 		_test_redundancy_says_between_the_switches,
 		_test_redundancy_loop_on_one_switch_fails,
 		_test_redundancy_needs_a_path_between_the_switches, _test_redundancy_really_cuts,
@@ -1140,6 +1141,15 @@ func _test_message_waits_for_a_cut_link() -> void:
 	await _plug(mission, "CableC/EndA", "PcC/Eth0")
 	await _run_flow(flow, func() -> bool: return manager.state == manager.State.SUCCESS)
 	check("packets: plugged back in, it carries on and arrives", flow.arrived_count("pc_a", "pc_c") == 4 and manager.state == manager.State.SUCCESS)
+
+
+func _test_message_says_there_is_no_way() -> void:
+	var mission := await _packets_mission()
+	await _drag(mission, "CableC/EndA", Vector3(0.2, 0.9, 0.3))
+	await _drag(mission, "Message", _over(mission, "PcA/Outbox"))
+	await _run_flow(mission.flow, func() -> bool: return false, 8.0)
+	check("packets: with PC C unplugged, the panel says there's no way through", "no way through" in mission.panel.text()
+		and "Plug the loose cable back in" in mission.panel.text(), mission.panel.text())
 
 
 func _redundancy_mission() -> Node3D:

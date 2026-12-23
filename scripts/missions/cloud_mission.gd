@@ -128,7 +128,11 @@ func _sent(part: Node) -> void:
 	var want: Dictionary = config.get("goal", {}).get("followed", {})
 	if not want.is_empty() and hops_seen.is_empty():
 		hops_seen.append(str(want.from))
-		_changed()
+	_changed()
+
+
+func _trip() -> Dictionary:
+	return config.get("goal", {}).get("followed", super())
 
 
 ## DNS answers: the packet now carries the server's address.
@@ -194,13 +198,21 @@ func goal_met() -> bool:
 	return super.goal_met()
 
 
-## The route a followed packet takes: the devices on the path from its
-## sender to where it goes, as the network is now.
+## The route a followed packet takes: the devices it has reached, then the
+## ones ahead of it as the network is now. With no way through, where it's
+## going is still on the list: it isn't done until it gets there.
 func followed_route() -> Array[String]:
 	var want: Dictionary = config.get("goal", {}).get("followed", {})
 	if want.is_empty():
 		return []
-	return graph.path(str(want.from), str(want.to))
+	var at := str(want.from)
+	for p in _on_the_way():
+		at = str(p.get("at", at))
+	var out := hops_seen.duplicate()
+	for id in graph.path(at, str(want.to)) + [at, str(want.to)]:
+		if not out.has(id):
+			out.append(id)
+	return out
 
 
 func _status_lines() -> PackedStringArray:
