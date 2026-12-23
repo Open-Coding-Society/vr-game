@@ -44,7 +44,9 @@ func _run() -> void:
 			_test_game_closed_while_saving, _test_odd_values_inside_a_save, _test_newer_save_keeps_its_version,
 			_test_failed_save_says_so, _test_desk_is_stamped_when_it_changes, _test_untouched_desk_keeps_the_newer_one,
 			_test_stars_come_from_the_best_score, _test_acts_say_how_far_they_are, _test_the_last_chapter_played,
-			_test_a_streak_counts_school_days, _test_a_streak_over_new_year_and_clock_changes]:
+			_test_a_streak_counts_school_days, _test_a_streak_over_new_year_and_clock_changes,
+			_test_the_days_played_are_kept, _test_an_old_save_gets_the_lists, _test_notes_and_endings_are_kept_once,
+			_test_resets_keep_days_and_notes, _test_the_result_before_this_one]:
 		_clear()
 		saves.use_backend(LocalSaveBackend.new(TEST_PATH))
 		await test.call()
@@ -445,3 +447,108 @@ func _test_a_streak_over_new_year_and_clock_changes() -> void:
 	check("each day is one more than the last, for 800 days", range(800).all(func(i) -> bool:
 		return Progress.day_number(Time.get_date_string_from_unix_time((20000 + i) * 86400)) == 20000 + i))
 	check("a day that never was isn't a date", Progress.day_number("2027-02-29") == 0 and Progress.day_number("2026-00-10") == 0 and Progress.day_number("2028-02-29") > 0)
+
+
+# --- the save's activity: days played, lab notes, endings seen ---------------
+
+func _test_the_days_played_are_kept() -> void:
+	var real: Callable = saves.today
+	check("today is this computer's own date", real.call() == Time.get_date_string_from_system(), real.call())
+	check("a new save has no days", saves.activity("days") == [])
+	saves.today = func() -> String: return "2026-12-22"
+	saves.record_task_result(MISSION, 70, 60, 1)
+	saves.record_task_result(STORY_TASK, 70, 60, 1, "story", "irl")
+	saves.today = func() -> String: return "2026-12-21"
+	saves.record_task_result(MISSION, 70, 60, 1)
+	saves.set_setting("comfort", "seated")
+	var again = SaveServiceScript.new()
+	again.use_backend(LocalSaveBackend.new(TEST_PATH))
+	check("finishing a task in either mode keeps the day, once, and it's saved", again.activity("days") == ["2026-12-21", "2026-12-22"], again.activity("days"))
+	again.free()
+	saves.today = func() -> String: return "1970-01-01"
+	saves.record_task_result(MISSION, 70, 60, 1)
+	check("a headset whose clock was never set adds no day", saves.activity("days").size() == 2, saves.activity("days"))
+	saves.profile.activity.days = range(500).map(func(i) -> String: return Time.get_date_string_from_unix_time((20000 + i) * 86400))
+	saves.today = func() -> String: return Time.get_date_string_from_unix_time(20500 * 86400)
+	saves.record_task_result(MISSION, 70, 60, 1)
+	check("only the newest 400 days are kept", saves.activity("days").size() == 400 and saves.activity("days")[-1] == saves.today.call()
+		and saves.activity("days")[0] == Time.get_date_string_from_unix_time(20101 * 86400), [saves.activity("days").size(), saves.activity("days")[0]])
+	saves.today = real
+
+
+func _test_an_old_save_gets_the_lists() -> void:
+	for text in ['{"schema_version":2,"free_play":{"setup_pc.unbox":{"best_score":90}}}',
+			'{"schema_version":1,"tasks":{"setup_pc.unbox":{"best_score":90}}}',
+			'{"schema_version":2,"free_play":{"setup_pc.unbox":{"best_score":90}},"activity":[1]}',
+			'{"schema_version":2,"free_play":{"setup_pc.unbox":{"best_score":90}},"activity":{"days":"2026-12-23","notes":null}}']:
+		var f := FileAccess.open(TEST_PATH, FileAccess.WRITE)
+		f.store_string(text)
+		f.close()
+		saves.load_profile()
+		check("an older or odd save loads with empty lists: " + text.right(50), saves.profile.get("activity") == {"days": [], "notes": [], "seen": []}
+			and saves.is_task_done(STORY_TASK), saves.profile.get("activity"))
+	var f := FileAccess.open(TEST_PATH, FileAccess.WRITE)
+	f.store_string('{"schema_version":2,"free_play":{},"activity":{"days":["2026-12-23",5,"soon","2026-12-21","2026-12-23"],"notes":["same_switch",null],"seen":[],"stickers":["one"]}}')
+	f.close()
+	saves.load_profile()
+	check("odd entries go, the rest stays, and so does a newer game's list", saves.profile.get("activity") ==
+		{"days": ["2026-12-21", "2026-12-23"], "notes": ["same_switch"], "seen": [], "stickers": ["one"]}, saves.profile.get("activity"))
+
+
+func _test_notes_and_endings_are_kept_once() -> void:
+	check("a note is new the first time", saves.mark("notes", "two_ways") and saves.mark("notes", "no_router"))
+	var stamped: String = saves.profile.updated_at
+	await create_timer(0.02).timeout
+	check("and only then: marking it again changes and saves nothing", not saves.mark("notes", "two_ways") and saves.profile.updated_at == stamped)
+	check("an ending seen is kept in its own list", saves.mark("seen", "finale_irl"))
+	var list: Array = saves.activity("notes")
+	list.append("made_up")
+	var again = SaveServiceScript.new()
+	again.use_backend(LocalSaveBackend.new(TEST_PATH))
+	check("both are saved, and the list given out is a copy", again.activity("notes") == ["no_router", "two_ways"] and again.activity("seen") == ["finale_irl"]
+		and saves.activity("notes").size() == 2, again.profile.activity)
+	again.free()
+	check("an empty id isn't kept", not saves.mark("notes", "") and saves.activity("notes").size() == 2)
+
+
+func _test_resets_keep_days_and_notes() -> void:
+	saves.record_task_result(STORY_TASK, 90, 30, 1, "story", "irl")
+	saves.mark("notes", "two_ways")
+	saves.mark("seen", "finale_irl")
+	saves.mark("seen", "something_else")
+	saves.reset_free_play()
+	check("Reset Free Play touches none of the lists", saves.activity("days").size() == 1 and saves.activity("notes") == ["two_ways"] and saves.activity("seen").size() == 2, saves.profile.activity)
+	saves.reset_story()
+	check("Reset Story forgets the endings that were seen", saves.activity("seen") == ["something_else"], saves.activity("seen"))
+	check("and keeps the days and the notes", saves.activity("days").size() == 1 and saves.activity("notes") == ["two_ways"], saves.profile.activity)
+	var again = SaveServiceScript.new()
+	again.use_backend(LocalSaveBackend.new(TEST_PATH))
+	check("and that's saved", again.activity("seen") == ["something_else"], again.activity("seen"))
+	again.free()
+
+
+## The success panel compares a run with the best before it, which is gone from
+## the save by the time the panel is drawn.
+func _test_the_result_before_this_one() -> void:
+	check("nothing before the first result", saves.last_before == {})
+	saves.record_task_result(MISSION, 70, 60, 1)
+	check("a first run has nothing before it", saves.last_before == {}, saves.last_before)
+	saves.record_task_result(MISSION, 90, 41, 1)
+	check("a faster run still knows the old best", saves.last_before.get("best_time_s") == 60 and saves.last_before.get("best_score") == 70, saves.last_before)
+	saves.record_task_result(MISSION, 90, 80, 1)
+	check("a slower one too", saves.last_before.get("best_time_s") == 41 and saves.task_progress(MISSION).best_time_s == 41, saves.last_before)
+	saves.record_task_result(MISSION, 90, 30, 1, "story", "irl")
+	check("Story and Free Play each have their own", saves.last_before == {}, saves.last_before)
+	saves.record_task_result(MISSION, 90, 20, 1)
+	check("and Free Play's is still there", saves.last_before.get("best_time_s") == 41, saves.last_before)
+	var seen := []
+	var look := func(_id: String, _score: int, _time: int) -> void: seen.append(saves.last_before.get("best_time_s"))
+	manager.play_mode = "free_play"
+	manager.module_completed.connect(look)
+	manager.begin(MISSION)
+	manager.note_grab()
+	manager.complete()
+	manager.module_completed.disconnect(look)
+	check("a mission that ends can read it as it draws its panel", seen == [20], seen)
+	saves.load_profile()
+	check("another save doesn't inherit it", saves.last_before == {}, saves.last_before)
