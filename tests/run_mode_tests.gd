@@ -83,7 +83,8 @@ func _tests() -> Array:
 		_test_parts_have_prices_and_numbers, _test_build_stats_come_from_the_parts, _test_challenges_judge_builds,
 		_test_registry_reads_challenges, _test_monitor_shows_the_stats, _test_challenge_mission_plays,
 		_test_monitor_and_keyboard_are_the_ocs_models,
-		_test_diagnose_screen_shows_the_fault, _test_photo_opens_on_the_screen, _test_nothing_covers_the_instructions]
+		_test_diagnose_screen_shows_the_fault, _test_photo_opens_on_the_screen, _test_nothing_covers_the_instructions,
+		_test_parts_in_the_wrong_socket, _test_names_can_be_read_at_the_end]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1805,3 +1806,56 @@ func _test_nothing_covers_the_instructions() -> void:
 					in_front[mission.get_path_to(mesh)] = true
 					break
 		check("%s: nothing stands in front of the instructions" % mission_name, in_front.is_empty(), in_front.keys())
+
+
+## A part lying across the desk reached over three sockets at once, so a wrong
+## socket counted as the right one. Lying the way its slot does, it doesn't.
+func _test_parts_in_the_wrong_socket() -> void:
+	# The cursor is on the socket the player sees; the part itself rides a few
+	# centimetres nearer to the camera than that.
+	for row in [["Ram", "Motherboard/CpuSocket"], ["Ram", "Motherboard/M2Slot"], ["Cpu", "Motherboard/RamSlot"], ["Cpu", "Motherboard/M2Slot"],
+			["Ssd", "Motherboard/CpuSocket"], ["Ssd", "Motherboard/RamSlot"]]:
+		var mission := await _act_2_3("identify_components")
+		await _drag_to_sight(mission, row[0], mission.get_node(row[1] + "/SnapPoint").global_position)
+		check("the cursor on %s, %s doesn't go in its own slot" % [row[1].get_file(), row[0]], not mission.get_node(row[0]).is_installed, mission.panel.text())
+	var right := await _act_2_3("identify_components")
+	for row in [["Cpu", "Motherboard/CpuSocket"], ["Ram", "Motherboard/RamSlot"], ["Ssd", "Motherboard/M2Slot"], ["Keyboard", "UsbPad"]]:
+		await _drag_to_sight(right, row[0], right.get_node(row[1] + "/SnapPoint").global_position)
+	check("and the cursor on the right sockets finishes it with no mistakes", manager.state == manager.State.SUCCESS and manager.mistakes == 0,
+		right.panel.text())
+	var broken := await _act_2_3("diagnose_failure")
+	await _drag_to_sight(broken, "Ram", broken.get_node("CpuCheck/SnapPoint").global_position)
+	check("the spare RAM let go over the CPU doesn't fix the RAM", manager.mistakes == 1 and not broken.get_node("Ram").is_installed, broken.panel.text())
+
+
+## The names of finished work printed over each other ("RAM sticCPU").
+func _test_names_can_be_read_at_the_end() -> void:
+	for row in [
+		["identify_components", [["Cpu", "Motherboard/CpuSocket"], ["Ram", "Motherboard/RamSlot"], ["Ssd", "Motherboard/M2Slot"], ["Keyboard", "UsbPad"]]],
+		["add_capacity", [["Gpu", "GpuSlot"], ["GameRules", "CpuJobs"], ["Password", "CpuJobs"], ["Pixels", "GpuJobs"], ["TrainAi", "GpuJobs"]]],
+	]:
+		var mission := await _act_2_3(row[0])
+		await _drag_all(mission, row[1])
+		check("%s is finished" % row[0], manager.state == manager.State.SUCCESS, manager.state)
+		var camera: Camera3D = mission.get_node("Room/Camera3D")
+		var rects := []
+		for pair in row[1]:
+			var tag: Label3D = mission.get_node(pair[0] + "/Name")
+			if tag.is_visible_in_tree():
+				rects.append([tag.text, _label_rect(camera, tag)])
+		var clashes := []
+		for i in rects.size():
+			for j in range(i + 1, rects.size()):
+				if rects[i][1].intersects(rects[j][1]):
+					clashes.append("%s / %s" % [rects[i][0], rects[j][0]])
+		check("%s: no name is printed over another" % row[0], clashes.is_empty(), clashes)
+
+
+## Where a label that faces the camera is on the screen.
+func _label_rect(camera: Camera3D, tag: Label3D) -> Rect2:
+	var half := ThemeDB.fallback_font.get_string_size(tag.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tag.font_size) * tag.pixel_size / 2.0
+	half.y *= 0.7  # the line's height counts room above and below the letters
+	var at := tag.global_position
+	var a := camera.unproject_position(at - camera.global_basis.x * half.x + camera.global_basis.y * half.y)
+	var b := camera.unproject_position(at + camera.global_basis.x * half.x - camera.global_basis.y * half.y)
+	return Rect2(a, b - a).abs()
