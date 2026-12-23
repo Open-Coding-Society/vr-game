@@ -1,9 +1,9 @@
 extends Node3D
 ## The Cloud space: where the player is "teleported into the cloud" (design
 ## plan §3b). Every Cloud task scene instances scenes/cloud/cloud_world.tscn
-## next to the usual room.tscn, which still brings the grabber, the camera,
-## the XR rig and the Back button; this node hides the room's workshop (its
-## walls, floor, desk and light) and puts the Cloud around the player instead.
+## next to room_base.tscn, the room without its workshop: the grabber, the
+## camera, the XR rig, the invisible table and the Back button. This node puts
+## the Cloud around the player.
 ##
 ## The look: a calm night-blue space with a faint grid far below, a few
 ## full-size server towers standing around in the distance, and a floating
@@ -18,10 +18,6 @@ extends Node3D
 const CloudStyle := preload("res://scripts/cloud/cloud_style.gd")
 const Tower := preload("res://models/cloud/cloud_server_tower.glb")
 const DataStore := preload("res://models/cloud/cloud_data_store.glb")
-
-## The room nodes that make the workshop, for a room without workshop()
-## (scripts/room.gd). They're hidden in the Cloud.
-const WORKSHOP := ["BackWall", "LeftWall", "RightWall", "FrontWall", "Floor", "Ceiling", "Desk", "CeilingLights"]
 
 ## The platform's top is the desk's height (scripts/room.gd TABLE_TOP).
 const PLATFORM_TOP := 0.9
@@ -43,22 +39,10 @@ const SCENERY_ANGLES := [-70.0, -42.0, -18.0, 16.0, 40.0, 66.0, 110.0, 150.0, 21
 
 func _ready() -> void:
 	var room := get_node_or_null(room_path) as Node3D
-	if room:
-		_hide_workshop(room)
 	_build_environment(room)
 	_build_floor()
 	_build_platform()
 	_build_scenery()
-
-
-## Hides the workshop's walls, floor, desk and ceiling light. The room's
-## invisible table stays: parts that are let go of land on it as before.
-func _hide_workshop(room: Node3D) -> void:
-	var nodes: Array = room.workshop() if room.has_method("workshop") else \
-		WORKSHOP.map(func(n: String) -> Node: return room.get_node_or_null(n)).filter(func(n) -> bool: return n != null)
-	for node in nodes:
-		if node is Node3D:
-			node.visible = false
 
 
 ## The Cloud's sky and light: a deep blue gradient sky, soft ambient light
