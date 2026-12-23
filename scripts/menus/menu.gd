@@ -796,8 +796,8 @@ func _story_page() -> Control:
 		cards.add_child(card)
 	var both_done: bool = story.chapter_complete("irl", _story_done("irl")) and story.chapter_complete("cloud", _story_done("cloud"))
 	var bridge := _card("Chapter_bridge", "story_bridge", str(story.bridge.get("title", "Bridge")),
-		str(story.bridge.get("subtitle", "")), [] if both_done else ["Locked"],
-		func(): show_page("coming_soon", "Bridge"), "Open")
+		str(story.bridge.get("subtitle", "")), ["Coming soon"] if both_done else ["Locked"],
+		func(): show_page("coming_soon", "Bridge"))
 	bridge.disabled = not both_done
 	cards.add_child(bridge)
 	column.add_child(cards)
@@ -854,9 +854,10 @@ func _story_done(chapter_id: String) -> Callable:
 		return saves != null and saves.is_story_done(chapter_id, task_id)
 
 
+## The Bridge, once both chapters are done.
 func _coming_soon_page(what: String) -> Control:
-	var column := _page_column(what if what != "" else "Coming soon", "modes")
-	column.add_child(MenuTheme.label("This part of the game is coming soon.", MenuTheme.SIZE_BODY, MenuTheme.MUTED))
+	var column := _page_column(what if what != "" else "Coming soon", "story")
+	column.add_child(MenuTheme.label("You finished both chapters! The Bridge isn't built yet.", MenuTheme.SIZE_BODY, MenuTheme.MUTED))
 	return column
 
 
@@ -919,7 +920,7 @@ const HEADER_SIDE := 230
 ## screen and Log in) have no rail.
 const RAIL_SECTION := {
 	"modes": "home", "free_play": "free_play", "story": "story", "roadmap": "story",
-	"settings": "settings", "desk_lineup": "settings", "coming_soon": "home",
+	"settings": "settings", "desk_lineup": "settings", "coming_soon": "story",
 }
 
 

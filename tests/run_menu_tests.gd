@@ -69,7 +69,7 @@ func _tests() -> Array:
 		_test_every_task_has_its_own_picture, _test_double_click_is_one_click, _test_reset_needs_two_real_presses,
 		_test_scroll_bar_can_be_dragged, _test_wheel_reaches_the_end, _test_card_lets_go_off_the_panel,
 		_test_long_user_id_fits_the_header, _test_account_settings_apply_at_once,
-		_test_settings_show_what_is_chosen, 
+		_test_settings_show_what_is_chosen, _test_bridge_belongs_to_story,
 		_test_done_marks_are_drawn, _test_pictures_keep_their_edges,
 		_test_tiles_hold_what_is_in_them, 
 		_test_login_page_signs_in, _test_onscreen_keyboard_types]
@@ -2099,6 +2099,31 @@ func _test_settings_show_what_is_chosen() -> void:
 			white.append(b.name)
 	check("chosen options have the accent, not the main button's white", white.is_empty(), white)
 	saves.set_setting("desk_height", "90")
+	menu.queue_free()
+	await process_frame
+
+
+func _test_bridge_belongs_to_story() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	var menu := await _menu()
+	menu.show_page("story")
+	await process_frame
+	check("the Bridge is locked until both chapters are done", menu.find_button("Chapter_bridge").disabled
+		and _find_label(menu, "Locked") != null)
+	for chapter in ["irl", "cloud"]:
+		for task in menu.story.tasks_of(chapter):
+			if task.mission != "":
+				saves.record_task_result(task.id, 100, 30, 1, "story", chapter)
+	menu.show_page("story")
+	await process_frame
+	check("with both done its card says it's coming soon", not menu.find_button("Chapter_bridge").disabled and _find_label(menu, "Coming soon") != null)
+	await _click(menu, "Chapter_bridge")
+	check("its page says so, in the Story part of the rail", menu.page == "coming_soon" and _find_label(menu, "The Bridge isn't built yet") != null
+		and menu.find_button("Nav_story").get_theme_stylebox("normal").bg_color == MenuTheme.ACCENT_SOFT)
+	await _click(menu, "BackButton")
+	check("and Back goes to Story Mode", menu.page == "story", menu.page)
+	_clear_progress(saves)
 	menu.queue_free()
 	await process_frame
 
