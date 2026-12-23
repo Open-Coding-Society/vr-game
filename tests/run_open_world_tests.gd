@@ -139,7 +139,7 @@ func _drag(world: Node3D, part: Node3D, to: Vector3) -> bool:
 		if got:
 			grabber.cancel()
 		return false
-	grabber.carry_to(camera.unproject_position(Vector3(to.x, grabber.carry_height, to.z)))
+	grabber.carry_to(camera.unproject_position(to))
 	for i in 3:
 		await physics_frame
 	grabber.release()
