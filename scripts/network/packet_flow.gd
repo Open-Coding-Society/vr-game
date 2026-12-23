@@ -66,8 +66,10 @@ var live: Array = []
 var queued: Array = []
 ## Messages being sent: [{from, to, count, text, arrived}]
 var messages: Array = []
-## Streams: [{from, to, next_index, timer}]
+## Streams: [{from, to, next_index, timer, arrived}]
 var streams: Array = []
+## Streams that have stopped. The sender's screen still says how many arrived.
+var stopped_streams: Array = []
 ## The most packets ever on the cables at once (tests check the cap).
 var peak := 0
 ## Delays (seconds) to use, in order, before random ones (tests set them).
@@ -106,6 +108,7 @@ func stream(from_id: String, to_id: String) -> void:
 
 
 func stop_streams() -> void:
+	stopped_streams.append_array(streams)
 	streams.clear()
 
 
@@ -306,7 +309,7 @@ func _show_sender(id: String) -> void:
 		for m in messages:
 			if m.from == id:
 				lines.append("To %s: %d of %d packets arrived" % [_name(m.to), m.arrived.size(), m.count])
-		for s in streams:
+		for s in streams + stopped_streams:
 			if s.from == id:
 				lines.append("Sending to %s" % _name(s.to))
 				lines.append("Packets arrived: %d" % s.arrived)

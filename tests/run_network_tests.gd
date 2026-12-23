@@ -75,6 +75,7 @@ func _tests() -> Array:
 		_test_packets_pause_at_switch, _test_packet_cap, _test_message_needs_the_outbox, _test_registry_checks_messages,
 		_test_interrupt_scene, _test_interrupt_cut_and_restore,
 		_test_stuck_packets_wait_in_line, _test_interrupt_other_cable_is_not_the_cut,
+		_test_interrupt_screen_stays_on_at_the_end,
 		_test_message_waits_for_a_cut_link,
 		_test_message_says_there_is_no_way, _test_redundancy_scene, _test_redundancy_second_path,
 		_test_redundancy_says_between_the_switches,
@@ -1128,6 +1129,17 @@ func _test_interrupt_other_cable_is_not_the_cut() -> void:
 	check("interrupt: pulling PC B's cable isn't the marked one", not mission.was_cut)
 	var light: MeshInstance3D = mission.devices.switch.port_light(mission.get_node("Switch/Port2"))
 	check("interrupt: its light just goes dark, not red", not light.is_lit and not light.is_cut)
+
+
+func _test_interrupt_screen_stays_on_at_the_end() -> void:
+	var mission := await _interrupt_mission()
+	await _run_flow(mission.flow, func() -> bool: return mission.flow.arrived_count("pc_a", "server") >= 1)
+	await _drag(mission, "MarkedCable/EndB", Vector3(0.3, 0.9, 0.3))
+	await _plug(mission, "MarkedCable/EndB", "Server/Eth0")
+	await _run_flow(mission.flow, func() -> bool: return manager.state == manager.State.SUCCESS)
+	var lines: PackedStringArray = mission.devices.pc_a.screen().lines
+	check("interrupt: when the packets get through, PC A's screen still counts them", manager.state == manager.State.SUCCESS
+		and "\n".join(lines).contains("Packets arrived: "), lines)
 
 
 func _test_message_waits_for_a_cut_link() -> void:
