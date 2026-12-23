@@ -188,6 +188,8 @@ func _on_snapped(zone: SnapZone, part: GrabbablePart) -> void:
 			_show_checklist("")
 	if job_zones.values().has(zone):
 		_changed()
+		if manager.state == manager.State.ACTIVE:
+			_show_checklist(_installed_text(zone, part))  # _changed drew the list without it
 
 
 ## A cable joins nothing until both its ends are in, so after the first one
@@ -510,6 +512,10 @@ func _standing_note() -> String:
 		if testing_cuts:
 			return say("cut_testing")
 		return _cut_note if _cut_note != "" else _apart_note(_cut_goal_devices())
+	for id in job_zones:
+		var waiting: int = job_zones[id].installed_parts.size()
+		if waiting > 0 and not _on_network(id):
+			return say("work_waiting", {"name": _name(id), "count": waiting, "host": _in_text(job_host)})
 	if _stuck_note() != "":
 		return _stuck_note()
 	return say("packet_sent") if not _on_the_way().is_empty() else ""

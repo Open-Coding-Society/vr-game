@@ -39,6 +39,7 @@
     "fix_ports": "Check which ports each {cable} is in.",
     "packet_sent": "The {message} is on its way. Watch where it goes.",
     "off_network": "{name} isn't on the network. Connect it to {host} first, then it can take work.",
+    "work_waiting": "{name} is off the network, so its {tiles} are waiting ({count}). Connect it to {host} again.",
     "other_end": "Now plug in the other end.",
     "linked": "Linked! Packets can now hop between {a} and {b}.",
     "same_device": "Both ends are in {name}, so this {cable} joins nothing. Move one end.",

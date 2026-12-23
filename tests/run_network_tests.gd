@@ -91,7 +91,8 @@ func _tests() -> Array:
 		_test_registry_checks_streams,
 		_test_job_board_sums, _test_job_board_even_spread, _test_distribute_scene, _test_unconnected_mini_turns_work_away,
 		_test_distribute_even_run,
-		_test_speedup_is_never_more_than_the_machines, _test_distribute_uneven_run, _test_tiles_can_move, _test_slot_gate,
+		_test_speedup_is_never_more_than_the_machines, _test_distribute_uneven_run, _test_tiles_can_move,
+		_test_unplugged_mini_says_its_work_waits, _test_slot_gate,
 		_test_cables_have_the_ocs_plugs, _test_server_rack_units_are_the_ocs_models]
 
 
@@ -1458,6 +1459,18 @@ func _test_tiles_can_move() -> void:
 	check("distribute: moving work isn't a mistake", manager.mistakes == 0)
 	await _drag(mission, "Tiles/Tile2", _over(mission, "MiniA/Eth0"))
 	check("distribute: a tile on a LAN port is a mistake", manager.mistakes == 1 and not mission.get_node("Tiles/Tile2").is_installed)
+
+
+func _test_unplugged_mini_says_its_work_waits() -> void:
+	var mission := await _distribute()
+	await _tile(mission, 1, "MiniB")
+	await _tile(mission, 2, "MiniB")
+	check("distribute: a tile going in says what the machine does with it", "Mac mini B works on its tiles" in mission.panel.text(), mission.panel.text())
+	await _drag(mission, "CableB/EndB", Vector3(0.0, 0.9, 0.3))
+	check("distribute: unplug a mini with work and the panel says its tiles are waiting", "Mac mini B is off the network" in mission.panel.text()
+		and "waiting (2)" in mission.panel.text(), mission.panel.text())
+	check("distribute: the time bar counts the same tiles as the checklist", mission.job_board.get_node("TimeBar").lines[1].contains("0 of 12"),
+		mission.job_board.get_node("TimeBar").lines)
 
 
 func _test_slot_gate() -> void:

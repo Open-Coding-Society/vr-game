@@ -75,7 +75,8 @@ func _tests() -> Array:
 		_test_split_job_needs_a_link,
 		_test_cloud_says_what_the_cloud_has,
 		_test_cloud_names_read_well,
-		_test_split_job_one_block_is_no_speedup, _test_split_job_even_run]
+		_test_split_job_one_block_is_no_speedup,
+		_test_split_job_says_its_jobs_wait, _test_split_job_even_run]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -563,6 +564,17 @@ func _test_split_job_one_block_is_no_speedup() -> void:
 	var line: String = mission.job_board.get_node("TimeBar").lines[0]
 	var said := RegEx.create_from_string("Speedup ([0-9.]+)").search(line)
 	check("split: one block on one server is no faster than one server", said == null or float(said.get_string(1)) <= 1.0, line)
+
+
+func _test_split_job_says_its_jobs_wait() -> void:
+	var mission := await _mission(SPLIT)
+	for i in 4:
+		await _drag(mission, "Jobs/Job%d" % (i + 1), _over(mission, "Server1/Job"))
+	var cable: Node = mission.get_node("Link1")
+	check("split: Link 1 is Server 1's", [cable.port_a, cable.port_b].any(func(z) -> bool: return z.get_parent().name == "Server1"))
+	await _hold(mission, "Link1/EndA")
+	check("split: a server that loses its link says its blocks are waiting", _panel_text(mission).contains("Server 1 is off the network")
+		and _panel_text(mission).contains("waiting (4)"), mission.panel.lines)
 
 
 func _test_split_job_even_run() -> void:
