@@ -68,7 +68,7 @@ func _tests() -> Array:
 		_test_registry_optional_slots, _test_optional_slot_is_not_needed, _test_old_mission_finishes_the_old_way,
 		_test_goal_mission_ignores_full_slots, _test_cable_start_ports,
 		_test_tiles_never_share_a_place, _test_a_full_slot_says_so, _test_a_pulled_plug_lies_in_the_open,
-		_test_redundancy_shows_two_cables, _test_build_network_is_in_the_registry, _test_network_scenes_load,
+		_test_redundancy_shows_two_cables, _test_a_click_does_not_unplug, _test_build_network_is_in_the_registry, _test_network_scenes_load,
 		_test_connect_two, _test_mission_panels_use_the_theme, _test_goal_missions_keep_a_hint,
 		_test_first_end_asks_for_the_other,
 		_test_connect_two_power_socket_is_a_mistake, _test_unplugging_in_a_mission, _test_switch_any_ports,
@@ -835,6 +835,26 @@ func _test_a_pulled_plug_lies_in_the_open() -> void:
 			if grabber.part_at(camera.unproject_position((part.get_node("CollisionShape3D") as Node3D).global_position)) != part:
 				bad.append(where + " can't be picked up")
 		check("%s: every pulled plug lies loose, in the open" % full_id, bad.is_empty(), "; ".join(bad))
+
+
+## Clicking a plug isn't pulling it out: in Interrupt a connection the cable has
+## to be dragged out, and it takes no click for cut and restored.
+func _test_a_click_does_not_unplug() -> void:
+	var mission := await _mission("res://scenes/network/interrupt.tscn")
+	var grabber = mission.get_node("Room/MouseGrabber")
+	var camera: Camera3D = mission.get_node("Room/Camera3D")
+	var plug: GrabbablePart = mission.get_node("MarkedCable/EndA")
+	var port: SnapZone = plug.installed_zone
+	var came_out := [0]
+	mission.get_node("MarkedCable").unplugged.connect(func(_c, _a, _b) -> void: came_out[0] += 1)
+	var at := camera.unproject_position((plug.get_node("CollisionShape3D") as Node3D).global_position)
+	grabber.try_grab_at(at)
+	grabber.carry_to(at + Vector2(0.1, 0.1))
+	grabber.release()
+	check("interrupt: a click on the marked cable leaves it in",
+		came_out[0] == 0 and plug.installed_zone == port and not plug.is_held and not mission.was_cut, [came_out[0], mission.was_cut])
+	await _drag(mission, "MarkedCable/EndA", Vector3(0.1, 0.9, 0.25))
+	check("interrupt: dragged away, it's out", came_out[0] == 1 and not plug.is_installed and mission.was_cut and not mission.restored)
 
 
 func _test_redundancy_shows_two_cables() -> void:
