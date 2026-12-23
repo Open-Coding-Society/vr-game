@@ -432,7 +432,7 @@ func _settings_page() -> Control:
 ## what was saved: every press says so, once (#44).
 func _help_or_saved(key: String, help_text: String) -> Control:
 	if key == _just_saved_key and _just_saved != "":
-		var note := MenuTheme.tag("✔ Saved: " + _just_saved, MenuTheme.DONE_SOFT, MenuTheme.DONE)
+		var note := MenuTheme.done_tag(_just_saved)
 		note.name = "SavedNote"
 		note.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		return note
@@ -450,7 +450,7 @@ func _remember_settings_scroll() -> void:
 	_settings_scroll = list.scroll_vertical if list else 0
 
 
-## What the last setting press saved ("Comfort: Seated"), shown once as the
+## What the last press did ("Saved: Comfort: Seated"), shown once as the
 ## page redraws, on the row with this key; "" when nothing was just saved.
 var _just_saved := ""
 var _just_saved_key := ""
@@ -641,7 +641,7 @@ func choose_setting(key: String, value: String) -> void:
 		if s.key == key:
 			for option in s.options:
 				if option[0] == value:
-					_just_saved = "%s: %s" % [s.title, option[1]]
+					_just_saved = "Saved: %s: %s" % [s.title, option[1]]
 					_just_saved_key = key
 	show_page("settings")
 
@@ -718,7 +718,7 @@ func _free_play_page(category: String) -> Control:
 
 
 ## One task tile: image, title, chips (topic, difficulty), the best score
-## when it's done, then ✔ Done and "Start ›". A clear layer on top ("Task_<id>")
+## when it's done, then Done with a tick and "Start ›". A clear layer on top ("Task_<id>")
 ## makes the whole tile one target, and the tile grows a little while it's
 ## pointed at.
 func _task_row(task: Dictionary, return_page: String) -> Control:
@@ -756,7 +756,7 @@ func _task_row(task: Dictionary, return_page: String) -> Control:
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
 	if not progress.is_empty():
-		var done := MenuTheme.tag("✔ Done", MenuTheme.DONE_SOFT, MenuTheme.DONE)
+		var done := MenuTheme.done_tag("Done")
 		done.name = "DoneTag"
 		bottom.add_child(done)
 	var gap := Control.new()
@@ -839,7 +839,7 @@ func _scroll_to_middle(scroll: ScrollContainer, target: Control) -> void:
 	scroll.scroll_vertical = int(maxf(0.0, middle - scroll.size.y / 2.0))
 
 
-## Done in Free Play (the cards' ✔ and best score).
+## Done in Free Play (the cards' Done tag and best score).
 func _is_done(task_id: String) -> bool:
 	var saves := get_node_or_null("/root/SaveService")
 	return saves != null and saves.is_task_done(task_id)

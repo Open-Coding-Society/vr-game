@@ -69,7 +69,7 @@ func _tests() -> Array:
 		_test_every_task_has_its_own_picture, _test_double_click_is_one_click, _test_reset_needs_two_real_presses,
 		_test_scroll_bar_can_be_dragged, _test_wheel_reaches_the_end, _test_card_lets_go_off_the_panel,
 		_test_long_user_id_fits_the_header, _test_account_settings_apply_at_once,
-		_test_pictures_keep_their_edges,
+		_test_done_marks_are_drawn, _test_pictures_keep_their_edges,
 		_test_tiles_hold_what_is_in_them, 
 		_test_login_page_signs_in, _test_onscreen_keyboard_types]
 
@@ -2078,6 +2078,37 @@ func _test_account_settings_apply_at_once() -> void:
 	await process_frame
 	check("and going back to this device's save puts them back", not MenuTheme.solid and not MenuTheme.reduce_motion)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_ocsvr_save_theirs.json"))
+	menu.queue_free()
+	await process_frame
+
+
+## Ticks are drawn: the font's own came out as a purple emoji on Windows.
+func _test_done_marks_are_drawn() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	var map = StoryMap.load_from(root.get_node("TrainingManager").registry)
+	for task in map.chapter("irl").acts[0].tasks:
+		saves.record_task_result(task.mission, 100, 30, 1, "story", "irl")
+		saves.record_task_result(task.mission, 100, 30, 1)
+	var menu := await _menu()
+	var typed := []
+	for spec in [["free_play", "DoneTag"], ["roadmap", "Act_1"]]:
+		menu.show_page(spec[0])
+		await process_frame
+		var done: Node = menu.screen.ui_root.find_child(spec[1], true, false)
+		check("%s: Done has a drawn tick" % spec[0], done != null and done.find_child("Tick", true, false) != null)
+		for l in menu.screen.ui_root.find_children("*", "Label", true, false):
+			if "✔" in l.text or "✓" in l.text:
+				typed.append(l.text)
+	menu.choose_setting("reduce_motion", "off")
+	await process_frame
+	var note: Node = menu.screen.ui_root.find_child("SavedNote", true, false)
+	check("the Saved note has one too", note != null and note.find_child("Tick", true, false) != null)
+	for l in menu.screen.ui_root.find_children("*", "Label", true, false):
+		if "✔" in l.text:
+			typed.append(l.text)
+	check("no page types a tick", typed.is_empty(), typed)
+	_clear_progress(saves)
 	menu.queue_free()
 	await process_frame
 

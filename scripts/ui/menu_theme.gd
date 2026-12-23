@@ -370,6 +370,32 @@ static func tag(text: String, fill := TAG_FILL, font := MUTED, longest := 0) -> 
 	return p
 
 
+## A green tag with a tick in front: "Done", "Saved: ...".
+static func done_tag(text: String) -> PanelContainer:
+	var p := tag(text, DONE_SOFT, DONE)
+	var words := p.get_child(0)
+	p.remove_child(words)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", SPACE_XS)
+	row.add_child(Tick.new())
+	row.add_child(words)
+	p.add_child(row)
+	return p
+
+
+## The tick in done_tag(), drawn: the font's own tick is a color emoji on some
+## computers.
+class Tick extends Control:
+	func _init() -> void:
+		name = "Tick"
+		custom_minimum_size = Vector2(SIZE_CAPTION, SIZE_CAPTION)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+	func _draw() -> void:
+		draw_polyline(PackedVector2Array([Vector2(0.08, 0.55) * size, Vector2(0.38, 0.84) * size, Vector2(0.94, 0.18) * size]),
+			DONE, size.x * 0.15, true)
+
+
 ## A vertical scroll area with a slim, quiet scrollbar.
 static func scroll() -> ScrollContainer:
 	var s := ScrollContainer.new()
