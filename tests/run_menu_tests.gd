@@ -1723,14 +1723,14 @@ func _test_room_lighting() -> void:
 	var room := await _room()
 	var lights := room.find_children("*", "Light3D", true, false)
 	var shadowed := lights.filter(func(l) -> bool: return l.shadow_enabled)
-	check("one light casts shadows at most: the window's", shadowed.size() == 1 and shadowed[0].name == "Sun", shadowed.map(func(l): return l.name))
-	var leds := []
-	for tile in room.get_node("Ceiling").get_children():
-		for n in ["snap_light_1", "snap_light_2"]:
-			leds.append(_snap(tile, n).global_position)
-	var off_panel := room.get_node("CeilingLights").get_children().filter(func(l) -> bool:
-		return not leds.any(func(p: Vector3) -> bool: return Vector2(p.x, p.z).distance_to(Vector2(l.global_position.x, l.global_position.z)) < 0.01))
-	check("the ceiling lights are the LED panels over the desk", off_panel.is_empty() and room.get_node("CeilingLights").get_child_count() == 2, off_panel)
+	check("the window's light is the only one, and it casts the shadows", lights.size() == 1 and shadowed.size() == 1
+		and shadowed[0].name == "Sun", lights.map(func(l): return l.name))
+	# Two real lights on the ceiling took a third of every frame on the
+	# headset's kind of GPU, so the panels only look lit.
+	var panels := room.get_node("Ceiling").find_children("room_ceiling_led", "MeshInstance3D", true, false)
+	check("the ceiling's LED panels glow by themselves", panels.size() == 6 and panels.all(func(p: MeshInstance3D) -> bool:
+		var glow := p.material_override as StandardMaterial3D
+		return glow != null and glow.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED and glow.albedo_color.get_luminance() > 0.9), panels.size())
 	var sun := room.get_node("Sun") as DirectionalLight3D
 	var shines: Vector3 = -sun.global_transform.basis.z
 	check("the window's light comes in from the left, the window's side, and down", shines.x > 0.5 and shines.y < -0.3, shines)
@@ -2645,7 +2645,21 @@ var _slow := 0.0
 func _slow_menu_server(method: int, url: String, headers: PackedStringArray, body: String) -> Dictionary:
 	if _slow > 0.0:
 		await create_timer(_slow).timeout
+	while _hold_sync and url.contains("/api/vr/profile"):
+		await process_frame
 	return _menu_server(method, url, headers, body)
+
+
+## The fake server keeps the saved game's answers until this is off, so a
+## check of what shows meanwhile doesn't depend on how busy the computer is.
+var _hold_sync := false
+
+
+## Waits until `ready` says true, 10 seconds at most.
+func _until(ready: Callable) -> void:
+	var give_up := Time.get_ticks_msec() + 10000
+	while not ready.call() and Time.get_ticks_msec() < give_up:
+		await process_frame
 
 
 func _label_text(menu: Node, label_name: String) -> String:
@@ -2685,10 +2699,12 @@ func _test_login_page_says_what_the_sync_says() -> void:
 	menu.show_page("login")
 	_menu_replies = _sign_in_replies([{"code": 403, "headers": [], "body": {"message": "Forbidden"}}, {"code": 403, "headers": [], "body": {"message": "Forbidden"}}])
 	_slow = 0.1
+	_hold_sync = true
 	menu.sign_in_with("ada", "right")
-	await create_timer(0.25).timeout
+	await _until(func() -> bool: return _label_text(menu, "SyncStatus") != "")
 	check("until the first sync ends, the Log in page says it's checking", _label_text(menu, "SyncStatus").contains("Checking"), _label_text(menu, "SyncStatus"))
-	await create_timer(0.35).timeout
+	_hold_sync = false
+	await _until(func() -> bool: return saves.cloud.status.contains("can't save") and _label_text(menu, "SyncStatus") == saves.cloud.status)
 	_slow = 0.0
 	check("then it says what the server said", saves.cloud.status.contains("can't save progress online") and _label_text(menu, "SyncStatus") == saves.cloud.status,
 		[_label_text(menu, "SyncStatus"), saves.cloud.status])
@@ -2739,12 +2755,16 @@ func _test_the_accounts_save_shows_at_once() -> void:
 	# The progress line asks first, then the sync; either may come first.
 	_menu_replies[2] = _menu_replies[3]
 	_slow = 0.1
+	_hold_sync = true
 	menu.sign_in_with("ada", "right")
-	await create_timer(0.25).timeout
+	await _until(func() -> bool: return account.uid == "ada")
 	menu.show_page("free_play", "computer")
 	await process_frame
 	var before: int = menu.screen.ui_root.find_children("DoneTag", "", true, false).size()
-	await create_timer(0.4).timeout
+	_hold_sync = false
+	await _until(func() -> bool: return saves.is_task_done("setup_pc.unbox"))
+	for i in 5:
+		await process_frame
 	_slow = 0.0
 	check("a task done on another headset is marked without reopening the page", saves.is_task_done("setup_pc.unbox")
 		and menu.screen.ui_root.find_children("DoneTag", "", true, false).size() == before + 1, [before, menu.screen.ui_root.find_children("DoneTag", "", true, false).size()])
