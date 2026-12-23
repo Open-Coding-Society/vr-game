@@ -1632,7 +1632,7 @@
             "Pull out the marked cable, watch what happens, then plug it back in."
           ],
           "success": [
-            "Once there was a way through again, the packets carried on.",
+            "With a way through again, the packets carried on.",
             "With only one path, one broken cable stops everything after it."
           ],
           "scoring": {
@@ -1796,7 +1796,7 @@
           ],
           "success": [
             "Cut any one cable between the switches and every PC is still connected.",
-            "The extra cable is redundancy: a spare for when one fails. It makes the network fault tolerant. Real switches have to support it: plain ones send data round in a loop."
+            "The extra cable is redundancy: it makes the network fault tolerant. Real switches have to support it, as plain ones send data round in a loop."
           ],
           "scoring": {
             "full": 100,
@@ -2066,7 +2066,7 @@
           ],
           "success": [
             "The job is done, split across the machines.",
-            "Many computers sharing one job is distributed computing. They work in parallel (at the same time), so it's faster. Speedup is one machine's time divided by the shared time."
+            "Computers sharing one job is distributed computing; working at the same time is parallel. Speedup is one machine's time divided by the shared time."
           ],
           "scoring": {
             "full": 90,
@@ -2504,7 +2504,7 @@
           ],
           "success": [
             "The cluster did the job together.",
-            "A cluster is many computers sharing one job over a network: distributed computing. Each one you add helps a little less, because sending out the work still takes time."
+            "A cluster is many computers sharing one job over a network: distributed computing. Each extra one helps a little less, because sending the work takes time."
           ],
           "scoring": {
             "full": 90,
@@ -2849,7 +2849,7 @@
             "Put the packet in your laptop's Outbox, then watch it hop from router to router."
           ],
           "success": [
-            "The packet hopped from link to link until it reached the server. Routers pass each packet one step closer to where it's going.",
+            "The packet hopped from link to link to the server. Routers pass each packet one step closer to where it's going.",
             "Everything you send online travels like this: many short hops, not one long wire."
           ],
           "scoring": {
