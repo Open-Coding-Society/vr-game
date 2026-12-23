@@ -57,7 +57,8 @@ func _tests() -> Array:
 		_test_rack_has_one_of_each, _test_rack_tools_go_home, _test_strap_is_worn, _test_strap_on_your_wrist_in_vr,
 		_test_swap_ssd_loads, _test_swap_ssd_perfect_run, _test_swap_ssd_strap_first,
 		_test_swap_ssd_order_and_bare_hands,
-		_test_cooler_loads, _test_cooler_perfect_run, _test_cooler_order]
+		_test_cooler_loads, _test_cooler_perfect_run, _test_cooler_order,
+		_test_meter_reads_on_its_own_screen]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -561,4 +562,33 @@ func _test_cooler_order() -> void:
 		manager.mistakes)
 
 
+## The visible meshes under a node as one box, in world space.
+func _seen_box(node: Node) -> AABB:
+	var out := AABB()
+	var first := true
+	for mesh in node.find_children("*", "MeshInstance3D", true, false):
+		if not mesh.is_visible_in_tree() or mesh.mesh == null:
+			continue
+		var box: AABB = mesh.global_transform * mesh.get_aabb()
+		out = box if first else out.merge(box)
+		first = false
+	return out
 
+
+## The reading is on the multimeter's own LCD, and fits it (it floated on the
+## desk behind the meter).
+func _test_meter_reads_on_its_own_screen() -> void:
+	var rack: Node3D = await _fresh(ToolRack.instantiate())
+	var meter = rack.get_node("Multimeter")
+	meter.show_reading("12.1 V")
+	var display: Label3D = meter.get_node("Display")
+	var glass: MeshInstance3D = meter.find_child("tool_multimeter_lcd", true, false)
+	var lcd: AABB = glass.global_transform * glass.get_aabb()
+	var at := display.global_position
+	check("the reading is on the multimeter's LCD", at.x > lcd.position.x and at.x < lcd.end.x
+		and at.z > lcd.position.z and at.z < lcd.end.z, "%s, LCD %s" % [at, lcd])
+	check("just above its glass", at.y > lcd.end.y and at.y - lcd.end.y < 0.003, at.y - lcd.end.y)
+	var words := display.font_size * display.pixel_size
+	var wide: float = ThemeDB.fallback_font.get_string_size(display.text, HORIZONTAL_ALIGNMENT_LEFT, -1, display.font_size).x * display.pixel_size
+	check("and the text fits the LCD", wide < lcd.size.x and words < lcd.size.z, [wide, words, lcd.size])
+	check("the whole meter stays on the tray", _seen_box(meter).end.x < 0.2, _seen_box(meter))
