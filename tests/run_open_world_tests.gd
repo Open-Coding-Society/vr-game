@@ -59,7 +59,7 @@ func _run() -> void:
 			_test_link_lights_sit_on_their_ports, _test_only_live_ports_have_names, _test_everything_in_the_case_fits,
 			_test_labels_say_where_a_drive_goes, _test_check_network_leads_with_the_failures,
 			_test_a_big_desk_changes_once_a_frame, _test_a_category_loads_ahead, _test_the_label_goes_with_its_part,
-			_test_a_damaged_desk_still_loads, _test_a_part_its_slot_refuses_comes_out]:
+			_test_a_damaged_desk_still_loads, _test_a_part_its_slot_refuses_comes_out, _test_the_spawn_panel_fits_its_text]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -1582,3 +1582,31 @@ func _test_a_part_its_slot_refuses_comes_out() -> void:
 	var drive = world.item("i2")
 	check("a drive its slot refuses is on the desk, not stuck in the board", drive != null and not drive.is_installed and _tangled(world).is_empty(), _tangled(world))
 	check("and the panel says why", "SATA drive" in world.menus.status.text, world.menus.status.text)
+
+
+func _test_the_spawn_panel_fits_its_text() -> void:
+	var world := await _world()
+	var bad := []
+	for c in world.catalog.categories:
+		world.menus.show_category(c.id)
+		await process_frame
+		await process_frame
+		for id in world.catalog.in_category(c.id):
+			var tile: Button = world.find_button("Spawn_" + id)
+			for piece in tile.get_child(0).get_children():
+				if not tile.get_global_rect().grow(1.0).encloses(piece.get_global_rect()):
+					bad.append(id)
+					break
+		var tab: Button = world.find_button("Tab_" + c.id)
+		if not Rect2(Vector2.ZERO, world.screen.ui_root.size).grow(-8.0).encloses(tab.get_global_rect()):
+			bad.append("Tab_" + c.id)
+	check("every tile holds its name and tier, and every tab is on the panel", bad.is_empty(), bad)
+	var clipped := []
+	for tool in world.menus.TOOLS:
+		var b: Button = world.find_button(tool[0])
+		if b.get_minimum_size().x == 0.0:
+			var font := b.get_theme_font("font")
+			var wide := font.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size")).x
+			if wide > b.size.x - 12.0:
+				clipped.append(b.text)
+	check("no desk button's words are cut", clipped.is_empty(), clipped)

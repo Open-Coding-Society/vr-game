@@ -48,9 +48,10 @@ const SPAWN_SMALL_AT := Vector3(-0.05, TABLE_TOP, 0.22)
 const SPAWN_BIG_AT := Vector3(0.42, TABLE_TOP, 0.16)
 const SPAWN_TALL_AT := Vector3(-0.25, TABLE_TOP, -0.19)
 const SPAWN_BIG := 0.02
-## The most items the desk takes. Each is about 12 draw calls, so this many is
-## about 650 with the room, what a Quest 3 can still draw 72 times a second. A
-## bigger desk from an older version still loads whole.
+## The most items the desk takes. Measured on a laptop: the empty room is 178
+## draw calls, 40 mixed items make it 645, and Meta's guide for a simple scene
+## on a Quest 3 at 72 fps is 700 to 1,000. A bigger desk from an older version
+## still loads whole.
 const MAX_ITEMS := 40
 ## Let go this close to where it was picked up (meters), a part was only
 ## clicked: it's put back.
@@ -478,7 +479,7 @@ func ask_to_clear() -> void:
 		clear_desk()
 		_say("Cleared the desk. Undo puts it all back.")
 	else:
-		_say("This takes all %d items off the desk. Press again to clear it." % count)
+		_say("This takes %s off the desk. Press again to clear it." % ("all %d items" % count if count > 1 else "the one item"))
 		_clear_asked = CLEAR_SECONDS
 		menus.ask_to_clear(true)
 
@@ -507,6 +508,7 @@ func _empty_desk() -> void:
 	powered.clear()
 	_said.clear()
 	last_power = {}
+	note_label.visible = false
 	monitor.turn_off()
 
 

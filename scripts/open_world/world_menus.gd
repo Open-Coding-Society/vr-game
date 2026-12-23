@@ -94,12 +94,21 @@ func build_spawn(root: Control) -> void:
 			var tile := MenuTheme.part_tile("Spawn_" + id, "part_" + id, entry.name,
 				PartsCatalog.TIER_NAMES.get(entry.get("tier", ""), ""))
 			tile.pressed.connect(_on_spawn.bind(id))
+			_grow_to_fit(tile)
 			grid.add_child(tile)
 		pages.add_child(grid)
 		_pages[c.id] = grid
 	root.add_child(frame)
 	_fill_rail(rail)
 	show_category(catalog.categories[0].id if not catalog.categories.is_empty() else "")
+
+
+## A tile with a two-line name grows, so its tier stays inside it.
+func _grow_to_fit(tile: Button) -> void:
+	var inside := tile.get_child(0) as Control
+	var fit := func() -> void:
+		tile.custom_minimum_size.y = maxf(MenuTheme.WORLD_TILE_HEIGHT, inside.get_combined_minimum_size().y + MenuTheme.SPACE_SM * 2)
+	inside.minimum_size_changed.connect(fit)
 
 
 ## Shows a category's tiles, and marks it on the rail.
@@ -125,6 +134,13 @@ func _fill_rail(rail: Node) -> void:
 		if not _pages.has(c.id):
 			continue
 		var b := MenuTheme.nav_item("Tab_" + c.id, c.name, c.id == category)
+		# A little lower than the menus' tabs: six have to fit.
+		b.custom_minimum_size.y = MenuTheme.WRIST_BUTTON_HEIGHT
+		for state in ["normal", "hover", "pressed"]:
+			var style := b.get_theme_stylebox(state).duplicate() as StyleBox
+			style.content_margin_top = MenuTheme.SPACE_XS
+			style.content_margin_bottom = MenuTheme.SPACE_XS
+			b.add_theme_stylebox_override(state, style)
 		b.pressed.connect(show_category.bind(c.id))
 		rail.add_child(b)
 		_rail[c.id] = b
