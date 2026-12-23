@@ -12,17 +12,7 @@
 [ext_resource type="Script" path="res://scripts/ui/info_panel.gd" id="10_info_panel"]
 [ext_resource type="PackedScene" path="res://models/ocs/power_strip/power_strip.glb" id="ocs_power_strip"]
 [ext_resource type="Script" path="res://scripts/parts/fixed_plug.gd" id="p_fixed_plug"]
-
-[sub_resource type="StandardMaterial3D" id="Mat_1"]
-albedo_color = Color(0.2, 0.22, 0.26, 1)
-roughness = 0.8
-
-[sub_resource type="BoxMesh" id="Mesh_2"]
-material = SubResource("Mat_1")
-size = Vector3(0.03, 0.02, 0.045)
-
-[sub_resource type="BoxShape3D" id="Shape_4"]
-size = Vector3(0.07, 0.14, 0.08)
+[ext_resource type="Script" path="res://scripts/parts/turning_monitor.gd" id="p_turning_monitor"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_5"]
 albedo_color = Color(0.9, 0.9, 0.88, 1)
@@ -57,6 +47,9 @@ outer_radius = 0.75
 rings = 4
 ring_segments = 4
 
+[sub_resource type="BoxShape3D" id="Area_Monitor_PowerIn"]
+size = Vector3(0.07, 0.05, 0.05)
+
 [node name="PowerOn" type="Node3D"]
 script = ExtResource("1_mission")
 mission_id = "setup_pc.power_on"
@@ -73,7 +66,8 @@ transform = Transform3D(0.866, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866, -0.44, 0.9, -0.1
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
 
 [node name="Monitor" type="Node3D" parent="."]
-transform = Transform3D(0.766, 0, -0.6428, 0, 1, 0, 0.6428, 0, 0.766, 0.46, 0.9, -0.2)
+transform = Transform3D(-0.766, 0, 0.6428, 0, 1, 0, -0.6428, 0, -0.766, 0.46, 0.9, -0.2)
+script = ExtResource("p_turning_monitor")
 
 [node name="Shape" parent="Monitor" instance=ExtResource("4_monitor")]
 
@@ -108,13 +102,21 @@ transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, -0.04665, 0.252811, 0.147096
 script = ExtResource("p_fixed_plug")
 part_type = &"usb"
 
-[node name="HdmiPlug" type="MeshInstance3D" parent="Monitor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.11, 0.0575, 0.022)
-mesh = SubResource("Mesh_2")
+[node name="HdmiPlug" type="Node3D" parent="Monitor"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.073198, 0.126433, -0.016636)
+script = ExtResource("p_fixed_plug")
+part_type = &"hdmi"
+
+[node name="HdmiOut" type="Marker3D" parent="Monitor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.045, 0.012, -0.075)
+
+[node name="HdmiTail" parent="Monitor" instance=ExtResource("7_cable")]
+fixed_end = NodePath("../HdmiOut")
+fixed_end_b = NodePath("../HdmiPlug")
 
 [node name="HdmiCable" parent="." instance=ExtResource("7_cable")]
 fixed_end = NodePath("../Tower/HdmiPlug")
-fixed_end_b = NodePath("../Monitor/HdmiPlug")
+fixed_end_b = NodePath("../Monitor/HdmiOut")
 
 [node name="KeyboardCable" parent="." instance=ExtResource("7_cable")]
 fixed_end = NodePath("../Keyboard/CableOut")
@@ -123,24 +125,6 @@ fixed_end_b = NodePath("../Tower/Usb1Plug")
 [node name="MouseCable" parent="." instance=ExtResource("7_cable")]
 fixed_end = NodePath("../Mouse/CableOut")
 fixed_end_b = NodePath("../Tower/Usb2Plug")
-
-[node name="PowerIn" type="Area3D" parent="Monitor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.11, 0, -0.005)
-script = ExtResource("8_snap_zone")
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Monitor/PowerIn"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, 0.04)
-shape = SubResource("Shape_4")
-
-[node name="SnapPoint" type="Marker3D" parent="Monitor/PowerIn"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0475, 0.027)
-
-[node name="Label" type="Label3D" parent="Monitor/PowerIn"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.09, 0.012)
-pixel_size = 0.0004
-text = "Power"
-font_size = 44
-outline_size = 8
 
 [node name="MonitorScreen" type="Node3D" parent="Monitor"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.185, -0.002)
@@ -220,3 +204,31 @@ pixel_size = 0.0004
 text = "Power"
 font_size = 40
 outline_size = 10
+
+[node name="PowerIn" type="Area3D" parent="Monitor"]
+transform = Transform3D(-1, 0, 0, 0, 0, -1, 0, -1, 0, 0.079852, 0.126433, -0.016636)
+script = ExtResource("8_snap_zone")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Monitor/PowerIn"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+shape = SubResource("Area_Monitor_PowerIn")
+
+[node name="SnapPoint" type="Marker3D" parent="Monitor/PowerIn"]
+
+[node name="Rim" type="MeshInstance3D" parent="Monitor/PowerIn"]
+transform = Transform3D(0.016971, 0, 0.016971, 0, 0.0016, 0, -0.012728, 0, 0.012728, 0, 0.0008, 0)
+mesh = SubResource("Rim_mesh_port")
+
+[node name="Label" type="Label3D" parent="Monitor/PowerIn"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.004, -0.034)
+pixel_size = 0.0004
+text = "Power"
+font_size = 44
+outline_size = 10
+
+[node name="CableOut" type="Marker3D" parent="Monitor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.045, 0.012, -0.075)
+
+[node name="PowerTail" parent="Monitor" instance=ExtResource("7_cable")]
+fixed_end = NodePath("../CableOut")
+fixed_end_b = NodePath("../PowerIn/SnapPoint")

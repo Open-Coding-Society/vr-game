@@ -788,7 +788,7 @@
           "difficulty": "Beginner",
           "scene": "res://scenes/setup_pc/connect_peripherals.tscn",
           "intro": [
-            "The tower is turned round so you can reach the ports on its back.",
+            "The tower and the monitor are turned round so you can reach the ports on their backs.",
             "Plug the HDMI cable into the tower and the monitor, then plug the keyboard and the mouse into the USB ports."
           ],
           "success": [
@@ -856,7 +856,7 @@
           "difficulty": "Intermediate",
           "scene": "res://scenes/setup_pc/power_on.tscn",
           "intro": [
-            "Everything is connected except power.",
+            "Everything is connected except power. The monitor turns to face you once its own cable is in.",
             "Plug a power cable into the tower and one into the monitor. Then plug both into the wall: the wall always comes last."
           ],
           "success": [

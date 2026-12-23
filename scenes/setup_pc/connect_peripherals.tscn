@@ -10,9 +10,6 @@
 [ext_resource type="PackedScene" path="res://scenes/parts/cable.tscn" id="8_cable"]
 [ext_resource type="Script" path="res://scripts/ui/info_panel.gd" id="9_info_panel"]
 
-[sub_resource type="BoxShape3D" id="Shape_2"]
-size = Vector3(0.07, 0.14, 0.08)
-
 [sub_resource type="BoxShape3D" id="Area_Tower_GpuHdmi"]
 size = Vector3(0.07, 0.05, 0.06)
 
@@ -47,6 +44,9 @@ ring_segments = 4
 [sub_resource type="BoxShape3D" id="Area_Tower_Usb2"]
 size = Vector3(0.032, 0.05, 0.046)
 
+[sub_resource type="BoxShape3D" id="Area_Monitor_HdmiIn"]
+size = Vector3(0.07, 0.05, 0.05)
+
 [node name="ConnectPeripherals" type="Node3D"]
 script = ExtResource("1_mission")
 mission_id = "setup_pc.connect_peripherals"
@@ -63,7 +63,7 @@ transform = Transform3D(0.866, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866, -0.44, 0.9, -0.1
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 0)
 
 [node name="Monitor" type="Node3D" parent="."]
-transform = Transform3D(0.766, 0, -0.6428, 0, 1, 0, 0.6428, 0, 0.766, 0.46, 0.9, -0.2)
+transform = Transform3D(-0.766, 0, 0.6428, 0, 1, 0, -0.6428, 0, -0.766, 0.46, 0.9, -0.2)
 
 [node name="Shape" parent="Monitor" instance=ExtResource("4_monitor")]
 
@@ -82,24 +82,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.21, 0.9, -0.1)
 
 [node name="CableOut" type="Marker3D" parent="Mouse"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.012, -0.05)
-
-[node name="HdmiIn" type="Area3D" parent="Monitor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.11, 0, -0.005)
-script = ExtResource("7_snap_zone")
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Monitor/HdmiIn"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, 0.04)
-shape = SubResource("Shape_2")
-
-[node name="SnapPoint" type="Marker3D" parent="Monitor/HdmiIn"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0475, 0.027)
-
-[node name="Label" type="Label3D" parent="Monitor/HdmiIn"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.09, 0.012)
-pixel_size = 0.0004
-text = "HDMI"
-font_size = 44
-outline_size = 8
 
 [node name="HdmiCable" parent="." instance=ExtResource("8_cable")]
 end_b_position = Vector3(0.08, 0.9, 0.22)
@@ -182,3 +164,24 @@ shape = SubResource("Area_Tower_Usb2")
 [node name="Rim" type="MeshInstance3D" parent="Tower/Usb2"]
 transform = Transform3D(0.009192, 0, 0.009192, 0, 0.0016, 0, -0.005657, 0, 0.005657, 0, 0.0008, 0)
 mesh = SubResource("Rim_mesh_usb")
+
+[node name="HdmiIn" type="Area3D" parent="Monitor"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.073198, 0.126433, -0.016636)
+script = ExtResource("7_snap_zone")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Monitor/HdmiIn"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+shape = SubResource("Area_Monitor_HdmiIn")
+
+[node name="SnapPoint" type="Marker3D" parent="Monitor/HdmiIn"]
+
+[node name="Rim" type="MeshInstance3D" parent="Monitor/HdmiIn"]
+transform = Transform3D(0.012021, 0, 0.012021, 0, 0.0016, 0, -0.005657, 0, 0.005657, 0, 0.0008, 0)
+mesh = SubResource("Rim_mesh_port")
+
+[node name="Label" type="Label3D" parent="Monitor/HdmiIn"]
+transform = Transform3D(-1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0.004, 0.034)
+pixel_size = 0.0004
+text = "HDMI"
+font_size = 44
+outline_size = 10

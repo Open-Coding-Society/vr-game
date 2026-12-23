@@ -15,14 +15,6 @@
 [ext_resource type="PackedScene" path="res://models/ocs/power_strip/power_strip.glb" id="ocs_power_strip"]
 [ext_resource type="Script" path="res://scripts/parts/fixed_plug.gd" id="p_fixed_plug"]
 
-[sub_resource type="StandardMaterial3D" id="Mat_1"]
-albedo_color = Color(0.2, 0.22, 0.26, 1)
-roughness = 0.8
-
-[sub_resource type="BoxMesh" id="Mesh_2"]
-material = SubResource("Mat_1")
-size = Vector3(0.03, 0.02, 0.045)
-
 [sub_resource type="StandardMaterial3D" id="Mat_3"]
 albedo_color = Color(0.9, 0.9, 0.88, 1)
 roughness = 0.8
@@ -126,13 +118,28 @@ transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, -0.04665, 0.252811, 0.147096
 script = ExtResource("p_fixed_plug")
 part_type = &"usb"
 
-[node name="HdmiPlug" type="MeshInstance3D" parent="Monitor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.11, 0.0575, 0.022)
-mesh = SubResource("Mesh_2")
+[node name="HdmiPlug" type="Node3D" parent="Monitor"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.073198, 0.126433, -0.016636)
+script = ExtResource("p_fixed_plug")
+part_type = &"hdmi"
+
+[node name="HdmiOut" type="Marker3D" parent="Monitor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.045, 0.012, -0.075)
+
+[node name="HdmiTail" parent="Monitor" instance=ExtResource("7_cable")]
+fixed_end = NodePath("../HdmiOut")
+fixed_end_b = NodePath("../HdmiPlug")
+
+[node name="PowerOut" type="Marker3D" parent="Monitor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.045, 0.012, -0.075)
+
+[node name="PowerTail" parent="Monitor" instance=ExtResource("7_cable")]
+fixed_end = NodePath("../PowerOut")
+fixed_end_b = NodePath("../PowerPlug")
 
 [node name="HdmiCable" parent="." instance=ExtResource("7_cable")]
 fixed_end = NodePath("../Tower/HdmiPlug")
-fixed_end_b = NodePath("../Monitor/HdmiPlug")
+fixed_end_b = NodePath("../Monitor/HdmiOut")
 
 [node name="KeyboardCable" parent="." instance=ExtResource("7_cable")]
 fixed_end = NodePath("../Keyboard/CableOut")
@@ -147,9 +154,10 @@ transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, -0.03041, 0.039976, 0.147096
 script = ExtResource("p_fixed_plug")
 part_type = &"power_plug"
 
-[node name="PowerPlug" type="MeshInstance3D" parent="Monitor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.11, 0.0575, 0.022)
-mesh = SubResource("Mesh_2")
+[node name="PowerPlug" type="Node3D" parent="Monitor"]
+transform = Transform3D(-1, 0, 0, 0, 0, -1, 0, -1, 0, 0.079852, 0.126433, -0.016636)
+script = ExtResource("p_fixed_plug")
+part_type = &"power_plug"
 
 [node name="Wall" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.16, 0.9, 0.28)
@@ -191,7 +199,7 @@ fixed_end = NodePath("../Tower/PowerPlug")
 fixed_end_b = NodePath("../Wall/Plug1")
 
 [node name="MonitorPower" parent="." instance=ExtResource("7_cable")]
-fixed_end = NodePath("../Monitor/PowerPlug")
+fixed_end = NodePath("../Monitor/PowerOut")
 fixed_end_b = NodePath("../Wall/Plug2")
 
 [node name="Router" type="Node3D" parent="."]
