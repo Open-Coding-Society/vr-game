@@ -78,6 +78,8 @@ func _tests() -> Array:
 		_test_swap_empties_the_whole_chain, _test_cable_keeps_its_plugs_when_it_comes_back,
 		_test_mistyped_variant_is_a_mission_problem, _test_monitor_text_is_in_the_registry,
 		_test_build_near_misses_on_the_board, _test_build_parts_land_on_the_board_model,
+		_test_part_tags_can_be_read, _test_installed_parts_hide_their_tags, _test_seated_cards_stay_over_the_case,
+		_test_a_memory_kit_fills_two_slots,
 		_test_panel_draws_real_steps, _test_panel_title_row, _test_panel_hint_box, _test_panel_miss_fades,
 		_test_panel_success_screen, _test_panel_long_checklists_fit,
 		_test_parts_have_prices_and_numbers, _test_build_stats_come_from_the_parts, _test_challenges_judge_builds,
@@ -1240,6 +1242,7 @@ func _test_build_swapping_the_board() -> void:
 	await _fit(mission, "board", "mid")
 	await _fit(mission, "cpu", "mid")
 	await _fit(mission, "ram", "mid")
+	await _fit(mission, "psu", "mid")
 	await _fit(mission, "board", "starter")
 	check("a different motherboard takes the tray, and the first one goes back to the stand",
 		_build_part(mission, "board", "starter").is_installed and not _build_part(mission, "board", "mid").is_installed
@@ -1545,6 +1548,128 @@ func _test_build_parts_land_on_the_board_model() -> void:
 		mission.get_node("Case/CpuSocket").snap_transform().origin.distance_to(starter_socket.global_position) < 0.0005)
 
 
+# --- Phase 14: names and prices that can be read, parts that stay in the case ---
+
+const CHALLENGE := "res://scenes/build_pc/challenge_gaming_800.tscn"
+
+
+## How far apart two colours' brightness is, as WCAG counts it (4.5 is enough
+## for text).
+func _contrast(a: Color, b: Color) -> float:
+	var bright := [a.srgb_to_linear().get_luminance() + 0.05, b.srgb_to_linear().get_luminance() + 0.05]
+	return bright.max() / bright.min()
+
+
+## What a part's tag is read against: its own plate, else the shelf when it
+## lies on it, else its outline (it's on the dark part itself).
+func _behind_tag(mission: Node3D, tag: Label3D) -> Color:
+	var plate := tag.get_node_or_null("Plate") as MeshInstance3D
+	if plate:
+		return (plate.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color
+	if tag.position.y < 0.005:
+		return (mission.get_node("Shelf/Mid/Board").mesh.surface_get_material(0) as StandardMaterial3D).albedo_color
+	return tag.outline_modulate
+
+
+func _test_part_tags_can_be_read() -> void:
+	var mission := await _fresh(load(CHALLENGE).instantiate())
+	var faint := []
+	var broken := []
+	for part in mission.parts:
+		if part.spec.is_empty():
+			continue
+		var tag: Label3D = part.get_node("Name")
+		var contrast := _contrast(tag.modulate, _behind_tag(mission, tag))
+		if contrast < 4.5:
+			faint.append("%s %.1f" % [part.spec.name, contrast])
+		# The price is whole, and so is every word of the name.
+		var price := "$%d" % int(part.spec.price)
+		for word in tag.text.replace("\n", " ").split(" "):
+			if ThemeDB.fallback_font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, tag.font_size).x > tag.width:
+				broken.append(part.spec.name)
+		if not (tag.text.ends_with("\n" + price) or part.spec.type == "motherboard" and tag.text.ends_with(" · " + price)):
+			broken.append(tag.text)
+	check("every name and price stands out from what's behind it", faint.is_empty(), faint)
+	check("each price has a line of its own, and no word is broken", broken.is_empty(), broken)
+	# The three boards stand one behind the other: no board covers a tag.
+	var meshes := []
+	for board in mission.get_node("Boards").find_children("*", "MeshInstance3D", true, false):
+		if board.is_visible_in_tree() and board.name != "Plate":
+			meshes.append([board.global_transform.affine_inverse(), board.mesh.generate_triangle_mesh()])
+	var hidden := []
+	# From the laptop's camera, and from a shorter player's eyes in the headset.
+	for eye in [mission.get_node("Room/Camera3D").global_position, Vector3(0.0, 1.45, 0.45)]:
+		for row in ["Starter", "Mid", "High"]:
+			var tag: Label3D = mission.get_node("Boards/%s/Name" % row)
+			var box := tag.get_aabb()
+			var seen := 0
+			for i in 20:
+				for j in 3:
+					var spot: Vector3 = tag.global_transform * (box.position + Vector3(box.size.x * (i + 0.5) / 20.0, box.size.y * (j + 0.5) / 3.0, 0.0))
+					seen += int(not meshes.any(func(m) -> bool: return not m[1].intersect_segment(m[0] * eye, m[0] * spot).is_empty()))
+			if seen < 57:
+				hidden.append("%s: %d of 60 points in view from %s" % [tag.text, seen, eye])
+	check("the three motherboards' names and prices are in full view", hidden.is_empty(), hidden)
+
+
+func _test_installed_parts_hide_their_tags() -> void:
+	var mission := await _fresh(load(CHALLENGE).instantiate())
+	await _fit_all(mission, "starter")
+	var showing := []
+	for kind in BUILD_ORDER:
+		if _build_part(mission, kind, "starter").get_node("Name").visible:
+			showing.append("the %s's name" % kind)
+		if mission.get_node(BUILD_SLOTS[kind] + "/Label").visible:
+			showing.append(BUILD_SLOTS[kind])
+	check("an installed part's tag and its slot's label are hidden, so they don't pile up on the board", showing.is_empty(), showing)
+	await _fit(mission, "gpu", "mid")
+	check("a part that goes back to the shelf has its tag again", _build_part(mission, "gpu", "starter").get_node("Name").visible
+		and not _build_part(mission, "gpu", "mid").get_node("Name").visible)
+	await _fit(mission, "board", "mid")
+	check("and an emptied bay its label", mission.get_node("Case/StorageBay/Label").visible and not mission.get_node("Case/BoardTray/Label").visible)
+
+
+## The boxes of a node's visible meshes, in the world.
+func _mesh_boxes(node: Node3D) -> Array:
+	return node.find_children("*", "MeshInstance3D", true, false).filter(func(m) -> bool: return m.is_visible_in_tree()).map(
+		func(m) -> AABB: return m.global_transform * m.get_aabb())
+
+
+func _test_seated_cards_stay_over_the_case() -> void:
+	var touching := []
+	for tier in PartsCatalog.TIERS:
+		var mission := await _build_mission()
+		await _fit(mission, "board", "starter")
+		await _fit(mission, "gpu", tier)
+		var stand := _mesh_boxes(mission.get_node("Boards/Mid")) + _mesh_boxes(mission.get_node("Boards/High"))
+		if _mesh_boxes(_build_part(mission, "gpu", tier)).any(func(box) -> bool: return stand.any(func(other) -> bool: return box.intersects(other))):
+			touching.append(tier)
+		if tier == "starter":
+			var cooler := _build_part(mission, "gpu", "starter").find_child("gpu_starter_radiator", true, false) as Node3D
+			await _fit(mission, "gpu", "mid")
+			check("the GTX 1070 has its water cooler again back on the shelf", cooler.visible)
+	check("no installed graphics card reaches into the motherboards on the stand", touching.is_empty(), touching)
+
+
+func _test_a_memory_kit_fills_two_slots() -> void:
+	# Two sticks go in the second and fourth slots of four (what the B650's and
+	# X870E's makers ask for), or in both slots of two.
+	for case in [["starter", "starter", 1, 2], ["mid", "mid", 2, 4], ["high", "high", 2, 4]]:
+		var mission := await _build_mission()
+		await _fit(mission, "board", case[0])
+		await _fit(mission, "ram", case[1])
+		var ram := _build_part(mission, "ram", case[1])
+		var board: Node3D = _build_part(mission, "board", case[0]).get_node("OcsModel")
+		var second := ram.get_node_or_null("SecondStick") as Node3D
+		var slots := [case[2], case[3]].map(func(n) -> Vector3: return (board.find_child("snap_ram_%d" % n, true, false) as Node3D).global_position)
+		check("%s: a kit of two sticks fills slots %d and %d" % [ram.spec.name, case[2], case[3]], second != null and second.visible
+			and slots.all(func(at) -> bool: return minf(ram.global_position.distance_to(at), second.global_position.distance_to(at)) < 0.0005),
+			[ram.global_position, second.global_position if second else null, slots])
+		if case[0] == "mid":
+			await _fit(mission, "ram", "high")
+			check("the kit it was swapped for goes back to the shelf whole", second != null and not second.visible and not ram.is_installed)
+
+
 # --- Phase 7: the instruction panel ------------------------------------------
 
 const InfoPanelScript := preload("res://scripts/ui/info_panel.gd")
@@ -1815,7 +1940,7 @@ func _test_challenge_mission_plays() -> void:
 	check("a challenge loads as its own mission", mission.problems.is_empty() and manager.mission.full_id == "build_challenges.gaming_800",
 		"; ".join(mission.problems))
 	var tag := _build_part(mission, "gpu", "mid").get_node("Name") as Label3D
-	check("each shelf part's tag shows its price", tag.text == "RTX 4060 Ti · $400", tag.text)
+	check("each shelf part's tag shows its price", tag.text == "RTX 4060 Ti\n$400", tag.text)
 	await _fit_all(mission, "starter", {"gpu": "mid"})
 	await _press_power(mission)
 	check("a build that meets the challenge earns its bonus", manager.state == manager.State.SUCCESS and manager.score == 100

@@ -123,12 +123,13 @@ func _screen_off() -> void:
 		screen.body_size = _message_size
 
 
-## A challenge needs prices: each shelf part's tag says its price too.
+## A challenge needs prices: each shelf part's tag says its price too, on a
+## line of its own. A motherboard's tag is one long line on the board's edge.
 func _price_tags() -> void:
 	for part in parts:
 		var tag := part.get_node_or_null("Name") as Label3D
 		if tag and part.spec.has("price"):
-			tag.text = "%s · $%d" % [part.spec.name, int(part.spec.price)]
+			tag.text = ("%s · $%d" if part.part_type == &"motherboard" else "%s\n$%d") % [part.spec.name, int(part.spec.price)]
 
 
 ## Moves the on-board slots onto `board`'s model: each slot's SnapPoint on

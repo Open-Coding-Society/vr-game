@@ -78,10 +78,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.01, 0.001, 0)
 mesh = SubResource("Mesh_2")
 
 [node name="Label" type="Label3D" parent="High"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.445, 0.003, 0)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.45, 0.003, 0)
 pixel_size = 0.0004
 text = "High-end"
-font_size = 56
+font_size = 46
 outline_size = 10
 modulate = Color(0.2471, 0.7255, 0.3137, 1)
 
@@ -100,12 +100,13 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 shape = SubResource("Shape_5")
 
 [node name="Name" type="Label3D" parent="High/Cpu"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.001, 0.046)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0.01, 0.001, 0.043)
 pixel_size = 0.0004
-font_size = 40
-outline_size = 10
+font_size = 34
+outline_size = 0
+modulate = Color(0.0706, 0.0902, 0.1333, 1)
 autowrap_mode = 3
-width = 312
+width = 350
 
 [node name="Ram" type="RigidBody3D" parent="High"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.19, 0.002, -0.02)
@@ -130,10 +131,11 @@ shape = SubResource("Shape_7")
 [node name="Name" type="Label3D" parent="High/Ram"]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.001, 0.039)
 pixel_size = 0.0004
-font_size = 40
-outline_size = 10
+font_size = 34
+outline_size = 0
+modulate = Color(0.0706, 0.0902, 0.1333, 1)
 autowrap_mode = 3
-width = 388
+width = 380
 
 [node name="Storage" type="RigidBody3D" parent="High"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.035, 0.002, -0.02)
@@ -152,8 +154,9 @@ shape = SubResource("Shape_9")
 [node name="Name" type="Label3D" parent="High/Storage"]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.001, 0.037)
 pixel_size = 0.0004
-font_size = 40
-outline_size = 10
+font_size = 34
+outline_size = 0
+modulate = Color(0.0706, 0.0902, 0.1333, 1)
 autowrap_mode = 3
 width = 362
 
@@ -174,7 +177,7 @@ shape = SubResource("Shape_11")
 [node name="Name" type="Label3D" parent="High/Gpu"]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.041, 0)
 pixel_size = 0.0004
-font_size = 40
+font_size = 34
 outline_size = 10
 autowrap_mode = 3
 width = 475
@@ -194,9 +197,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
 shape = SubResource("Shape_13")
 
 [node name="Name" type="Label3D" parent="High/Psu"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.081, 0)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.06, 0)
 pixel_size = 0.0004
-font_size = 40
+font_size = 32
 outline_size = 10
 autowrap_mode = 3
 width = 330
@@ -209,10 +212,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.01, 0.001, 0)
 mesh = SubResource("Mesh_2")
 
 [node name="Label" type="Label3D" parent="Mid"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.445, 0.003, 0)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.45, 0.003, 0)
 pixel_size = 0.0004
 text = "Mid"
-font_size = 56
+font_size = 46
 outline_size = 10
 modulate = Color(0.1843, 0.5059, 0.9686, 1)
 
@@ -231,12 +234,13 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 shape = SubResource("Shape_5")
 
 [node name="Name" type="Label3D" parent="Mid/Cpu"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.001, 0.046)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0.01, 0.001, 0.043)
 pixel_size = 0.0004
-font_size = 40
-outline_size = 10
+font_size = 34
+outline_size = 0
+modulate = Color(0.0706, 0.0902, 0.1333, 1)
 autowrap_mode = 3
-width = 312
+width = 350
 
 [node name="Ram" type="RigidBody3D" parent="Mid"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.19, 0.002, -0.02)
@@ -261,10 +265,11 @@ shape = SubResource("Shape_7")
 [node name="Name" type="Label3D" parent="Mid/Ram"]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.001, 0.039)
 pixel_size = 0.0004
-font_size = 40
-outline_size = 10
+font_size = 34
+outline_size = 0
+modulate = Color(0.0706, 0.0902, 0.1333, 1)
 autowrap_mode = 3
-width = 388
+width = 380
 
 [node name="Storage" type="RigidBody3D" parent="Mid"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.035, 0.002, -0.02)
@@ -283,8 +288,9 @@ shape = SubResource("Shape_9")
 [node name="Name" type="Label3D" parent="Mid/Storage"]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.001, 0.037)
 pixel_size = 0.0004
-font_size = 40
-outline_size = 10
+font_size = 34
+outline_size = 0
+modulate = Color(0.0706, 0.0902, 0.1333, 1)
 autowrap_mode = 3
 width = 362
 
@@ -305,7 +311,7 @@ shape = SubResource("Shape_11")
 [node name="Name" type="Label3D" parent="Mid/Gpu"]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.041, 0)
 pixel_size = 0.0004
-font_size = 40
+font_size = 34
 outline_size = 10
 autowrap_mode = 3
 width = 475
@@ -325,9 +331,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
 shape = SubResource("Shape_13")
 
 [node name="Name" type="Label3D" parent="Mid/Psu"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.081, 0)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.06, 0)
 pixel_size = 0.0004
-font_size = 40
+font_size = 32
 outline_size = 10
 autowrap_mode = 3
 width = 330
@@ -340,10 +346,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.01, 0.001, 0)
 mesh = SubResource("Mesh_2")
 
 [node name="Label" type="Label3D" parent="Starter"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.445, 0.003, 0)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.45, 0.003, 0)
 pixel_size = 0.0004
 text = "Starter"
-font_size = 56
+font_size = 46
 outline_size = 10
 modulate = Color(0.6039, 0.6431, 0.698, 1)
 
@@ -362,12 +368,13 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 shape = SubResource("Shape_5")
 
 [node name="Name" type="Label3D" parent="Starter/Cpu"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.001, 0.046)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0.01, 0.001, 0.043)
 pixel_size = 0.0004
-font_size = 40
-outline_size = 10
+font_size = 34
+outline_size = 0
+modulate = Color(0.0706, 0.0902, 0.1333, 1)
 autowrap_mode = 3
-width = 312
+width = 350
 
 [node name="Ram" type="RigidBody3D" parent="Starter"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.19, 0.002, -0.02)
@@ -392,10 +399,11 @@ shape = SubResource("Shape_7")
 [node name="Name" type="Label3D" parent="Starter/Ram"]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.001, 0.039)
 pixel_size = 0.0004
-font_size = 40
-outline_size = 10
+font_size = 34
+outline_size = 0
+modulate = Color(0.0706, 0.0902, 0.1333, 1)
 autowrap_mode = 3
-width = 388
+width = 380
 
 [node name="Storage" type="RigidBody3D" parent="Starter"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.035, 0.002, 0)
@@ -414,7 +422,7 @@ shape = SubResource("Shape_9")
 [node name="Name" type="Label3D" parent="Starter/Storage"]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.009, 0)
 pixel_size = 0.0004
-font_size = 40
+font_size = 34
 outline_size = 10
 autowrap_mode = 3
 width = 238
@@ -434,12 +442,13 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
 shape = SubResource("Shape_11")
 
 [node name="Name" type="Label3D" parent="Starter/Gpu"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.041, 0)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0.05, 0.001, 0.032)
 pixel_size = 0.0004
-font_size = 40
-outline_size = 10
+font_size = 34
+outline_size = 0
+modulate = Color(0.0706, 0.0902, 0.1333, 1)
 autowrap_mode = 3
-width = 475
+width = 260
 
 [node name="Psu" type="RigidBody3D" parent="Starter"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.375, 0.002, 0)
@@ -456,9 +465,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
 shape = SubResource("Shape_13")
 
 [node name="Name" type="Label3D" parent="Starter/Psu"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.081, 0)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.06, 0)
 pixel_size = 0.0004
-font_size = 40
+font_size = 32
 outline_size = 10
 autowrap_mode = 3
 width = 330
