@@ -1255,11 +1255,20 @@ func _port_names(part: Node) -> Array:
 	var counts := {}
 	var order := []
 	for zone in WorldPower.ports(part):
-		var n: String = zone.display_name if part.part_type != &"device" else "network port"
+		var n: String = zone.display_name if part.part_type != &"device" else _network_port_name(zone)
 		if not counts.has(n):
 			order.append(n)
 		counts[n] = counts.get(n, 0) + 1
 	return order.map(func(n) -> String: return n if counts[n] == 1 else "%d × %s" % [counts[n], n])
+
+
+## A router's WAN port is the only way to the internet, so its ports say
+## which they are; any other device's are all the same.
+func _network_port_name(zone: Node) -> String:
+	for kind in ["Wan", "Lan"]:
+		if String(zone.name).begins_with(kind):
+			return kind.to_upper() + " port"
+	return "network port"
 
 
 ## The kinds of port a part goes into, from the port sets: those of its type

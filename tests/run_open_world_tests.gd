@@ -56,7 +56,8 @@ func _run() -> void:
 			_test_parts_put_down_near_others_stay, _test_clearing_asks_and_can_be_undone, _test_put_away_takes_one_item,
 			_test_a_cleared_pc_turns_the_monitor_off, _test_the_monitor_moves_on_to_the_next_part,
 			_test_a_dead_pc_never_finishes_starting, _test_several_pcs_are_counted, _test_every_graphics_card_is_checked,
-			_test_labels_say_where_a_drive_goes, _test_a_big_desk_changes_once_a_frame, _test_a_category_loads_ahead]:
+			_test_link_lights_sit_on_their_ports, _test_only_live_ports_have_names, _test_labels_say_where_a_drive_goes,
+			_test_a_big_desk_changes_once_a_frame, _test_a_category_loads_ahead]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -1400,6 +1401,37 @@ func _test_every_graphics_card_is_checked() -> void:
 	await _plug(both, cable, _port(c.board, "gpu_2"), _port(other, "power_1"))
 	check("and then the power supply is too small for the two", both.last_power.failed == "gpu_power" or both.last_power.failed == "parts_work",
 		both.last_power.get("says"))
+
+
+func _test_link_lights_sit_on_their_ports() -> void:
+	var world := await _world()
+	var far := []
+	for id in ["net_pc", "net_mac_mini", "net_pi", "net_switch", "net_router", "net_server", "net_wall_jack"]:
+		var n = world.spawn(id)
+		await _settle(1)
+		for port in WorldPower.ports(n):
+			var light: Node3D = world.device_of(n).port_light(port)
+			var gap := light.global_position.distance_to(port.snap_transform().origin)
+			if gap > 0.015 or light.global_position.y < 0.9:
+				far.append("%s %s %.0f mm" % [id, port.name, gap * 1000.0])
+		world.remove_item(n)
+		await _settle(1)
+	check("every link light is on its own port, above the desk", far.is_empty(), far)
+
+
+func _test_only_live_ports_have_names() -> void:
+	var world := await _world()
+	var leftover := []
+	for id in ["net_pc", "net_mac_mini", "net_server", "net_pi"]:
+		var n = world.spawn(id)
+		await _settle(1)
+		for tag in n.find_children("*", "Label3D", true, false):
+			if tag.is_visible_in_tree():
+				leftover.append("%s: %s" % [id, tag.text])
+	check("no device shows a name for a socket that does nothing here", leftover.is_empty(), leftover)
+	var router = world.spawn("net_router")
+	check("the router's label tells its WAN port from its LAN ports", "WAN port" in world.describe(router) and "LAN" in world.describe(router),
+		world.describe(router))
 
 
 func _test_labels_say_where_a_drive_goes() -> void:

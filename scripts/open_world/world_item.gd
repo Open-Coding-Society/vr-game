@@ -28,6 +28,8 @@ const MODEL_PATH := "res://models/ocs/%s/%s.glb"
 const PORT_SIZE := Vector3(0.04, 0.04, 0.04)
 ## A device's port also catches a plug this far around it.
 const DEVICE_PORT_SIZE := Vector3(0.03, 0.03, 0.03)
+## How far a port's link light sits from the middle of its jack (meters).
+const LIGHT_ABOVE := 0.011
 ## Where a new cable's two plugs start, either side of where it's spawned.
 const CABLE_SPREAD := 0.07
 
@@ -174,6 +176,11 @@ static func _lift_covers(look: Node3D, zones: Array) -> void:
 static func _live_ports(part: GrabbablePart, device: Node3D, port_snaps: Dictionary) -> void:
 	_quiet(device)
 	var model := device.get_node_or_null("OcsModel") as Node3D
+	# The wall jack lies on the desk: face up, or its port is under it.
+	if model and port_snaps.values().any(func(n) -> bool:
+			var jack := model.find_child(n, true, false)
+			return jack != null and relative(jack, part).basis.y.normalized().y < -0.7):
+		model.transform = Transform3D(Basis(Vector3.RIGHT, PI), Vector3.ZERO) * model.transform
 	for zone in device.ports():
 		zone.monitoring = true
 		zone.monitorable = true
@@ -198,14 +205,17 @@ static func _live_ports(part: GrabbablePart, device: Node3D, port_snaps: Diction
 						child.transform = Transform3D()
 					if child.name == "Socket":
 						child.visible = false
-		for tag in ["Tag"]:
-			var label := zone.get_node_or_null(tag) as Node3D
-			if label:
-				label.visible = false
-	for label_name in ["Label", "Model"]:
-		var label := device.get_node_or_null(label_name) as Node3D
-		if label:
-			label.visible = false
+				elif child.name == "Light":
+					# On the jack's upper edge, where a plug doesn't cover it.
+					var up: Vector3 = zone.transform.basis.inverse() * Vector3.UP
+					child.transform = Transform3D(Basis(), (up if absf(up.y) < 0.7 else Vector3.BACK) * LIGHT_ABOVE + Vector3(0, 0.002, 0))
+	# The device's other sockets (a PC's power) do nothing here, and its names
+	# are on the label that comes up when it's pointed at.
+	for child in device.get_children():
+		if child is SnapZone and not child in device.ports():
+			child.visible = false
+	for label in device.find_children("*", "Label3D", true, false):
+		label.visible = false
 
 
 ## Bodies and areas off: the part around the device is what the hand grabs.
