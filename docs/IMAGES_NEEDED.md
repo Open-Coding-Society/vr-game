@@ -2,14 +2,14 @@
 
 Every image below has a file name. Save the finished image as **`ui/images/<name>.png`** and the menu picks it up automatically, with no code change (`scripts/ui/menu_theme.gd`, `image()`). Where a file is missing, a named placeholder (`image: <name>`) shows instead.
 
-**The real art is in (Phase 9):** all 34 menu images below are finished. The 3D chat rendered them from the OCS models and laid them out at these exact sizes. They were handed over in the Drive (`Communication With Kashyap's Claude/Menu Images/`) and are now in `ui/images/` with the same names, so no card shows a placeholder.
+**The real art is in (Phase 9):** all 37 menu images below are finished. The 3D chat rendered them from the OCS models and laid them out at these exact sizes. They were handed over in the Drive (`Communication With Kashyap's Claude/Menu Images/`) and are now in `ui/images/` with the same names, so no card shows a placeholder.
 - **The interim icons** (Google's Material Symbols, Apache 2.0, see `ui/icons/material/LICENSE.md`) came first, made by `tools/make_menu_images.gd`. That tool now only makes an image whose file is missing, so it can't overwrite the real art; `-- force` remakes every icon.
 
 **Style for all of them**, so they match the menus:
 - **Flat and clean.** Simple shapes, solid colors, crisp edges. **No gradients, no glow, no AI-generated look.**
-- **Palette:** the menus are light now. Cream `#EDE6D9`, warm white `#FAF6EE`, white cards `#FFFFFF`, a cream tile `#F3ECDF` behind each image, charcoal `#26231F`, grey `#6B645A`, one accent **bronze `#8C6A3A`**, and green `#2F7D4F` only for "done" ideas.
+- **Palette:** the menus are dark glass (`MENU_STYLE.md`), and each picture sits on its own cream tile `#F3ECDF`. In the pictures: warm white `#FAF6EE`, charcoal `#26231F`, grey `#6B645A`, one accent **bronze `#8C6A3A`**, and green `#2F7D4F` only for "done" ideas.
 - **No text in the images.** The menu draws titles and descriptions itself.
-- **Framing:** the image is cropped to fill its box (corners are rounded by the menu), so keep the subject centered with a little margin.
+- **Framing:** the image is cropped to fill its box (corners are rounded by the menu). The boxes have the shapes listed here, so little is cropped, but keep the subject centered with a little margin.
 - **Size:** use the size listed (2× the on-screen size, so it stays sharp in the headset). PNG.
 
 | File name | Where it shows | Size (px) | What it should show |
@@ -44,15 +44,15 @@ Every image below has a file name. Save the finished image as **`ui/images/<name
 | `task_build_network_server_rack.png` | Free Play: "Build a mini server rack" | 460 × 300 | A small rack with servers sliding into its bays and short blue cables to a switch. |
 | `task_build_network_pi_cluster.png` | Free Play: "A Raspberry Pi cluster" | 460 × 300 | Four small Raspberry Pis cabled to one switch, each with a few tiles of one picture. |
 | `task_cloud_follow_a_packet.png` | Free Play, Cloud: "Follow a packet" | 460 × 300 | A packet travelling hop by hop from a laptop to a server. |
-| `task_cloud_addresses_dns.png` | Free Play, Cloud: "Addresses and DNS" | 460 × 300 | A name turning into a numbered address on its way to a server. |
-| `task_cloud_routing.png` | Free Play, Cloud: "Routing" | 460 × 300 | Routers passing a packet around a broken link. |
-| `task_cloud_rebuild_route.png` | Free Play, Cloud: "Rebuild the route" | 460 × 300 | A failed link, and a new path around it. |
-| `task_cloud_split_job.png` | Free Play, Cloud: "Split the job" | 460 × 300 | One job split into tiles across several servers. |
+| `task_cloud_addresses_dns.png` | Free Play, Cloud: "IP addresses and DNS" | 460 × 300 | A name turning into a numbered address on its way to a server. |
+| `task_cloud_routing.png` | Free Play, Cloud: "Route around a broken path" | 460 × 300 | Routers passing a packet around a broken link. |
+| `task_cloud_rebuild_route.png` | Free Play, Cloud: "Rebuild a route when a link fails" | 460 × 300 | A failed link, and a new path around it. |
+| `task_cloud_split_job.png` | Free Play, Cloud: "Split a job across servers" | 460 × 300 | One job split into tiles across several servers. |
 | `task_build_challenges_gaming_800.png` | Free Play: "Challenge: 60 fps for $800" | 460 × 300 | A graphics card and a CPU with a bronze price tag. |
 | `task_build_challenges_editing_1500.png` | Free Play: "Challenge: a video editing PC for $1,500" | 460 × 300 | A high-end CPU and two memory sticks with a bronze price tag. |
 | `task_build_challenges_cheapest.png` | Free Play: "Challenge: a working PC for $400" | 460 × 300 | The starter power supply, SATA drive and CPU with a bronze price tag. |
 
-Every image above is the finished art now (Phase 9). The three Build Challenges' pictures (Phase 13) are rendered from the OCS models in the same look by `tools/make_task_images.gd`: the parts in a 3/4 view on the cream tile, with a bronze price tag as the accent. Add a new task's picture there the same way (a list of models and where they sit).
+Every image above is the finished art now (Phase 9 and 13). The three Build Challenges' pictures (Phase 13) are rendered from the OCS models in the same look by `tools/make_task_images.gd`: the parts in a 3/4 view on the cream tile, with a bronze price tag as the accent. Add a new task's picture there the same way (a list of models and where they sit).
 
 **Later:** every new task gets a `task_<mission id>.png` (460 × 300), or the name in its `"image"` field in `data/modules.json`. Add its icon to `tools/make_menu_images.gd` for an interim image. Until a file is there, the menu shows a generic picture tile (`ui/images/placeholder.png`) so the card still looks finished; the tile's node is named `Placeholder_<name>`, so a test can still spot it.
 
