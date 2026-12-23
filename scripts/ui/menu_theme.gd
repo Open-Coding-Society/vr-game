@@ -15,8 +15,8 @@ const GLASS_ALPHA := 0.8
 const GLASS_GRAIN := 0.015
 const GLASS_GRAIN_CELL := 0.004
 ## A faint sheen toward the panel's top, added to its brightness.
-const GLASS_SHEEN := 0.06
-const RIM := Color(1, 1, 1, 0.16)
+const GLASS_SHEEN := 0.03
+const RIM := Color(1, 1, 1, 0.24)
 ## The rim's width and how far the panel's edge sits inside its quad, so the
 ## edge is anti-aliased (pixels); the rim is brighter along the top.
 const RIM_WIDTH := 3.0
@@ -41,14 +41,16 @@ const LOCKED := Color("#161C28")
 const LOCKED_SURFACE := Color(0, 0, 0, 0.18)
 ## Fully see-through: no fill or no edge.
 const CLEAR := Color(0, 0, 0, 0)
+## A tag's fill, over a card or the glass.
+const TAG_FILL := Color(1, 1, 1, 0.09)
 ## Thin edges: card borders, the rail's divider.
-const BORDER := Color(1, 1, 1, 0.10)
+const BORDER := Color(1, 1, 1, 0.18)
 ## The screen behind the panels inside a scroll bar's track.
 const BG := Color(1, 1, 1, 0.04)
 
 const TEXT := Color("#F3F5F8")
 ## Secondary text: descriptions, captions.
-const MUTED := Color("#A9B1BF")
+const MUTED := Color("#B4BBC8")
 ## Decoration only (numbers on locked steps), never text you must read.
 const FAINT := Color("#6E7787")
 
@@ -327,7 +329,7 @@ static func image(name: String, size: Vector2) -> Control:
 
 ## A small rounded tag, e.g. a topic or "Done". It stays the size of its
 ## text: a row or column it sits in can't stretch it into a wide or tall blob.
-static func tag(text: String, fill := SURFACE_HOVER, font := MUTED) -> PanelContainer:
+static func tag(text: String, fill := TAG_FILL, font := MUTED) -> PanelContainer:
 	var p := PanelContainer.new()
 	var pill := box(fill, Color(0, 0, 0, 0), RADIUS_PILL, 0)
 	pill.content_margin_left = SPACE_MD
@@ -530,7 +532,7 @@ static func room_label(note := false) -> Label3D:
 ## A tile's action, e.g. "Open ›": accent text on a soft accent pill, so it
 ## reads as something you can press.
 static func link(text: String) -> PanelContainer:
-	return tag(text + "  ›", ACCENT_SOFT, ACCENT)
+	return tag(text + "  ›", ACCENT_SOFT, ACCENT_HOVER)
 
 
 ## A see-through button laid over a card, so the whole card is one target:

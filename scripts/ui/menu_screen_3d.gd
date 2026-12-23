@@ -90,7 +90,9 @@ func refresh_glass() -> void:
 	m.shader = SolidShader if MenuTheme.solid else GlassShader
 	var ppm := float(pixels_per_meter)
 	m.set_shader_parameter("ui", viewport.get_texture())
-	m.set_shader_parameter("tint", MenuTheme.glass_color())
+	var glass_color := MenuTheme.glass_color()
+	m.set_shader_parameter("tint", glass_color)
+	m.set_shader_parameter("tint_rgb", Vector3(glass_color.r, glass_color.g, glass_color.b))
 	m.set_shader_parameter("rim", MenuTheme.RIM)
 	m.set_shader_parameter("size_m", size)
 	m.set_shader_parameter("radius_m", MenuTheme.RADIUS_LG / ppm)

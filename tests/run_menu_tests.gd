@@ -179,6 +179,24 @@ func _test_theme_text_is_readable() -> void:
 		["text on a chosen option", MenuTheme.TEXT, MenuTheme.ACCENT_SOFT_ON_PANEL],
 		["accent text on a tile's link pill", MenuTheme.ACCENT, MenuTheme.ACCENT_SOFT_ON_PANEL],
 	]
+	# The glass is lightest along its top, and a card, then a tag, make it
+	# lighter still. What the shader draws there is what the text sits on.
+	var glass := MenuTheme.GLASS_TINT + Color(1, 1, 1, 0) * MenuTheme.GLASS_SHEEN
+	for where in [["the glass", glass], ["the solid panel", MenuTheme.PANEL]]:
+		var card: Color = where[1].blend(MenuTheme.SURFACE)
+		var made := {"tag": MenuTheme.tag("A"), "link": MenuTheme.link("A")}
+		var fill := {}
+		var ink := {}
+		for kind in made:
+			fill[kind] = card.blend((made[kind].get_theme_stylebox("panel") as StyleBoxFlat).bg_color)
+			ink[kind] = made[kind].get_child(0).get_theme_color("font_color")
+			made[kind].free()
+		pairs.append_array([["quiet text on %s" % where[0], MenuTheme.MUTED, where[1]],
+			["accent text on %s" % where[0], MenuTheme.ACCENT, where[1]],
+			["quiet text on a card on %s" % where[0], MenuTheme.MUTED, card],
+			["quiet text on a pointed-at card on %s" % where[0], MenuTheme.MUTED, where[1].blend(MenuTheme.SURFACE_HOVER)],
+			["a tag's text on a card on %s" % where[0], ink.tag, fill.tag],
+			["a link's text on a card on %s" % where[0], ink.link, fill.link]])
 	for pair in pairs:
 		var ratio := _contrast(pair[1], pair[2])
 		check("%s is readable" % pair[0], ratio >= 4.5, "contrast %.2f" % ratio)
