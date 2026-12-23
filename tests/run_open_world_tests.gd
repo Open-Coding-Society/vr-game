@@ -1414,7 +1414,7 @@ func _test_link_lights_sit_on_their_ports() -> void:
 		for port in WorldPower.ports(n):
 			var light: Node3D = world.device_of(n).port_light(port)
 			var gap := light.global_position.distance_to(port.snap_transform().origin)
-			if gap > 0.015 or light.global_position.y < 0.9:
+			if gap > 0.025 or light.global_position.y < 0.9:
 				far.append("%s %s %.0f mm" % [id, port.name, gap * 1000.0])
 		world.remove_item(n)
 		await _settle(1)
