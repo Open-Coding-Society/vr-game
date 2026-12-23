@@ -31,6 +31,8 @@
     "cut_ok": "still connected",
     "cut_lost": "{names} cut off",
     "cut_split": "One cut still splits the network. Add a second path around it.",
+    "cut_apart": "{from} can't reach {names} now. Join them up again first.",
+    "unplugged": "Unplugged: {names}. Plug the loose {cable} back in.",
     "off_network": "{name} isn't on the network. Connect it to {host} first, then it can take work.",
     "other_end": "Now plug in the other end.",
     "linked": "Linked! Packets can now hop between {a} and {b}.",

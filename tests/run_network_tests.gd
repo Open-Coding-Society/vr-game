@@ -77,7 +77,8 @@ func _tests() -> Array:
 		_test_message_waits_for_a_cut_link, _test_redundancy_scene, _test_redundancy_second_path,
 		_test_redundancy_says_between_the_switches,
 		_test_redundancy_loop_on_one_switch_fails,
-		_test_redundancy_needs_a_path_between_the_switches, _test_redundancy_really_cuts, _test_redundancy_ring_and_line,
+		_test_redundancy_needs_a_path_between_the_switches, _test_redundancy_really_cuts,
+		_test_redundancy_unplugging_stops_the_test, _test_redundancy_ring_and_line,
 		_test_server_rack_scene, _test_server_rack_ports_wait_for_the_rack, _test_server_rack_perfect_run,
 		_test_server_rack_unit_off_the_rack, _test_pi_cluster_scene, _test_pi_cluster_needs_all_four,
 		_test_pi_cluster_even_run,
@@ -1188,6 +1189,29 @@ func _test_redundancy_really_cuts() -> void:
 	check("redundancy: after the test every link is green again", first.is_lit and not first.is_cut)
 	check("redundancy: and every cable is still up", mission.graph.links.all(func(l) -> bool: return l.up))
 	check("redundancy: then it's done", manager.state == manager.State.SUCCESS)
+
+
+func _test_redundancy_unplugging_stops_the_test() -> void:
+	var mission := await _redundancy_mission()
+	mission.cut_step_s = 0.5
+	var results := []
+	mission.cuts_tested.connect(func(ok) -> void: results.append(ok))
+	await _plug(mission, "Spare/EndA", "Sw1/Port7")
+	await _plug(mission, "Spare/EndB", "Sw2/Port7")
+	check("redundancy: the test is running", mission.testing_cuts)
+	await _drag(mission, "CableA/EndB", Vector3(0.0, 0.9, 0.3))
+	await create_timer(1.6).timeout
+	check("redundancy: PC A unplugged stops the test, and its results go", not mission.testing_cuts and mission.cut_report.is_empty() and results.is_empty(),
+		[mission.cut_report, results])
+	check("redundancy: the panel says PC A is unplugged, not that there's no second path", "Unplugged: PC A" in mission.panel.text()
+		and not "Add a second path" in mission.panel.text(), mission.panel.text())
+	check("redundancy: and every cable still in is up and green", mission.graph.links.all(func(l) -> bool: return l.up)
+		and mission.devices.sw1.port_light(mission.get_node("Sw1/Port8")).is_lit)
+	await _plug(mission, "CableA/EndB", "Sw1/Port1")
+	var until := Time.get_ticks_msec() + 10000
+	while results.is_empty() and Time.get_ticks_msec() < until:
+		await process_frame
+	check("redundancy: plugged back in, it's tested again and passes", results == [true] and manager.state == manager.State.SUCCESS, results)
 
 
 func _test_redundancy_ring_and_line() -> void:

@@ -66,6 +66,7 @@ func _tests() -> Array:
 		_test_rebuild_one_link_is_not_enough,
 		_test_rebuild_needs_two_ways_to_the_server,
 		_test_rebuild_takes_any_second_path, _test_rebuild_perfect_run,
+		_test_rebuild_unplugging_stops_the_test,
 		_test_split_job_needs_a_link,
 		_test_cloud_says_what_the_cloud_has,
 		_test_cloud_names_read_well,
@@ -390,6 +391,18 @@ func _test_rebuild_perfect_run() -> void:
 		await process_frame
 	check("rebuild: with a second path through Router C, any one link can fail", manager.state == manager.State.SUCCESS
 		and manager.score == 100, [manager.state, mission.cut_report])
+
+
+func _test_rebuild_unplugging_stops_the_test() -> void:
+	var mission := await _mission(REBUILD)
+	mission.cut_step_s = 0.5
+	await _hand_plug(mission, "SpareA/EndA", "RouterA/Port3")
+	await _hand_plug(mission, "SpareA/EndB", "Server/Port3")
+	await _hand(mission, "Link1/EndA", Vector3(-0.3, 0.95, 0.3))
+	await create_timer(1.6).timeout
+	check("rebuild: the laptop's link pulled out mid-test ends the test", mission.cut_report.is_empty() and not mission.testing_cuts, mission.cut_report)
+	check("rebuild: and the panel says the laptop is unplugged", _panel_text(mission).contains("Unplugged: Your laptop")
+		and not _panel_text(mission).contains("Add a second path"), mission.panel.lines)
 
 
 # --- Act 2, task 2: Split a job across servers -----------------------------------

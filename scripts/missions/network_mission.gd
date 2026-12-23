@@ -51,7 +51,10 @@ var screens_in_use: Dictionary = {}
 ## it is running now.
 var cut_report := PackedStringArray()
 var testing_cuts := false
-var _retest := false
+## Which run of the check this is, so one that was stopped knows it, and the
+## link it is showing as cut ({} between cuts).
+var _cut_run := 0
+var _cutting := {}
 ## What the redundancy check last told the player, kept on the panel when a
 ## plug's own "Yes!" text comes after it.
 var _cut_note := ""
@@ -253,6 +256,8 @@ func note_packet_arrived(_from_id: String, _to_id: String) -> void:
 
 
 func _changed() -> void:
+	if testing_cuts:
+		_stop_cut_test()
 	_count_jobs()
 	_update_screens()
 	network_changed.emit()
@@ -323,21 +328,21 @@ func _redundancy_changed() -> void:
 		return
 	var ids := _cut_goal_devices()
 	_cut_note = ""
-	if not graph.all_connected(ids):
+	if graph.all_connected(ids):
+		_test_cuts(ids)
+	else:
 		cut_report.clear()
-		_show_checklist("")
-		return
-	if testing_cuts:
-		_retest = true
-		return
-	_test_cuts(ids)
+		_show_checklist("")  # says who is cut off: _standing_note
 
 
 func _test_cuts(ids: Array) -> void:
 	testing_cuts = true
+	_cut_run += 1
+	var run := _cut_run
 	cut_report.clear()
 	var passed := true
 	for result in graph.cut_results(ids, true):
+		_cutting = result
 		_show_port(result.a, "cut")
 		_show_port(result.b, "cut")
 		# The PCs that lost their way; the switches only when no PC did.
@@ -348,16 +353,10 @@ func _test_cuts(ids: Array) -> void:
 		_show_checklist(say("cut_testing"))
 		if cut_step_s > 0.0:
 			await get_tree().create_timer(cut_step_s).timeout
-			if not is_inside_tree():
+			if not is_inside_tree() or run != _cut_run:
 				return
-		_show_port(result.a, "up" if graph.is_link_up(result.a, result.b) else "off")
-		_show_port(result.b, "up" if graph.is_link_up(result.a, result.b) else "off")
+		_end_cut()
 	testing_cuts = false
-	if _retest:
-		# The network changed while it was being tested: test it again.
-		_retest = false
-		_redundancy_changed()
-		return
 	passed = passed and _goal_survives_any_single_cut(ids)
 	cuts_tested.emit(passed)
 	if passed:
@@ -365,6 +364,37 @@ func _test_cuts(ids: Array) -> void:
 	else:
 		_cut_note = say("cut_split")
 		_show_checklist(_cut_note)
+
+
+## The network changed while it was being tested: what the test found so far is
+## about a network that isn't there any more. _changed starts it again if the
+## devices are still connected.
+func _stop_cut_test() -> void:
+	_cut_run += 1
+	testing_cuts = false
+	_end_cut()
+	cut_report.clear()
+
+
+## Puts back the link the check is showing as cut.
+func _end_cut() -> void:
+	if _cutting.is_empty():
+		return
+	for port in [_cutting.a, _cutting.b]:
+		_show_port(port, "up" if graph.port_in_use(port) else "off")
+	_cutting = {}
+
+
+## Why the redundancy check can't start: who isn't connected ("" when all are).
+func _apart_note(ids: Array) -> String:
+	if graph.all_connected(ids):
+		return ""
+	var unplugged := ids.filter(func(id) -> bool: return not graph.links.any(
+		func(l) -> bool: return id in [NetworkGraph.device_of(l.a), NetworkGraph.device_of(l.b)]))
+	if not unplugged.is_empty():
+		return say("unplugged", {"names": _first_up(_names(unplugged))})
+	var lost := ids.filter(func(id) -> bool: return graph.path(ids[0], id).is_empty())
+	return _first_up(say("cut_apart", {"from": _in_text(ids[0]), "names": _names(lost)}))
 
 
 ## What must stay joined in the redundancy check: the goal's devices, and the
@@ -440,6 +470,20 @@ func _goal_jobs_done(count: int, min_machines: int) -> bool:
 
 
 # --- What the player sees -----------------------------------------------------
+
+## With nothing new to say, the panel says what is wrong right now, if anything.
+func _show_checklist(feedback: String, missed := false) -> void:
+	super(feedback if feedback != "" else _standing_note(), missed)
+
+
+## What the player should know about the network as it is now ("" when all is
+## well). It stays on the panel until it's put right.
+func _standing_note() -> String:
+	if finished or not config.get("goal", {}).has("survives_any_single_cut"):
+		return ""
+	if testing_cuts:
+		return say("cut_testing")
+	return _cut_note if _cut_note != "" else _apart_note(_cut_goal_devices())
 
 ## The checklist: what the goal needs, ticked as it comes true.
 func _status_lines() -> PackedStringArray:
