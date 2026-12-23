@@ -68,8 +68,6 @@ const AUTOSAVE_SECONDS := 1.5
 ## Positions are saved to this (meters): finer than anyone can see, and it
 ## keeps a big desk small enough to sync.
 const SAVE_STEP := 0.0001
-## How many ping lines the tools panel's status shows.
-const NETWORK_LINES := 4
 ## How long Clear the desk waits for the second press (seconds).
 const CLEAR_SECONDS := 6.0
 ## How long a note about a part that didn't fit stays up (seconds).
@@ -921,25 +919,51 @@ func reachable_names(from_item: Node) -> Array:
 	return graph.reachable(from_item.get_meta("uid")).map(func(uid) -> String: return _name_of(item(uid)))
 
 
-## Check network: pings between the devices, one line per pair.
+## Check network: pings between the devices, one line per pair. The panel has
+## room for three lines, so it leads with what's wrong: how many fail, a hint
+## when there's a usual reason, and one that fails.
 func check_network() -> PackedStringArray:
 	var lines := PackedStringArray()
 	var list := devices()
-	for i in list.size():
-		for j in range(i + 1, list.size()):
-			var path := ping(list[i], list[j])
-			if path.is_empty():
-				lines.append("%s to %s: no reply" % [_name_of(list[i]), _name_of(list[j])])
-			else:
-				lines.append("%s to %s: reply, via %s" % [_name_of(list[i]), _name_of(list[j]), " › ".join(path)])
 	if list.size() < 2:
 		lines.append("Spawn two network devices and join them with an Ethernet cable.")
-	# The status line has room for a few: replies first, then the rest counted.
-	var shown := Array(lines)
-	shown.sort_custom(func(a, b) -> bool: return "reply," in a and not "reply," in b)
-	var more := shown.size() - NETWORK_LINES
-	_say("\n".join(shown.slice(0, NETWORK_LINES)) + ("\n…and %d more" % more if more > 0 else ""))
+		_say(lines[0])
+		return lines
+	var fail := []
+	var longest := []
+	for i in list.size():
+		for j in range(i + 1, list.size()):
+			var pair := "%s to %s" % [_name_of(list[i]), _name_of(list[j])]
+			var path := ping(list[i], list[j])
+			if path.is_empty():
+				lines.append(pair + ": no reply")
+				fail.append(pair)
+			else:
+				lines.append("%s: reply, via %s" % [pair, " › ".join(path)])
+				if path.size() > longest.size():
+					longest = path
+	var says := PackedStringArray()
+	if fail.is_empty():
+		says.append("Every ping gets a reply (%d of %d)." % [lines.size(), lines.size()])
+		says.append("The longest way: " + " › ".join(longest))
+	else:
+		says.append("%d of %d pings get no reply." % [fail.size(), lines.size()])
+		if _jack_is_off_wan():
+			says.append("The internet jack goes in a router's WAN port.")
+		fail.sort_custom(func(a, b) -> bool: return a.length() < b.length())
+		says.append("No reply: %s%s" % [fail[0], ", and %d more" % (fail.size() - 1) if fail.size() > 1 else ""])
+	_say("\n".join(says))
 	return lines
+
+
+## True when an internet jack is cabled to anything but a router's WAN port:
+## its link light is on, but nothing gets to the internet.
+func _jack_is_off_wan() -> bool:
+	for link in graph.links:
+		for ends in [[link.a, link.b], [link.b, link.a]]:
+			if graph.devices.get(NetworkGraph.device_of(ends[0])) == "internet" and not ends[1].ends_with(":wan"):
+				return true
+	return false
 
 
 ## A screen that's off most of the time (the desk monitor, a PC's screen)

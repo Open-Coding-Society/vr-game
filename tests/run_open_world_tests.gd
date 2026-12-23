@@ -57,7 +57,8 @@ func _run() -> void:
 			_test_a_cleared_pc_turns_the_monitor_off, _test_the_monitor_moves_on_to_the_next_part,
 			_test_a_dead_pc_never_finishes_starting, _test_several_pcs_are_counted, _test_every_graphics_card_is_checked,
 			_test_link_lights_sit_on_their_ports, _test_only_live_ports_have_names, _test_everything_in_the_case_fits,
-			_test_labels_say_where_a_drive_goes, _test_a_big_desk_changes_once_a_frame, _test_a_category_loads_ahead]:
+			_test_labels_say_where_a_drive_goes, _test_check_network_leads_with_the_failures,
+			_test_a_big_desk_changes_once_a_frame, _test_a_category_loads_ahead]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -1473,6 +1474,28 @@ func _test_labels_say_where_a_drive_goes() -> void:
 	check("a SATA drive's label says a drive bay, not an M.2 slot", "Goes into: drive bay" in sata and not "M.2" in sata, sata)
 	check("an NVMe drive's says an M.2 slot, not a drive bay", "Goes into: M.2 slot" in nvme and not "bay" in nvme, nvme)
 	check("the 360 mm liquid cooler is called one", world.catalog.item("cooler_high").name == "360 mm liquid cooler", world.catalog.item("cooler_high").name)
+
+
+func _test_check_network_leads_with_the_failures() -> void:
+	var world := await _world()
+	var pc = world.place("net_pc", _spot(-0.4, -0.1))
+	var sw = world.place("net_switch", _spot(0.0, 0.1))
+	var jack = world.place("net_wall_jack", _spot(0.4, 0.2))
+	world.place("net_pi", _spot(0.2, -0.15))
+	world.place("net_mac_mini", _spot(0.0, -0.15))
+	world.place("net_server", _spot(0.25, 0.0))
+	var a = world.place("cable_ethernet", _spot(0.0, 0.28))
+	var c = world.place("cable_ethernet", _spot(0.0, 0.28))
+	await _settle()
+	await _plug(world, a, _port(pc, "Eth0"), _port(sw, "Port1"))
+	await _plug(world, c, _port(sw, "Port2"), _port(jack, "Jack"))
+	await _click(world, "CheckNetwork")
+	await process_frame
+	var status: Label = world.menus.status
+	check("Check network leads with how many pings fail", status.text.begins_with("13 of 15") or "of 15 pings" in status.text.split("\n")[0], status.text)
+	check("it names one that fails", "no reply" in status.text.to_lower(), status.text)
+	check("a wall jack that isn't on the router's WAN port gets a hint", "WAN" in status.text, status.text)
+	check("and all of it can be read", status.get_visible_line_count() == status.get_line_count(), [status.get_visible_line_count(), status.get_line_count()])
 
 
 func _test_a_big_desk_changes_once_a_frame() -> void:
