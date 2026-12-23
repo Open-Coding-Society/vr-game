@@ -38,7 +38,8 @@ func _run() -> void:
 			_test_bad_file_kept_and_fresh, _test_old_save_upgraded, _test_mission_end_recorded,
 			_test_story_and_settings_saved, _test_world_layout_saved,
 			_test_modes_kept_apart, _test_mission_end_records_its_mode, _test_v1_save_rebuilds_story,
-			_test_v2_save_not_upgraded_again, _test_each_reset_clears_its_own_mode]:
+			_test_v2_save_not_upgraded_again, _test_each_reset_clears_its_own_mode,
+			_test_game_closed_while_saving]:
 		_clear()
 		saves.use_backend(LocalSaveBackend.new(TEST_PATH))
 		await test.call()
@@ -55,7 +56,7 @@ func check(label: String, ok: bool, detail = "") -> void:
 
 
 func _clear() -> void:
-	for suffix in ["", ".tmp", ".bad"]:
+	for suffix in ["", ".tmp", ".bak", ".bad"]:
 		if FileAccess.file_exists(TEST_PATH + suffix):
 			DirAccess.remove_absolute(TEST_PATH + suffix)
 
@@ -227,4 +228,29 @@ func _test_each_reset_clears_its_own_mode() -> void:
 	again.use_backend(LocalSaveBackend.new(TEST_PATH))
 	check("a reset is saved", not again.is_task_done(MISSION) and again.is_story_done("irl", STORY_TASK))
 	again.free()
+
+
+## Closing the game (or a flat battery) in the middle of a save leaves the new
+## save as .tmp with the old one moved aside, or half a file: neither may cost
+## the player their progress.
+func _test_game_closed_while_saving() -> void:
+	saves.record_task_result(MISSION, 85, 60, 1)
+	saves.record_task_result(STORY_TASK, 90, 30, 1, "story", "irl")
+	DirAccess.rename_absolute(TEST_PATH, TEST_PATH + ".tmp")
+	saves.load_profile()
+	check("only the .tmp is left: it's loaded", saves.is_task_done(MISSION) and saves.is_story_done("irl", STORY_TASK), saves.profile.free_play.keys())
+	saves.record_task_result("setup_pc.power_on", 70, 30, 1)
+	var text := FileAccess.get_file_as_string(TEST_PATH)
+	var f := FileAccess.open(TEST_PATH, FileAccess.WRITE)
+	f.store_string(text.left(text.length() / 2))
+	f.close()
+	saves.load_profile()
+	check("half a save file: the save before it is loaded", saves.is_task_done(MISSION) and saves.is_story_done("irl", STORY_TASK), saves.profile.free_play.keys())
+	check("and the broken one is kept as .bad", FileAccess.file_exists(TEST_PATH + ".bad"))
+	saves.save_profile()
+	f = FileAccess.open(TEST_PATH + ".tmp", FileAccess.WRITE)
+	f.store_string("{\"free_play\": {")
+	f.close()
+	saves.load_profile()
+	check("a cut off .tmp beside a good save is ignored", saves.is_task_done(MISSION))
 
