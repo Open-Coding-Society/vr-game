@@ -8,6 +8,8 @@ extends Node3D
 ## `speed`, pausing at each switch or router. Each one also waits a small
 ## random time before it leaves, so they can arrive out of order.
 ##
+## Wires bend, so on the way a packet follows its own cable's wire_point().
+##
 ## If a link on a packet's way goes down (a cable is pulled out, or the
 ## redundancy check cuts it), the packet goes back to the last device it
 ## reached and takes another way from there. With no other way it waits in line
@@ -54,14 +56,20 @@ signal packet_hopped(from_id: String, to_id: String, index: int, at_id: String)
 @export var stream_every_s := 0.7
 ## The most packets on the cables at once.
 @export var max_packets := 20
-## How high above a port a packet travels (meters).
+## How high above a port a packet waits (meters).
 @export var lift := 0.03
+## How high over the wire's middle a packet's own middle is: it sits on it.
+const OVER_THE_WIRE := 0.012
+## A packet gets on and off the wire over this much of the way (meters), so it
+## doesn't jump from where it waits.
+const GET_ON := 0.03
 
 ## Set by setup(): the mission whose network the packets use.
 var mission: Node = null
 ## Packets on their way: [{node, from, to, index, count, message, at, path,
-## hop, link, dist, wait, stuck, port, in_turn}], port being where it waits and in_turn whether it
-## leaves behind others that were stuck there
+## hop, link, cable, length, dist, wait, stuck, port, in_turn}], cable being the one it rides
+## (null for a link with none), length how long the way along it is, port where it waits and
+## in_turn whether it leaves behind others that were stuck there
 var live: Array = []
 ## Packets waiting at their sender for room on the cables (max_packets).
 var queued: Array = []
@@ -175,6 +183,8 @@ func _launch(packet: Dictionary) -> void:
 	packet.path = []
 	packet.hop = 0
 	packet.link = {}
+	packet.cable = null
+	packet.length = 0.0
 	packet.dist = 0.0
 	packet.stuck = false
 	packet.port = ""
@@ -210,6 +220,8 @@ func _move(p: Dictionary, delta: float) -> void:
 		p.dist = 0.0
 		if not p.link.is_empty():
 			_way_out["%s>%s" % [p.at, p.to]] = p.link.a
+			p.cable = _cable_on(p.link)
+			p.length = _length_of(p)
 	if p.link.is_empty() or not graph.is_link_up(p.link.a, p.link.b):
 		# The cable on this hop is gone: back to the last device, and on from
 		# there another way, if there is one.
@@ -224,21 +236,19 @@ func _move(p: Dictionary, delta: float) -> void:
 			_leave_in_turn(p)
 		return
 	var link: Dictionary = p.link
-	var from := _port_position(link.a)
-	var to := _port_position(link.b)
-	var length := maxf(from.distance_to(to), 0.001)
-	if packet_scene and length > 0.01:
-		# A packet token rides nose first (+X) along the link it's on.
-		var dir := (to - from).normalized()
-		var side := dir.cross(Vector3.UP)
-		if side.length() > 0.01:
-			p.node.global_basis = Basis(dir, side.normalized().cross(dir), side.normalized())
 	p.dist += speed * delta
-	if p.dist < length:
-		p.node.global_position = from.lerp(to, p.dist / length)
+	if p.dist < p.length:
+		var here := _on_the_way(p, p.dist)
+		if packet_scene and p.length > 0.01:
+			# A packet token rides nose first (+X) along the link it's on.
+			var dir := (_on_the_way(p, minf(p.dist + 0.01, p.length)) - _on_the_way(p, maxf(p.dist - 0.01, 0.0))).normalized()
+			var side := dir.cross(Vector3.UP)
+			if side.length() > 0.01:
+				p.node.global_basis = Basis(dir, side.normalized().cross(dir), side.normalized())
+		p.node.global_position = here
 		return
 	# Reached the next device.
-	p.node.global_position = to
+	p.node.global_position = _port_position(link.b)
 	p.hop += 1
 	p.at = p.path[p.hop]
 	p.port = link.b
@@ -250,6 +260,45 @@ func _move(p: Dictionary, delta: float) -> void:
 		_arrive(p)
 	elif graph.devices.get(p.at) in NetworkGraph.FORWARDS:
 		p.wait = pause_s
+
+
+## The cable that joins a link's two ports, or null.
+func _cable_on(link: Dictionary) -> Node:
+	var ends := [mission.zone_of.get(link.a), mission.zone_of.get(link.b)]
+	for cable in mission.cables:
+		if cable.is_plugged() and ends.has(cable.port_a) and ends.has(cable.port_b):
+			return cable
+	return null
+
+
+## How long a packet's way along its cable is. Measured once, when it gets on:
+## a plugged cable stays where it is.
+func _length_of(p: Dictionary) -> float:
+	if p.cable == null:
+		return maxf(_port_position(p.link.a).distance_to(_port_position(p.link.b)), 0.001)
+	var length := 0.0
+	for i in 8:
+		length += p.cable.wire_point(i / 8.0).distance_to(p.cable.wire_point((i + 1) / 8.0))
+	return maxf(length, 0.001)
+
+
+## Where a packet is after `dist` meters of its way: on the wire, and near a
+## port on its way between the wire and where packets wait there.
+func _on_the_way(p: Dictionary, dist: float) -> Vector3:
+	var from := _port_position(p.link.a)
+	var to := _port_position(p.link.b)
+	var t := clampf(dist / p.length, 0.0, 1.0)
+	if not is_instance_valid(p.cable):
+		return from.lerp(to, t)
+	var backwards: bool = p.cable.port_a != mission.zone_of.get(p.link.a)
+	var up := Vector3(0, OVER_THE_WIRE, 0)
+	var at: Vector3 = p.cable.wire_point(1.0 - t if backwards else t) + up
+	var ease_over := minf(GET_ON, p.length / 2.0)
+	if dist < ease_over:
+		at += (from - p.cable.wire_point(1.0 if backwards else 0.0) - up) * (1.0 - dist / ease_over)
+	elif p.length - dist < ease_over:
+		at += (to - p.cable.wire_point(0.0 if backwards else 1.0) - up) * (1.0 - (p.length - dist) / ease_over)
+	return at
 
 
 ## A packet with no way on waits where it is, unless its sender has a way: then

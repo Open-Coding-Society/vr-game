@@ -74,7 +74,7 @@ func _tests() -> Array:
 		_test_connect_two_power_socket_is_a_mistake, _test_unplugging_in_a_mission, _test_switch_any_ports,
 		_test_router_starts_cabled,
 		_test_router_list_reads_well, _test_router_wan_lan_swapped, _test_router_perfect_run,
-		_test_packet_is_cheap, _test_send_packets_scene, _test_packets_follow_the_path, _test_packets_reordered,
+		_test_packet_is_cheap, _test_send_packets_scene, _test_packets_follow_the_path, _test_packets_ride_the_wires, _test_packets_reordered,
 		_test_packets_pause_at_switch, _test_packet_cap, _test_message_needs_the_outbox, _test_registry_checks_messages,
 		_test_interrupt_scene, _test_interrupt_cut_and_restore,
 		_test_stuck_packets_wait_in_line, _test_interrupt_other_cable_is_not_the_cut,
@@ -1098,8 +1098,6 @@ func _test_packets_follow_the_path() -> void:
 	var p: Dictionary = flow.live[0]
 	var stops := ["pc_a"]
 	var on_cable := true
-	var a: Vector3 = mission.zone_of["pc_a:eth0"].snap_transform().origin
-	var b: Vector3 = mission.zone_of["switch:port1"].snap_transform().origin
 	for i in 400:
 		if flow.live.is_empty():
 			break
@@ -1108,15 +1106,75 @@ func _test_packets_follow_the_path() -> void:
 			break
 		if stops.back() != p.at:
 			stops.append(p.at)
-		if p.at == "pc_a" and p.dist > 0.0:
-			# On the first cable, the packet is on the line between its two ports.
-			var pos: Vector3 = p.node.global_position - Vector3(0, flow.lift, 0)
-			var t := clampf((pos - a).dot(b - a) / (b - a).length_squared(), 0.0, 1.0)
-			on_cable = on_cable and pos.distance_to(a.lerp(b, t)) < 0.002
+		if p.at == "pc_a" and p.dist > 0.04 and p.length - p.dist > 0.04:
+			# On the first cable, the packet sits on its wire.
+			on_cable = on_cable and _off_the_wire(mission, p) < 0.013
 	stops.append("pc_c")
 	check("packets: a packet goes hop by hop along path()", stops == mission.graph.path("pc_a", "pc_c"), stops)
 	check("packets: it moves along the cable's line", on_cable)
 	check("packets: and arrives", flow.arrived_count("pc_a", "pc_c") == 1)
+
+
+## How far a packet is from the wire of the cable it's on (meters).
+func _off_the_wire(mission: Node3D, p: Dictionary) -> float:
+	for cable in mission.cables:
+		if not cable.is_plugged() or not [mission.zone_of[p.link.a], mission.zone_of[p.link.b]].has(cable.port_a) \
+				or not [mission.zone_of[p.link.a], mission.zone_of[p.link.b]].has(cable.port_b):
+			continue
+		var nearest := INF
+		for i in 200:
+			nearest = minf(nearest, p.node.global_position.distance_to(
+				Geometry3D.get_closest_point_to_segment(p.node.global_position, cable.wire_point(i / 200.0), cable.wire_point((i + 1) / 200.0))))
+		return nearest
+	return INF
+
+
+## Wires bend, and packets go along the bend, both ways round a cable, without
+## a jump where they get on and off.
+func _test_packets_ride_the_wires() -> void:
+	for scene in [SEND_PACKETS, INTERRUPT, REDUNDANCY, "res://scenes/cloud/follow_a_packet.tscn", "res://scenes/cloud/rebuild_route.tscn"]:
+		var mission := await _mission(scene)
+		var flow: Node = mission.flow
+		flow.set_process(false)
+		flow.stop_streams()
+		flow.delay_spread = 0.0
+		flow.pause_s = 0.0
+		var senders: Array = {SEND_PACKETS: ["pc_a", "pc_c"], INTERRUPT: ["pc_a", "server"], REDUNDANCY: ["pc_a", "pc_c"]}.get(scene, ["laptop", "server"])
+		mission.finished = true  # no test of the cuts while we measure
+		if scene == REDUNDANCY:  # by the spare cable, which bows the most
+			manager.note_grab()
+			await _plug(mission, "Spare/EndA", "Sw1/Port7")
+			await _plug(mission, "Spare/EndB", "Sw2/Port6")
+			mission.graph.set_link_up("sw1:port8", "sw2:port1", false)
+		for i in 3000:  # the ones already on their way
+			if flow.live.is_empty() and flow.queued.is_empty():
+				break
+			flow.step(0.05)
+		var off := 0.0
+		var jump := 0.0
+		var rode := {}
+		for way in [senders, [senders[1], senders[0]]]:
+			var arrived: int = flow.arrived_count(way[0], way[1])
+			flow.send(way[0], way[1], 1, "hi")
+			var before: Vector3 = flow.live[0].node.global_position
+			var was_on := ""
+			for i in 3000:
+				flow.step(0.01)
+				if flow.live.is_empty():
+					break
+				var p: Dictionary = flow.live[0]
+				# Inside a device it does go from one port to another at once.
+				var on: String = p.link.a if not p.link.is_empty() else was_on
+				if on == was_on or (was_on == "" and mission.devices[p.from].ports().size() == 1):
+					jump = maxf(jump, before.distance_to(p.node.global_position))
+				before = p.node.global_position
+				was_on = on
+				if not p.link.is_empty() and p.dist > 0.04 and p.length - p.dist > 0.04:
+					rode[p.link.a + ">" + p.link.b] = true
+					off = maxf(off, _off_the_wire(mission, p))
+			check("%s: a packet gets from %s to %s" % [mission.name, way[0], way[1]], flow.live.is_empty() and flow.arrived_count(way[0], way[1]) == arrived + 1)
+		check("%s: packets ride on the wires, bend and all" % mission.name, off < 0.013 and rode.size() >= 4, "%.0f mm off, %s" % [off * 1000.0, rode.keys()])
+		check("%s: and never jump" % mission.name, jump < flow.speed * 0.01 * 3.0, "%.0f mm in one step" % (jump * 1000.0))
 
 
 func _test_packets_reordered() -> void:
