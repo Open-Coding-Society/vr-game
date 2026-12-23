@@ -90,6 +90,8 @@ func try_grab_at(screen_pos: Vector2) -> GrabbablePart:
 		return null
 	var hit := _part_hit(screen_pos)
 	var part: GrabbablePart = hit.get("part")
+	if part:
+		part.waits_for_pull = true
 	if part and part.grab():
 		held = part
 		_cursor = screen_pos
@@ -109,6 +111,10 @@ func carry_to(screen_pos: Vector2) -> void:
 		return
 	_cursor = screen_pos
 	_travel = maxf(_travel, screen_pos.distance_to(_pressed_at) / _pixel_scale())
+	if held.is_installed:
+		if _travel < CLICK_PX:
+			return  # Still a click: the plug stays in its port.
+		held.pull()
 	var origin := camera.project_ray_origin(screen_pos)
 	var direction := camera.project_ray_normal(screen_pos)
 	var picked_up := origin + direction * _press_depth + _press_offset
@@ -123,7 +129,7 @@ func cancel() -> void:
 		return
 	var part := _let_go()
 	part.cancel_grab()
-	if part.free_placement:
+	if part.free_placement and not part.is_installed:
 		part_dropped.emit(part)  # Open World sets it down, or back in its port.
 
 

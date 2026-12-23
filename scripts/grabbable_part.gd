@@ -54,6 +54,9 @@ var let_go_at := Vector3.ZERO
 ## Where it was when it was picked up, and the slot it was pulled out of.
 var picked_from: Transform3D
 var _pulled_from: Area3D = null
+## Set for one grab() by a grabber that calls pull() itself: the mouse waits for a drag, so a
+## click on a plug doesn't unplug it.
+var waits_for_pull := false
 var _pulled_place := -1
 ## Whether its name showed before it went into a slot.
 var _name_shown := false
@@ -111,17 +114,25 @@ func grab_position() -> Vector3:
 	return point.global_position if point else global_position
 
 
+## Picks the part up. One that is in a removable slot comes out of it, at once
+## or, with `waits_for_pull`, when pull() is called.
 func grab() -> bool:
 	if not can_grab():
 		return false
 	picked_from = global_transform
 	_pulled_from = installed_zone if is_installed else null
 	_pulled_place = installed_zone.installed_parts.find(self) if is_installed else -1
-	if is_installed:
-		# Pulled out of a removable slot: the slot is empty again.
-		installed_zone.remove(self)
 	is_held = true
+	if not waits_for_pull:
+		pull()
+	waits_for_pull = false
 	return true
+
+
+## Pulled out of a removable slot: the slot is empty again.
+func pull() -> void:
+	if is_held and is_installed:
+		installed_zone.remove(self)
 
 
 ## The middle of the part on the table: what lines up with the middle of its
@@ -178,6 +189,8 @@ func cancel_grab() -> void:
 	if not is_held:
 		return
 	is_held = false
+	if is_installed:
+		return  # It never came out.
 	if free_placement:
 		# Open World asks zone_for_drop() and sets the part down itself.
 		global_transform = picked_from
