@@ -1143,10 +1143,14 @@ static func _transform(n) -> Variant:
 	return Transform3D(turn if absf(turn.determinant() - 1.0) < 0.1 else Basis(), Vector3(n[9], n[10], n[11]))
 
 
+## A desk nobody touched is handed back just as it was loaded, not as it stands
+## now (loading sets sunken and floating parts down): that isn't a change, and
+## must not win over a newer desk from another headset.
 func save_layout() -> void:
 	_unsaved = false
 	if saves:
-		_last_saved = layout()
+		if _touched:
+			_last_saved = layout()
 		saves.save_world_layout(_last_saved)
 
 
