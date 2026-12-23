@@ -14,6 +14,9 @@ extends Node
 ## with a fake server. It takes (method, url, headers, body) and returns
 ## {code, headers, body}; code 0 means the server couldn't be reached.
 
+## The server no longer takes this login (401 on a signed request).
+signal refused(token: String)
+
 ## e.g. "http://127.0.0.1:8587" on the laptop. The Quest reaches the laptop's
 ## backend at the same address after `adb reverse tcp:8587 tcp:8587`.
 var base_url := ""
@@ -57,7 +60,11 @@ func who_am_i() -> Dictionary:
 ## {learner_id, schema_version, data, updated_at}, or {"error", "code"} (404
 ## when there's none yet).
 func get_profile() -> Dictionary:
-	return _result(await _send(HTTPClient.METHOD_GET, "/api/vr/profile", {}))
+	var reply: Dictionary = await _send(HTTPClient.METHOD_GET, "/api/vr/profile", {})
+	var out := _result(reply)
+	if reply.code == 404 and typeof(reply.body) != TYPE_DICTIONARY:
+		out.code = 0  # some other page's 404 (school Wi-Fi), not "no saved game yet"
+	return out
 
 
 ## Saves the game (PUT /api/vr/profile). `seen` is the updated_at of the copy
@@ -80,9 +87,13 @@ func _send(method: int, path: String, body: Dictionary, signed := true) -> Dicti
 	if method != HTTPClient.METHOD_GET:
 		headers.append("Content-Type: application/json")
 		payload = JSON.stringify(body)
-	if signed and token != "":
-		headers.append("Authorization: Bearer " + token)
-	return await transport.call(method, base_url.trim_suffix("/") + path, headers, payload)
+	var with := token if signed else ""
+	if with != "":
+		headers.append("Authorization: Bearer " + with)
+	var reply: Dictionary = await transport.call(method, base_url.trim_suffix("/") + path, headers, payload)
+	if reply.code == 401 and with != "":
+		refused.emit(with)
+	return reply
 
 
 func _result(reply: Dictionary) -> Dictionary:
@@ -114,6 +125,8 @@ static func _jwt_from(headers: PackedStringArray) -> String:
 func _http_transport(method: int, url: String, headers: PackedStringArray, body: String) -> Dictionary:
 	var http := HTTPRequest.new()
 	http.timeout = 10.0
+	# The server never redirects these, and the login must not follow one elsewhere.
+	http.max_redirects = 0
 	add_child(http)
 	var error := http.request(url, headers, method, body)
 	if error != OK:

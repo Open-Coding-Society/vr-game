@@ -5,19 +5,24 @@ extends Node
 ## The save on this device stays the one the game reads and writes, so the game
 ## never waits on the network and plays the same offline. This only copies it:
 ## - Signing in switches to that learner's own save on this device
-##   (user://ocsvr_save_<uid>.json). The first time, it starts from the save of
-##   whoever played without signing in, so progress made before signing in
-##   comes along. Then it syncs.
+##   (user://ocsvr_save_<uid>.json), then syncs. A sign-in that has run out
+##   (OcsAccount.ran_out) stays on that save, without the sync.
+## - What was played without an account goes into the first account that signs
+##   in on this device, once (_bring_guest). Then that save starts fresh, so
+##   nobody gets somebody else's progress.
 ## - Every save is sent up after it's written (one at a time; a save made while
-##   one is on its way goes up next).
+##   one is on its way goes up next). One that couldn't go up is tried again
+##   after a while.
 ## - Signing out goes back to the save of playing without an account.
 ##
 ## Syncing compares both sides with the last time they matched (kept in the
-## learner's sync file): only the server changed, take its save; only this
-## device changed, send ours; both changed (two devices), merge(), keep and
-## send the merged save. A 409 from the server (a newer save came in meanwhile)
-## merges that one and sends again. Can't reach the server: keep playing on the
-## local save, and sync on the next save or sign-in.
+## learner's sync file). Only this device changed: send ours. The server
+## changed: merge() the two, and send that when this device had something the
+## account doesn't, so a result is only ever lost to a reset. A 409 from the
+## server (a newer save came in meanwhile) merges that one and sends again.
+## A save on this device that's missing, damaged or older than the last match
+## is never "newer": then the two are merged as on a first sign-in, where the
+## account keeps its own settings, desk and place in the Story.
 ##
 ## The game keeps playing while a request is on its way, so: this device's save
 ## is looked at once the server's reply is in; what's remembered as sent is the
@@ -31,6 +36,11 @@ const DeskAnchor := preload("res://scripts/desk_anchor.gd")
 ## device's save: the desk line-up is two points in this headset's own tracking
 ## space (desk_anchor.gd), which mean nothing on another headset.
 const DEVICE_SETTINGS := [DeskAnchor.SETTING]
+## The most to send: a little under what the server keeps (vr-backend
+## model/vr_profile.py, DATA_MAX_BYTES, 256 KB).
+const MAX_BYTES := 255 * 1024
+const RAN_OUT := "Your OCS sign-in ran out. Your game is saved on this device; sign in again to save it online."
+const SAVED := "Your game is saved to your OCS account."
 
 ## A sync finished: ok, and a line for the player ("Saved to your OCS account").
 signal synced(ok: bool, message: String)
@@ -40,15 +50,25 @@ var save_path_format := "user://ocsvr_save_%s.json"
 var sync_path_format := "user://ocsvr_sync_%s.cfg"
 ## The save of playing without an account.
 var guest_path := LocalSaveBackend.DEFAULT_PATH
-## The last line for the player, for the Log in page.
+## The last line for the player, for the Log in page ("" before the first sync ends).
 var status := ""
+## How long until a save that couldn't go up is tried again; twice as long each
+## time, up to RETRY_MAX_S.
+var retry_first_s := 30.0
+const RETRY_MAX_S := 300.0
 
 var _account: Node
 var _busy := false
 var _again := false
+var _retry: Timer
+var _retry_s := 0.0
 
 
 func _ready() -> void:
+	_retry = Timer.new()
+	_retry.one_shot = true
+	_retry.timeout.connect(func() -> void: sync_now())
+	add_child(_retry)
 	# SaveService loads before the OcsAccount autoload, so look for it a frame later.
 	_connect.call_deferred()
 
@@ -57,7 +77,7 @@ func _connect() -> void:
 	_account = get_node_or_null("/root/OcsAccount")
 	if _account and not _account.changed.is_connected(_on_account_changed):
 		_account.changed.connect(_on_account_changed)
-		if _account.is_signed_in():
+		if _account.uid != "":
 			_on_account_changed()
 
 
@@ -65,19 +85,87 @@ func saves() -> Node:
 	return get_parent()
 
 
-## Signed in: that learner's save on this device, then sync. Signed out: back
-## to playing without an account.
+## Signed in: that learner's save on this device, then sync. A sign-in that has
+## run out: the same save, without the sync. Signed out: back to playing
+## without an account.
 func _on_account_changed() -> void:
-	if _account and _account.is_signed_in():
-		var path: String = save_path_format % _account.uid
-		if not FileAccess.file_exists(path) and FileAccess.file_exists(guest_path):
-			DirAccess.copy_absolute(ProjectSettings.globalize_path(guest_path), ProjectSettings.globalize_path(path))
+	_retry.stop()
+	_retry_s = 0.0
+	status = ""
+	var uid: String = _account.uid if _account else ""
+	if uid == "":
+		saves().use_backend(LocalSaveBackend.new(guest_path))
+		return
+	var path := learner_path(uid)
+	# Already on this learner's save (they signed in again): keep it as it is.
+	if saves().backend.path != path:
+		_bring_guest(uid, path)
 		saves().use_backend(LocalSaveBackend.new(path))
-		saves().profile.learner_uid = _account.uid
+		saves().profile.learner_uid = uid
+		# Missing, damaged, or an older copy: it isn't what last matched the
+		# account, so it must not go up over it.
+		if str(saves().profile.updated_at) < str(_kept(uid).local):
+			_forget(uid)
+		if not FileAccess.file_exists(path):
+			# New here: the desk line-up is about the headset, so it's already known.
+			_keep_device_settings(saves().profile, LocalSaveBackend.new(guest_path).load_data().get("settings", {}))
+			saves().write()
+	if _account.is_signed_in():
 		await sync_now()
 	else:
-		saves().use_backend(LocalSaveBackend.new(guest_path))
-		status = ""
+		_say(false, RAN_OUT)
+
+
+## The learner's save on this device.
+func learner_path(uid: String) -> String:
+	return save_path_format % file_id(uid)
+
+
+## A user ID as part of a file name: itself, or for one that can't be (a slash,
+## a colon, very long) what's left of it and a fingerprint, so no two share one.
+static func file_id(uid: String) -> String:
+	if uid.is_valid_filename() and uid.to_utf8_buffer().size() <= 100:
+		return uid
+	return uid.left(24).validate_filename().strip_edges() + "_" + uid.sha256_text().left(16)
+
+
+## The first sign-in on this device: what was played without an account goes
+## into this learner's save, and the guest save starts fresh. The copy kept
+## beside it (.moved) says it has happened, and still has everything. Marked as
+## from nobody's account: no desk or reset stamps, so the account's own desk
+## stays, and a guest's reset never clears the account's results.
+func _bring_guest(uid: String, path: String) -> void:
+	if _guest_is_settled():
+		return
+	var guest: Dictionary = saves().profile if saves().backend.path == guest_path \
+		else saves().read(LocalSaveBackend.new(guest_path).load_data())
+	if str(guest.updated_at) != "":
+		var theirs := guest.duplicate(true)
+		theirs.learner_uid = uid
+		theirs.reset_at = {}
+		theirs.open_world.saved_at = ""
+		if not LocalSaveBackend.new(path).save_data(theirs):
+			return  # the device is full: it stays the guest's, and nothing is lost
+	if not LocalSaveBackend.new(guest_path + ".moved").save_data({"moved_to": uid, "save": guest}):
+		return
+	var fresh: Dictionary = saves().new_profile()
+	_keep_device_settings(fresh, guest.settings)
+	var file := LocalSaveBackend.new(guest_path)
+	if file.save_data(fresh):
+		file.drop_backup()
+
+
+## The guest save has gone into an account already, or may have: before this
+## rule, every account that signed in here started from it.
+func _guest_is_settled() -> bool:
+	if FileAccess.file_exists(guest_path + ".moved"):
+		return true
+	for format in [save_path_format, sync_path_format]:
+		var around: PackedStringArray = format.get_file().split("%s")
+		for f in DirAccess.get_files_at(format.get_base_dir()):
+			if f.begins_with(around[0]) and f.ends_with(around[1]):
+				return true
+	return false
 
 
 ## Called after every save: send it up (or queue it behind one on its way).
@@ -111,100 +199,213 @@ func _sync() -> void:
 	if not _still(uid):
 		return
 	if remote.has("error") and remote.get("code") != 404:
-		_say(false, _refused(remote, "Saved on this device; can't reach your OCS account right now."))
+		_say(false, _refused(remote, "Saved on this device; can't reach your OCS account right now."), _worth_retrying(remote))
 		return
 	var local: Dictionary = saves().profile
 	if remote.has("error"):
-		await _send(uid, local, "")
+		await _send(uid, local, {"updated_at": kept.remote})
 		return
-	var local_changed: bool = str(local.get("updated_at", "")) != str(kept.local)
-	var remote_changed: bool = str(remote.get("updated_at", "")) != str(kept.remote)
-	if remote_changed and not local_changed:
-		_take(uid, remote)
-		_say(true, "Your saved game came from your OCS account.")
-	elif local_changed and not remote_changed:
-		await _send(uid, local, str(remote.updated_at))
-	elif remote_changed and local_changed:
-		await _send(uid, _merged(uid, remote), str(remote.updated_at))
+	if not _is_save(remote):
+		_say(false, "Saved on this device; your OCS account sent something the game can't read.", true)
+		return
+	var here := str(local.updated_at)
+	var there := str(remote.data.get("updated_at", ""))
+	# The server's stamp is in whole seconds, so two devices can share one. The
+	# save's own stamp tells their saves apart.
+	var remote_changed: bool = str(remote.updated_at) != kept.remote or (there != "" and kept.local != "" and there != kept.local)
+	if here != kept.local and not remote_changed:
+		await _send(uid, local, remote)
+	elif remote_changed:
+		# On a first match, or with nothing changed here, the account's side wins.
+		var account_first: bool = kept.remote == "" or here == kept.local
+		if here == "" or not _adds_to(merge(local, saves().read(remote.data), account_first), saves().read(remote.data)):
+			_take(uid, remote)
+			_say(true, "Your saved game came from your OCS account.")
+		else:
+			await _send(uid, _merged(uid, remote, account_first), remote, account_first)
 	else:
-		_say(true, "Your game is saved to your OCS account.")
+		_say(true, SAVED)
 
 
-## Sends `data` with the server copy it was based on; a 409 merges the newer
-## save the server sends back and tries once more. What's remembered as sent
-## is `data` as it was when it went (the game can save again before the reply),
-## and a save made meanwhile goes up next.
-func _send(uid: String, data: Dictionary, seen: String, retry := true) -> void:
+## Sends `data` on top of `seen`, the server's copy it was based on; a 409
+## merges the newer save the server sends back and tries once more. What's
+## remembered as sent is `data` as it was when it went (the game can save again
+## before the reply), and a save made meanwhile goes up next.
+func _send(uid: String, data: Dictionary, seen: Dictionary, account_first := false, retry := true) -> void:
 	var service = saves()
-	var sent: String = str(data.get("updated_at", ""))
-	var reply: Dictionary = await _account.api.put_profile(int(data.get("schema_version", service.SCHEMA_VERSION)), data, seen)
+	var sent := str(data.updated_at)
+	var body := data
+	var whole := JSON.stringify(data).to_utf8_buffer().size() <= MAX_BYTES
+	if not whole:
+		# Too big for the server, and only a desk gets that big: the account
+		# keeps the desk it has, and everything else still goes up.
+		body = data.duplicate()
+		body.open_world = service.read(seen.get("data", {})).open_world
+	var reply: Dictionary = await _account.api.put_profile(int(data.schema_version), body, str(seen.get("updated_at", "")))
 	if not _still(uid):
 		return
-	if reply.has("newer") and retry:
-		await _send(uid, _merged(uid, reply.newer), str(reply.newer.get("updated_at", "")), false)
+	if reply.has("newer") and retry and _is_save(reply.newer):
+		await _send(uid, _merged(uid, reply.newer, account_first), reply.newer, account_first, false)
 		return
-	if reply.has("error"):
-		_say(false, _refused(reply, "Saved on this device; your OCS account didn't take it: %s" % reply.error))
+	if reply.has("error") or typeof(reply.get("updated_at")) != TYPE_STRING:
+		_say(false, _refused(reply, "Saved on this device; your OCS account didn't take it: %s" % reply.get("error", "it sent something the game can't read")), _worth_retrying(reply))
 		return
-	_remember(uid, str(reply.get("updated_at", "")), sent)
-	if str(service.profile.get("updated_at", "")) != sent:
+	_remember(uid, reply.updated_at, sent)
+	if str(service.profile.updated_at) != sent:
 		_again = true
-	_say(true, "Your game is saved to your OCS account.")
+	if service.problem != "":
+		_say(true, "Your game is saved to your OCS account, but this device couldn't keep a copy.")
+	elif not whole:
+		_say(true, "Your game is saved to your OCS account. Your Open World desk is too big to go with it, so it's only on this device.")
+	else:
+		_say(true, SAVED)
+
+
+## A saved game as the server sends it, not some other JSON (a school Wi-Fi's
+## sign-in page, say).
+static func _is_save(reply: Dictionary) -> bool:
+	return typeof(reply.get("data")) == TYPE_DICTIONARY and typeof(reply.get("updated_at")) == TYPE_STRING and reply.updated_at != ""
 
 
 ## The server's save becomes this device's, except the settings that are about
 ## this device (DEVICE_SETTINGS): those stay as they were here, or unset.
 func _take(uid: String, remote: Dictionary) -> void:
 	var service = saves()
-	var here: Dictionary = service.profile.get("settings", {})
-	service.profile = service.upgrade(remote.get("data", {}))
-	for key in DEVICE_SETTINGS:
-		if here.has(key):
-			service.profile.settings[key] = here[key]
-		else:
-			service.profile.settings.erase(key)
+	var here: Dictionary = service.profile.settings
+	service.profile = service.read(remote.data)
+	_keep_device_settings(service.profile, here)
 	service.profile.learner_uid = uid
-	service.backend.save_data(service.profile)
+	service.write()
+	_remember(uid, str(remote.updated_at), str(service.profile.updated_at))
 	service.profile_changed.emit()
-	_remember(uid, str(remote.updated_at), str(service.profile.get("updated_at", "")))
+	service.profile_loaded.emit()
 
 
-## Both changed: the merged save is kept here and returned to send.
-func _merged(uid: String, remote: Dictionary) -> Dictionary:
+## The merged save is kept here and returned to send.
+func _merged(uid: String, remote: Dictionary, account_first: bool) -> Dictionary:
 	var service = saves()
-	service.profile = merge(service.profile, service.upgrade(remote.get("data", {})))
+	service.profile = merge(service.profile, service.read(remote.data), account_first)
 	service.profile.learner_uid = uid
 	service.save_profile(false)
+	service.profile_changed.emit()
+	service.profile_loaded.emit()
 	return service.profile
+
+
+static func _keep_device_settings(save: Dictionary, here: Dictionary) -> void:
+	for key in DEVICE_SETTINGS:
+		if here.has(key):
+			save.settings[key] = here[key]
+		else:
+			save.settings.erase(key)
+
+
+## True when `merged` has something the account's save `theirs` doesn't.
+static func _adds_to(merged: Dictionary, theirs: Dictionary) -> bool:
+	var sides := [merged, theirs].map(func(save: Dictionary) -> String:
+		var s := save.duplicate(true)
+		for key in ["updated_at", "learner_uid"]:
+			s.erase(key)
+		for key in DEVICE_SETTINGS:
+			s.settings.erase(key)
+		# Through JSON once, so 5 and 5.0 are the same.
+		return JSON.stringify(JSON.parse_string(JSON.stringify(s))))
+	return sides[0] != sides[1]
 
 
 ## Two saves of the same learner made apart (two devices), joined so nothing
 ## is lost: every task done on either side is done, with the best score, the
-## fastest time and the newest last score; a Story chapter has every step done
-## on either side, in order, and this device's place on the roadmap. Settings
-## and the Open World desk are this device's (they're about this device).
-static func merge(local: Dictionary, remote: Dictionary) -> Dictionary:
+## fastest time and the newest last score, and a Story chapter has every step
+## done on either side, in order. Only a reset takes results away: those from
+## before it, on the side that hadn't heard of it. The Open World desk is the
+## one changed last. Settings and the place on the roadmap are this device's,
+## or with `account_first` the account's (`remote`).
+static func merge(local: Dictionary, remote: Dictionary, account_first := false) -> Dictionary:
 	var out: Dictionary = local.duplicate(true)
-	out.free_play = _merge_results(local.get("free_play", {}), remote.get("free_play", {}))
-	var story: Dictionary = out.get("story", {})
+	for key in remote:
+		if not out.has(key) or (account_first and key == "settings"):
+			out[key] = remote[key].duplicate(true) if typeof(remote[key]) == TYPE_DICTIONARY else remote[key]
+	if account_first and remote.has("settings"):
+		_keep_device_settings(out, local.get("settings", {}))
+	if out.has("schema_version"):
+		out.schema_version = maxi(int(local.get("schema_version", 0)), int(remote.get("schema_version", 0)))
+	out.reset_at = {}
+	for mode in ["story", "free_play"]:
+		var last := _later(_reset(local, mode), _reset(remote, mode))
+		if last != "":
+			out.reset_at[mode] = last
+	out.free_play = _merge_results(_since(local, local.get("free_play", {}), "free_play", out), _since(remote, remote.get("free_play", {}), "free_play", out), account_first)
+	out.open_world = _newest_desk(local.get("open_world", {}), remote.get("open_world", {}), account_first).duplicate(true)
+	var mine: Dictionary = local.get("story", {})
 	var theirs: Dictionary = remote.get("story", {})
-	for chapter in theirs:
-		var mine: Dictionary = story.get(chapter, {"current": "", "completed": [], "results": {}})
-		var other: Dictionary = theirs[chapter]
-		var done: Array = Array(other.get("completed", [])).duplicate()
-		for id in mine.get("completed", []):
+	out.story = {}
+	for chapter in mine.keys() + theirs.keys():
+		if out.story.has(chapter):
+			continue
+		var a := _chapter_since(local, mine.get(chapter, {}), out)
+		var b := _chapter_since(remote, theirs.get(chapter, {}), out)
+		var done: Array = b.completed.duplicate()
+		for id in a.completed:
 			if not done.has(id):
 				done.append(id)
-		story[chapter] = {
-			"current": mine.get("current", "") if str(mine.get("current", "")) != "" else other.get("current", ""),
+		var first: Dictionary = b if account_first else a
+		var other: Dictionary = a if account_first else b
+		out.story[chapter] = {
+			"current": first.current if first.current != "" else other.current,
 			"completed": done,
-			"results": _merge_results(mine.get("results", {}), other.get("results", {})),
+			"results": _merge_results(a.results, b.results, account_first),
 		}
-	out.story = story
 	return out
 
 
-static func _merge_results(a: Dictionary, b: Dictionary) -> Dictionary:
+static func _later(a: String, b: String) -> String:
+	return a if a > b else b
+
+
+## When this side was last reset ("story" or "free_play"), or "".
+static func _reset(save: Dictionary, mode: String) -> String:
+	return str(save.get("reset_at", {}).get(mode, ""))
+
+
+## This side's results, without those from before a reset it hadn't heard of.
+static func _since(side: Dictionary, results: Dictionary, mode: String, merged: Dictionary) -> Dictionary:
+	var reset := _reset(merged, mode)
+	if _reset(side, mode) == reset:
+		return results
+	var out := {}
+	for id in results:
+		if str(results[id].get("completed_at", "")) > reset:
+			out[id] = results[id]
+	return out
+
+
+## This side's chapter, the same way: steps and their results from before a
+## reset go, and with none left, so does its place on the roadmap.
+static func _chapter_since(side: Dictionary, chapter: Dictionary, merged: Dictionary) -> Dictionary:
+	var out := {"current": str(chapter.get("current", "")), "completed": chapter.get("completed", []), "results": chapter.get("results", {})}
+	if _reset(side, "story") == _reset(merged, "story"):
+		return out
+	out.results = _since(side, out.results, "story", merged)
+	out.completed = out.completed.filter(func(id) -> bool: return out.results.has(id))
+	if out.completed.is_empty():
+		out.current = ""
+	return out
+
+
+## The desk changed last. One without a stamp (from before desks had them, or
+## a guest's) loses to one with; of two without, the account's on a first
+## sign-in, else this device's, but never an empty one over a real one.
+static func _newest_desk(mine: Dictionary, theirs: Dictionary, account_first: bool) -> Dictionary:
+	var a := str(mine.get("saved_at", ""))
+	var b := str(theirs.get("saved_at", ""))
+	if a != b:
+		return mine if a > b else theirs
+	var first := theirs if account_first else mine
+	var other := mine if account_first else theirs
+	return other if a == "" and first.get("layout", []).is_empty() else first
+
+
+static func _merge_results(a: Dictionary, b: Dictionary, account_first := false) -> Dictionary:
 	var out := a.duplicate(true)
 	for id in b:
 		if not out.has(id):
@@ -212,7 +413,8 @@ static func _merge_results(a: Dictionary, b: Dictionary) -> Dictionary:
 			continue
 		var x: Dictionary = out[id]
 		var y: Dictionary = b[id]
-		var newer: Dictionary = y if str(y.get("completed_at", "")) > str(x.get("completed_at", "")) else x
+		var when := [str(x.get("completed_at", "")), str(y.get("completed_at", ""))]
+		var newer: Dictionary = y if when[1] > when[0] or (account_first and when[1] == when[0]) else x
 		var times := [int(x.get("best_time_s", 0)), int(y.get("best_time_s", 0))].filter(func(t) -> bool: return t > 0)
 		out[id] = {
 			"best_score": maxi(int(x.get("best_score", 0)), int(y.get("best_score", 0))),
@@ -229,15 +431,25 @@ static func _merge_results(a: Dictionary, b: Dictionary) -> Dictionary:
 ## device's updated_at, for the learner `uid`.
 func _kept(uid: String) -> Dictionary:
 	var file := ConfigFile.new()
-	file.load(sync_path_format % uid)
+	file.load(sync_path_format % file_id(uid))
 	return {"remote": str(file.get_value("sync", "remote", "")), "local": str(file.get_value("sync", "local", ""))}
 
 
+## With the device not taking saves, there's no match to remember: the file
+## here is older than what the account has.
 func _remember(uid: String, remote: String, local: String) -> void:
+	if saves().problem != "":
+		_forget(uid)
+		return
 	var file := ConfigFile.new()
 	file.set_value("sync", "remote", remote)
 	file.set_value("sync", "local", local)
-	file.save(sync_path_format % uid)
+	file.save(sync_path_format % file_id(uid))
+
+
+## The two sides are matched from scratch next time, as on a first sign-in.
+func _forget(uid: String) -> void:
+	DirAccess.remove_absolute(sync_path_format % file_id(uid))
 
 
 ## Still signed in as `uid`. A reply that comes after signing out or switching
@@ -253,12 +465,24 @@ func _still(uid: String) -> bool:
 func _refused(reply: Dictionary, otherwise: String) -> String:
 	match int(reply.get("code", 0)):
 		401:
-			return "Saved on this device; your OCS sign-in has run out. Sign out and sign in again to save online."
+			return RAN_OUT
 		403:
 			return "Saved on this device; this OCS account can't save progress online."
 	return otherwise
 
 
-func _say(ok: bool, message: String) -> void:
+## The server or the way to it failed, so the same request may work later.
+static func _worth_retrying(reply: Dictionary) -> bool:
+	var code := int(reply.get("code", 0))
+	return code == 0 or code >= 500
+
+
+func _say(ok: bool, message: String, try_later := false) -> void:
 	status = message
+	if try_later:
+		_retry_s = minf(_retry_s * 2.0, RETRY_MAX_S) if _retry_s > 0.0 else retry_first_s
+		_retry.start(_retry_s)
+	elif ok:
+		_retry_s = 0.0
+		_retry.stop()
 	synced.emit(ok, message)

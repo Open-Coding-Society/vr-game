@@ -56,24 +56,38 @@ func _tests() -> Array:
 		_test_graph_one_cable_per_port, _test_graph_pc_does_not_forward, _test_graph_link_down,
 		_test_graph_internet_only_through_wan, _test_graph_bridges_line, _test_graph_bridges_ring,
 		_test_graph_bridges_star, _test_graph_survives_any_single_cut, _test_graph_cut_results,
+		_test_graph_own_cable,
 		_test_removable_slot, _test_fixed_slot_keeps_its_part, _test_locked_slot_keeps_its_part,
 		_test_cable_plugged_signals, _test_removing_is_not_a_mistake, _test_link_light_goes_out,
 		_test_device_ports, _test_device_port_ids, _test_device_port_lights, _test_device_other_slots,
 		_test_pc_has_a_screen, _test_cat6_cable,
 		_test_goal_connected, _test_goal_reach, _test_goal_delivered, _test_goal_cut_then_restore,
-		_test_goal_survives_any_single_cut, _test_goal_jobs_done, _test_registry_checks_goals,
+		_test_goal_survives_any_single_cut, _test_registry_checks_between,
+		_test_registry_checks_words, _test_goal_jobs_done, _test_registry_checks_goals,
+		_test_registry_checks_goal_text,
 		_test_registry_optional_slots, _test_optional_slot_is_not_needed, _test_old_mission_finishes_the_old_way,
 		_test_goal_mission_ignores_full_slots, _test_cable_start_ports,
 		_test_tiles_never_share_a_place, _test_a_full_slot_says_so, _test_a_pulled_plug_lies_in_the_open,
-		_test_redundancy_shows_two_cables,
-		_test_build_network_is_in_the_registry, _test_network_scenes_load, _test_connect_two, _test_mission_panels_use_the_theme,
+		_test_redundancy_shows_two_cables, _test_build_network_is_in_the_registry, _test_network_scenes_load,
+		_test_connect_two, _test_mission_panels_use_the_theme, _test_goal_missions_keep_a_hint,
+		_test_first_end_asks_for_the_other,
 		_test_connect_two_power_socket_is_a_mistake, _test_unplugging_in_a_mission, _test_switch_any_ports,
-		_test_router_starts_cabled, _test_router_wan_lan_swapped, _test_router_perfect_run,
+		_test_router_starts_cabled,
+		_test_router_list_reads_well, _test_router_wan_lan_swapped, _test_router_perfect_run,
 		_test_packet_is_cheap, _test_send_packets_scene, _test_packets_follow_the_path, _test_packets_reordered,
 		_test_packets_pause_at_switch, _test_packet_cap, _test_message_needs_the_outbox, _test_registry_checks_messages,
-		_test_interrupt_scene, _test_interrupt_cut_and_restore, _test_interrupt_other_cable_is_not_the_cut,
-		_test_message_waits_for_a_cut_link, _test_redundancy_scene, _test_redundancy_second_path,
-		_test_redundancy_loop_on_one_switch_fails, _test_redundancy_really_cuts, _test_redundancy_ring_and_line,
+		_test_interrupt_scene, _test_interrupt_cut_and_restore,
+		_test_stuck_packets_wait_in_line, _test_interrupt_other_cable_is_not_the_cut,
+		_test_interrupt_list_matches_the_network,
+		_test_interrupt_any_way_through_counts,
+		_test_interrupt_screen_stays_on_at_the_end,
+		_test_message_waits_for_a_cut_link,
+		_test_message_says_there_is_no_way, _test_redundancy_scene, _test_redundancy_second_path,
+		_test_redundancy_says_between_the_switches,
+		_test_redundancy_loop_on_one_switch_fails,
+		_test_redundancy_needs_a_path_between_the_switches, _test_redundancy_really_cuts,
+		_test_redundancy_packets_take_the_other_way,
+		_test_redundancy_unplugging_stops_the_test, _test_redundancy_ring_and_line,
 		_test_server_rack_scene, _test_server_rack_ports_wait_for_the_rack, _test_server_rack_perfect_run,
 		_test_server_rack_unit_off_the_rack, _test_pi_cluster_scene, _test_pi_cluster_needs_all_four,
 		_test_pi_cluster_even_run,
@@ -81,8 +95,10 @@ func _tests() -> Array:
 		_test_job_board_sums, _test_job_board_even_spread, _test_distribute_scene, _test_unconnected_mini_turns_work_away,
 		_test_distribute_even_run, _test_distribute_uneven_run, _test_tiles_can_move, _test_slot_gate,
 		_test_cables_have_the_ocs_plugs, _test_server_rack_units_are_the_ocs_models,
-		_test_network_ports_are_the_models_own, _test_pulled_plugs_lie_in_the_open, _test_marked_cable_is_marked,
-		_test_second_path_can_be_seen, _test_no_cable_crosses_a_tile, _test_router_is_a_sane_size]
+		_test_network_ports_are_the_models_own, _test_pulled_plugs_lie_in_the_open,
+		_test_marked_cable_is_marked, _test_second_path_can_be_seen, _test_no_cable_crosses_a_tile,
+		_test_router_is_a_sane_size, _test_speedup_is_never_more_than_the_machines,
+		_test_unplugged_mini_says_its_work_waits]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -252,6 +268,23 @@ func _test_graph_cut_results() -> void:
 	check("graph: cut_results has one entry per working link", r.size() == 3, r.size())
 	check("graph: in a line each cut fails", r.all(func(x) -> bool: return not x.ok))
 	check("graph: cutting leaves every link up afterwards", g.links.all(func(l) -> bool: return l.up))
+
+
+func _test_graph_own_cable() -> void:
+	var g := NetworkGraphScript.new()
+	g.add_device("laptop", "pc")
+	g.add_device("r1", "router")
+	g.add_device("srv", "server", 4)
+	g.connect_ports("laptop:port1", "r1:port1")
+	g.connect_ports("r1:port2", "srv:port1")
+	check("graph: a computer with one port can't have a second path: its cable is its own", g.is_own_cable(g.links[0]))
+	check("graph: a server with ports to spare can, so its only cable is tested", not g.is_own_cable(g.links[1])
+		and not g.survives_any_single_cut(["laptop", "srv"], true))
+	var straight := NetworkGraphScript.new()
+	straight.add_device("laptop", "pc")
+	straight.add_device("srv", "server", 4)
+	straight.connect_ports("laptop:port1", "srv:port1")
+	check("graph: a cable straight from one computer to another is tested too: it's the only path", not straight.survives_any_single_cut(["laptop", "srv"], true))
 
 
 # --- Step 2: removable slots and cables that tell the network ---------------
@@ -592,6 +625,16 @@ func _test_goal_survives_any_single_cut() -> void:
 	m.free()
 
 
+func _test_registry_checks_between() -> void:
+	var r = _registry_with({"goal": {"survives_any_single_cut": ["a", "b"], "between": ["sw1"]}})
+	check("registry: between needs two or more devices", r.errors.size() == 1 and r.errors[0].contains("between"), r.errors)
+
+
+func _test_registry_checks_words() -> void:
+	var r = _registry_with({"goal": {"connected": ["a", "b"]}, "words": {"cabel": "link"}})
+	check("registry: a word the game doesn't use is an error", r.errors.size() == 1 and r.errors[0].contains("words"), r.errors)
+
+
 func _test_goal_jobs_done() -> void:
 	var m := _goal_mission({"jobs_done": 12, "min_machines": 3}, _star())
 	m.job_counts = {"mini_a": 6, "mini_b": 6}
@@ -621,6 +664,11 @@ func _test_registry_checks_goals() -> void:
 			{"survives_any_single_cut": ["a", "b"]}, {"jobs_done": 12, "min_machines": 3}]:
 		var r = _registry_with({"goal": goal})
 		check("registry: goal %s reads cleanly" % goal.keys()[0], r.errors.is_empty(), r.errors)
+
+
+func _test_registry_checks_goal_text() -> void:
+	var r = _registry_with({"goal": {"connected": ["a", "b"]}, "goal_hint": ""})
+	check("registry: an empty goal_hint is an error", r.errors.size() == 1 and r.errors[0].contains("goal_hint"), r.errors)
 
 
 ## A registry with one small mission, plus `extra` fields on the mission.
@@ -862,6 +910,25 @@ func _test_network_scenes_load() -> void:
 		check("%s: it starts in Intro, not finished" % id, manager.state == manager.State.INTRO and not mission.finished)
 
 
+## Every mission with a goal: once the intro is gone, a hint still says how.
+func _test_goal_missions_keep_a_hint() -> void:
+	var none := []
+	var too_tall := []
+	for id in manager.registry.missions:
+		var m: Dictionary = manager.registry.mission(id)
+		if not m.has("goal"):
+			continue
+		var mission := await _mission(m.scene)
+		mission.get_node("Room/MouseGrabber").part_grabbed.emit(null)
+		if not mission.panel.hint_showing() or mission.panel.hint == "":
+			none.append(id)
+		await process_frame
+		if mission.panel.overflows():
+			too_tall.append(id)
+	check("goal missions: after the first grab the panel still has a hint, in all of them", none.is_empty(), none)
+	check("goal missions: and it fits on the panel", too_tall.is_empty(), too_tall)
+
+
 func _test_connect_two() -> void:
 	var mission := await _mission(MISSIONS_1_3["build_network.connect_two"])
 	var screen: Node = mission.devices.pc_a.screen()
@@ -875,6 +942,12 @@ func _test_connect_two() -> void:
 	var light_b: MeshInstance3D = mission.devices.pc_b.port_light(mission.get_node("PcB/Eth0"))
 	check("connect two: both link lights are green", light_a.is_lit and light_b.is_lit and light_a.shown_color() == light_a.on_color)
 	check("connect two: PC A's screen says PC B found", screen.lines.has("PC B found"), screen.lines)
+
+
+func _test_first_end_asks_for_the_other() -> void:
+	var mission := await _mission(MISSIONS_1_3["build_network.connect_two"])
+	await _plug(mission, "Cable/EndA", "PcA/Eth0")
+	check("connect two: after one end, the panel asks for the other", "Now plug in the other end" in mission.panel.text(), mission.panel.text())
 
 
 func _test_connect_two_power_socket_is_a_mistake() -> void:
@@ -918,6 +991,12 @@ func _test_router_starts_cabled() -> void:
 	check("router: their switch ports start lit", mission.devices.switch.port_light(mission.get_node("Switch/Port1")).is_lit)
 	check("router: but nobody reaches the internet", mission.graph.path("pc_a", "internet").is_empty())
 	check("router: and starting cabled is no mistake and doesn't start the clock", manager.mistakes == 0 and manager.state == manager.State.INTRO)
+
+
+func _test_router_list_reads_well() -> void:
+	var mission := await _mission(MISSIONS_1_3["build_network.router"])
+	mission._show_checklist("")
+	check("router: the steps say the internet", "PC A reaches the internet" in mission.panel.text(), mission.panel.text())
 
 
 func _test_router_wan_lan_swapped() -> void:
@@ -1124,12 +1203,80 @@ func _test_interrupt_cut_and_restore() -> void:
 	check("interrupt: the flow stops when the mission is done", flow.streams.is_empty())
 
 
+func _test_stuck_packets_wait_in_line() -> void:
+	var mission := await _interrupt_mission()
+	var flow: Node = mission.flow
+	await _run_flow(flow, func() -> bool: return flow.arrived_count("pc_a", "server") >= 1)
+	await _drag(mission, "MarkedCable/EndB", Vector3(0.3, 0.9, 0.3))
+	await _run_flow(flow, func() -> bool: return false, 8.0)
+	var stuck: Array = flow.live.filter(func(p) -> bool: return p.stuck)
+	var closest := 1.0
+	for i in stuck.size():
+		for j in range(i + 1, stuck.size()):
+			closest = minf(closest, stuck[i].node.global_position.distance_to(stuck[j].node.global_position))
+	check("interrupt: stuck packets wait in a line, not as one cube", stuck.size() >= 3 and closest > 0.018, [stuck.size(), closest])
+	check("interrupt: PC A stops sending once a few are stuck", flow.live.size() + flow.queued.size() <= 8, flow.live.size() + flow.queued.size())
+	var at_switch: Array = stuck.filter(func(p) -> bool: return p.at == "switch")
+	var port3: Vector3 = mission.zone_of["switch:port3"].snap_transform().origin
+	check("interrupt: at the switch they wait at the port the cable came out of", not at_switch.is_empty()
+		and at_switch.all(func(p) -> bool: return absf(p.node.global_position.x - port3.x) < 0.005), at_switch.map(func(p) -> Vector3: return p.node.global_position - port3))
+	await _plug(mission, "MarkedCable/EndB", "Server/Eth0")
+	var together := 0
+	for i in 200:
+		flow.step(0.05)
+		var riding: Array = flow.live.filter(func(p) -> bool: return p.dist > 0.0)
+		for a in riding:
+			for b in riding:
+				if a.index < b.index and a.node.global_position.distance_to(b.node.global_position) < 0.018:
+					together += 1
+	check("interrupt: plugged back in, they leave one after another", together == 0, together)
+
+
 func _test_interrupt_other_cable_is_not_the_cut() -> void:
 	var mission := await _interrupt_mission()
 	await _drag(mission, "CableB/EndB", Vector3(0.0, 0.9, 0.3))
 	check("interrupt: pulling PC B's cable isn't the marked one", not mission.was_cut)
 	var light: MeshInstance3D = mission.devices.switch.port_light(mission.get_node("Switch/Port2"))
 	check("interrupt: its light just goes dark, not red", not light.is_lit and not light.is_cut)
+
+
+func _test_interrupt_list_matches_the_network() -> void:
+	var mission := await _interrupt_mission()
+	var flow: Node = mission.flow
+	await _run_flow(flow, func() -> bool: return flow.arrived_count("pc_a", "server") >= 1)
+	await _drag(mission, "MarkedCable/EndB", Vector3(0.3, 0.9, 0.3))
+	await _plug(mission, "MarkedCable/EndB", "Server/Eth0")
+	check("interrupt: plugged back in, that step is ticked", "[x] Plug it back in" in mission.panel.text(), mission.panel.text())
+	await _drag(mission, "MarkedCable/EndB", Vector3(0.3, 0.9, 0.3))
+	var light: MeshInstance3D = mission.devices.switch.port_light(mission.get_node("Switch/Port3"))
+	check("interrupt: pulled out again before a packet lands, it isn't ticked any more", "[  ] Plug it back in" in mission.panel.text(), mission.panel.text())
+	check("interrupt: and the port is red again", light.is_cut)
+	await _plug(mission, "MarkedCable/EndB", "Server/Eth0")
+	await _run_flow(flow, func() -> bool: return manager.state == manager.State.SUCCESS)
+	check("interrupt: back in again, it finishes", manager.state == manager.State.SUCCESS and manager.score == 100, manager.state)
+
+
+func _test_interrupt_any_way_through_counts() -> void:
+	var mission := await _interrupt_mission()
+	var flow: Node = mission.flow
+	await _run_flow(flow, func() -> bool: return flow.arrived_count("pc_a", "server") >= 1)
+	await _drag(mission, "MarkedCable/EndB", Vector3(0.3, 0.9, 0.3))
+	await _run_flow(flow, func() -> bool: return false, 3.0)
+	await _plug(mission, "CableA/EndB", "Server/Eth0")
+	check("interrupt: PC A cabled straight to the server is a way through", mission.graph.path("pc_a", "server") == ["pc_a", "server"])
+	await _run_flow(flow, func() -> bool: return manager.state == manager.State.SUCCESS)
+	check("interrupt: so the packets that arrive that way finish it", manager.state == manager.State.SUCCESS, mission.panel.lines)
+
+
+func _test_interrupt_screen_stays_on_at_the_end() -> void:
+	var mission := await _interrupt_mission()
+	await _run_flow(mission.flow, func() -> bool: return mission.flow.arrived_count("pc_a", "server") >= 1)
+	await _drag(mission, "MarkedCable/EndB", Vector3(0.3, 0.9, 0.3))
+	await _plug(mission, "MarkedCable/EndB", "Server/Eth0")
+	await _run_flow(mission.flow, func() -> bool: return manager.state == manager.State.SUCCESS)
+	var lines: PackedStringArray = mission.devices.pc_a.screen().lines
+	check("interrupt: when the packets get through, PC A's screen still counts them", manager.state == manager.State.SUCCESS
+		and "\n".join(lines).contains("Packets arrived: "), lines)
 
 
 func _test_message_waits_for_a_cut_link() -> void:
@@ -1143,6 +1290,15 @@ func _test_message_waits_for_a_cut_link() -> void:
 	await _plug(mission, "CableC/EndA", "PcC/Eth0")
 	await _run_flow(flow, func() -> bool: return manager.state == manager.State.SUCCESS)
 	check("packets: plugged back in, it carries on and arrives", flow.arrived_count("pc_a", "pc_c") == 4 and manager.state == manager.State.SUCCESS)
+
+
+func _test_message_says_there_is_no_way() -> void:
+	var mission := await _packets_mission()
+	await _drag(mission, "CableC/EndA", Vector3(0.2, 0.9, 0.3))
+	await _drag(mission, "Message", _over(mission, "PcA/Outbox"))
+	await _run_flow(mission.flow, func() -> bool: return false, 8.0)
+	check("packets: with PC C unplugged, the panel says there's no way through", "no way through" in mission.panel.text()
+		and "Plug the loose cable back in" in mission.panel.text(), mission.panel.text())
 
 
 func _redundancy_mission() -> Node3D:
@@ -1169,6 +1325,13 @@ func _test_redundancy_second_path() -> void:
 	check("redundancy: it names the cables", mission.cut_report[0].contains("Switch 1 port 8") and mission.cut_report[0].contains("Switch 2 port 1"), mission.cut_report)
 
 
+func _test_redundancy_says_between_the_switches() -> void:
+	var mission := await _redundancy_mission()
+	mission._show_checklist("")
+	check("redundancy: the step is about the cables between the switches (a PC's own cable has no backup)",
+		"any one cable between the switches" in mission.panel.text(), mission.panel.text())
+
+
 func _test_redundancy_loop_on_one_switch_fails() -> void:
 	var mission := await _redundancy_mission()
 	var results := []
@@ -1181,6 +1344,24 @@ func _test_redundancy_loop_on_one_switch_fails() -> void:
 	await _drag(mission, "Spare/EndB", Vector3(0.0, 0.9, 0.3))
 	await _plug(mission, "Spare/EndB", "Sw2/Port3")
 	check("redundancy: moved to the other switch, it passes", manager.state == manager.State.SUCCESS and results.back() == true, results)
+
+
+func _test_redundancy_needs_a_path_between_the_switches() -> void:
+	var mission := await _redundancy_mission()
+	await _plug(mission, "CableC/EndB", "Sw1/Port3")
+	await _plug(mission, "CableD/EndB", "Sw1/Port4")
+	check("redundancy: every PC on Switch 1 isn't a second path between the switches", mission.graph.all_connected(["pc_a", "pc_b", "pc_c", "pc_d"])
+		and manager.state == manager.State.ACTIVE, [manager.state, mission.cut_report])
+	if manager.state != manager.State.ACTIVE:
+		return
+	check("redundancy: and the test says which switch is cut off", "\n".join(mission.cut_report).contains("Switch 2 cut off"), mission.cut_report)
+	await _drag(mission, "Link/EndA", Vector3(0.0, 0.9, 0.3))
+	check("redundancy: nor is it with the switches not joined at all", manager.state == manager.State.ACTIVE)
+	await _plug(mission, "Link/EndA", "Sw1/Port8")
+	await _plug(mission, "Spare/EndA", "Sw1/Port7")
+	await _plug(mission, "Spare/EndB", "Sw2/Port7")
+	check("redundancy: with two cables between the switches it passes, whichever switch the PCs are on", manager.state == manager.State.SUCCESS,
+		mission.cut_report)
 
 
 func _test_redundancy_really_cuts() -> void:
@@ -1198,6 +1379,67 @@ func _test_redundancy_really_cuts() -> void:
 	check("redundancy: after the test every link is green again", first.is_lit and not first.is_cut)
 	check("redundancy: and every cable is still up", mission.graph.links.all(func(l) -> bool: return l.up))
 	check("redundancy: then it's done", manager.state == manager.State.SUCCESS)
+
+
+## Watches a redundancy test until it ends: the packets that rode a link shown
+## as cut, and the ports of every link packets rode while something was cut.
+func _watch_cuts(mission: Node3D) -> Dictionary:
+	var seen := {"on_a_cut": [], "rode": {}, "cuts": {}}
+	var over := [false]
+	mission.cuts_tested.connect(func(_ok) -> void: over[0] = true)
+	var until := Time.get_ticks_msec() + 30000
+	while not over[0] and Time.get_ticks_msec() < until:
+		var red := []
+		for port in mission.zone_of:
+			if mission.devices[port.get_slice(":", 0)].port_light(mission.zone_of[port]).is_cut:
+				red.append(port)
+				seen.cuts[port] = true
+		for p in (mission.flow.live if mission.flow else []):
+			if p.link.is_empty() or p.dist == 0.0:
+				continue
+			if red.has(p.link.a):
+				seen.on_a_cut.append([p.index, p.link.a])
+			elif not red.is_empty():
+				seen.rode[p.link.a] = red
+		await process_frame
+	return seen
+
+
+func _test_redundancy_packets_take_the_other_way() -> void:
+	var mission := await _mission(REDUNDANCY)
+	check("redundancy: packets run from PC A to PC C, so a cut can be seen to matter", mission.flow != null and mission.flow.streams.size() == 1)
+	if mission.flow:
+		await _run_flow(mission.flow, func() -> bool: return mission.flow.arrived_count("pc_a", "pc_c") >= 1)
+	await _plug(mission, "Spare/EndA", "Sw1/Port7")
+	await _plug(mission, "Spare/EndB", "Sw2/Port7")
+	var seen := await _watch_cuts(mission)
+	check("redundancy: no packet rides a cable shown as cut", seen.on_a_cut.is_empty(), seen.on_a_cut.slice(0, 3))
+	check("redundancy: while the first cable is cut, packets take the spare one", seen.rode.has("sw1:port7") and seen.rode["sw1:port7"].has("sw1:port8"), seen.rode)
+	check("redundancy: and with the spare cut they take the first", seen.rode.get("sw1:port8", []).has("sw1:port7"), seen.rode)
+	check("redundancy: then it's done, with every cable up", manager.state == manager.State.SUCCESS and mission.graph.links.all(func(l) -> bool: return l.up))
+
+
+func _test_redundancy_unplugging_stops_the_test() -> void:
+	var mission := await _redundancy_mission()
+	mission.cut_step_s = 0.5
+	var results := []
+	mission.cuts_tested.connect(func(ok) -> void: results.append(ok))
+	await _plug(mission, "Spare/EndA", "Sw1/Port7")
+	await _plug(mission, "Spare/EndB", "Sw2/Port7")
+	check("redundancy: the test is running", mission.testing_cuts)
+	await _drag(mission, "CableA/EndB", Vector3(0.0, 0.9, 0.3))
+	await create_timer(1.6).timeout
+	check("redundancy: PC A unplugged stops the test, and its results go", not mission.testing_cuts and mission.cut_report.is_empty() and results.is_empty(),
+		[mission.cut_report, results])
+	check("redundancy: the panel says PC A is unplugged, not that there's no second path", "Unplugged: PC A" in mission.panel.text()
+		and not "Add a second path" in mission.panel.text(), mission.panel.text())
+	check("redundancy: and every cable still in is up and green", mission.graph.links.all(func(l) -> bool: return l.up)
+		and mission.devices.sw1.port_light(mission.get_node("Sw1/Port8")).is_lit)
+	await _plug(mission, "CableA/EndB", "Sw1/Port1")
+	var until := Time.get_ticks_msec() + 10000
+	while results.is_empty() and Time.get_ticks_msec() < until:
+		await process_frame
+	check("redundancy: plugged back in, it's tested again and passes", results == [true] and manager.state == manager.State.SUCCESS, results)
 
 
 func _test_redundancy_ring_and_line() -> void:
@@ -1285,6 +1527,26 @@ func _test_distribute_even_run() -> void:
 	check("distribute: the results card has the times and the bonus", "\n".join(mission.panel.lines).contains("Speedup 3.4×") and "\n".join(mission.panel.lines).contains("+10"), mission.panel.lines)
 
 
+## The speedup the time bar claims (0 when it claims none).
+func _claimed_speedup(mission: Node3D) -> float:
+	var said := RegEx.create_from_string("Speedup ([0-9.]+)").search(mission.job_board.get_node("TimeBar").lines[0])
+	return float(said.get_string(1)) if said else 0.0
+
+
+func _test_speedup_is_never_more_than_the_machines() -> void:
+	var mission := await _distribute()
+	var wrong := []
+	var spread := ["MiniA", "MiniA", "MiniB", "MiniB", "MiniC", "MiniC"]
+	for i in spread.size():
+		await _tile(mission, i + 1, spread[i])
+		var used: int = JobBoardScript.machines_used(mission.job_counts.values())
+		if _claimed_speedup(mission) > used:
+			wrong.append("%d tiles on %d: %.1f" % [i + 1, used, _claimed_speedup(mission)])
+	check("distribute: the time bar never claims a speedup over the number of machines working", wrong.is_empty(), wrong)
+	check("distribute: and says how many tiles are handed out", mission.job_board.get_node("TimeBar").lines[1].contains("6 of 12"),
+		mission.job_board.get_node("TimeBar").lines)
+
+
 func _test_distribute_uneven_run() -> void:
 	var mission := await _distribute()
 	var minis := ["MiniA", "MiniB", "MiniC"]
@@ -1303,6 +1565,19 @@ func _test_tiles_can_move() -> void:
 	check("distribute: moving work isn't a mistake", manager.mistakes == 0)
 	await _drag(mission, "Tiles/Tile2", _over(mission, "MiniA/Eth0"))
 	check("distribute: a tile on a LAN port is a mistake", manager.mistakes == 1 and not mission.get_node("Tiles/Tile2").is_installed)
+
+
+func _test_unplugged_mini_says_its_work_waits() -> void:
+	var mission := await _distribute()
+	await _tile(mission, 1, "MiniB")
+	await _tile(mission, 2, "MiniB")
+	check("distribute: a tile going in says what the machine does with it", "Mac mini B works on its tiles" in mission.panel.text(), mission.panel.text())
+	await _drag(mission, "CableB/EndB", Vector3(0.12, 0.9, 0.38))  # clear of the switch's ports
+	check("distribute: the pulled plug is out", not mission.get_node("CableB/EndB").is_installed)
+	check("distribute: unplug a mini with work and the panel says its tiles are waiting", "Mac mini B is off the network" in mission.panel.text()
+		and "waiting (2)" in mission.panel.text(), mission.panel.text())
+	check("distribute: the time bar counts the same tiles as the checklist", mission.job_board.get_node("TimeBar").lines[1].contains("0 of 12"),
+		mission.job_board.get_node("TimeBar").lines)
 
 
 func _test_slot_gate() -> void:
