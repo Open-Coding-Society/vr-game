@@ -32,7 +32,7 @@
   "world_items": {
     "cooler_starter": {"type": "cooler", "tier": "starter", "name": "Stock CPU cooler", "category": "core"},
     "cooler_mid": {"type": "cooler", "tier": "mid", "name": "Tower air cooler", "category": "core"},
-    "cooler_high": {"type": "cooler", "tier": "high", "name": "Dual tower air cooler", "category": "core"},
+    "cooler_high": {"type": "cooler", "tier": "high", "name": "360 mm liquid cooler", "category": "core"},
     "case": {"type": "case", "name": "Mid-tower case", "category": "boards_cases", "ports": "case", "turn": 90, "see_through": {"nodes": ["case_panel_left"], "alpha": 0.3}, "grab_boxes": [[0.0, 0.47, 0.0, 0.23, 0.02, 0.46], [0.11, 0.24, 0.0, 0.01, 0.48, 0.46]]},
     "power_strip": {"type": "power_strip", "name": "Power strip", "category": "power", "ports": "power_strip"},
     "cable_24pin": {"type": "cable", "name": "24-pin power cable", "category": "cables", "cable": {"ends": ["atx24", "atx24"], "plug": "24-pin plug", "color": "#1C1E22", "radius": 0.008}},

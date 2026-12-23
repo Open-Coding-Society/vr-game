@@ -50,8 +50,11 @@ func _run() -> void:
 			_test_the_cooler_keeps_the_cpu_in,
 			# After the audit: nothing is lost, and the mouse can do all of it
 			_test_closing_the_game_keeps_the_desk, _test_the_desk_saves_itself, _test_an_untouched_desk_isnt_saved,
-			_test_new_items_find_room, _test_a_full_desk_says_so, _test_a_part_put_on_another_stays_in_sight,
-			_test_parts_rest_on_the_desk, _test_a_cleared_pc_turns_the_monitor_off, _test_a_big_desk_changes_once_a_frame]:
+			_test_the_mouse_plugs_into_every_port, _test_the_mouse_plugs_into_a_pc_in_its_case,
+			_test_a_full_item_says_its_ports_are_taken, _test_new_items_find_room, _test_a_full_desk_says_so,
+			_test_a_part_put_on_another_stays_in_sight, _test_parts_rest_on_the_desk,
+			_test_parts_put_down_near_others_stay, _test_a_cleared_pc_turns_the_monitor_off,
+			_test_labels_say_where_a_drive_goes, _test_a_big_desk_changes_once_a_frame]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -1088,6 +1091,83 @@ func _ports_missed(world: Node3D, item: Node3D) -> Array:
 	return missed
 
 
+func _test_the_mouse_plugs_into_every_port() -> void:
+	for id in ["net_pc", "net_mac_mini", "net_pi", "net_switch", "net_server", "net_wall_jack", "board_starter", "board_mid", "board_high",
+			"psu_starter", "psu_mid", "psu_high", "gpu_starter", "gpu_mid", "gpu_high", "storage_starter", "power_strip"]:
+		var world := await _world()
+		var item = world.place(id, _spot(-0.05, 0.0))
+		await _settle()
+		var missed := await _ports_missed(world, item)
+		check("the mouse plugs a cable into each port of the %s" % item.display_name, missed.is_empty(), missed)
+	var world := await _world()
+	var router = world.place("net_router", _spot(0.0, 0.0))
+	var cable = world.place("cable_ethernet", _spot(0.3, 0.2))
+	await _settle()
+	var plug = cable.get_meta("ends")[0]
+	await _mouse_drag(_seen(world, _middle(plug)), _seen(world, _port(router, "Wan").snap_transform().origin))
+	check("and into the router's WAN port, not the LAN port beside it", plug.installed_zone == _port(router, "Wan"),
+		plug.installed_zone.name if plug.is_installed else "nothing")
+	# Not at the port: anywhere on the PC will do.
+	for at in [Vector2(-0.4, -0.1), Vector2(0.35, 0.05), Vector2(0.0, 0.15)]:
+		var other := await _world()
+		var pc = other.place("net_pc", _spot(at.x, at.y))
+		var eth = other.place("cable_ethernet", _spot(0.1, 0.28) if at.y < 0.1 else _spot(0.4, 0.1))
+		await _settle()
+		var end = eth.get_meta("ends")[0]
+		await _mouse_drag(_seen(other, _middle(end)), _seen(other, _middle(pc)))
+		check("a plug let go on a PC at %s goes into its network port" % at, end.installed_zone == _port(pc, "Eth0"), other.menus.status.text)
+
+
+func _test_the_mouse_plugs_into_a_pc_in_its_case() -> void:
+	var world := await _world()
+	var b := await _build(world, {}, ["atx24", "eps8", "gpu_power", "mains"])
+	var case = world.place("case", _spot(0.1, -0.1))
+	var drive = world.place("storage_starter", _spot(-0.4, -0.2))
+	await _settle()
+	world.try_install(b.board, _port(case, "board_1"))
+	world.try_install(b.psu, _port(case, "psu_1"))
+	world.try_install(drive, _port(case, "drive_1"))
+	b.strip.move_home(_spot(0.0, 0.3))
+	await _settle()
+	var missed := []
+	for pair in [["cable_24pin", b.psu, "atx24_1"], ["cable_24pin", b.board, "atx24_1"], ["cable_cpu_8pin", b.psu, "eps8_1"],
+			["cable_cpu_8pin", b.board, "eps8_1"], ["cable_pcie", b.psu, "pcie8_1"], ["cable_pcie", b.gpu, "power_1"],
+			["cable_sata_data", b.board, "sata_1"], ["cable_sata_power", b.psu, "sata_power_1"], ["cable_power", b.psu, "ac_1"],
+			["cable_sata_data", drive, "sata_1"], ["cable_sata_power", drive, "sata_power_1"]]:
+		var cable = world.place(pair[0], _spot(0.45, 0.2))
+		var port := _port(pair[1], pair[2])
+		var plug = cable.get_meta("ends").filter(func(e) -> bool: return e.part_type == port.accepts)[0]
+		await _settle(2)
+		await _mouse_drag(_seen(world, _middle(plug)), _seen(world, port.snap_transform().origin))
+		if not plug.is_installed or WorldPower.owner_of(plug.installed_zone) != pair[1]:
+			missed.append("%s of %s went to %s (%s)" % [pair[2], pair[1].display_name,
+				WorldPower.owner_of(plug.installed_zone).display_name if plug.is_installed else "nothing", world.menus.status.text])
+		world.remove_item(cable)
+		await _settle(1)
+	check("with the PC in its case, a plug aimed at each part's port goes into that part", missed.is_empty(), missed)
+
+
+func _test_a_full_item_says_its_ports_are_taken() -> void:
+	var world := await _world()
+	var pc = world.place("net_pc", _spot(-0.2, 0.0))
+	var sw = world.place("net_switch", _spot(0.2, 0.0))
+	var first = world.place("cable_ethernet", _spot(0.0, 0.25))
+	var second = world.place("cable_ethernet", _spot(0.35, 0.25))
+	await _settle()
+	await _plug(world, first, _port(pc, "Eth0"), _port(sw, "Port1"))
+	var plug = second.get_meta("ends")[0]
+	await _mouse_drag(_seen(world, _middle(plug)), _seen(world, _middle(pc)))
+	check("a plug let go on a PC whose port is in use says so", not plug.is_installed and "already" in world.menus.status.text, world.menus.status.text)
+	check("and it's back where it can be picked up", world.room.mouse_grabber.part_at(_seen(world, _middle(plug))) == plug, plug.global_position)
+	var strip = world.place("power_strip", _spot(0.25, -0.2))
+	var cord = world.place("cable_power", _spot(0.35, 0.15))
+	await _settle()
+	var tower_end = cord.get_meta("ends")[1]
+	await _mouse_drag(_seen(world, _middle(tower_end)), _seen(world, _port(strip, "outlet_2").snap_transform().origin))
+	check("the power cord's wrong end on the strip says to use the other end", not tower_end.is_installed and "other end" in world.menus.status.text,
+		world.menus.status.text)
+
+
 func _test_new_items_find_room() -> void:
 	var world := await _world()
 	for id in ["case", "board_mid", "gpu_mid", "psu_mid", "net_router", "net_switch", "net_pc"]:
@@ -1168,6 +1248,22 @@ func _test_parts_rest_on_the_desk() -> void:
 	check("every item rests on the desk, not sunk into it", sunk.is_empty(), sunk)
 
 
+func _test_parts_put_down_near_others_stay() -> void:
+	var world := await _world()
+	world.place("power_strip", _spot(0.1, -0.15))
+	world.place("psu_mid", _spot(0.1, 0.15))
+	await _settle()
+	for id in ["tool_multimeter", "net_switch", "tool_snips"]:
+		var n = world.place(id, _spot(-0.45, -0.1))
+		await _settle()
+		var to: Vector2 = _seen(world, Vector3(0.0, 0.95, -0.02))
+		await _mouse_drag(_seen(world, _middle(n)), to)
+		check("a %s put down beside a power supply stays there" % n.display_name, absf(n.global_position.x) < 0.3 and not world.note_label.visible,
+			[n.global_position, world.menus.status.text])
+		world.remove_item(n)
+		await _settle()
+
+
 ## What a layout says of each item, without the order they're in.
 func _places(layout: Array) -> Array:
 	var out := layout.map(func(e) -> Array: return [e.uid, e.item, e.get("in", {}), e.get("ends", []).map(func(end) -> Dictionary: return end.get("in", {}))])
@@ -1191,6 +1287,15 @@ func _test_a_cleared_pc_turns_the_monitor_off() -> void:
 
 func _screen_text(world: Node3D) -> String:
 	return "%s\n%s" % [world.monitor.title, "\n".join(world.monitor.lines)]
+
+
+func _test_labels_say_where_a_drive_goes() -> void:
+	var world := await _world()
+	var sata: String = world.describe(world.spawn("storage_starter"))
+	var nvme: String = world.describe(world.spawn("storage_mid"))
+	check("a SATA drive's label says a drive bay, not an M.2 slot", "Goes into: drive bay" in sata and not "M.2" in sata, sata)
+	check("an NVMe drive's says an M.2 slot, not a drive bay", "Goes into: M.2 slot" in nvme and not "bay" in nvme, nvme)
+	check("the 360 mm liquid cooler is called one", world.catalog.item("cooler_high").name == "360 mm liquid cooler", world.catalog.item("cooler_high").name)
 
 
 func _test_a_big_desk_changes_once_a_frame() -> void:

@@ -28,6 +28,7 @@ const MenuScreen3D := preload("res://scripts/ui/menu_screen_3d.gd")
 const WorldItem := preload("res://scripts/open_world/world_item.gd")
 const WorldPower := preload("res://scripts/open_world/world_power.gd")
 const WorldMenus := preload("res://scripts/open_world/world_menus.gd")
+const Compatibility := preload("res://scripts/parts/compatibility.gd")
 const DeskSpace := preload("res://scripts/open_world/desk_space.gd")
 const NetworkGraph := preload("res://scripts/network/network_graph.gd")
 const NetworkDevice := preload("res://scripts/network/network_device.gd")
@@ -50,6 +51,16 @@ const SPAWN_BIG := 0.02
 ## about 650 with the room, what a Quest 3 can still draw 72 times a second. A
 ## bigger desk from an older version still loads whole.
 const MAX_ITEMS := 40
+## Let go this close to where it was picked up (meters), a part was only
+## clicked: it's put back.
+const CLICKED := 0.004
+## How close to an item (meters) a plug let go counts as on it: with the mouse
+## it's on what the pointer is on, a hand is less exact.
+const ON_ITEM_MOUSE := 0.01
+const ON_ITEM_HAND := 0.04
+## A plug let go on something with no port for it can still go to a port this
+## near (meters) on what that's in: the board's socket behind the memory.
+const PORT_NEAR := 0.08
 ## How long after a change the desk saves itself (seconds): long enough that a
 ## run of changes is one save, short enough that a crash loses very little.
 const AUTOSAVE_SECONDS := 1.5
@@ -367,20 +378,193 @@ func _empty_desk() -> void:
 func _on_part_dropped(part) -> void:
 	if not items_node.is_ancestor_of(part):
 		return
+	var picked = part.get_meta("picked_from") if part.has_meta("picked_from") else null
+	if picked != null and part.global_position.distance_to(picked.origin) < CLICKED:
+		part.move_home(picked)
+		return
 	_touch()
-	var zone = part.zone_for_drop()
-	if zone and zone.monitoring:
-		try_install(part, zone)
-		if part.is_installed:
+	var aim := _aim_of(part)
+	var zone = _port_for(part, aim)
+	if zone:
+		if try_install(part, zone):
 			return
 		_note(_why_not(part, zone), part.global_position)
 		# Turned away: back where it was picked up from, as in the missions,
 		# not left inside whatever it was dropped on.
-		var picked = part.get_meta("picked_from") if part.has_meta("picked_from") else null
 		if picked != null:
 			part.move_home(picked)
 			return
+	elif part.has_meta("cable") and aim.item:
+		_say("The %s has no port for this plug. %s" % [_name_of(aim.item), _where_to(part)])
 	_set_down(part)
+
+
+# ---------------------------------------------------------------- which port
+
+## What the player let `part` go on: {point (where), from (the eye, for the
+## mouse), offset (the part's middle, when `point` is about that), item}.
+func _aim_of(part) -> Dictionary:
+	var aim := {"point": part.global_position, "offset": Vector3.ZERO, "from": null, "item": null}
+	if "let_go_at" in part:
+		aim.point = part.let_go_at
+		aim.offset = part.middle_offset()
+	if not room.in_vr:
+		aim.from = room.camera.global_position
+	aim.item = _item_at(aim.point, part)
+	return aim
+
+
+## The item whose grab boxes a point is on (or this near), the smallest when
+## it's on several: the memory stick, not the board under it. On a plug that's
+## in a port, that's the port's item. Null over the bare desk.
+func _item_at(point: Vector3, but: Node3D) -> Node3D:
+	var best: Node3D = null
+	var best_gap := ON_ITEM_HAND if room.in_vr else ON_ITEM_MOUSE
+	var best_size := INF
+	var parts := []
+	for n in items():
+		parts.append_array(n.get_meta("ends").filter(func(e) -> bool: return e.is_installed) if n.has_meta("ends") else [n])
+	for p in parts:
+		if p == but or but.is_ancestor_of(p):
+			continue
+		for shape in p.find_children("CollisionShape3D*", "CollisionShape3D", false, false):
+			var half: Vector3 = (shape.shape as BoxShape3D).size * 0.5
+			var at: Vector3 = shape.global_transform.affine_inverse() * point
+			var gap := at.distance_to(at.clamp(-half, half))
+			var size := half.x * half.y * half.z
+			if gap < best_gap - 0.001 or (gap < best_gap + 0.001 and size < best_size):
+				best = p
+				best_gap = gap
+				best_size = size
+	return WorldPower.owner_of(best.installed_zone) if best and best.has_meta("cable") else best
+
+
+## The port that decides about a drop, or null when it was on none.
+##
+## A plug goes to the item it was let go on: the nearest port there that takes
+## it, wherever on the item that is. Ports are small, and on a PC they're at
+## the back, where a mouse can't point. Any other part has to be over its own
+## slot. Only a part that could go in somewhere, let go right on a port it
+## doesn't fit, is turned away by it: a tool or a switch put down beside a
+## power supply is just put down.
+func _port_for(part, aim: Dictionary) -> Area3D:
+	if part.has_meta("cable") and aim.item:
+		var there := _port_on(part, aim.item, aim)
+		if there:
+			return there
+	var over := []
+	for n in items():
+		if n.has_meta("ports") and n != part and not part.is_ancestor_of(n):
+			for zone in n.get_meta("ports"):
+				if zone in part.zones_under or _points_at(zone, aim):
+					over.append(zone)
+	var taking := over.filter(func(z) -> bool: return z.can_take(part) and z.compat_problem(part) == "")
+	if not taking.is_empty():
+		return _nearest(taking, aim)
+	var on := over.filter(func(z) -> bool: return _points_at(z, aim) or _is_in(z, aim.point))
+	var its_kind := on.filter(func(z) -> bool: return z.accepts == part.part_type)
+	if not its_kind.is_empty():
+		return _nearest(its_kind, aim)
+	if part.part_type in [&"motherboard", &"psu"] or _goes_into(part).is_empty():
+		return null
+	on = on.filter(func(z) -> bool: return _is_in(z, aim.point))
+	return _nearest(on, aim) if not on.is_empty() else null
+
+
+## The port for a plug let go on `on`: a free one there that takes it; else
+## one on what `on` is in (the board under a graphics card, or anything in
+## the case, for a plug let go on the case). A full one, or one that takes
+## another plug, when that's all there is: it says so.
+func _port_on(plug, on: Node3D, aim: Dictionary) -> Area3D:
+	var at := on
+	while at:
+		var ports: Array = WorldPower.ports(at)
+		if at.part_type == &"case":
+			ports = []
+			for zone in WorldPower.ports(at):
+				for inside in zone.installed_parts:
+					ports.append_array(_ports_within(inside))
+		var fit := ports.filter(func(z) -> bool: return z.accepts == plug.part_type)
+		if at.part_type == &"case" and at != on:
+			fit = fit.filter(func(z) -> bool: return _off(z, aim) < PORT_NEAR)
+		var free := fit.filter(func(z) -> bool: return z.can_take(plug))
+		if not fit.is_empty():
+			return _nearest(free if not free.is_empty() else fit, aim)
+		at = WorldPower.owner_of(at.installed_zone) if at.is_installed else null
+	var others := WorldPower.ports(on).filter(func(z) -> bool: return z.accepts in _plug_types() and _off(z, aim) < PORT_NEAR)
+	return _nearest(others, aim) if not others.is_empty() else null
+
+
+## An item's ports, and those of everything in it.
+func _ports_within(host: Node) -> Array:
+	var out := WorldPower.ports(host).duplicate()
+	for zone in WorldPower.ports(host):
+		for inside in zone.installed_parts:
+			if inside.has_meta("ports"):
+				out.append_array(_ports_within(inside))
+	return out
+
+
+## The types of plug the cables have.
+func _plug_types() -> Array:
+	var out := []
+	for id in catalog.in_category("cables"):
+		for type in catalog.item(id).cable.ends:
+			if not StringName(type) in out:
+				out.append(StringName(type))
+	return out
+
+
+func _nearest(zones: Array, aim: Dictionary) -> Area3D:
+	var best: Area3D = null
+	for zone in zones:
+		if best == null or _off(zone, aim) < _off(best, aim):
+			best = zone
+	return best
+
+
+## How far off a port a drop was (meters). With the mouse that's across the
+## line of sight, since the pointer can't say how deep in it meant.
+func _off(zone: Area3D, aim: Dictionary) -> float:
+	var place: Vector3 = zone.snap_transform() * aim.offset
+	var gap: float = place.distance_to(aim.point)
+	if aim.from == null:
+		return gap
+	var along: Vector3 = (aim.point - aim.from).normalized()
+	return (place - aim.from).cross(along).length() + gap * 0.1
+
+
+## True when the mouse points through a port's box, in the thing it's let go
+## on (or in front of the bare desk): the part itself rides on top of the board
+## and may not touch it.
+func _points_at(zone: Area3D, aim: Dictionary) -> bool:
+	if aim.from == null:
+		return false
+	if aim.item and _outermost(WorldPower.owner_of(zone)) != _outermost(aim.item):
+		return false
+	var shape := zone.get_node("CollisionShape3D") as CollisionShape3D
+	var half: Vector3 = (shape.shape as BoxShape3D).size * 0.5
+	var to_box := shape.global_transform.affine_inverse()
+	var past: Vector3 = aim.point + (aim.point - aim.from).normalized() * PORT_NEAR
+	return AABB(-half, half * 2.0).intersects_segment(to_box * aim.from, to_box * past) != null
+
+
+func _is_in(zone: Area3D, point: Vector3) -> bool:
+	var shape := zone.get_node("CollisionShape3D") as CollisionShape3D
+	var half: Vector3 = (shape.shape as BoxShape3D).size * 0.5
+	return AABB(-half, half * 2.0).has_point(shape.global_transform.affine_inverse() * point)
+
+
+## What an item is in, right out to what stands on the desk.
+func _outermost(part: Node) -> Node:
+	while part and part.is_installed:
+		part = WorldPower.owner_of(part.installed_zone)
+	return part
+
+
+## "It goes into: 24-pin socket." for a plug let go on the wrong thing.
+func _where_to(part) -> String:
+	return "It goes into: %s." % ", ".join(_goes_into(part))
 
 
 ## Where a part was picked up from (on the desk), to send it back there if a
@@ -410,11 +594,14 @@ func try_install(part, zone) -> bool:
 func _why_not(part, zone) -> String:
 	if zone.last_problem != "":
 		return zone.last_problem
+	if part.has_meta("cable") and part.part_type != zone.accepts \
+			and part.get_meta("cable").get_meta("ends").any(func(e) -> bool: return e.part_type == zone.accepts):
+		return "The %s takes the other end of this cable." % zone.display_name
 	if part.part_type != zone.accepts:
 		return "That's the %s. %s" % [zone.display_name, zone.hint]
 	if not zone.is_unlocked():
 		return zone.hint
-	return "That %s is already taken." % zone.display_name
+	return "The %s is already in use." % zone.display_name
 
 
 ## A part came out of a port (pulled out by the hand, or let go when what it
@@ -865,7 +1052,7 @@ func describe(part: Node3D) -> String:
 	var takes := _port_names(part)
 	if not takes.is_empty():
 		lines.append("Connects: " + ", ".join(takes))
-	var goes := _goes_into(part.part_type)
+	var goes := _goes_into(part)
 	if not goes.is_empty():
 		lines.append("Goes into: " + ", ".join(goes))
 	if part.is_installed:
@@ -889,14 +1076,18 @@ func _port_names(part: Node) -> Array:
 	return order.map(func(n) -> String: return n if counts[n] == 1 else "%d × %s" % [counts[n], n])
 
 
-## The kinds of port a part of this type goes into, from the port sets.
-func _goes_into(part_type: StringName) -> Array:
+## The kinds of port a part goes into, from the port sets: those of its type
+## whose own rule (an M.2 slot takes no SATA drive) doesn't refuse it.
+func _goes_into(part) -> Array:
 	var out := []
 	for set_name in catalog.port_sets:
 		for port in catalog.port_sets[set_name]:
-			if port.accepts == String(part_type) and not port.name in out:
-				out.append(port.name)
-	if part_type == &"ethernet" and out.is_empty():
+			if port.accepts != String(part.part_type) or port.name in out:
+				continue
+			if port.has("compat") and Compatibility.check(port.compat, part.spec, []) != "":
+				continue
+			out.append(port.name)
+	if part.part_type == &"ethernet" and out.is_empty():
 		out.append("network port")
 	return out
 
