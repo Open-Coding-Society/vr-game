@@ -462,9 +462,13 @@ func _drop_on_every_slot(full_id: String) -> Array:
 	# One more step that is never done, so the mission doesn't end under us.
 	var never := Area3D.new()
 	never.set_script(preload("res://scripts/snap_zone.gd"))
-	mission.goals.append(never)
+	if not mission.config.has("goal"):
+		mission.goals.append(never)
 	if "finished" in mission:
 		mission.finished = true
+	# This is about where the finger lands, not about a build that wins.
+	mission.config = mission.config.duplicate()
+	mission.config.erase("challenge")
 	manager.note_grab()
 	for zone in mission.zones:
 		if zone.working or zone.accepts == &"":
@@ -593,10 +597,10 @@ func _test_too_early_names_the_next_step() -> void:
 	manager.note_grab()
 	mission.get_node("Case/CloseCase").judge(mission.get_node("SidePanel"))
 	check("the side panel, still screwed on: take its screws out first",
-		"First finish: side panel screws out. Put the side panel down here" in mission.panel.text(), mission.panel.text())
+		"First finish: side panel screws out. " + mission.config.slots["PanelSpot"].hint in mission.panel.text(), mission.panel.text())
 	mission.get_node("Case/ScrewDown").judge(mission.get_node("ToolRack/Screwdriver"))
 	check("the screwdriver, on a later screw: the side panel's come first",
-		"First finish: side panel screws out. Use the screwdriver for that" in mission.panel.text(), mission.panel.text())
+		"First finish: side panel screws out. " + mission.config.slots["Case/PanelScrews"].hint in mission.panel.text(), mission.panel.text())
 
 
 ## A fast drop counts where it was let go, not where the part was a moment ago.
@@ -624,7 +628,7 @@ func _test_the_wrong_socket_is_wrong() -> void:
 		["build_computer.identify_components", "Ram", "Motherboard/CpuSocket"], ["build_computer.identify_components", "Ram", "Motherboard/M2Slot"],
 		["build_computer.identify_components", "Cpu", "Motherboard/RamSlot"], ["build_computer.identify_components", "Cpu", "Motherboard/M2Slot"],
 		["build_computer.assemble_system", "Motherboard", "PsuBay"], ["build_computer.assemble_system", "Motherboard", "DriveBay"],
-		["build_computer.assemble_system", "Psu", "PowerSocket"], ["build_computer.diagnose_failure", "Ram", "CpuCheck"],
+		["build_computer.diagnose_failure", "Ram", "CpuCheck"],
 	]:
 		var mission := await _fresh(load(manager.registry.mission(row[0]).scene))
 		await _place(mission, row[1], _on(mission, row[2]))

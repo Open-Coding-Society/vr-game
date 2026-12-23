@@ -25,12 +25,16 @@ extends Node3D
 ## the player stands at the XROrigin3D and grabs with the controllers
 ## (VRGrabber); on a laptop the fixed Camera3D and the mouse (MouseGrabber) are
 ## used. Either way `grabber` has the same signals, so missions don't care.
+## In the headset the XROrigin3D's place in room.tscn is the standing spot:
+## wherever the player really is, scripts/player_session.gd puts them there,
+## facing the desk, as the scene opens and when they recentre.
 
 const MouseGrabber := preload("res://scripts/input/mouse_grabber.gd")
 const VRGrabber := preload("res://scripts/input/vr_grabber.gd")
 const BackButton := preload("res://scripts/ui/back_button.gd")
 const Passthrough := preload("res://scripts/passthrough.gd")
 const DeskAnchor := preload("res://scripts/desk_anchor.gd")
+const Session := preload("res://scripts/player_session.gd")
 
 ## Standing eye height for the laptop camera (meters). VR rule 2; replace with
 ## the comfortable height measured in step 0.
@@ -107,7 +111,7 @@ func _ready() -> void:
 	_shell_casts_no_shadows()
 	apply_comfort()
 	apply_background()
-	back_button.setup(camera, [$XROrigin3D/LeftHand, $XROrigin3D/RightHand] if in_vr else [])
+	back_button.setup(camera, [$XROrigin3D/LeftHand, $XROrigin3D/RightHand] if in_vr else [], vr_grabber if in_vr else null)
 	back_button.face(camera.global_position)
 
 
@@ -129,6 +133,8 @@ func apply_desk_anchor(real: bool) -> void:
 	var saves := get_node_or_null("/root/SaveService")
 	var corners: Array = DeskAnchor.corners(saves.setting(DeskAnchor.SETTING)) if saves else []
 	on_real_desk = real and corners.size() == 2
+	# The desk says where the player is, not where they happen to stand.
+	xr_origin.set_meta(Session.ON_REAL_DESK, on_real_desk)
 	var desk := get_node_or_null("Desk") as Node3D
 	if desk:
 		desk.visible = not on_real_desk

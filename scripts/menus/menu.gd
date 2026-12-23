@@ -551,8 +551,15 @@ var _just_saved_key := ""
 ## (tracking space), and what the line-up page says.
 var _lineup_points: Array = []
 var _lineup_message := ""
-## The controllers' trigger, as the line-up page listens to it.
+## The controllers' trigger, as the line-up page listens to it, and the
+## buttons that leave it.
 const LINEUP_ACTIONS := ["trigger_click", "select_button"]
+const LINEUP_BACK_ACTIONS := ["by_button", "menu_button"]
+## The dot shown at each controller's tip while lining up: how far ahead of
+## the controller (meters, along where it points). The dot's own place is what
+## is saved, so it's right however the controller is held or shaped.
+const DOT_AHEAD := 0.05
+const DOT_RADIUS := 0.004
 
 
 ## Settings' "Line up my desk" row (headset only): opens the line-up page.
@@ -592,7 +599,7 @@ func start_desk_lineup() -> void:
 
 func _lineup_page() -> Control:
 	var column := _page_column("Line up your desk", "settings")
-	var steps := ["Touch the front LEFT corner of your desk with a controller's tip, and pull the trigger.",
+	var steps := ["Put the yellow dot on the front LEFT corner of your desk, and pull the trigger.",
 		"Now the front RIGHT corner, and pull the trigger."]
 	var step := MenuTheme.label(steps[mini(_lineup_points.size(), 1)], MenuTheme.SIZE_HEADING)
 	step.name = "LineupStep"
@@ -611,17 +618,19 @@ func _lineup_page() -> Control:
 	return column
 
 
-## A touched corner (tracking space: the controller's place under the
-## XROrigin3D). The second one checks and saves the desk, then goes back to
-## Settings; a corner pair that isn't a desk says why and starts again.
+## A touched corner (tracking space: the dot's place under the XROrigin3D).
+## The second one checks and saves the desk, then goes back to Settings; a
+## corner pair that isn't a desk says why and starts again. Touched right
+## corner first, they're put in order: the player is in front of the desk.
 func lineup_point(point: Vector3) -> void:
 	_lineup_points.append(point)
 	if _lineup_points.size() < 2:
 		_lineup_message = ""
 		show_page("desk_lineup")
 		return
-	var left: Vector3 = _lineup_points[0]
-	var right: Vector3 = _lineup_points[1]
+	var pair := DeskAnchor.in_order(_lineup_points[0], _lineup_points[1], $XROrigin3D/XRCamera3D.transform)
+	var left: Vector3 = pair[0]
+	var right: Vector3 = pair[1]
 	var why := DeskAnchor.problem(left, right)
 	_lineup_points.clear()
 	if why != "":
@@ -645,13 +654,45 @@ func _listen_for_corners(on: bool) -> void:
 		for conn in c.button_pressed.get_connections():
 			if conn.callable.get_method() == "_on_corner_pressed":
 				c.button_pressed.disconnect(conn.callable)
+		if on or c.has_node("CornerDot"):
+			_corner_dot(c).visible = on
 		if on:
 			c.button_pressed.connect(_on_corner_pressed.bind(c))
 
 
+## The dot at a controller's tip, made the first time it's needed. It shows
+## through the desk, so it can be seen on the corner itself, and it isn't the
+## pointer ray's blue, which runs through it.
+func _corner_dot(hand: XRController3D) -> Node3D:
+	var dot := hand.get_node_or_null("CornerDot") as MeshInstance3D
+	if dot:
+		return dot
+	dot = MeshInstance3D.new()
+	dot.name = "CornerDot"
+	var ball := SphereMesh.new()
+	ball.radius = DOT_RADIUS
+	ball.height = DOT_RADIUS * 2.0
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.no_depth_test = true
+	mat.albedo_color = MenuTheme.WORLD_NOTE_COLOR
+	ball.material = mat
+	dot.mesh = ball
+	dot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	dot.position = Vector3(0, 0, -DOT_AHEAD)
+	hand.add_child(dot)
+	return dot
+
+
+## A trigger pull takes the corner under that controller's dot, unless it's
+## pointing at the page: then it's a click there (Back, the rail).
 func _on_corner_pressed(action: String, hand: XRController3D) -> void:
-	if action in LINEUP_ACTIONS and page == "desk_lineup":
-		lineup_point(hand.position)
+	if page != "desk_lineup":
+		return
+	if action in LINEUP_BACK_ACTIONS:
+		show_page("settings")
+	elif action in LINEUP_ACTIONS and not pointer.is_on_screen(hand):
+		lineup_point($XROrigin3D.global_transform.affine_inverse() * _corner_dot(hand).global_position)
 
 
 ## The reset waiting for its second press ("story" or "free_play"), or "".
