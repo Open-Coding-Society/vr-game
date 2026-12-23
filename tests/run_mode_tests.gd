@@ -81,6 +81,7 @@ func _tests() -> Array:
 		_test_panel_draws_real_steps, _test_panel_title_row, _test_panel_hint_box, _test_panel_miss_fades,
 		_test_panel_success_screen, _test_panel_long_checklists_fit,
 		_test_parts_have_prices_and_numbers, _test_build_stats_come_from_the_parts, _test_challenges_judge_builds,
+		_test_every_challenge_has_a_choice,
 		_test_registry_reads_challenges, _test_monitor_shows_the_stats, _test_challenge_mission_plays,
 		_test_monitor_and_keyboard_are_the_ocs_models]
 
@@ -605,10 +606,10 @@ func _test_parts_catalog_loads() -> void:
 	var cpu: Dictionary = catalog.spec("cpu_mid")
 	check("a part keeps its id and its specs",
 		cpu.get("id") == "cpu_mid" and cpu.get("name") == "AMD Ryzen 5 7600" and cpu.get("socket") == "AM5" and cpu.get("watts") == 65, str(cpu))
-	check("a part the catalog doesn't have is an empty spec", catalog.spec("cpu_quantum").is_empty())
 	var no_card: Array = catalog.power_on.checks.filter(func(c) -> bool: return c.id == "gpu")
 	check("with no graphics card the monitor doesn't say nothing else can make a picture: all three CPUs can",
 		"this monitor gets its picture from a graphics card" in no_card[0].says, no_card[0].says)
+	check("a part the catalog doesn't have is an empty spec", catalog.spec("cpu_quantum").is_empty())
 	check("each tier has a name and a colour",
 		PartsCatalog.TIER_NAMES["high"] == "High-end" and PartsCatalog.TIER_COLORS["mid"].is_equal_approx(Color("2F81F7")))
 
@@ -1717,6 +1718,39 @@ func _test_challenges_judge_builds() -> void:
 	var lines: PackedStringArray = BuildStats.judge_lines(BuildStats.judge(cheap_card, gaming))
 	check("its lines say the money, the target and the verdict",
 		lines[0] == "Spent $600 of $800: in budget" and lines[1] == "Game fps: 60 fps (target at least 60 fps): met" and lines[2] == "Challenge passed!", lines)
+
+
+## Every build that meets each challenge, as its tiers in _every_build's order
+## (board, cpu, ram, storage, gpu, psu; s, m and h) and its price. Each
+## challenge needs a choice: at least two ways to win.
+const CHALLENGE_WINNERS := {
+	"gaming_800": ["ssssms $600", "ssssmm $685"],
+	"editing_1500": ["mhmsmm $1450", "mhmmmm $1490"],
+	"cheapest": ["ssssss $350", "sssssm $435"],
+}
+
+
+func _test_every_challenge_has_a_choice() -> void:
+	var working := _every_build().filter(func(b) -> bool: return _build_works(_build_of(b)))
+	for id in CHALLENGE_WINNERS:
+		var mission: Dictionary = ModuleRegistry.load_from().mission("build_challenges." + id)
+		var winners := []
+		for b in working:
+			var r := BuildStats.judge(_build_of(b), mission.challenge)
+			if r.passed:
+				winners.append("%s $%d" % ["".join(b.map(func(part) -> String: return part.split("_")[1][0])), r.spent])
+		winners.sort()
+		var want: Array = CHALLENGE_WINNERS[id].duplicate()
+		want.sort()
+		check("%s: of the 729 builds, these win: %s" % [id, ", ".join(want)], winners == want, winners)
+		var budget := "$" + _with_comma(int(mission.challenge.budget))
+		check("%s: its title, card and intro all say its %s budget" % [id, budget],
+			budget in mission.title and budget in mission.description and budget in mission.intro[0], [mission.title, mission.description, mission.intro[0]])
+
+
+## 1500 as people write it: "1,500".
+func _with_comma(n: int) -> String:
+	return str(n) if n < 1000 else "%d,%03d" % [n / 1000, n % 1000]
 
 
 func _test_registry_reads_challenges() -> void:

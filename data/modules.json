@@ -2744,14 +2744,14 @@
         {
           "id": "cheapest",
           "like": "build_computer.build_your_own",
-          "title": "Challenge: a working PC for $400",
-          "description": "Build a PC that works for $400 or less.",
+          "title": "Challenge: a working PC for $450",
+          "description": "Build a PC that works for $450 or less.",
           "topic": "Budget",
           "difficulty": "Intermediate",
           "image": "task_build_challenges_cheapest",
           "scene": "res://scenes/build_pc/challenge_cheapest.tscn",
           "intro": [
-            "Build a PC that works for $400 or less.",
+            "Build a PC that works for $450 or less.",
             "Prices are on the shelf tags. The monitor shows what your PC can do once it starts.",
             "Hint: every part still has to fit the others, and the power supply has to be big enough."
           ],
@@ -2764,7 +2764,7 @@
             "balanced_bonus": 0
           },
           "challenge": {
-            "budget": 400,
+            "budget": 450,
             "bonus": 20
           }
         }
