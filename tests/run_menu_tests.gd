@@ -33,6 +33,10 @@ func _run() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_ocsvr_save.json"))
 		saves.use_backend(preload("res://scripts/save/local_save_backend.gd").new("user://test_ocsvr_save.json"))
 	for test in _tests():
+		# `-- <words>` runs only the tests whose names have one of them.
+		var only := Array(OS.get_cmdline_user_args())
+		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
+			continue
 		await test.call()
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
 	quit(0 if _failures.is_empty() else 1)
@@ -1830,6 +1834,28 @@ func _test_desk_lineup_in_settings() -> void:
 		and _near(DeskAnchor.corners(saves.setting(DeskAnchor.SETTING))[0], REAL_LEFT, 0.0001))
 	saves.set_setting(DeskAnchor.SETTING, null)
 	menu.queue_free()
+	await process_frame
+
+
+# --- Line up my desk with a stand-in headset (tests/headset_rig.gd) --------------
+
+const HeadsetRig := preload("res://tests/headset_rig.gd")
+
+
+## Points a controller at a named button from in front of the player, pulls
+## the trigger and lets go.
+func _shoot(rig: HeadsetRig, menu: Node3D, button_name: String) -> void:
+	var spot: Vector3 = menu.screen.control_to_world(menu.find_button(button_name))
+	var from := Vector3(0.2, 1.1, -0.3)
+	rig.put(rig.right, rig.aimed(from, spot - from))
+	for i in 3:
+		await physics_frame
+	rig.press(rig.right, "trigger_click")
+	for i in 2:
+		await physics_frame
+	rig.let_go(rig.right, "trigger_click")
+	for i in 2:
+		await physics_frame
 	await process_frame
 
 

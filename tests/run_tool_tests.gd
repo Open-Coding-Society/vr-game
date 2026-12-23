@@ -21,7 +21,7 @@ const ModuleRegistry := preload("res://scripts/module_registry.gd")
 const TrainingManagerScript := preload("res://scripts/training_manager.gd")
 
 ## Nodes under the root that stay between tests.
-const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService"]
+const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService", &"PlayerSession"]
 
 var _failures: Array[String] = []
 var manager: Node
@@ -42,6 +42,10 @@ func _run() -> void:
 		root.add_child(manager)
 	manager.scene_opener = func(_path: String) -> void: pass
 	for test in _tests():
+		# `-- <words>` runs only the tests whose names have one of them.
+		var only := Array(OS.get_cmdline_user_args())
+		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
+			continue
 		manager.use_registry(ModuleRegistry.load_from())
 		manager.now_ms = Time.get_ticks_msec
 		manager.auto_advance = false
@@ -57,7 +61,7 @@ func _tests() -> Array:
 		_test_rack_has_one_of_each, _test_rack_tools_go_home, _test_strap_is_worn, _test_strap_on_your_wrist_in_vr,
 		_test_swap_ssd_loads, _test_swap_ssd_perfect_run, _test_swap_ssd_strap_first,
 		_test_swap_ssd_order_and_bare_hands,
-		_test_cooler_loads, _test_cooler_perfect_run, _test_cooler_order]
+		_test_cooler_loads, _test_cooler_perfect_run, _test_cooler_order] + _headset_tests()
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -560,3 +564,187 @@ func _test_cooler_order() -> void:
 	check("the fan plug waits until the cooler is screwed back down", manager.mistakes == 3 and not mission.get_node("FanPlug").is_installed,
 		manager.mistakes)
 
+
+# ---- The headset path, with a stand-in headset (tests/headset_rig.gd) ----
+
+const HeadsetRig := preload("res://tests/headset_rig.gd")
+const Workbench := preload("res://scenes/workbench.tscn")
+const PowerOn := preload("res://scenes/setup_pc/power_on.tscn")
+const Unbox := preload("res://scenes/setup_pc/unbox.tscn")
+const OpenWorld := preload("res://scenes/open_world/open_world.tscn")
+const DeskAnchor := preload("res://scripts/desk_anchor.gd")
+
+var rig: HeadsetRig
+
+
+func _headset_tests() -> Array:
+	return [_test_vr_big_parts_by_their_edges, _test_vr_every_part_can_be_taken, _test_vr_not_through_a_closed_panel,
+		_test_vr_parts_on_a_board_dont_block_it, _test_vr_open_world_by_the_shell,
+		]
+
+
+## Puts the stand-in headset on, then loads the scene, as a Quest would.
+func _in_headset(scene: PackedScene) -> Node3D:
+	if rig == null:
+		rig = HeadsetRig.new(self)
+		rig.start()
+	var made := await _mission(scene)
+	current_scene = made
+	if not made.get_node("Room").in_vr:
+		check("%s opens in the headset" % made.name, false)
+	return made
+
+
+func _headset_off() -> void:
+	# The scene goes first, while its headset is still there.
+	await _fresh(Node3D.new())
+	if rig:
+		rig.stop()
+	rig = null
+
+
+## Presses (or lets go of) a controller's button and lets the game see it.
+func _press(hand: XRControllerTracker, action := "grip_click") -> void:
+	rig.press(hand, action)
+	await _settle()
+
+
+func _let_go(hand: XRControllerTracker, action := "grip_click") -> void:
+	rig.let_go(hand, action)
+	await _settle()
+
+
+## Moves a controller to a point, held level and pointing forward.
+func _reach(hand: XRControllerTracker, to: Vector3) -> void:
+	rig.put(hand, rig.aimed(to))
+	await _settle()
+
+
+## A part's collision box: [its place, half its size].
+func _box_of(part: Node3D) -> Array:
+	var shape: CollisionShape3D = part.get_node("CollisionShape3D")
+	return [shape.global_transform, (shape.shape as BoxShape3D).size * 0.5]
+
+
+## The parts too big for "near its middle", and which part a hand on each
+## side of them picks up.
+func _test_vr_big_parts_by_their_edges() -> void:
+	for spec in [[SwapSsd, ["SidePanel"]], [Unbox, ["Tower", "Monitor", "Keyboard"]],
+			[load("res://scenes/network/server_rack.tscn"), ["Server1"]],
+			[load("res://scenes/build_pc/build_your_own.tscn"), ["Boards/Starter", "Boards/Mid", "Boards/High"]]]:
+		var mission := await _in_headset(spec[0])
+		var hands = mission.get_node("Room").grabber
+		for path in spec[1]:
+			var part: GrabbablePart = mission.get_node(path)
+			var at: Transform3D = _box_of(part)[0]
+			var half: Vector3 = _box_of(part)[1]
+			var wrong := []
+			# Just outside each edge, and on top near the front (the boards on
+			# the stand overlap: that's the part of each that shows).
+			for side in [["left", Vector3(-half.x - 0.005, 0, 0)], ["right", Vector3(half.x + 0.005, 0, 0)],
+					["front", Vector3(0, 0, half.z + 0.005)], ["top", Vector3(0, half.y + 0.005, half.z - 0.02)]]:
+				await _reach(rig.right, at * side[1])
+				await _press(rig.right)
+				if hands.held != part:
+					wrong.append("%s: %s" % [side[0], hands.held.name if hands.held else "nothing"])
+				hands.cancel()
+				await _let_go(rig.right)
+			check("a hand on any edge of %s picks it up" % part.display_name, wrong.is_empty(), wrong)
+	await _headset_off()
+
+
+## Every part a mission starts with can be picked up by some side of it.
+func _test_vr_every_part_can_be_taken() -> void:
+	var stuck := []
+	var count := 0
+	var scenes := {}
+	for id in manager.registry.missions:
+		scenes[manager.registry.mission(id).scene] = true
+	for path in scenes:
+		var mission := await _in_headset(load(path))
+		var hands = mission.get_node("Room").grabber
+		for part in mission.find_children("*", "RigidBody3D", true, false):
+			if not part is GrabbablePart or not part.can_grab():
+				continue
+			count += 1
+			var at: Transform3D = _box_of(part)[0]
+			var half: Vector3 = _box_of(part)[1]
+			var spots := [Vector3(0, half.y + 0.01, 0), Vector3(0, 0, half.z + 0.01), Vector3(-half.x - 0.01, 0, 0), Vector3(half.x + 0.01, 0, 0)]
+			if not spots.any(func(s) -> bool: return hands.part_near(at * s) == part):
+				stuck.append("%s %s" % [path.get_file(), mission.get_path_to(part)])
+	check("every part in every mission can be taken by a hand touching it (%d)" % count, stuck.is_empty() and count > 200,
+		stuck.filter(func(s) -> bool: return not "OldSsd" in s))
+	await _headset_off()
+
+
+func _test_vr_not_through_a_closed_panel() -> void:
+	var mission := await _in_headset(SwapSsd)
+	var hands = mission.get_node("Room").grabber
+	var panel: GrabbablePart = mission.get_node("SidePanel")
+	var old: GrabbablePart = mission.get_node("OldSsd")
+	var got := {}
+	var above := Vector3(old.global_position.x, _box_of(panel)[0].origin.y, old.global_position.z)
+	for up in [0.0, 0.01, 0.03, 0.06]:
+		got[hands.part_near(above + Vector3(0, up, 0))] = true
+	check("a hand on the closed panel over the old SSD gets the panel", got.keys() == [panel], got.keys())
+	# The panel screwed on: it can't be taken, and nor can what it covers.
+	panel.is_installed = true
+	var through := []
+	for up in [0.0, 0.004, 0.01, 0.03, 0.06]:
+		if hands.part_near(above + Vector3(0, up, 0)) == old:
+			through.append(up)
+	check("and never the SSD through it, even with the panel fixed on", through.is_empty(), through)
+	panel.is_installed = false
+	panel.global_position = Vector3(-0.33, 0.9, -0.12)
+	await _settle()
+	check("with the panel off, the hand gets the old SSD", hands.part_near(old.global_position + Vector3(0, 0.03, 0)) == old)
+	await _headset_off()
+
+
+## A board with a CPU in it is taken by touching either one.
+func _test_vr_parts_on_a_board_dont_block_it() -> void:
+	var world := await _in_headset(OpenWorld)
+	world.clear_desk()
+	await _settle()
+	var hands = world.room.grabber
+	var board: GrabbablePart = world.place("board_mid", Transform3D(Basis(), Vector3(0, 0.9, 0)))
+	var cpu: GrabbablePart = world.place("cpu_mid", Transform3D(Basis(), Vector3(0.3, 0.9, 0.2)))
+	await _settle()
+	var socket = board.find_children("cpu_*", "Area3D", true, false)[0]
+	world.try_install(cpu, socket)
+	await _settle()
+	# As under a cooler.
+	socket.locked = true
+	check("the CPU is in the board, held there", cpu.is_installed and not cpu.can_grab())
+	var over: Vector3 = _box_of(cpu)[0].origin + Vector3(0, 0.03, 0)
+	check("a hand over it lifts the board", hands.part_near(over) == board, hands.part_near(over))
+	await _headset_off()
+
+
+## Open World's items by the outside of their boxes: top, left, right, front.
+## The case is hollow, so the parts in it can be reached: it's taken by its lid.
+func _test_vr_open_world_by_the_shell() -> void:
+	var world := await _in_headset(OpenWorld)
+	var hands = world.room.grabber
+	var stuck := []
+	for id in world.item_ids():
+		world.clear_desk()
+		await _settle(2)
+		var part = world.place(id, Transform3D(Basis(), Vector3(0, 0.9, 0)))
+		if not part is GrabbablePart:
+			continue
+		await _settle(2)
+		var box: AABB
+		for shape in part.find_children("*", "CollisionShape3D", false, false):
+			var size: Vector3 = shape.shape.size
+			var piece := AABB(shape.global_position - size * 0.5, size)
+			box = piece if box.size == Vector3.ZERO else box.merge(piece)
+		var c := box.get_center()
+		if id == "case":
+			c.y = box.end.y - 0.01
+		for side in {"top": Vector3(c.x, box.end.y, c.z), "left": Vector3(box.position.x, c.y, c.z), "right": Vector3(box.end.x, c.y, c.z),
+				"front": Vector3(c.x, c.y, box.end.z)}.values():
+			if hands.part_near(side + (side - c).normalized() * 0.01) != part:
+				stuck.append("%s %s" % [id, side - c])
+	check("every Open World item can be taken by its top, sides or front", stuck.is_empty(), stuck)
+	await _headset_off()
