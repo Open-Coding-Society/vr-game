@@ -39,7 +39,8 @@ func _run() -> void:
 			_test_story_and_settings_saved, _test_world_layout_saved,
 			_test_modes_kept_apart, _test_mission_end_records_its_mode, _test_v1_save_rebuilds_story,
 			_test_v2_save_not_upgraded_again, _test_each_reset_clears_its_own_mode,
-			_test_game_closed_while_saving, _test_odd_values_inside_a_save, _test_newer_save_keeps_its_version]:
+			_test_game_closed_while_saving, _test_odd_values_inside_a_save, _test_newer_save_keeps_its_version,
+			_test_failed_save_says_so]:
 		_clear()
 		saves.use_backend(LocalSaveBackend.new(TEST_PATH))
 		await test.call()
@@ -287,4 +288,18 @@ func _test_newer_save_keeps_its_version() -> void:
 	saves.set_setting("comfort", "seated")
 	var kept: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(TEST_PATH))
 	check("an older game doesn't stamp a newer game's save as its own version", int(kept.schema_version) == 3 and kept.has("badges"), kept.schema_version)
+
+
+## The device can't write the save (full, or not allowed): the player is told,
+## and told again when it works.
+func _test_failed_save_says_so() -> void:
+	var said := []
+	if saves.has_signal("problem_changed"):
+		saves.connect("problem_changed", func(why: String) -> void: said.append(why))
+	saves.use_backend(LocalSaveBackend.new("user://no_such_folder/save.json"))
+	var ok: bool = saves.save_profile()
+	check("a save the device can't write says so", not ok and said.size() == 1 and said[0].contains("can't save"), [ok, said])
+	saves.use_backend(LocalSaveBackend.new(TEST_PATH))
+	saves.save_profile()
+	check("and the message goes away once it can", said.size() == 2 and said[1] == "", said)
 

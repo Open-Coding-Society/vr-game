@@ -221,13 +221,25 @@ static func stamp() -> String:
 	return "%s.%03dZ" % [Time.get_datetime_string_from_unix_time(int(now)), int(fmod(now, 1.0) * 1000)]
 
 
-## Writes the save on this device, then (signed in) sends it to the account.
-## `send` false only writes it (the cloud sync's own merges).
+## Writes the save on this device, then (signed in) sends it to the account,
+## which can still take it when this device can't. `send` false only writes it
+## (the cloud sync's own merges).
 func save_profile(send := true) -> bool:
 	profile.updated_at = stamp()
-	var ok: bool = backend.save_data(profile) if backend else false
-	if send and cloud and ok:
+	var ok := write()
+	if send and cloud:
 		cloud.pushed_save()
+	return ok
+
+
+## Writes the save as it is, and says so when the device won't take it (or
+## takes it again).
+func write() -> bool:
+	var ok: bool = backend.save_data(profile) if backend else false
+	var why := "" if ok else "This device can't save your game right now. Check that it has free space."
+	if why != problem:
+		problem = why
+		problem_changed.emit(why)
 	return ok
 
 
