@@ -1505,7 +1505,7 @@ func _test_build_parts_land_on_the_board_model() -> void:
 	var worst := 0.0
 	var turned := true
 	var sized := true
-	for pair in [["cpu", "snap_cpu"], ["ram", "snap_ram_1"], ["gpu", "snap_pcie_x16_1"], ["storage", "snap_m2_1"]]:
+	for pair in [["cpu", "snap_cpu"], ["ram", "snap_ram_2"], ["gpu", "snap_pcie_x16_1"], ["storage", "snap_m2_1"]]:
 		await _fit(mission, pair[0], "mid")
 		var part := _build_part(mission, pair[0], "mid")
 		var empty := model.find_child(pair[1], true, false) as Node3D

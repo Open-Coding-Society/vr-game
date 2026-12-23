@@ -26,9 +26,13 @@ const BuildStats := preload("res://scripts/parts/build_stats.gd")
 ## (the first that the board has).
 const ON_BOARD := {
 	"Case/CpuSocket": ["snap_cpu"],
-	"Case/RamSlots": ["snap_ram_1"],
+	"Case/RamSlots": ["snap_ram_2"],
 	"Case/GpuSlot": ["snap_pcie_x16_1"],
 }
+## Every memory part is a kit of two sticks: the first goes in the second slot
+## from the CPU and the other in the fourth, as four-slot boards ask for, or
+## in the slot left over on a board with two.
+const SECOND_STICK := ["snap_ram_4", "snap_ram_1"]
 ## The catch box over each slot on the board (meters): the socket, the
 ## memory slots side by side (plus their spread), the PCIe slot, the M.2
 ## card. Sized to the real slots so no two overlap.
@@ -152,7 +156,7 @@ func fit_slots_to(board: Node3D) -> void:
 			middle = Vector3.ZERO
 			for slot in slots:
 				middle += slot.global_position / slots.size()
-				spread = maxf(spread, slot.global_position.distance_to(empty.global_position))
+				spread = maxf(spread, slot.global_position.distance_to(slots[0].global_position))
 			size.x += spread
 		_set_catch(zone.get_node("CollisionShape3D"), middle, size)
 		var mark := zone.get_node_or_null("Mesh") as Node3D
@@ -220,6 +224,24 @@ func _seat_on_board(part: GrabbablePart, zone: Node3D) -> void:
 	model.transform = Transform3D(Basis().scaled(Vector3.ONE * _board_scale), Vector3.ZERO)
 	if part.part_type == &"gpu":
 		_show_loose_cooler(model, false)
+	if part.part_type == &"ram":
+		_seat_second_stick(part, model)
+
+
+## A memory kit's other stick: a copy of the first one's model on its own slot,
+## shown only while the kit is in.
+func _seat_second_stick(part: GrabbablePart, stick: Node3D) -> void:
+	var board: Node3D = get_node(TRAY).installed_part.get_node("OcsModel")
+	var slot := _first_empty(board, SECOND_STICK)
+	if slot == null:
+		return
+	var second := part.get_node_or_null("SecondStick") as Node3D
+	if second == null:
+		second = stick.duplicate()
+		second.name = "SecondStick"
+		part.add_child(second)
+	second.visible = true
+	second.global_transform = Transform3D(slot.global_basis.orthonormalized().scaled_local(Vector3.ONE * _board_scale), slot.global_position)
 
 
 func _show_loose_cooler(card: Node, on: bool) -> void:
@@ -249,6 +271,8 @@ func _back_to_shelf_look(part: GrabbablePart, _zone) -> void:
 		model.transform = model.get_meta("shelf_pose")
 	if model and part.part_type == &"gpu":
 		_show_loose_cooler(model, true)
+	if part.has_node("SecondStick"):
+		part.get_node("SecondStick").visible = false
 	if model and part.part_type == &"motherboard":
 		_show_m2_cover(model, true)
 
