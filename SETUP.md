@@ -38,7 +38,7 @@ cd vr-game
 
 1. Open Godot. In the Project Manager click **Import**, pick `vr-game/project.godot`, then **Import & Edit**. The first open takes a minute while Godot builds its `.godot/` cache.
 2. Press **F5** (or the ▶ Play button, top right).
-3. The home menu opens. Choose **Play locally**, then **Free Play** or **Story Mode**, and pick a task. In a mission, **press on a part, drag it, and let go** over where it belongs. About 6 seconds after you finish, the game goes back to the menu.
+3. The home menu opens. Choose **Play locally**, then **Free Play** or **Story Mode**, and pick a task. In a mission, **press on a part, drag it, and let go** over where it belongs. After you finish, the game goes back to the menu once you have had time to read what the mission taught, or at once with **Back to menu**.
 
 To play one mission on its own, open its scene in `scenes/build_computer/`, `scenes/setup_pc/` or `scenes/build_pc/` and press **F6**.
 
