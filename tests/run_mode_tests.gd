@@ -83,7 +83,7 @@ func _tests() -> Array:
 		_test_parts_have_prices_and_numbers, _test_build_stats_come_from_the_parts, _test_challenges_judge_builds,
 		_test_registry_reads_challenges, _test_monitor_shows_the_stats, _test_challenge_mission_plays,
 		_test_monitor_and_keyboard_are_the_ocs_models,
-		_test_photo_opens_on_the_screen, _test_nothing_covers_the_instructions]
+		_test_diagnose_screen_shows_the_fault, _test_photo_opens_on_the_screen, _test_nothing_covers_the_instructions]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1750,6 +1750,21 @@ func _drag_to_sight(mission: Node3D, part_path: String, seen: Vector3) -> void:
 	await _settle()
 	grabber.release()
 	await _settle()
+
+
+## Diagnose a failure said "no picture" beside a bright desktop. The screen is
+## the clue: nothing, then the message, then the PC starts.
+func _test_diagnose_screen_shows_the_fault() -> void:
+	var mission := await _act_2_3("diagnose_failure")
+	var screen = mission.get_node("Monitor/MonitorScreen")
+	screen.line_seconds = 0.0
+	check("a PC that beeps with no picture has a dark screen", not screen.is_on and not screen.visible)
+	await _drag(mission, "Ram", _over(mission, "RamProblem"))
+	check("with the RAM fixed the screen says what's still wrong", screen.is_on and "No boot device found" in screen.text(), screen.text())
+	await _drag(mission, "Ssd", _over(mission, "DriveProblem"))
+	await _settle()
+	check("with the drive fixed the PC starts", manager.state == manager.State.SUCCESS and "Desktop" in screen.text(), screen.text())
+	check("and then the success panel comes up", "Fixed!" in mission.panel.text(), mission.panel.text())
 
 
 ## Execute a task: the photo was on the screen before it was opened, and the

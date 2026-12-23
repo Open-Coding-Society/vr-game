@@ -326,6 +326,13 @@
             "full": 100,
             "per_mistake": 10
           },
+          "on_complete": "boot",
+          "boot_lines": [
+            "POST: checking CPU, memory, storage... OK",
+            "BIOS: boot drive found",
+            "Starting the operating system...",
+            "Desktop ready"
+          ],
           "parts": {
             "Ram": {
               "type": "ram",
@@ -350,6 +357,10 @@
               "name": "Problem 1: beeps, no picture",
               "hint": "Beeping with no picture is the start-up memory test failing: nothing can run without working RAM.",
               "role": "The new RAM passes the memory test. The computer starts... but now the screen says \"No boot device found\".",
+              "screen": [
+                "No boot device found",
+                "Connect a drive with an operating system, then restart."
+              ],
               "probe": {
                 "reads": "0.0 V",
                 "means": "This RAM stick gets no power to its chips: it's dead, so the memory test fails and the PC beeps."
