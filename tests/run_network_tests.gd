@@ -80,7 +80,8 @@ func _tests() -> Array:
 		_test_registry_checks_streams,
 		_test_job_board_sums, _test_job_board_even_spread, _test_distribute_scene, _test_unconnected_mini_turns_work_away,
 		_test_distribute_even_run, _test_distribute_uneven_run, _test_tiles_can_move, _test_slot_gate,
-		_test_cables_have_the_ocs_plugs, _test_server_rack_units_are_the_ocs_models]
+		_test_cables_have_the_ocs_plugs, _test_server_rack_units_are_the_ocs_models,
+		_test_network_ports_are_the_models_own, _test_router_is_a_sane_size]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1493,3 +1494,33 @@ func _test_server_rack_units_are_the_ocs_models() -> void:
 			missing.append(n)
 	check("the rack's servers and its switch are the OCS server and switch models", missing.is_empty(), missing)
 
+
+# --- the ports, lights and labels are where the models have them --------------
+
+const PortChecks := preload("res://tests/port_checks.gd")
+const NETWORK_SCENES := ["connect_two", "switch", "router", "send_packets", "interrupt", "redundancy", "distribute", "pi_cluster"]
+
+
+func _network_scene(scene_name: String) -> Node3D:
+	return await _mission("res://scenes/network/%s.tscn" % scene_name)
+
+
+func _test_network_ports_are_the_models_own() -> void:
+	for scene_name in NETWORK_SCENES:
+		var mission := await _network_scene(scene_name)
+		var eye: Vector3 = mission.get_node("Room/Camera3D").global_position
+		for row in [
+			["every port is the model's own port", PortChecks.ports_off_their_models(mission)],
+			["the link lights sit on their models", PortChecks.lights_off_their_models(mission)],
+			["no label is behind something or over a panel", PortChecks.labels_out_of_sight(mission, eye)],
+			["the player can see every port", PortChecks.ports_out_of_sight(mission, eye)],
+			["the drop areas of different ports don't overlap", PortChecks.drop_areas_overlap(mission)],
+		]:
+			check("%s: %s" % [scene_name, row[0]], row[1].is_empty(), "; ".join(row[1]))
+
+
+func _test_router_is_a_sane_size() -> void:
+	var router := await _device("res://scenes/network/devices/router_glinet.tscn", "router")
+	var body := router.find_child("net_router_body", true, false) as MeshInstance3D
+	var wide: float = (body.global_transform * body.get_aabb()).size.x
+	check("device: the router is at least as wide as the switch beside it (its model was 35 mm)", wide >= 0.15, wide)
