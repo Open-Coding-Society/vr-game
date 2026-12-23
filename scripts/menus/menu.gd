@@ -72,6 +72,8 @@ func show_page(name: String, arg := "") -> void:
 	for child in screen.ui_root.get_children():
 		screen.ui_root.remove_child(child)
 		child.queue_free()
+	if name != page:
+		screen.page_changed()
 	page = name
 	var content: Control
 	match name:

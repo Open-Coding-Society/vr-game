@@ -66,7 +66,8 @@ func _tests() -> Array:
 		_test_settings_resets_ask_first, _test_menu_images_are_linked, _test_image_tool_keeps_the_art,
 		_test_room_kit_closes, _test_room_fixtures_on_their_snaps, _test_room_lighting,
 		_test_desk_anchor_math, _test_room_on_the_real_desk, _test_every_scene_follows_the_anchor, _test_desk_lineup_in_settings,
-		_test_every_task_has_its_own_picture, _test_login_page_signs_in, _test_onscreen_keyboard_types]
+		_test_every_task_has_its_own_picture, _test_double_click_is_one_click, 
+		_test_login_page_signs_in, _test_onscreen_keyboard_types]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -360,6 +361,9 @@ func _click(menu: Node3D, button_name: String) -> bool:
 	if button == null:
 		return false
 	await process_frame
+	# Two clicks this close together would be one double click.
+	while menu.screen.has_method("takes_clicks") and not menu.screen.takes_clicks():
+		await process_frame
 	var hit: bool = menu.pointer.click_world(menu.screen.control_to_world(button))
 	await process_frame
 	await process_frame
@@ -822,7 +826,7 @@ func _test_settings_say_saved() -> void:
 	await _click(menu, "Setting_reduce_motion_on")
 	var note: Node = menu.screen.ui_root.find_child("SavedNote", true, false)
 	var words: Array = note.find_children("*", "Label", true, false).map(func(l) -> String: return l.text) if note else []
-	check("a press shows what was saved", words == ["✔ Saved: Reduce motion: On"], words)
+	check("a press shows what was saved", words == ["Saved: Reduce motion: On"], words)
 	menu.show_page("settings")
 	await process_frame
 	check("and only once: coming back to the page doesn't repeat it", menu.screen.ui_root.find_child("SavedNote", true, false) == null)
@@ -1539,7 +1543,7 @@ func _test_settings_resets_ask_first() -> void:
 	await _reset_in_view(menu)
 	await _click(menu, "Reset_story")
 	check("the first press only asks", saves.is_story_done("irl", "setup_pc.unbox")
-		and menu.find_button("Reset_story").text == "Press again to reset", menu.find_button("Reset_story").text)
+		and menu.find_button("Reset_story").text == "Press again", menu.find_button("Reset_story").text)
 	await _reset_in_view(menu)
 	await _click(menu, "Reset_story")
 	check("the second press resets Story progress only", not saves.is_story_done("irl", "setup_pc.unbox")
@@ -1553,7 +1557,7 @@ func _test_settings_resets_ask_first() -> void:
 	await _reset_in_view(menu)
 	await _click(menu, "Reset_free_play")
 	check("leaving the page calls off a reset that was waiting", saves.is_task_done("build_computer.install_ram")
-		and menu.find_button("Reset_free_play").text == "Press again to reset")
+		and menu.find_button("Reset_free_play").text == "Press again")
 	await _reset_in_view(menu)
 	await _click(menu, "Reset_free_play")
 	check("then Reset Free Play clears Free Play's scores", not saves.is_task_done("build_computer.install_ram"))
@@ -1604,8 +1608,8 @@ func _reset_in_view(menu: Node) -> void:
 	if list and row:
 		await process_frame
 		list.ensure_control_visible(row)
-	for i in 3:
-		await process_frame
+	# A reset takes its second press only after a moment (press_reset).
+	await create_timer(0.8).timeout
 
 
 # --- Phase 10: the room, its furniture and its light ---------------------------
@@ -1870,6 +1874,56 @@ func _test_every_task_has_its_own_picture() -> void:
 	var shared := by_image.keys().filter(func(k) -> bool: return by_image[k].size() > 1).map(func(k) -> String: return "%s: %s" % [k, by_image[k]])
 	check("no two tasks share a picture", shared.is_empty(), shared)
 	check("every task picture is 460 x 300", wrong_size.is_empty(), wrong_size)
+
+
+# --- Menu fixes from the December audit -------------------------------------------
+
+## Clicks where a button is, at once, as the second half of a double click.
+func _click_again(menu: Node3D, at: Vector3) -> void:
+	menu.pointer.click_world(at)
+	await process_frame
+	await process_frame
+
+
+## The page's title, the biggest text on it.
+func _page_title(menu: Node3D) -> Label:
+	for l in menu.screen.ui_root.find_children("*", "Label", true, false):
+		if (l as Label).get_theme_font_size("font_size") == MenuTheme.SIZE_TITLE:
+			return l
+	return null
+
+
+func _forget_mission(manager: Node) -> void:
+	manager.return_scene = ""
+	manager.return_page = ""
+	manager.return_label = ""
+
+
+## The second half of a double click lands on whatever the first one opened: it
+## must not start a mission or go back twice.
+func _test_double_click_is_one_click() -> void:
+	_opened.clear()
+	var manager := root.get_node("TrainingManager")
+	var menu := await _menu()
+	menu.show_page("modes")
+	await process_frame
+	await process_frame
+	var card: Vector3 = menu.screen.control_to_world(menu.find_button("FreePlayCard"))
+	await _click_again(menu, card)
+	check("one click on the Free Play card opens Free Play", menu.page == "free_play", menu.page)
+	await _click_again(menu, card)
+	check("a double click on it doesn't start the mission under it", menu.page == "free_play" and _opened.is_empty(), _opened)
+	await create_timer(0.5).timeout
+	var back: Vector3 = menu.screen.control_to_world(menu.find_button("BackButton"))
+	await _click_again(menu, back)
+	await _click_again(menu, back)
+	check("a double click on Back goes back one page, not two", menu.page == "modes", menu.page)
+	await create_timer(0.5).timeout
+	await _click_again(menu, back)
+	check("a moment later a click counts again", menu.page == "home", menu.page)
+	_forget_mission(manager)
+	menu.queue_free()
+	await process_frame
 
 
 # --- Phase 16: signing in from the menu -------------------------------------------

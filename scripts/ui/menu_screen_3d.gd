@@ -31,7 +31,17 @@ var ui_root: Control
 ## The body pointers hit (it carries a "menu_screen" meta pointing back here).
 var body: StaticBody3D
 
+## A press this soon after the click that changed the page is the rest of a
+## double click: it was meant for the old page, so the new one ignores it.
+const DOUBLE_CLICK_MS := 400
+## One notch of the wheel (or one step of the thumbstick) scrolls this many
+## times what Godot does, so long lists don't take a minute.
+const SCROLL_FACTOR := 2.5
+
 var _last_pixel := Vector2.ZERO
+var _button_down := false
+var _clicked_ms := -DOUBLE_CLICK_MS
+var _page_is_new := false
 
 
 func _ready() -> void:
@@ -136,15 +146,38 @@ func pointer_move(pixel: Vector2) -> void:
 	viewport.push_input(e, true)
 
 
+## The screen's page was replaced (menu.gd): see DOUBLE_CLICK_MS.
+func page_changed() -> void:
+	_page_is_new = true
+
+
+## False for the moment in which a press would be taken for a double click.
+func takes_clicks() -> bool:
+	return not _page_is_new or Time.get_ticks_msec() - _clicked_ms >= DOUBLE_CLICK_MS
+
+
 ## The pointer's button went down or up over the screen (a click is both).
 func pointer_button(pixel: Vector2, pressed: bool, button := MOUSE_BUTTON_LEFT) -> void:
+	if button == MOUSE_BUTTON_LEFT:
+		if pressed and not takes_clicks():
+			return
+		if pressed:
+			_page_is_new = false
+		elif not _button_down:
+			return
+		_button_down = pressed
 	var e := InputEventMouseButton.new()
+	if button in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		e.factor = SCROLL_FACTOR
 	e.position = pixel
 	e.global_position = pixel
 	e.button_index = button
 	e.pressed = pressed
 	e.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed and button == MOUSE_BUTTON_LEFT else 0
 	viewport.push_input(e, true)
+	# After the click has done its work: building a big page takes a while.
+	if button == MOUSE_BUTTON_LEFT:
+		_clicked_ms = Time.get_ticks_msec()
 
 
 ## Scrolls whatever is under the pointer: positive `steps` scrolls down.
@@ -155,6 +188,12 @@ func pointer_scroll(pixel: Vector2, steps: int) -> void:
 		pointer_button(pixel, false, button)
 
 
-## The pointer left the screen.
+## The pointer left the screen. A button still held comes up out there, so
+## nothing is clicked and no card stays pressed.
 func pointer_exit() -> void:
-	pointer_move(Vector2(-100, -100))
+	pointer_move(OFF_SCREEN)
+	if _button_down:
+		pointer_button(OFF_SCREEN, false)
+
+
+const OFF_SCREEN := Vector2(-100, -100)

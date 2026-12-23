@@ -33,6 +33,9 @@ func _click(menu: Node, button_name: String) -> bool:
 	if b == null:
 		return false
 	await _wait(2)
+	# Two clicks this close together would be one double click.
+	while not menu.screen.takes_clicks():
+		await process_frame
 	return menu.pointer.click_world(menu.screen.control_to_world(b))
 
 
