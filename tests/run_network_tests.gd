@@ -64,7 +64,7 @@ func _tests() -> Array:
 		_test_goal_survives_any_single_cut, _test_goal_jobs_done, _test_registry_checks_goals,
 		_test_registry_optional_slots, _test_optional_slot_is_not_needed, _test_old_mission_finishes_the_old_way,
 		_test_goal_mission_ignores_full_slots, _test_cable_start_ports,
-		_test_tiles_never_share_a_place, _test_a_full_slot_says_so,
+		_test_tiles_never_share_a_place, _test_a_full_slot_says_so, _test_a_pulled_plug_lies_in_the_open,
 		_test_build_network_is_in_the_registry, _test_network_scenes_load, _test_connect_two, _test_mission_panels_use_the_theme,
 		_test_connect_two_power_socket_is_a_mistake, _test_unplugging_in_a_mission, _test_switch_any_ports,
 		_test_router_starts_cabled, _test_router_wan_lan_swapped, _test_router_perfect_run,
@@ -752,6 +752,40 @@ func _test_a_full_slot_says_so() -> void:
 	await _drag(mission, "CableD/EndB", _over(mission, "Switch/Port1"))
 	check("a plug on a port in use is told the same", not mission.get_node("CableD/EndB").is_installed and "takes 1." in mission.panel.text(), mission.panel.text())
 	check("and neither is a mistake", manager.mistakes == 0, manager.mistakes)
+
+
+## A plug that started in its port, pulled out and let go over nothing, lies
+## somewhere the player can see it's out and can pick it up again: not in front
+## of its port as if it were still in, and not behind a device.
+func _test_a_pulled_plug_lies_in_the_open() -> void:
+	for full_id in ["build_network.router", "build_network.send_packets", "build_network.interrupt", "build_network.redundancy",
+			"build_network.distribute", "build_network.pi_cluster", "cloud_internet.follow_a_packet", "cloud_internet.addresses_dns",
+			"cloud_internet.routing", "cloud_parallel.rebuild_route", "cloud_parallel.split_job"]:
+		var mission := await _mission(manager.registry.mission(full_id).scene)
+		var grabber = mission.get_node("Room/MouseGrabber")
+		var camera: Camera3D = mission.get_node("Room/Camera3D")
+		manager.note_grab()
+		var bad := []
+		for part: GrabbablePart in mission.parts:
+			if not part.is_installed or not part.can_grab():
+				continue
+			part.grab()
+			part.global_position = Vector3(0.0, 1.6, 0.2)
+			part.drop()
+			await _settle(2)
+			var where := str(mission.get_path_to(part))
+			if part.is_installed:
+				bad.append(where + " is in a port")
+				continue
+			for zone in mission.zones:
+				if zone.accepts == part.part_type and zone.snap_transform().origin.distance_to(part.global_position) < 0.05:
+					bad.append("%s looks plugged into %s" % [where, mission.get_path_to(zone)])
+			for other in mission.parts:
+				if other != part and other.global_position.distance_to(part.global_position) < 0.015:
+					bad.append("%s lies in %s" % [where, mission.get_path_to(other)])
+			if grabber.part_at(camera.unproject_position((part.get_node("CollisionShape3D") as Node3D).global_position)) != part:
+				bad.append(where + " can't be picked up")
+		check("%s: every pulled plug lies loose, in the open" % full_id, bad.is_empty(), "; ".join(bad))
 
 
 # --- Step 5: missions 1-3 -----------------------------------------------------

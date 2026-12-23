@@ -46,6 +46,10 @@ signal unplugged(cable, port_a, port_b)
 ## the ports, SnapZones, its EndA and EndB start in. The mission calls
 ## plug_in_start_ports() once it has given the ports their types.
 @export var start_ports: Array[NodePath] = []
+## A plug let go over nothing lies at least this far from any port (meters), so
+## it can't be taken for plugged in.
+const CLEAR_OF_PORTS := 0.05
+
 ## How far behind a plug's origin the wire leaves it (meters): along the plug's
 ## own up, so a plug lying in its port has the wire at its back too.
 @export var wire_lift := 0.012
@@ -120,7 +124,8 @@ func _on_end_installed(end: Node, zone: Area3D) -> void:
 		plugged.emit(self, port_a, port_b)
 
 
-func _on_end_removed(end: Node, _zone: Area3D) -> void:
+func _on_end_removed(end: Node, zone: Area3D) -> void:
+	_find_a_place_to_lie(end, zone)
 	var was := is_plugged()
 	var a := port_a
 	var b := port_b
@@ -130,6 +135,58 @@ func _on_end_removed(end: Node, _zone: Area3D) -> void:
 		port_b = null
 	if was:
 		unplugged.emit(self, a, b)
+
+
+## A plug that started in its port may have nowhere else to go home to, or a
+## place behind a device where nobody finds it. So as it comes out it gets a
+## place to lie, if it needs one: in the open in front of the port.
+func _find_a_place_to_lie(end: Node3D, port: Area3D) -> void:
+	if start_ports.is_empty() or end.get("free_placement") or not end.is_inside_tree():
+		return
+	var up := Vector3(0.0, 0.02, 0.0)
+	if _is_open(end, end.home_transform.origin, up):
+		return
+	var shape := end.get_node("CollisionShape3D") as CollisionShape3D
+	var rest := Vector3(0.0, maxf(0.0, shape.shape.size.y * 0.5 - shape.position.y), 0.0) if shape.shape is BoxShape3D else Vector3.ZERO
+	var out: Vector3 = port.snap_transform().origin
+	var camera := get_viewport().get_camera_3d()
+	var towards: Vector3 = (camera.global_position - out) if camera else Vector3.BACK
+	towards.y = 0.0
+	towards = towards.normalized() if towards.length() > 0.01 else Vector3.BACK
+	var side := towards.cross(Vector3.UP)
+	for far in [0.08, 0.11, 0.14, 0.18, 0.22, 0.27]:
+		for turn in [0.0, 0.04, -0.04, 0.08, -0.08, 0.13, -0.13]:
+			var over: Vector3 = out + towards * far + side * turn
+			var down := PhysicsRayQueryParameters3D.create(over + Vector3(0, 0.1, 0), over - Vector3(0, 0.6, 0))
+			down.exclude = [end.get_rid()]
+			var hit := get_world_3d().direct_space_state.intersect_ray(down)
+			if hit and hit.position.y < out.y and not hit.collider is RigidBody3D and _is_open(end, hit.position + rest, up):
+				end.home_transform = Transform3D(Basis(), hit.position + rest)
+				return
+
+
+## True when a plug lying at `at` is clear of every port and other part, and can
+## be seen.
+func _is_open(end: Node3D, at: Vector3, up: Vector3) -> bool:
+	for zone in get_tree().get_nodes_in_group(&"snap_zones"):
+		if zone.is_inside_tree() and zone.accepts == end.part_type and zone.snap_transform().origin.distance_to(at) < CLEAR_OF_PORTS:
+			return false
+	var space := get_world_3d().direct_space_state
+	var room := PhysicsShapeQueryParameters3D.new()
+	room.shape = BoxShape3D.new()
+	room.shape.size = Vector3(0.03, 0.02, 0.03)
+	room.transform = Transform3D(Basis(), at + up)
+	room.exclude = [end.get_rid()]
+	if not space.intersect_shape(room, 1).is_empty():
+		return false
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return true
+	var aside := camera.global_basis.x * 0.02
+	return [Vector3.ZERO, up, up + aside, up - aside].all(func(off: Vector3) -> bool:
+		var look := PhysicsRayQueryParameters3D.create(camera.global_position, at + Vector3(0.0, 0.005, 0.0) + off)
+		look.exclude = [end.get_rid()]
+		return space.intersect_ray(look).is_empty())
 
 
 func _process(_delta: float) -> void:
