@@ -1,7 +1,7 @@
 extends Node3D
 ## The menu room: where the game starts. One big 3D screen shows one page at a
 ## time (Home, Log in, the mode picker, Free Play, Story Mode); the mouse or the
-## right controller points at it.
+## controller chosen in Settings points at it.
 ##
 ## Pages are built in code from menu_theme.gd's pieces, so they all share one
 ## look. Every button has a name (e.g. "PlayLocallyButton"), which the tests use.
@@ -190,10 +190,16 @@ func _home_page() -> Control:
 	column.add_child(MenuTheme.label("Learn how computers and the cloud work, with your own hands.",
 		MenuTheme.SIZE_BODY + 4, MenuTheme.MUTED))
 	column.add_child(_spacer(MenuTheme.SPACE_LG))
-	var login := _button("LoginButton", MenuTheme.primary_button("Log in to your OCS account"), func(): show_page("login"))
-	column.add_child(login)
-	column.add_child(_button("PlayLocallyButton", MenuTheme.secondary_button("Skip: play locally"),
-		func(): show_page("modes")))
+	var account := get_node_or_null("/root/OcsAccount")
+	var signed_in: bool = account != null and account.is_signed_in()
+	var login := MenuTheme.secondary_button("Your account (%s)" % account.uid) if signed_in \
+		else MenuTheme.primary_button("Sign in to your OCS account")
+	login.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	var play := MenuTheme.primary_button("Play") if signed_in else MenuTheme.secondary_button("Play locally")
+	column.add_child(_button("LoginButton", login, func(): show_page("login")))
+	column.add_child(_button("PlayLocallyButton", play, func(): show_page("modes")))
+	if signed_in:
+		column.move_child(play, login.get_index())
 	if in_vr:
 		column.add_child(_spacer(MenuTheme.SPACE_SM))
 		column.add_child(MenuTheme.label(_how_to_point(), MenuTheme.SIZE_SMALL, MenuTheme.MUTED))
@@ -344,7 +350,7 @@ func _modes_page() -> Control:
 	cards.add_theme_constant_override("separation", MenuTheme.SPACE_LG)
 	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	cards.add_child(_card("FreePlayCard", "mode_free_play", "Free Play",
-		"Pick any Computer or Cloud task and start it.", [], func(): show_page("free_play", "computer")))
+		"Pick any Computer or Cloud mission and start it.", [], func(): show_page("free_play", "computer")))
 	cards.add_child(_card("StoryCard", "mode_story", "Story Mode",
 		"Follow a roadmap, from plugging in a PC to building rigs, or into the cloud.", [],
 		func(): show_page("story")))
@@ -719,7 +725,7 @@ func _free_play_page(category: String) -> Control:
 	var manager := _manager()
 	var tasks: Array = manager.registry.missions_in(category) if manager else []
 	if tasks.is_empty():
-		var empty := MenuTheme.label("No %s tasks yet. The cloud world arrives in a later phase." % category.capitalize(),
+		var empty := MenuTheme.label("No %s missions yet." % category.capitalize(),
 			MenuTheme.SIZE_BODY, MenuTheme.MUTED)
 		empty.name = "EmptyList"
 		column.add_child(empty)
@@ -810,7 +816,7 @@ func _story_page() -> Control:
 			footer.add_child(MenuTheme.progress(float(p[0]) / p[1]))
 			footer.add_child(MenuTheme.label("%d of %d done" % [p[0], p[1]], MenuTheme.SIZE_SMALL, MenuTheme.MUTED))
 		else:
-			footer.add_child(MenuTheme.tag("No tasks yet"))
+			footer.add_child(MenuTheme.tag("No missions yet"))
 		var card := MenuTheme.tile("Chapter_" + id, "story_" + id, c.title, c.subtitle, footer, MenuTheme.CARD_IMAGE_HEIGHT)
 		card.pressed.connect(func(): show_page("roadmap", id))
 		cards.add_child(card)
@@ -1013,5 +1019,7 @@ func _spacer(height: int) -> Control:
 
 func _how_to_point() -> String:
 	if in_vr:
-		return "Point with your right controller and pull the trigger. Push the thumbstick to scroll."
+		var saves := get_node_or_null("/root/SaveService")
+		var side: String = saves.setting("pointer_hand", "right") if saves else "right"
+		return "Point with your %s controller and pull the trigger. Push its thumbstick to scroll." % side
 	return "Click to choose. Scroll with the mouse wheel."

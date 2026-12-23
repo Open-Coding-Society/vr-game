@@ -68,9 +68,9 @@ func _tests() -> Array:
 		_test_desk_anchor_math, _test_room_on_the_real_desk, _test_every_scene_follows_the_anchor, _test_desk_lineup_in_settings,
 		_test_every_task_has_its_own_picture, _test_double_click_is_one_click, _test_reset_needs_two_real_presses,
 		_test_scroll_bar_can_be_dragged, _test_wheel_reaches_the_end, _test_card_lets_go_off_the_panel,
-		_test_long_user_id_fits_the_header, _test_account_settings_apply_at_once,
+		_test_long_user_id_fits_the_header, _test_home_when_signed_in, _test_account_settings_apply_at_once,
 		_test_free_play_comes_back_to_the_task, _test_settings_show_what_is_chosen, _test_bridge_belongs_to_story,
-		_test_done_marks_are_drawn, _test_pictures_keep_their_edges,
+		_test_help_names_the_pointing_hand, _test_done_marks_are_drawn, _test_pictures_keep_their_edges,
 		_test_tiles_hold_what_is_in_them, 
 		_test_login_page_signs_in, _test_onscreen_keyboard_types]
 
@@ -2056,6 +2056,28 @@ func _test_long_user_id_fits_the_header() -> void:
 	await process_frame
 
 
+func _test_home_when_signed_in() -> void:
+	var account := root.get_node("OcsAccount")
+	account.api.transport = _menu_server
+	account.uid = "ada"
+	account.api.token = "TOK"
+	var menu := await _menu()
+	var play: Button = menu.find_button("PlayLocallyButton")
+	var login: Button = menu.find_button("LoginButton")
+	check("signed in, Home offers Play and your account, not signing in or playing locally", play.text == "Play" and login.text == "Your account (ada)",
+		[play.text, login.text])
+	check("with Play first and as the main button", play.get_index() < login.get_index()
+		and play.get_theme_stylebox("normal").bg_color == MenuTheme.PRIMARY)
+	account.uid = ""
+	account.api.token = ""
+	menu.show_page("home")
+	await process_frame
+	check("signed out, it offers both, in the same words as the sign-in page", menu.find_button("LoginButton").text == "Sign in to your OCS account"
+		and menu.find_button("PlayLocallyButton").text == "Play locally", [menu.find_button("LoginButton").text, menu.find_button("PlayLocallyButton").text])
+	menu.queue_free()
+	await process_frame
+
+
 ## A learner's save can arrive after the menu opened: its settings apply then,
 ## not after the next scene.
 func _test_account_settings_apply_at_once() -> void:
@@ -2148,6 +2170,19 @@ func _test_bridge_belongs_to_story() -> void:
 	await _click(menu, "BackButton")
 	check("and Back goes to Story Mode", menu.page == "story", menu.page)
 	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
+func _test_help_names_the_pointing_hand() -> void:
+	var saves := root.get_node("SaveService")
+	var menu := await _menu()
+	menu.in_vr = true
+	for hand in ["left", "right"]:
+		saves.set_setting("pointer_hand", hand)
+		menu.show_page("home")
+		await process_frame
+		check("Home tells a player pointing with the %s hand to use that controller" % hand, _find_label(menu, "Point with your %s controller" % hand) != null)
 	menu.queue_free()
 	await process_frame
 
