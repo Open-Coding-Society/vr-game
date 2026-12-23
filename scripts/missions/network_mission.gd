@@ -178,7 +178,8 @@ func goal_devices() -> Array:
 ## says who it is "to") is sent as packets.
 func _on_snapped(zone: SnapZone, part: GrabbablePart) -> void:
 	super(zone, part)
-	if _cut_note != "" and not finished and manager.state == manager.State.ACTIVE:
+	var cable := part.get_parent()
+	if _cut_note != "" and cables.has(cable) and cable.is_plugged() and not finished and manager.state == manager.State.ACTIVE:
 		_show_checklist(_cut_note)
 	var entry: Dictionary = config.parts.get(str(get_path_to(part)), {})
 	var device := zone.get_parent()
