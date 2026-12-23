@@ -1803,6 +1803,10 @@
               "sw2"
             ]
           },
+          "stream": {
+            "from": "pc_a",
+            "to": "pc_c"
+          },
           "parts": {
             "CableA/EndA": {
               "type": "ethernet",

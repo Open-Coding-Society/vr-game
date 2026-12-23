@@ -16,14 +16,16 @@ extends "res://scripts/missions/mission.gd"
 
 const NetworkGraph := preload("res://scripts/network/network_graph.gd")
 const NetworkDevice := preload("res://scripts/network/network_device.gd")
+const PacketFlow := preload("res://scripts/network/packet_flow.gd")
 
 ## The network changed: a cable went in or came out.
 signal network_changed
 ## The redundancy check has cut every link in turn and shown the results.
 signal cuts_tested(passed: bool)
 
-## How long the redundancy check shows each cut (seconds). Tests set 0.
-@export var cut_step_s := 0.8
+## How long the redundancy check shows each cut (seconds): long enough to see
+## a packet turn and take the other way. Tests set 0.
+@export var cut_step_s := 1.5
 
 var graph := NetworkGraph.new()
 ## Device id -> its node.
@@ -59,7 +61,8 @@ var _cutting := {}
 ## plug's own "Yes!" text comes after it.
 var _cut_note := ""
 ## The scene's packets (scripts/network/packet_flow.gd, a child named
-## PacketFlow), or null in a mission without them.
+## PacketFlow, or one made here for a mission with a "stream" and no such
+## child), or null in a mission without them.
 var flow: Node = null
 ## Distributed work: the job board (scripts/network/job_board.gd, a child
 ## named JobBoard) and each machine's Job slot by device id.
@@ -80,7 +83,12 @@ func _ready() -> void:
 	if config.is_empty():
 		return
 	_build_network()
+	var stream: Dictionary = config.get("stream", {})
 	flow = find_child("PacketFlow", true, false)
+	if flow == null and not stream.is_empty():
+		flow = PacketFlow.new()
+		flow.name = "PacketFlow"
+		add_child(flow)
 	if flow:
 		flow.setup(self)
 		flow.packet_arrived.connect(func(from_id, to_id, _i) -> void: note_packet_arrived(from_id, to_id))
@@ -97,7 +105,6 @@ func _ready() -> void:
 				say("off_network", {"name": _name(id), "host": _in_text(job_host)})
 	for cable in cables:
 		cable.plug_in_start_ports()
-	var stream: Dictionary = config.get("stream", {})
 	if flow and not stream.is_empty():
 		flow.stream(stream.from, stream.to)
 	_changed()
@@ -321,8 +328,9 @@ func _result_extras() -> PackedStringArray:
 # --- The redundancy check -----------------------------------------------------
 
 ## Once the devices are all connected, the game tests the network for real:
-## it cuts each link in turn (its lights go red), says what that cut did,
-## and puts it back. If no one cut splits them, the mission is done.
+## it takes each link down in turn (its lights go red and packets have to go
+## another way), says what that cut did, and puts it back. If no one cut
+## splits them, the mission is done.
 func _redundancy_changed() -> void:
 	if finished or manager.state != manager.State.ACTIVE:
 		return
@@ -343,6 +351,9 @@ func _test_cuts(ids: Array) -> void:
 	var passed := true
 	for result in graph.cut_results(ids, true):
 		_cutting = result
+		graph.set_link_up(result.a, result.b, false)
+		if flow:
+			flow.step(0.0)  # packets leave the link in the same frame it goes red
 		_show_port(result.a, "cut")
 		_show_port(result.b, "cut")
 		# The PCs that lost their way; the switches only when no PC did.
@@ -380,6 +391,7 @@ func _stop_cut_test() -> void:
 func _end_cut() -> void:
 	if _cutting.is_empty():
 		return
+	graph.set_link_up(_cutting.a, _cutting.b, true)
 	for port in [_cutting.a, _cutting.b]:
 		_show_port(port, "up" if graph.port_in_use(port) else "off")
 	_cutting = {}

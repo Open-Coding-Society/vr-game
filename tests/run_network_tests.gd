@@ -78,6 +78,7 @@ func _tests() -> Array:
 		_test_redundancy_says_between_the_switches,
 		_test_redundancy_loop_on_one_switch_fails,
 		_test_redundancy_needs_a_path_between_the_switches, _test_redundancy_really_cuts,
+		_test_redundancy_packets_take_the_other_way,
 		_test_redundancy_unplugging_stops_the_test, _test_redundancy_ring_and_line,
 		_test_server_rack_scene, _test_server_rack_ports_wait_for_the_rack, _test_server_rack_perfect_run,
 		_test_server_rack_unit_off_the_rack, _test_pi_cluster_scene, _test_pi_cluster_needs_all_four,
@@ -1189,6 +1190,44 @@ func _test_redundancy_really_cuts() -> void:
 	check("redundancy: after the test every link is green again", first.is_lit and not first.is_cut)
 	check("redundancy: and every cable is still up", mission.graph.links.all(func(l) -> bool: return l.up))
 	check("redundancy: then it's done", manager.state == manager.State.SUCCESS)
+
+
+## Watches a redundancy test until it ends: the packets that rode a link shown
+## as cut, and the ports of every link packets rode while something was cut.
+func _watch_cuts(mission: Node3D) -> Dictionary:
+	var seen := {"on_a_cut": [], "rode": {}, "cuts": {}}
+	var over := [false]
+	mission.cuts_tested.connect(func(_ok) -> void: over[0] = true)
+	var until := Time.get_ticks_msec() + 30000
+	while not over[0] and Time.get_ticks_msec() < until:
+		var red := []
+		for port in mission.zone_of:
+			if mission.devices[port.get_slice(":", 0)].port_light(mission.zone_of[port]).is_cut:
+				red.append(port)
+				seen.cuts[port] = true
+		for p in (mission.flow.live if mission.flow else []):
+			if p.link.is_empty() or p.dist == 0.0:
+				continue
+			if red.has(p.link.a):
+				seen.on_a_cut.append([p.index, p.link.a])
+			elif not red.is_empty():
+				seen.rode[p.link.a] = red
+		await process_frame
+	return seen
+
+
+func _test_redundancy_packets_take_the_other_way() -> void:
+	var mission := await _mission(REDUNDANCY)
+	check("redundancy: packets run from PC A to PC C, so a cut can be seen to matter", mission.flow != null and mission.flow.streams.size() == 1)
+	if mission.flow:
+		await _run_flow(mission.flow, func() -> bool: return mission.flow.arrived_count("pc_a", "pc_c") >= 1)
+	await _plug(mission, "Spare/EndA", "Sw1/Port7")
+	await _plug(mission, "Spare/EndB", "Sw2/Port7")
+	var seen := await _watch_cuts(mission)
+	check("redundancy: no packet rides a cable shown as cut", seen.on_a_cut.is_empty(), seen.on_a_cut.slice(0, 3))
+	check("redundancy: while the first cable is cut, packets take the spare one", seen.rode.has("sw1:port7") and seen.rode["sw1:port7"].has("sw1:port8"), seen.rode)
+	check("redundancy: and with the spare cut they take the first", seen.rode.get("sw1:port8", []).has("sw1:port7"), seen.rode)
+	check("redundancy: then it's done, with every cable up", manager.state == manager.State.SUCCESS and mission.graph.links.all(func(l) -> bool: return l.up))
 
 
 func _test_redundancy_unplugging_stops_the_test() -> void:

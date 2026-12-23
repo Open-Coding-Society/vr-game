@@ -66,6 +66,7 @@ func _tests() -> Array:
 		_test_rebuild_one_link_is_not_enough,
 		_test_rebuild_needs_two_ways_to_the_server,
 		_test_rebuild_takes_any_second_path, _test_rebuild_perfect_run,
+		_test_rebuild_packets_go_round_each_cut,
 		_test_rebuild_unplugging_stops_the_test,
 		_test_split_job_needs_a_link,
 		_test_cloud_says_what_the_cloud_has,
@@ -391,6 +392,39 @@ func _test_rebuild_perfect_run() -> void:
 		await process_frame
 	check("rebuild: with a second path through Router C, any one link can fail", manager.state == manager.State.SUCCESS
 		and manager.score == 100, [manager.state, mission.cut_report])
+
+
+func _test_rebuild_packets_go_round_each_cut() -> void:
+	var mission := await _mission(REBUILD)
+	var flow: Node = mission.flow
+	await _run_flow(flow, func() -> bool: return flow.arrived_count("laptop", "server") >= 1)
+	await _plug(mission, "SpareA/EndA", "RouterA/Port3")
+	await _plug(mission, "SpareA/EndB", "RouterC/Port2")
+	await _plug(mission, "SpareB/EndA", "RouterC/Port1")
+	await _plug(mission, "SpareB/EndB", "Server/Port3")
+	var over := [false]
+	mission.cuts_tested.connect(func(_ok) -> void: over[0] = true)
+	var on_a_cut := []
+	var round_c := {}
+	var until := Time.get_ticks_msec() + 30000
+	while not over[0] and Time.get_ticks_msec() < until:
+		var red := []
+		for port in mission.zone_of:
+			if mission.devices[port.get_slice(":", 0)].port_light(mission.zone_of[port]).is_cut:
+				red.append(port)
+		for p in flow.live:
+			if p.link.is_empty() or p.dist == 0.0:
+				continue
+			if red.has(p.link.a):
+				on_a_cut.append([p.index, p.link.a])
+			elif p.link.a.begins_with("router_c") or p.link.b.begins_with("router_c"):
+				for port in red:
+					round_c[port] = true
+		await process_frame
+	check("rebuild: no packet rides a link shown as cut", on_a_cut.is_empty(), on_a_cut.slice(0, 3))
+	check("rebuild: with Router A to Router B cut, packets go round by Router C", round_c.has("router_a:port1"), round_c.keys())
+	check("rebuild: and with Router B to the server cut too", round_c.has("router_b:port1"), round_c.keys())
+	check("rebuild: the test over, it's done", manager.state == manager.State.SUCCESS)
 
 
 func _test_rebuild_unplugging_stops_the_test() -> void:
