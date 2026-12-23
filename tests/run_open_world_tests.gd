@@ -68,7 +68,8 @@ func _run() -> void:
 			_test_link_lights_sit_on_their_ports, _test_only_live_ports_have_names, _test_everything_in_the_case_fits,
 			_test_labels_say_where_a_drive_goes, _test_check_network_leads_with_the_failures,
 			_test_a_big_desk_changes_once_a_frame, _test_a_category_loads_ahead, _test_the_label_goes_with_its_part,
-			_test_a_damaged_desk_still_loads, _test_a_part_its_slot_refuses_comes_out, _test_the_spawn_panel_fits_its_text]:
+			_test_a_damaged_desk_still_loads, _test_a_part_its_slot_refuses_comes_out, _test_the_spawn_panel_fits_its_text,
+			_test_small_parts_come_out_of_a_board]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -1636,3 +1637,26 @@ func _test_the_spawn_panel_fits_its_text() -> void:
 			if wide > b.size.x - 12.0:
 				clipped.append(b.text)
 	check("no desk button's words are cut", clipped.is_empty(), clipped)
+
+
+## The board's grab box was as tall as its heatsinks, so the mouse only ever got
+## the board: a CPU, a memory stick or an M.2 drive went in and never came out.
+func _test_small_parts_come_out_of_a_board() -> void:
+	for parts in [{}, {"board": "board_starter", "cpu": "cpu_starter", "ram": "ram_starter", "gpu": "gpu_starter", "psu": "psu_starter"}, {"board": "board_high"}]:
+		var world := await _world()
+		var b := await _build(world, parts, ["mains", "gpu"] + (["storage"] if parts.get("board") == "board_starter" else []))
+		await _settle()
+		var stuck := []
+		for kind in ["cpu", "ram", "storage"]:
+			if not b.has(kind):
+				continue
+			var at := _seen(world, _box(b[kind], false).get_center())
+			_mouse_move(at)
+			if world.hovered != b[kind]:
+				stuck.append("%s isn't named" % kind)
+			await _mouse_drag(at, _seen(world, Vector3(0.45, 0.9, 0.27)))
+			if b[kind].is_installed:
+				stuck.append("%s stays in" % kind)
+		check("the mouse names each small part in the %s and pulls it out" % b.board.display_name, stuck.is_empty(), stuck)
+		_mouse_move(_seen(world, b.board.global_transform * Vector3(0.0, 0.004, -0.06)))
+		check("and still finds the board itself", world.hovered == b.board, world.hovered)

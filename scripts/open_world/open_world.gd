@@ -69,6 +69,10 @@ const AUTOSAVE_SECONDS := 1.5
 ## Positions are saved to this (meters): finer than anyone can see, and it
 ## keeps a big desk small enough to sync.
 const SAVE_STEP := 0.0001
+## A motherboard is picked up by its flat part, this thick (meters). A box as
+## tall as its heatsinks would cover the CPU and memory, and the pointer would
+## only ever find the board.
+const BOARD_GRAB := 0.004
 ## Why a CPU under its cooler can't be pulled out.
 const COOLER_FIRST := "Take the cooler off first."
 ## How long Clear the desk waits for the second press (seconds).
@@ -1435,6 +1439,9 @@ func _fit_shape(part: Node3D, boxes: Array) -> void:
 		shape.name = "CollisionShape3D" if n == 0 else "CollisionShape3D%d" % n
 		var bs := BoxShape3D.new()
 		bs.size = box.size.max(Vector3(0.02, 0.01, 0.02))
+		if part.part_type == &"motherboard":
+			box.size.y = BOARD_GRAB
+			bs.size.y = BOARD_GRAB
 		shape.shape = bs
 		shape.position = box.get_center()
 		part.add_child(shape)
