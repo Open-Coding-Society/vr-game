@@ -84,7 +84,7 @@ func _tests() -> Array:
 		_test_parts_have_prices_and_numbers, _test_build_stats_come_from_the_parts, _test_challenges_judge_builds,
 		_test_registry_reads_challenges, _test_monitor_shows_the_stats, _test_challenge_mission_plays,
 		_test_monitor_and_keyboard_are_the_ocs_models, _test_act1_ports_are_the_models_own,
-		_test_wrong_ports_that_teach]
+		_test_wrong_ports_that_teach, _test_grabbing_never_reaches_the_back_button]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1872,3 +1872,27 @@ func _test_wrong_ports_that_teach() -> void:
 			and "WAN port goes out to the internet" in mission.panel.text(), mission.panel.text())
 	await _carry_and_drop(plug, _over(mission, "Router/Lan1"))
 	check("and the LAN port beside it takes it", plug.is_installed)
+
+
+## In the headset the trigger both grabs and presses the Back to menu plate, so
+## no part may lie where one hand reaches both.
+func _test_grabbing_never_reaches_the_back_button() -> void:
+	var apart: float = preload("res://scripts/ui/back_button.gd").POKE_REACH + 0.12
+	var near := []
+	for scene in [Unbox, ConnectPeripherals, PowerOn, GoOnline]:
+		var mission := await _fresh(scene.instantiate())
+		var button: Node3D = mission.get_node("Room/BackButton")
+		for part in mission.parts:
+			var gap: float = part.grab_position().distance_to(button.global_position)
+			if gap < apart:
+				near.append("%s %s: %.0f cm" % [mission.name, part.name, gap * 100.0])
+		if scene == Unbox:
+			await _drag_all(mission, [["Tower", "Desk/TowerSpot"], ["Monitor", "Desk/MonitorSpot"]])
+			var camera: Camera3D = mission.get_node("Room/Camera3D")
+			var hidden := 0
+			for x in [-0.08, 0.0, 0.08]:
+				for y in [-0.022, 0.022]:
+					if not button.is_under(camera.unproject_position(button.global_transform * Vector3(x, y, 0.004))):
+						hidden += 1
+			check("Unbox: once the tower and the monitor stand, they don't cover Back to menu", hidden == 0, "%d of 6 points" % hidden)
+	check("no part lies where the trigger would also press Back to menu", near.is_empty(), "; ".join(near))

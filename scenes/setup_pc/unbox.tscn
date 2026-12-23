@@ -76,6 +76,9 @@ mission_id = "setup_pc.unbox"
 
 [node name="Room" parent="." instance=ExtResource("2_room")]
 
+[node name="BackButton" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 1.24, -0.36)
+
 [node name="Box" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0.185)
 
