@@ -66,7 +66,7 @@ func _tests() -> Array:
 		_test_settings_resets_ask_first, _test_menu_images_are_linked, _test_image_tool_keeps_the_art,
 		_test_room_kit_closes, _test_room_fixtures_on_their_snaps, _test_room_lighting,
 		_test_desk_anchor_math, _test_room_on_the_real_desk, _test_every_scene_follows_the_anchor, _test_desk_lineup_in_settings,
-		_test_every_task_has_its_own_picture, _test_login_page_signs_in, _test_onscreen_keyboard_types, _test_keyboard_has_every_symbol]
+		_test_every_task_has_its_own_picture, _test_login_page_signs_in, _test_onscreen_keyboard_types, _test_sign_in_shows_it_is_waiting, _test_keyboard_has_every_symbol]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1972,6 +1972,32 @@ func _login_test_files() -> void:
 	for f in DirAccess.get_files_at("user://"):
 		if f.begins_with("test_ocsvr_account") or f.begins_with("test_ocsvr_save_") or f.begins_with("test_ocsvr_sync_") or f.ends_with(".moved"):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://" + f))
+
+
+func _test_sign_in_shows_it_is_waiting() -> void:
+	var account := await _login_test_setup()
+	var menu := await _menu()
+	menu.show_page("login")
+	await process_frame
+	(menu.screen.ui_root.find_child("UidField", true, false) as LineEdit).text = "ada-lovelace"
+	(menu.screen.ui_root.find_child("PasswordField", true, false) as LineEdit).text = "wrong"
+	_menu_replies = [{"code": 401, "headers": [], "body": {"message": "Invalid user id or password"}}]
+	_slow = 0.2
+	await _click(menu, "SignInButton")
+	await process_frame
+	var button: Button = menu.find_button("SignInButton")
+	check("while it waits, the button says so and can't be pressed again", button.disabled and button.text == "Signing in...", [button.disabled, button.text])
+	await create_timer(0.4).timeout
+	_slow = 0.0
+	button = menu.find_button("SignInButton")
+	check("then it can be pressed again", not button.disabled and button.text == "Sign in", [button.disabled, button.text])
+	check("a wrong password keeps the user ID", (menu.screen.ui_root.find_child("UidField", true, false) as LineEdit).text == "ada-lovelace"
+		and _label_text(menu, "LoginProblem").contains("Invalid user id"))
+	check("and the next key goes into the password", (menu.screen.ui_root.find_child("Keyboard", true, false) as Node).target.name == "PasswordField")
+	account.sign_out()
+	menu.queue_free()
+	await process_frame
+	_login_test_files()
 
 
 ## Every symbol the server's password rule names has a key, and so does every

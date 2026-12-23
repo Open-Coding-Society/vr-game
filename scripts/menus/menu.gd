@@ -197,6 +197,8 @@ func _login_page() -> Control:
 
 ## What the Log in page said last (why a sign-in failed), shown once.
 var _login_message := ""
+## The user ID last typed there, so a wrong password doesn't clear it.
+var _login_uid := ""
 
 
 func _sign_in_form() -> Control:
@@ -207,14 +209,21 @@ func _sign_in_form() -> Control:
 	var form := VBoxContainer.new()
 	form.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
 	form.custom_minimum_size = Vector2(560, 0)
-	form.add_child(MenuTheme.label("Sign in to save your progress to your OCS account, so it follows you to any headset or laptop.",
-		MenuTheme.SIZE_BODY))
-	(form.get_child(0) as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var account := get_node_or_null("/root/OcsAccount")
+	var ran_out: bool = account != null and account.ran_out()
+	var note := MenuTheme.label("Your sign-in ran out. Sign in again to save your progress to your OCS account." if ran_out
+		else "Sign in to save your progress to your OCS account, so it follows you to any headset or laptop.",
+		MenuTheme.SIZE_BODY, MenuTheme.WORLD_NOTE_COLOR if ran_out else MenuTheme.TEXT)
+	note.name = "LoginNote"
+	form.add_child(note)
 	var uid_field := _field("UidField", "OCS user ID", false)
 	var password_field := _field("PasswordField", "Password", true)
 	form.add_child(uid_field)
 	form.add_child(password_field)
-	var sign_in := _button("SignInButton", MenuTheme.primary_button("Sign in"), func() -> void: sign_in_with(uid_field.text, password_field.text))
+	uid_field.text = _login_uid if _login_uid != "" else (account.uid if ran_out else "")
+	var waiting: bool = account != null and account.signing_in
+	var sign_in := _button("SignInButton", MenuTheme.primary_button("Signing in..." if waiting else "Sign in"), func() -> void: sign_in_with(uid_field.text, password_field.text))
+	sign_in.disabled = waiting
 	form.add_child(sign_in)
 	if _login_message != "":
 		var why := MenuTheme.label(_login_message, MenuTheme.SIZE_SMALL, MenuTheme.WORLD_NOTE_COLOR)
@@ -222,16 +231,21 @@ func _sign_in_form() -> Control:
 		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		form.add_child(why)
 		_login_message = ""
-	var play := _button("PlayLocallyButton", MenuTheme.secondary_button("Play locally"), func(): show_page("modes"))
+	var play := _button("PlayLocallyButton", MenuTheme.secondary_button("Keep playing" if ran_out else "Play locally"), func(): show_page("modes"))
 	form.add_child(play)
+	if ran_out:
+		# Somebody else's turn: this learner's save is put away.
+		form.add_child(_button("SignOutButton", MenuTheme.secondary_button("Sign out"), sign_out))
 	row.add_child(form)
 	var keyboard: Node = OnscreenKeyboard.new()
 	keyboard.name = "Keyboard"
-	keyboard.target = uid_field
+	# With the user ID there already, the password is next.
+	var first := password_field if uid_field.text != "" else uid_field
+	keyboard.target = first
 	uid_field.focus_entered.connect(func() -> void: keyboard.target = uid_field)
 	password_field.focus_entered.connect(func() -> void: keyboard.target = password_field)
 	row.add_child(keyboard)
-	uid_field.call_deferred("grab_focus")
+	first.call_deferred("grab_focus")
 	return row
 
 
@@ -250,12 +264,20 @@ func _field(field_name: String, hint: String, secret: bool) -> LineEdit:
 
 
 ## Signs in with what was typed; the page then shows the account, or why not.
+## The button says so while the server is asked, and can't be pressed again.
 func sign_in_with(uid_text: String, password_text: String) -> void:
 	var account := get_node_or_null("/root/OcsAccount")
-	if account == null:
+	if account == null or account.signing_in:
 		return
+	_login_uid = uid_text.strip_edges()
+	var button := find_button("SignInButton")
+	if button:
+		button.text = "Signing in..."
+		button.disabled = true
 	var why: String = await account.sign_in(uid_text, password_text)
 	_login_message = why
+	if why == "":
+		_login_uid = ""
 	if is_inside_tree() and page == "login":
 		show_page("login")
 
