@@ -3,11 +3,18 @@
 // (glass_panel_solid.gdshader). One quad draws the panel and the UI on it, so
 // there's no second quad to sort and no extra overdraw. Every value comes
 // from scripts/ui/menu_theme.gd (menu_screen_3d.gd sets them).
+//
+// Colors are mixed as the numbers in menu_theme.gd (sRGB, as Godot's 2D does),
+// and only the result is made linear for the room. Mixed in linear light, a
+// 7% white button added almost nothing and vanished on the glass.
 
 // The menu's UI, drawn on top of the glass.
-uniform sampler2D ui : source_color, filter_linear, repeat_disable;
-uniform vec4 tint : source_color;
-uniform vec4 rim : source_color;
+uniform sampler2D ui : filter_linear, repeat_disable;
+// Godot makes Color uniforms linear, so the glass's color comes as numbers in
+// tint_rgb; only tint's alpha is used.
+uniform vec4 tint;
+uniform vec3 tint_rgb;
+uniform vec4 rim;
 // The panel's size and corner radius in meters, the rim's width, and how far
 // the shape sits inside the quad's edge (so the edge is anti-aliased too).
 uniform vec2 size_m;
@@ -56,7 +63,9 @@ vec2 panel_shape(vec2 uv) {
 // clear viewport, so its colors are already multiplied by their alpha:
 // a see-through white card adds light to the glass, as it should.
 vec3 panel_color(vec2 uv, float rim_strength, vec4 ui_color) {
-	vec3 color = tint.rgb + (frost(uv) - 0.5) * grain + sheen * (1.0 - uv.y);
+	vec3 color = tint_rgb + (frost(uv) - 0.5) * grain + sheen * (1.0 - uv.y);
 	color = mix(color, rim.rgb, rim_strength);
-	return ui_color.rgb + color * (1.0 - ui_color.a);
+	color = clamp(ui_color.rgb + color * (1.0 - ui_color.a), 0.0, 1.0);
+	// sRGB to linear, the usual cheap fit.
+	return color * (color * (color * 0.305306011 + 0.682171111) + 0.012522878);
 }

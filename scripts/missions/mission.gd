@@ -35,9 +35,11 @@ var parts: Array[GrabbablePart] = []
 var sensitive_parts: Array[GrabbablePart] = []
 ## Where the mission's problems go (also printed as errors), for tests.
 var problems: PackedStringArray = []
-## The success panel's lines and the score-saving status under them. Either
-## can arrive first: a fast server can answer before the panel is drawn.
+## The success panel's lines, the line that says where the game goes next,
+## and the score-saving status under them. The status can arrive first: a fast
+## server can answer before the panel is drawn.
 var _result_lines := PackedStringArray()
+var _next_line := ""
 ## The success panel's numbers: [[name, value], ...] (score, time, mistakes).
 var _result_stats: Array = []
 var _save_message := ""
@@ -302,13 +304,28 @@ func _on_module_completed(_module_id: String, score: int, duration_s: int) -> vo
 	_result_lines.append_array(PackedStringArray(config.success))
 	_result_lines.append_array(_result_extras())
 	next_mission = manager.next_mission_id(mission_id)
+	var stay := reading_seconds(_result_lines, manager.advance_delay_s)
 	if manager.return_scene != "":
-		_result_lines.append(say("back_to", {"label": manager.return_label, "seconds": roundi(manager.advance_delay_s)}))
-		get_tree().create_timer(manager.advance_delay_s).timeout.connect(_return_to_menu)
+		_next_line = say("back_to", {"label": manager.return_label, "seconds": roundi(stay)})
+		get_tree().create_timer(stay).timeout.connect(_return_to_menu)
 	elif next_mission != "" and manager.auto_advance:
-		_result_lines.append(say("next_mission", {"title": manager.registry.mission(next_mission).title, "seconds": roundi(manager.advance_delay_s)}))
-		get_tree().create_timer(manager.advance_delay_s).timeout.connect(_open_next)
+		_next_line = say("next_mission", {"title": manager.registry.mission(next_mission).title, "seconds": roundi(stay)})
+		get_tree().create_timer(stay).timeout.connect(_open_next)
 	_show_result()
+
+
+## How long the success panel stays up (seconds): 4, plus a third of a second
+## for each word on it, so a slow reader can finish. Never less than
+## `shortest`, the manager's advance_delay_s, which is also the pace: tests
+## that make it shorter shorten the reading time with it. "Back to menu"
+## goes on at once.
+static func reading_seconds(text: PackedStringArray, shortest: float) -> float:
+	var words := " ".join(text).split(" ", false).size()
+	return shortest * maxf(1.0, (4.0 + words / 3.0) / NORMAL_DELAY_S)
+
+
+## The manager's usual advance_delay_s, which reading_seconds() is written for.
+const NORMAL_DELAY_S := 6.0
 
 
 ## The mission that comes after this one ("" when it's the module's last).
@@ -386,11 +403,13 @@ func _on_report_finished(_ok: bool, message: String, of_mission: String) -> void
 
 
 func _show_result() -> void:
-	var out := _result_lines.duplicate()
+	var footer := PackedStringArray()
+	if _next_line != "":
+		footer.append(_next_line)
 	if not config.practice:
-		out.append(_save_message if _save_message != "" else say("saving"))
+		footer.append(_save_message if _save_message != "" else say("saving"))
 	panel.set_tone(panel.TONE_DONE)
-	panel.show_result(say("result_title"), out, _result_stats)
+	panel.show_result(say("result_title"), _result_lines, _result_stats, footer)
 
 
 ## One line per slot, ticked once its part is in, then any feedback.

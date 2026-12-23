@@ -93,7 +93,7 @@ func _banner(number: int, title: String, done: int, total: int) -> PanelContaine
 	if total == 0:
 		status = MenuTheme.tag("Coming soon")
 	elif finished:
-		status = MenuTheme.tag("✔ Done", MenuTheme.DONE_SOFT, MenuTheme.DONE)
+		status = MenuTheme.done_tag("Done")
 	else:
 		var side := VBoxContainer.new()
 		side.add_theme_constant_override("separation", MenuTheme.SPACE_XS)

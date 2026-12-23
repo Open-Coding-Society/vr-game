@@ -81,7 +81,9 @@ func _tests() -> Array:
 		_test_part_tags_can_be_read, _test_installed_parts_hide_their_tags, _test_seated_cards_stay_over_the_case,
 		_test_a_memory_kit_fills_two_slots,
 		_test_panel_draws_real_steps, _test_panel_title_row, _test_panel_hint_box, _test_panel_miss_fades,
-		_test_panel_success_screen, _test_panel_long_checklists_fit,
+		_test_panel_success_screen, _test_success_panel_fits_every_mission, _test_success_panel_can_be_left_at_once,
+		_test_panel_notes_keep_their_brackets, _test_no_title_is_cut, _test_panel_long_checklists_fit,
+		_test_panel_draws_only_when_it_changes, _test_panel_keeps_its_rows, _test_panel_corners_are_clear,
 		_test_parts_have_prices_and_numbers, _test_build_stats_come_from_the_parts, _test_challenges_judge_builds,
 		_test_every_challenge_has_a_choice,
 		_test_registry_reads_challenges, _test_monitor_shows_the_stats, _test_challenge_mission_plays,
@@ -1866,6 +1868,145 @@ func _test_panel_success_screen() -> void:
 	check("no steps or count on the success screen", panel.step_states().is_empty() and panel.progress_text() == "")
 
 
+## The longest lines the score reporter can put under a result: the outcomes in
+## scripts/net/score_reporter.gd and the reasons in training_api.gd, with a
+## user ID as long as GitHub allows.
+const SAVE_LINES := ["Score saved to nighthawkcodersocs2027studentaccountname's progress.",
+	"Score kept on this device. nighthawkcodersocs2027studentaccountname signed out, so it will be sent when they sign in again.",
+	"Score kept on this device. " + preload("res://scripts/net/score_reporter.gd").RAN_OUT,
+	"Score not saved. Request failed (HTTP 500): The server had a problem with this request.",
+	"Score saved on this device. Sign in to keep it in your OCS account too.",
+	"Score kept on this device. It will be sent later. Can't reach the server at https://vr-backend.opencodingsociety.com"]
+
+
+## Every mission's success screen, with its real words (what it taught, its
+## bonus or how to get it, the job's times, the build), where next and the
+## saving line, is all on the panel, in Free Play and in Story Mode.
+func _test_success_panel_fits_every_mission() -> void:
+	manager.scene_opener = func(_path: String) -> void: pass
+	var cut := []
+	var small := []
+	var short := []
+	var seen := 0
+	var size := func(panel) -> int: return panel._body_label.get_theme_font_size("font_size")
+	for id in manager.registry.missions:
+		var shown := []
+		for mode in [["Free Play", "free_play", ""], ["Story Mode", "story", "irl"]]:
+			manager.return_scene = Mission.MENU_SCENE
+			manager.return_label = mode[0]
+			manager.play_mode = mode[1]
+			manager.story_chapter = mode[2]
+			var mission := await _fresh(load(manager.registry.mission(id).scene).instantiate())
+			var panel = mission.panel
+			var screen: Node = mission._monitor_screen()
+			if screen:
+				screen.line_seconds = 0.0
+			manager.note_grab()
+			for i in 12:
+				manager.note_mistake()
+			for bonus in ([false, true] if _give_result(mission) else [false]):
+				manager.bonus = 20 if bonus else 0
+				_give_result(mission, bonus)
+				mission._save_message = ""
+				await mission._on_module_completed(id, 100, 725)
+				for line in [""] + SAVE_LINES:
+					mission._save_message = line
+					mission._show_result()
+					await _settle(2)
+					seen += 1
+					var what := "%s in %s, %s" % [id, mode[0], [bonus, panel.content_height(), panel.content_room(), size.call(panel)]]
+					if panel.overflows():
+						cut.append(what)
+					if size.call(panel) < panel.BODY_SIZE_MIN:
+						small.append(what)
+				shown = Array(panel.body_lines())
+				var back: Array = shown.filter(func(l) -> bool: return l.begins_with("Back to " + mode[0]))
+				if back.is_empty() or not (mission.config.practice or shown.has(SAVE_LINES[-1])) or not shown.has(str(mission.config.success[-1])):
+					cut.append("%s: a line is missing %s" % [id, shown])
+					continue
+				# 3 words a second, after 4 to notice it: a slow reader finishes.
+				var words := " ".join(shown.filter(func(l) -> bool: return not l in back and not l in SAVE_LINES)).split(" ", false).size()
+				var stays := int(back[0].get_slice(" in ", 1))
+				if stays < maxi(6, floori(4.0 + words / 3.0)):
+					short.append("%s: %d s for %d words" % [id, stays, words])
+	check("all 30 missions' success screens fit their panels, in both modes, with every bonus and saving line", cut.is_empty() and seen >= 30 * 2 * (1 + SAVE_LINES.size()),
+		[seen, cut])
+	check("and no words are smaller than the smallest readable size", small.is_empty(), small)
+	check("and each stays up long enough to read, 6 seconds or more", short.is_empty(), short)
+	manager.return_scene = ""
+	manager.return_label = ""
+	manager.play_mode = ""
+	manager.story_chapter = ""
+
+
+## Fills in what a finished run would have for the missions that add lines of
+## their own: a build (the longest names) or tiles handed out. Returns true
+## for those.
+func _give_result(mission: Node, passed := false) -> bool:
+	if mission.has_method("build_specs"):
+		mission._booted = _tier_build("high")
+		if mission.config.has("challenge"):
+			mission.challenge_result = BuildStats.judge(mission._booted, mission.config.challenge)
+			mission.challenge_result.passed = passed
+		return true
+	if "job_zones" in mission and not mission.job_zones.is_empty():
+		for id in mission.job_zones:
+			mission.job_counts[id] = 3
+		if not passed and mission.job_zones.size() > 0:
+			# One machine with more tiles than the rest: the longer line.
+			var first = mission.job_zones.values()[0]
+			first.installed_parts.assign([mission.parts[0], mission.parts[1], mission.parts[2]])
+		else:
+			for zone in mission.job_zones.values():
+				zone.installed_parts.clear()
+		return true
+	return false
+
+
+## A player who has finished reading doesn't have to wait: "Back to menu" goes
+## on at once, and the panel says so.
+func _test_success_panel_can_be_left_at_once() -> void:
+	var opened := []
+	manager.scene_opener = func(path: String) -> void: opened.append(path)
+	manager.return_scene = Mission.MENU_SCENE
+	manager.return_label = "Free Play"
+	var mission := await _fresh(Unbox.instantiate())
+	manager.note_grab()
+	manager.complete()
+	await _settle()
+	check("the success screen says Back to menu goes on now", "press Back to menu" in mission.panel.text(), mission.panel.text())
+	check("and waits until it's pressed", opened.is_empty(), opened)
+	mission.get_node("Room/BackButton").press()
+	check("pressing Back to menu on the success screen goes back at once", opened == [Mission.MENU_SCENE], opened)
+	manager.return_scene = ""
+	manager.return_label = ""
+
+
+## "after: memory (RAM)", not "after: memory RAM)".
+func _test_panel_notes_keep_their_brackets() -> void:
+	var panel = await _bare_panel()
+	panel.show_steps("Build", PackedStringArray(["[  ] memory (RAM)", "[  ] processor (CPU)  (after: memory (RAM))"]))
+	check("a step's note keeps the brackets in a part's name", panel.step_notes() == ["", "after: memory (RAM)"], panel.step_notes())
+	var faint := []
+	for label in panel.find_child("Steps", true, false).find_children("*", "Label", true, false):
+		if label.get_theme_color("font_color") == panel.MenuTheme.FAINT:
+			faint.append(label.text)
+	check("and is in text you can read, not the faint decoration color", faint.is_empty(), faint)
+
+
+## No mission's title is cut short with "..." once the steps' count shows.
+func _test_no_title_is_cut() -> void:
+	var cut := []
+	var panel = await _bare_panel()
+	for id in manager.registry.missions:
+		var entry: Dictionary = manager.registry.mission(id)
+		panel.set_header(entry.module_title, entry.image)
+		panel.show_steps(entry.title, PackedStringArray(["[  ] a step"]))
+		if panel.title_width() > panel.title_room():
+			cut.append("%s: %d in %d" % [entry.title, panel.title_width(), panel.title_room()])
+	check("every mission's title fits beside its picture and the steps' count", cut.is_empty(), cut)
+
+
 func _test_panel_long_checklists_fit() -> void:
 	var panel = await _bare_panel()
 	var ten := PackedStringArray()
@@ -1896,6 +2037,58 @@ func _test_panel_long_checklists_fit() -> void:
 	check("30 steps still to do fit: the current one first, the rest as \"N more\"", not panel.overflows()
 		and states[0] == panel.STEP_CURRENT and texts[texts.size() - 1] == "%d more" % panel.cut and panel.cut > 0,
 		[panel.content_height(), texts])
+
+
+## A panel that nobody changes isn't drawn again every frame (72 times a second
+## in the headset, for every panel in the room).
+func _test_panel_draws_only_when_it_changes() -> void:
+	var panel = await _bare_panel()
+	panel.miss_seconds = 0.2
+	var drawing := func() -> bool: return panel._viewport.render_target_update_mode in [SubViewport.UPDATE_ALWAYS, SubViewport.UPDATE_WHEN_VISIBLE] or panel.is_processing()
+	panel.show_steps("Build", PackedStringArray(["[  ] CPU socket", "[  ] memory slots"]))
+	check("a change is drawn", drawing.call())
+	for i in 8:
+		await process_frame
+	check("then the panel rests until the next one", not drawing.call(), panel._viewport.render_target_update_mode)
+	panel.set_tone(panel.TONE_DONE)
+	check("a new tone is a change too", drawing.call())
+	for i in 8:
+		await process_frame
+	panel.show_steps("Build", PackedStringArray(["[  ] CPU socket", "[  ] memory slots"]), "Not there.", true)
+	await create_timer(0.35).timeout
+	check("a miss is drawn all the while it fades", panel.miss_showing and drawing.call(), [panel.miss_showing, drawing.call()])
+	await create_timer(1.0).timeout
+	check("and then the panel rests again", not panel.miss_showing and not drawing.call(), [panel.miss_showing, drawing.call()])
+	var screen = await _fresh(MonitorScreen.new())
+	check("a monitor's screen draws only while it can be seen", screen._viewport.render_target_update_mode == SubViewport.UPDATE_WHEN_VISIBLE,
+		screen._viewport.render_target_update_mode)
+
+
+## A part going in changes the rows it has to, and makes none again.
+func _test_panel_keeps_its_rows() -> void:
+	var panel = await _bare_panel()
+	var rows := func() -> Array:
+		return panel.find_child("Steps", true, false).get_children().filter(func(n) -> bool: return n.name != "Hint").map(func(n) -> int: return n.get_instance_id())
+	var said := func() -> Array:
+		return panel.find_child("Steps", true, false).find_children("*", "Label", true, false).filter(func(l) -> bool: return l.is_visible_in_tree()).map(func(l) -> String: return l.text)
+	panel.show_steps("Build", PackedStringArray(["[  ] CPU socket", "[  ] memory slots  (after: CPU socket)", "[  ] drive bay"]), "", false, "The square one.")
+	var before: Array = rows.call()
+	check("the rows say the steps, the hint under the first", said.call() == ["CPU socket", "The square one.", "memory slots", "after: CPU socket", "drive bay"], said.call())
+	panel.show_steps("Build", PackedStringArray(["[x] CPU socket", "[  ] memory slots", "[  ] drive bay"]), "Yes!", false, "The long ones.")
+	check("after a part goes in, the same rows say the new steps", rows.call() == before
+		and said.call() == ["CPU socket", "memory slots", "The long ones.", "drive bay"], said.call())
+	panel.show_steps("Build", PackedStringArray(["[x] CPU socket", "[  ] memory slots"]))
+	check("a shorter list drops the rows it doesn't need", rows.call() == before.slice(0, 2) and said.call() == ["CPU socket", "memory slots"], said.call())
+	panel.show_text("Welcome", PackedStringArray(["Hello."]))
+	check("and plain text shows none", said.call().is_empty(), said.call())
+
+
+func _test_panel_corners_are_clear() -> void:
+	var panel = await _bare_panel()
+	check("outside a panel's rounded corners there's nothing, not a grey square", panel._viewport.transparent_bg)
+	var backing := panel.find_child("Backing", true, false) as Panel
+	check("and its words stay on a solid backing, whatever the room behind is", backing != null
+		and (backing.get_theme_stylebox("panel") as StyleBoxFlat).bg_color.a == 1.0)
 
 
 # --- Phase 9: Build your own PC challenges and the monitor's stats -------------
