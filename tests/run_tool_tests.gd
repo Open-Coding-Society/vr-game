@@ -58,7 +58,8 @@ func _tests() -> Array:
 		_test_swap_ssd_loads, _test_swap_ssd_perfect_run, _test_swap_ssd_strap_first,
 		_test_swap_ssd_order_and_bare_hands,
 		_test_cooler_loads, _test_cooler_perfect_run, _test_cooler_order,
-		_test_meter_reads_on_its_own_screen, _test_strap_can_be_seen_on_the_pad, _test_wrist_only_judges_the_strap]
+		_test_meter_reads_on_its_own_screen, _test_strap_can_be_seen_on_the_pad, _test_wrist_only_judges_the_strap,
+		_test_swap_ssd_is_the_ocs_case, _test_swap_ssd_tool_stays_in_sight, _test_swap_ssd_on_what_you_see]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -562,6 +563,34 @@ func _test_cooler_order() -> void:
 		manager.mistakes)
 
 
+# ---- Polish: what the player sees while using the tools ----
+
+## Lets go with the cursor on `seen`, a point in the picture, as a player aims:
+## the part itself rides nearer to the camera than what the cursor is on.
+func _drag_to_sight(mission: Node3D, part_path: String, seen: Vector3) -> void:
+	var part: GrabbablePart = mission.get_node(part_path)
+	if not await _hold_over(mission, part_path, seen):
+		check("pressing on %s through the camera picks it up" % part_path, false)
+		return
+	mission.get_node("Room/MouseGrabber").release()
+	await _settle()
+	if part.get("tool_type") != null and not part.is_installed:
+		await _settle(2)
+
+
+## Picks a part up with the mouse and holds it with the cursor on `seen`.
+func _hold_over(mission: Node3D, part_path: String, seen: Vector3) -> bool:
+	var part: GrabbablePart = mission.get_node(part_path)
+	var grabber = mission.get_node("Room/MouseGrabber")
+	var camera: Camera3D = mission.get_node("Room/Camera3D")
+	var middle: Vector3 = (part.get_node("CollisionShape3D") as Node3D).global_position
+	if grabber.try_grab_at(camera.unproject_position(middle)) != part:
+		return false
+	grabber.carry_to(camera.unproject_position(seen))
+	await _settle()
+	return true
+
+
 ## The visible meshes under a node as one box, in world space.
 func _seen_box(node: Node) -> AABB:
 	var out := AABB()
@@ -621,3 +650,63 @@ func _test_wrist_only_judges_the_strap() -> void:
 	check("a tool let go by your free wrist isn't a mistake", manager.mistakes == 0, mission.panel.text())
 	await _carry_and_drop(mission.get_node("ToolRack/WristStrap"), wrist.wrist_point(left))
 	check("the strap still goes on there", wrist.is_filled())
+
+
+## The PC being opened is the OCS case, lying on its left side, not a box of
+## grey sheets. The drive is on the back of its motherboard tray, where real
+## cases have it.
+func _test_swap_ssd_is_the_ocs_case() -> void:
+	var mission := await _mission(SwapSsd)
+	check("the case is the OCS model", mission.get_node("Case/Shell").find_child("case_chassis", true, false) != null)
+	var shell: AABB = _seen_box(mission.get_node("Case/Shell"))
+	check("it lies on the desk", absf(shell.position.y - 0.9) < 0.003, shell)
+	var panel_box: AABB = _seen_box(mission.get_node("SidePanel"))
+	check("its own side panel is the part that comes off, and closes it",
+		mission.get_node("SidePanel").find_child("case_panel_right", true, false).is_visible_in_tree()
+		and panel_box.size.x > shell.size.x * 0.9 and panel_box.end.y >= shell.end.y - 0.002, [panel_box, shell])
+	var drive: AABB = _seen_box(mission.get_node("OldSsd"))
+	check("the old SSD fits under the closed panel", drive.end.y < panel_box.position.y, [drive.end.y, panel_box.position.y])
+	for screw in mission.get_node("Case/PanelScrews/Fasteners").get_children():
+		var at: Vector3 = screw.global_position
+		if at.x < panel_box.position.x or at.x > panel_box.end.x or at.z < panel_box.position.z or at.z > panel_box.end.z \
+				or absf(at.y - panel_box.end.y) > 0.006:
+			check("%s is on the side panel" % screw.name, false, at)
+
+
+## The screwdriver was carried under the side panel, out of sight, and
+## pressing where it had been picked up the panel.
+func _test_swap_ssd_tool_stays_in_sight() -> void:
+	var mission := await _mission(SwapSsd)
+	var screwdriver: GrabbablePart = mission.get_node("ToolRack/Screwdriver")
+	var grabber = mission.get_node("Room/MouseGrabber")
+	var top: float = _seen_box(mission.get_node("SidePanel")).end.y
+	for spot in ["Screw1", "Screw2", "Screw3", "Screw4"]:
+		await _hold_over(mission, "ToolRack/Screwdriver", mission.get_node("Case/PanelScrews/Fasteners/" + spot).global_position)
+		check("held over %s, the screwdriver is above the side panel" % spot, screwdriver.global_position.y > top,
+			"%.3f, panel %.3f" % [screwdriver.global_position.y, top])
+		grabber.cancel()
+		await _settle()
+	# With the panel off, it's still above the drive it works on.
+	await _drag_all(mission, SWAP_SSD_RUN.slice(0, 6))
+	var screw: Vector3 = mission.get_node("Case/DriveScrew/Fasteners/Screw").global_position
+	await _hold_over(mission, "ToolRack/Screwdriver", screw)
+	check("held over the drive's screw, it's above the screw", screwdriver.global_position.y > screw.y,
+		"%.3f, screw %.3f" % [screwdriver.global_position.y, screw.y])
+	grabber.cancel()
+
+
+## The whole mission with the cursor on what the player sees: the screws, the
+## pads, the drive.
+func _test_swap_ssd_on_what_you_see() -> void:
+	var mission := await _mission(SwapSsd)
+	await _drag_to_sight(mission, "ToolRack/WristStrap", mission.get_node("Wrist/Mesh").global_position)
+	for spot in ["Screw1", "Screw2", "Screw3", "Screw4"]:
+		await _drag_to_sight(mission, "ToolRack/Screwdriver", mission.get_node("Case/PanelScrews/Fasteners/" + spot).global_position)
+	await _drag_to_sight(mission, "SidePanel", mission.get_node("PanelSpot/Mesh").global_position)
+	await _drag_to_sight(mission, "ToolRack/Screwdriver", mission.get_node("Case/DriveScrew/Fasteners/Screw").global_position)
+	await _drag_to_sight(mission, "OldSsd", mission.get_node("OldTray/Mesh").global_position)
+	await _drag_to_sight(mission, "NewSsd", mission.get_node("Case/DriveBay/SnapPoint").global_position)
+	await _drag_to_sight(mission, "ToolRack/Screwdriver", mission.get_node("Case/DriveScrew/Fasteners/Screw").global_position)
+	await _drag_to_sight(mission, "SidePanel", mission.get_node("Case/CloseCase/SnapPoint").global_position)
+	check("aiming at what you see finishes Swap in an SSD with no mistakes",
+		manager.state == manager.State.SUCCESS and manager.mistakes == 0, "%s, %d mistakes: %s" % [manager.state, manager.mistakes, mission.panel.text()])
