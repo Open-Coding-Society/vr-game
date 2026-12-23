@@ -172,12 +172,12 @@ From `OCSVR_Phase7_Plan.md` in the team Drive and issue #39. Aaditya's phase. Pa
 
 | # | Step | Checked by |
 |---|---|---|
-| 1 | **Cloud mode** (#61): the Cloud space (`scenes/cloud/cloud_world.tscn`) and 5 tasks in 2 chapters. The Internet: Follow a packet, Addresses and DNS, Routing. Parallel Computing: Rebuild the route, Split the job. They're in Story Mode's Cloud chapter and Free Play's Cloud tab, each with Back to menu. | `run_cloud_tests.gd`, `tools/e2e_menu_flow.gd` |
+| 1 | **Cloud mode** (#61): the Cloud space (`scenes/cloud/cloud_world.tscn`) and 5 tasks in 2 chapters. The Internet: Follow a packet, IP addresses and DNS, Route around a broken path. Parallel Computing: Rebuild a route when a link fails, Split a job across servers. They're in Story Mode's Cloud chapter and Free Play's Cloud tab, each with Back to menu. | `run_cloud_tests.gd` |
 | 2 | **The adjustable desk** (#61, `To_Aaditya_24`): the team's ESD desk, and a headset-only **Desk height** setting (80 to 110 cm). The worktop stays at `Room.TABLE_TOP`; the floor, the desk's legs and the player move. | `run_menu_tests.gd` |
 | 3 | **The OCS models in the missions** (#61, `tools/apply_ocs_models.gd`), each fitted into the space the old look took, and `tools/check_overlaps.gd` to find models that run into each other | `run_tests.gd`, `run_mode_tests.gd` |
 | 4 | **The title row:** the task's picture (its menu image) and its act's name over the title, with the steps' count ("2 of 4") and a bar on the right. A long title is still drawn smaller to fit. | `run_mode_tests.gd`: the act, the picture, the title's room |
 | 5 | **Real steps:** the checklist is drawn as steps. A done step has a green tick, the step you're on is highlighted, and the rest are dimmed, with "after: ..." in a smaller line under a step that waits on others. The marks are drawn, not font characters, so they look the same on the Quest. | Steps' states, names and notes; the count; plain text stays plain |
-| 6 | **The hint box:** the current step's hint is in a quiet box right under that step, not mixed into the list | `run_mode_tests.gd` with Unbox the PC |
+| 6 | **The hint box:** the current step's hint is in a quiet box right under that step, not mixed into the list. A mission with a goal (Build a Network and the Cloud) shows its own `goal_hint` there, added after Phase 7: until then those 14 had no hint. | `run_mode_tests.gd` with Unbox the PC; `run_network_tests.gd` for the 14 |
 | 7 | **Misses fade:** a wrong part, a step done too early, a missing tool or the wrist strap shows as a miss with its icon under the steps for 4 seconds, then fades. The steps stay up, and the hint box steps aside while the miss is up (the miss already says the hint). | The miss and its icon, the steps and hint while it's up, the fade, a right part isn't a miss |
 | 8 | **The success screen** in Phase 5's order: the title, the score, time and mistakes as three numbers, what the mission taught, any bonus, where next, and the saving status. The words are in `data/modules.json` (`stat_score`, `stat_time`, `stat_mistakes`). | The numbers, the order, no steps or count |
 | 9 | **Long checklists fit:** the steps are drawn smaller to fit, down to 26 px (about 1.3 cm on a mission panel, readable at arm's length). If that's still too tall, the done steps fold into one "N done" row, and then the last steps into "N more". The current step always stays. | 10, 18 and 30 steps fit the panel, measured after the layout |
@@ -190,7 +190,17 @@ How the panel works for a mission script:
 
 Where Phase 7 differs from its plan:
 - **Long checklists fold rather than scroll:** the panel isn't something you point at, so a scroll bar would have nothing to drag it.
-- **The Cloud tasks' pictures** (`task_cloud_*`) aren't in `ui/images/` yet, so their title row shows the placeholder picture. Linking the menu images is Phase 9.
+- **The Cloud tasks' pictures** (`task_cloud_*`) weren't ready in this phase; they came in with Phase 9's menu images.
+- **The full playthrough:** the plan asked for every Cloud task in `tools/e2e_menu_flow.gd`. Phase 7 didn't add them; `run_cloud_tests.gd` plays all five from their scenes, not from the menu.
+
+How the rest of the Cloud chapter could work, for whoever does it next (Acts 3 to 9 are "planned" in `data/story.json`):
+- **Act 3, Data:** flip a row of glowing switches to make a number in binary, then squeeze a picture's blocks into a small box two ways: lossless gives every block back, lossy doesn't.
+- **Act 4, Programming:** put instruction blocks on a track for a robot to follow: labelled boxes are variables, a fork in the track is a condition, a ring is a loop, and a track you save and use again is a procedure.
+- **Act 5, Frontend to backend:** carry a request from a screen tower through the API to the backend and bring the answer back; the login task adds a token (JWT) that the API's gate checks.
+- **Act 6, Data storage:** sort records into the right table and columns in a data store, then pull out only the rows that a query card asks for.
+- **Act 7, Deploy:** move the app from the laptop to a server tower, point a DNS name at its address, and lock the link with an HTTPS certificate so the packets can't be read on the way.
+- **Act 8, Computing in the world:** sort message cards into safe and phishing, balance a lopsided set of training photos until the model is fair, and choose which license lets you use a picture.
+- **Act 9, Undecidable and CPT:** try to build a checker that says whether any program ever stops, and find the program it gets wrong; then match pieces of a sample program to the CPT's list, procedure and algorithm.
 
 ## Phase 16 steps
 
