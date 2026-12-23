@@ -69,6 +69,8 @@ const AUTOSAVE_SECONDS := 1.5
 const SAVE_STEP := 0.0001
 ## How many ping lines the tools panel's status shows.
 const NETWORK_LINES := 4
+## How long Clear the desk waits for the second press (seconds).
+const CLEAR_SECONDS := 6.0
 ## How long a note about a part that didn't fit stays up (seconds).
 const NOTE_SECONDS := 4.0
 ## The wrist menu on the off hand: its size (meters) and pose on the hand.
@@ -93,6 +95,9 @@ var wrist_screen = null
 ## The network as Phase 3's graph: every device item, and the Ethernet cables
 ## joining their ports. Rebuilt after every change.
 var graph := NetworkGraph.new()
+## What it was built from, [devices, the ports each cable joins], to tell when
+## a change is about the network at all.
+var _network := []
 ## Power supplies whose cord is in the power strip: did each one's PC start?
 var powered: Dictionary = {}
 ## And what each said, to tell when a PC that still won't start has a new
@@ -119,7 +124,13 @@ var _items: Array[Node3D] = []
 ## A change is waiting to be worked out at the end of the frame.
 var _refresh_waiting := false
 var _count := 0
-var _spawned: Array[String] = []
+## What Undo takes back, oldest first: {spawned (an item's uid)} for a new
+## item, or {entries (as in the saved layout), what} for things taken away.
+var _undo: Array[Dictionary] = []
+## The item the player last had in hand, or spawned: what Put away takes.
+var _last_held: Node3D = null
+## Seconds left to press Clear the desk again, once it has asked.
+var _clear_asked := 0.0
 var _leaving := false
 var _note_left := 0.0
 ## The player changed something that isn't saved yet, and how long until it is.
@@ -149,9 +160,14 @@ func _ready() -> void:
 	menus = WorldMenus.new(catalog, func(id: String) -> void: spawn(id))
 	_draw_only_when_seen(monitor)
 	menus.build_spawn(screen.ui_root)
-	menus.build_tools(tools_screen.ui_root, {
-		"undo": undo_spawn, "clear": clear_desk, "save": save_now, "power": power_on_all,
-		"network": check_network, "back": leave})
+	var actions := {"undo": undo, "away": put_away, "save": save_now, "power": power_on_all, "network": check_network, "back": leave}
+	for id in actions:
+		var action: Callable = actions[id]
+		actions[id] = func() -> void:
+			_stop_asking()
+			action.call()
+	actions["clear"] = ask_to_clear
+	menus.build_tools(tools_screen.ui_root, actions)
 	if room.in_vr:
 		build_wrist_menu(room.get_node("XROrigin3D/RightHand" if side == "left" else "XROrigin3D/LeftHand"))
 	hover_label = MenuTheme.room_label()
@@ -206,7 +222,7 @@ func item(uid: String) -> Node3D:
 
 
 ## Puts a new item on the desk, in the free place nearest the spawn spot.
-## Undo last spawn takes it away again. Returns null, and says why, when the
+## Undo takes it away again. Returns null, and says why, when the
 ## desk has no room for it.
 func spawn(item_id: String) -> Node3D:
 	if items().size() >= MAX_ITEMS:
@@ -221,7 +237,8 @@ func spawn(item_id: String) -> Node3D:
 		_say("Your desk is full. Put something away first.")
 		return null
 	_put(made, at)
-	_spawned.append(made.get_meta("uid"))
+	_undo.append({"spawned": made.get_meta("uid")})
+	_last_held = made
 	_say("")
 	return made
 
@@ -344,21 +361,75 @@ func remove_item(target: Node3D) -> void:
 	_touch()
 
 
-## Takes the newest spawned item that's still here away again.
-func undo_spawn() -> void:
-	while not _spawned.is_empty():
-		var last := item(_spawned.pop_back())
-		if last:
-			_say("Took away the %s." % _name_of(last))
-			remove_item(last)
+## Undo: takes the newest spawned item that's still here away again, or puts
+## back what Put away or Clear the desk took, whichever came last.
+func undo() -> void:
+	while not _undo.is_empty():
+		var last: Dictionary = _undo.pop_back()
+		if last.has("entries"):
+			_restore(last.entries)
+			_say("Put back %s." % last.what)
+			return
+		var newest := item(last.spawned)
+		if newest:
+			_say("Took away the %s." % _name_of(newest))
+			remove_item(newest)
 			return
 	_say("Nothing to undo.")
 
 
-## Removes every item from the desk.
+## Put away: takes the item the player last held off the desk, with what's
+## snapped into it (a PC in its case goes in one go). Cables plugged into it
+## stay. Undo brings it back.
+func put_away() -> void:
+	if not is_instance_valid(_last_held) or not _last_held in items():
+		_say("Pick up the thing you want gone, put it down, then press Put away.")
+		return
+	var going := [_last_held]
+	for n in items():
+		var at: Node = n
+		while at is GrabbablePart and at.is_installed and at != _last_held:
+			at = WorldPower.owner_of(at.installed_zone)
+		if at == _last_held and n != _last_held:
+			going.append(n)
+	var uids := going.map(func(n) -> String: return n.get_meta("uid"))
+	var its_name := "the " + _name_of(_last_held)
+	_undo.append({"entries": layout().filter(func(e) -> bool: return e.uid in uids), "what": its_name})
+	# Inside first, so nothing is let go onto the desk on the way.
+	going.reverse()
+	for n in going:
+		remove_item(n)
+	_say("Put away %s. Undo brings it back." % its_name)
+
+
+## Clear the desk: asks first, on the button and the panel. A second press
+## within a few seconds clears it; doing anything else calls it off.
+func ask_to_clear() -> void:
+	var count := items().size()
+	if count == 0:
+		_say("The desk is already empty.")
+	elif _clear_asked > 0.0:
+		_stop_asking()
+		clear_desk()
+		_say("Cleared the desk. Undo puts it all back.")
+	else:
+		_say("This takes all %d items off the desk. Press again to clear it." % count)
+		_clear_asked = CLEAR_SECONDS
+		menus.ask_to_clear(true)
+
+
+func _stop_asking() -> void:
+	_clear_asked = 0.0
+	menus.ask_to_clear(false)
+
+
+## Removes every item from the desk. Undo puts them back, once.
 func clear_desk() -> void:
+	var entries := layout()
+	_undo.clear()
+	if not entries.is_empty():
+		_undo.append({"entries": entries, "what": "everything"})
 	_empty_desk()
-	_spawned.clear()
 	_touch()
 
 
@@ -574,6 +645,8 @@ func _where_to(part) -> String:
 ## Where a part was picked up from (on the desk), to send it back there if a
 ## port turns it away.
 func _on_part_grabbed(part) -> void:
+	if items_node.is_ancestor_of(part):
+		_last_held = part.get_meta("cable") if part.has_meta("cable") else part
 	if part.has_meta("picked_from"):
 		part.remove_meta("picked_from")
 	if items_node.is_ancestor_of(part) and not part.is_installed and part.global_position.is_equal_approx(part.home_transform.origin):
@@ -730,12 +803,8 @@ static func device_of(item_node: Node) -> NetworkDevice:
 ## Rebuilds the graph from the devices and the Ethernet cables between them,
 ## and lights each port that a cable joins to another device.
 func _update_network() -> void:
-	graph = NetworkGraph.new()
-	var lit := {}
-	for d in devices():
-		var nd := device_of(d)
-		if nd:
-			graph.add_device(d.get_meta("uid"), nd.kind)
+	var here := devices()
+	var joined := []
 	for cable in items().filter(func(n) -> bool: return n.has_meta("ends")):
 		var ends: Array = cable.get_meta("ends")
 		if not ends.all(func(e) -> bool: return e.is_installed and e.part_type == &"ethernet"):
@@ -745,10 +814,22 @@ func _update_network() -> void:
 		var da := WorldPower.owner_of(a)
 		var db := WorldPower.owner_of(b)
 		if da and db and da != db and da.part_type == &"device" and db.part_type == &"device":
-			if graph.connect_ports(_port_id(da, a), _port_id(db, b)):
-				lit[a] = true
-				lit[b] = true
-	for d in devices():
+			joined.append([a, b, _port_id(da, a), _port_id(db, b)])
+	# A change to a PC build leaves the network as it was.
+	if [here, joined] == _network:
+		return
+	_network = [here, joined]
+	graph = NetworkGraph.new()
+	var lit := {}
+	for d in here:
+		var nd := device_of(d)
+		if nd:
+			graph.add_device(d.get_meta("uid"), nd.kind)
+	for link in joined:
+		if graph.connect_ports(link[2], link[3]):
+			lit[link[0]] = true
+			lit[link[1]] = true
+	for d in here:
 		var nd := device_of(d)
 		if nd == null:
 			continue
@@ -876,6 +957,8 @@ func _update_power() -> void:
 func _touch() -> void:
 	if _loading:
 		return
+	if _clear_asked > 0.0:
+		_stop_asking()
 	_refresh_soon()
 	_touched = true
 	_unsaved = true
@@ -976,6 +1059,22 @@ func load_layout() -> void:
 		return
 	var loaded = saves.load_world_layout()
 	_last_saved = loaded if typeof(loaded) == TYPE_ARRAY else []
+	_undo.clear()
+	_put_back(loaded)
+	_changed()
+
+
+## Puts back what Put away or Clear the desk took. A thing whose place is
+## taken by now goes beside it.
+func _restore(entries: Array) -> void:
+	for n in _put_back(entries):
+		for part in _loose_parts(n):
+			_set_down(part)
+	_touch()
+
+
+## Makes the items of a saved layout, or part of one. Returns them.
+func _put_back(loaded) -> Array:
 	_loading = true
 	var entries: Array = loaded.filter(func(e) -> bool: return typeof(e) == TYPE_DICTIONARY) if typeof(loaded) == TYPE_ARRAY else []
 	for entry in entries:
@@ -1021,9 +1120,8 @@ func load_layout() -> void:
 			if zone and try_install(w[0], zone):
 				waiting.erase(w)
 				progress = true
-	_spawned.clear()
 	_loading = false
-	_changed()
+	return made.map(func(pair) -> Node3D: return pair[0])
 
 
 ## A port of `host` itself by name, or null.
@@ -1060,6 +1158,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if pointer.in_vr and pointer.hand:
 		hover(_item_hit(pointer.hand.global_position, -pointer.hand.global_transform.basis.z))
+	if _clear_asked > 0.0:
+		_clear_asked -= delta
+		if _clear_asked <= 0.0:
+			_stop_asking()
 	if _unsaved:
 		_save_in -= delta
 		if _save_in <= 0.0:

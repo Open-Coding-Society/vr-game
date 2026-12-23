@@ -5,8 +5,8 @@ extends RefCounted
 ## - The spawn panel by the desk: a rail of categories on the left, and the
 ##   chosen category's tiles (picture, name, tier). The categories and every
 ##   tile come from data/parts_catalog.json.
-## - The desk tools panel: undo the last spawn, clear the desk, save now,
-##   power on, check the network, Back to menu, and a line saying what just
+## - The desk tools panel: undo, put away the last thing held, clear the desk
+##   (it asks first), save now, power on, check the network, Back to menu, and a line saying what just
 ##   happened (why a part didn't fit, "Saved").
 ## - The wrist menu (headset only): a small panel on the off hand for quick
 ##   spawning, a category at a time.
@@ -15,14 +15,17 @@ const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
 const PartsCatalog := preload("res://scripts/parts/parts_catalog.gd")
 
 ## The desk tools panel's buttons in order: [node name, text, action name].
+## Undo and Clear the desk are kept apart, so one isn't pressed for the other.
 const TOOLS := [
-	["UndoSpawn", "Undo last spawn", "undo"],
-	["ClearDesk", "Clear the desk", "clear"],
-	["SaveNow", "Save now", "save"],
+	["UndoSpawn", "Undo", "undo"],
+	["PutAway", "Put away", "away"],
 	["PowerOn", "Power on", "power"],
 	["CheckNetwork", "Check network", "network"],
+	["SaveNow", "Save now", "save"],
+	["ClearDesk", "Clear the desk", "clear"],
 	["BackToMenu", "Back to menu", "back"],
 ]
+const TOOL_COLUMNS := 3
 
 var catalog
 ## The category showing on the spawn panel and on the wrist menu.
@@ -31,6 +34,7 @@ var wrist_category := ""
 ## The tools panel's status line.
 var status: Label
 
+var _clear: Button
 var _rail: Dictionary = {}
 var _pages: Dictionary = {}
 var _heading: Label
@@ -134,7 +138,7 @@ func build_tools(root: Control, actions: Dictionary) -> void:
 	frame.add_child(column)
 	column.add_child(MenuTheme.label("Desk", MenuTheme.SIZE_BODY))
 	var grid := GridContainer.new()
-	grid.columns = MenuTheme.WORLD_TOOL_COLUMNS
+	grid.columns = TOOL_COLUMNS
 	grid.add_theme_constant_override("h_separation", MenuTheme.SPACE_SM)
 	grid.add_theme_constant_override("v_separation", MenuTheme.SPACE_SM)
 	for tool in TOOLS:
@@ -142,6 +146,8 @@ func build_tools(root: Control, actions: Dictionary) -> void:
 		b.name = tool[0]
 		if actions.has(tool[2]):
 			b.pressed.connect(actions[tool[2]])
+		if tool[0] == "ClearDesk":
+			_clear = b
 		grid.add_child(b)
 	column.add_child(grid)
 	status = MenuTheme.label("Your desk saves itself.", MenuTheme.SIZE_CAPTION, MenuTheme.MUTED)
@@ -212,6 +218,12 @@ func _step_wrist(step: int) -> void:
 	if ids.is_empty():
 		return
 	show_wrist(ids[posmod(ids.find(wrist_category) + step, ids.size())])
+
+
+## Clear the desk's button while it waits for the second press.
+func ask_to_clear(asking: bool) -> void:
+	if _clear:
+		_clear.text = "Yes, clear it" if asking else "Clear the desk"
 
 
 ## Says what just happened on the tools panel's status line.

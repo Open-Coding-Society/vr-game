@@ -53,10 +53,10 @@ func _run() -> void:
 			_test_the_mouse_plugs_into_every_port, _test_the_mouse_plugs_into_a_pc_in_its_case,
 			_test_a_full_item_says_its_ports_are_taken, _test_new_items_find_room, _test_a_full_desk_says_so,
 			_test_a_part_put_on_another_stays_in_sight, _test_parts_rest_on_the_desk,
-			_test_parts_put_down_near_others_stay, _test_a_cleared_pc_turns_the_monitor_off,
-			_test_the_monitor_moves_on_to_the_next_part, _test_a_dead_pc_never_finishes_starting,
-			_test_several_pcs_are_counted, _test_every_graphics_card_is_checked, _test_labels_say_where_a_drive_goes,
-			_test_a_big_desk_changes_once_a_frame]:
+			_test_parts_put_down_near_others_stay, _test_clearing_asks_and_can_be_undone, _test_put_away_takes_one_item,
+			_test_a_cleared_pc_turns_the_monitor_off, _test_the_monitor_moves_on_to_the_next_part,
+			_test_a_dead_pc_never_finishes_starting, _test_several_pcs_are_counted, _test_every_graphics_card_is_checked,
+			_test_labels_say_where_a_drive_goes, _test_a_big_desk_changes_once_a_frame]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -299,8 +299,8 @@ func _test_clear_the_desk() -> void:
 	world.spawn("storage_high")
 	world.spawn("cable_sata_data")
 	await _click(world, "ClearDesk")
-	await process_frame
-	check("Clear the desk takes every item away", world.items().is_empty(), world.items().size())
+	await _click(world, "ClearDesk")
+	check("Clear the desk, pressed twice, takes every item away", world.items().is_empty(), world.items().size())
 
 
 func _test_old_save_still_loads() -> void:
@@ -1266,11 +1266,53 @@ func _test_parts_put_down_near_others_stay() -> void:
 		await _settle()
 
 
+func _test_clearing_asks_and_can_be_undone() -> void:
+	var world := await _world()
+	var b := await _build(world)
+	world.place("net_switch", _spot(-0.45, -0.2))
+	await _settle()
+	var before: Array = world.layout()
+	await _click(world, "ClearDesk")
+	check("Clear the desk asks first", world.items().size() == before.size() and str(before.size()) in world.menus.status.text, world.menus.status.text)
+	await _click(world, "ClearDesk")
+	await _settle()
+	check("a second press clears it", world.items().is_empty(), world.items().size())
+	await _click(world, "UndoSpawn")
+	await _settle()
+	var after: Array = world.layout()
+	check("Undo puts the whole desk back", after.size() == before.size() and JSON.stringify(_places(after)) == JSON.stringify(_places(before)),
+		[after.size(), before.size()])
+	check("still wired up and running", world.last_power.get("ok") == true, world.last_power.get("says"))
+	await _click(world, "UndoSpawn")
+	check("only once", world.items().size() == before.size() and "Nothing" in world.menus.status.text, world.menus.status.text)
+	await _click(world, "ClearDesk")
+	await _click(world, "Tab_power")
+	await _click(world, "Spawn_ram_mid")
+	await _click(world, "ClearDesk")
+	check("doing something else in between calls the question off", world.items().size() > before.size() - 1, world.items().size())
+
+
 ## What a layout says of each item, without the order they're in.
 func _places(layout: Array) -> Array:
 	var out := layout.map(func(e) -> Array: return [e.uid, e.item, e.get("in", {}), e.get("ends", []).map(func(end) -> Dictionary: return end.get("in", {}))])
 	out.sort_custom(func(a, b) -> bool: return a[0] < b[0])
 	return out
+
+
+func _test_put_away_takes_one_item() -> void:
+	var world := await _world()
+	var old = world.spawn("psu_mid")
+	world.spawn("ram_mid")
+	world.spawn("cpu_mid")
+	await _settle()
+	await _drag(world, old, Vector3(0.3, 0.9, 0.15))
+	await _click(world, "PutAway")
+	await _settle()
+	var left: Array = world.items().map(func(n) -> String: return n.get_meta("item"))
+	check("Put away takes the item you last held, not the newest", left == ["ram_mid", "cpu_mid"], left)
+	await _click(world, "UndoSpawn")
+	await _settle()
+	check("and Undo brings it back", world.items().size() == 3, world.items().size())
 
 
 func _test_a_cleared_pc_turns_the_monitor_off() -> void:
@@ -1383,3 +1425,12 @@ func _test_a_big_desk_changes_once_a_frame() -> void:
 	world._changed()
 	var ms := (Time.get_ticks_usec() - at) / 1000.0
 	check("one change on a 60 item desk is quick (under 14 ms here)", ms < 14.0, "%.1f ms" % ms)
+
+
+func _network_stays_put(world: Node3D) -> bool:
+	world.place("net_pc", _spot(-0.4, -0.1))
+	await _settle()
+	var before = world.graph
+	world.place("cpu_mid", _spot(0.0, 0.2))
+	await _settle()
+	return world.graph == before
