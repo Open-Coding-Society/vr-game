@@ -74,7 +74,7 @@ func _run() -> void:
 			_test_a_very_big_desk,
 			_test_odd_user_ids_save_on_this_device, _test_the_sync_tries_again_by_itself,
 			_test_a_run_out_login_keeps_playing, _test_bob_signs_in_after_adas_login_ran_out, _test_sign_in_pressed_twice,
-			_test_a_late_answer_about_the_old_login]:
+			_test_a_late_answer_about_the_old_login, _test_the_login_is_not_sent_on]:
 		_reset()
 		await test.call()
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
@@ -1394,6 +1394,29 @@ func _test_a_late_answer_about_the_old_login() -> void:
 	await create_timer(0.6).timeout
 	check("a late answer about the old login doesn't sign out the new one", account.uid == "ada" and account.is_signed_in(), [account.uid, account.api.token])
 	await _account()
+
+
+## The login never follows a redirect to another address.
+func _test_the_login_is_not_sent_on() -> void:
+	var here := TCPServer.new()
+	var there := TCPServer.new()
+	here.listen(0, "127.0.0.1")
+	there.listen(0, "127.0.0.1")
+	var api := TrainingApi.new()
+	root.add_child(api)
+	api.base_url = "http://127.0.0.1:%d" % here.get_local_port()
+	api.token = "SECRET"
+	var reply := []
+	var ask := func() -> void: reply.append(await api.who_am_i())
+	ask.call()
+	await _until(func() -> bool: return here.is_connection_available())
+	var peer := here.take_connection()
+	await create_timer(0.1).timeout
+	peer.put_data(("HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:%d/api/id\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" % there.get_local_port()).to_utf8_buffer())
+	await _until(func() -> bool: return not reply.is_empty() or there.is_connection_available(), 3.0)
+	check("a redirect to another address doesn't get the login", not there.is_connection_available() and reply.size() == 1 and reply[0].has("error"), reply)
+	api.queue_free()
+	await process_frame
 
 
 ## Plays a mission to its end and waits for what the panel is told.

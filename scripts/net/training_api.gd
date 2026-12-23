@@ -125,6 +125,8 @@ static func _jwt_from(headers: PackedStringArray) -> String:
 func _http_transport(method: int, url: String, headers: PackedStringArray, body: String) -> Dictionary:
 	var http := HTTPRequest.new()
 	http.timeout = 10.0
+	# The server never redirects these, and the login must not follow one elsewhere.
+	http.max_redirects = 0
 	add_child(http)
 	var error := http.request(url, headers, method, body)
 	if error != OK:
