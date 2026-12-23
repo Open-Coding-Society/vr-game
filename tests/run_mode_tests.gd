@@ -23,6 +23,7 @@ const Compatibility := preload("res://scripts/parts/compatibility.gd")
 const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const SnapZone := preload("res://scripts/snap_zone.gd")
 const ModuleRegistry := preload("res://scripts/module_registry.gd")
+const PortChecks := preload("res://tests/port_checks.gd")
 const TrainingManagerScript := preload("res://scripts/training_manager.gd")
 
 ## Nodes under the root that stay between tests.
@@ -87,7 +88,9 @@ func _tests() -> Array:
 		_test_parts_have_prices_and_numbers, _test_build_stats_come_from_the_parts, _test_challenges_judge_builds,
 		_test_every_challenge_has_a_choice,
 		_test_registry_reads_challenges, _test_monitor_shows_the_stats, _test_challenge_mission_plays,
-		_test_monitor_and_keyboard_are_the_ocs_models, _test_diagnose_screen_shows_the_fault,
+		_test_monitor_and_keyboard_are_the_ocs_models, _test_act1_ports_are_the_models_own,
+		_test_wrong_ports_that_teach, _test_grabbing_never_reaches_the_back_button,
+		_test_monitor_turns_to_face_the_player, _test_diagnose_screen_shows_the_fault,
 		_test_photo_opens_on_the_screen, _test_nothing_covers_the_instructions,
 		_test_power_cable_ends_in_the_power_supply, _test_parts_in_the_wrong_socket,
 		_test_names_can_be_read_at_the_end, _test_hints_start_with_what_to_do,
@@ -2328,6 +2331,114 @@ func _test_monitor_and_keyboard_are_the_ocs_models() -> void:
 	var glass: Vector3 = screen.model_screen.get_aabb().size * screen.model_screen.global_transform.basis.get_scale()
 	check("and it's drawn at the model screen's size, so its text fits", is_equal_approx(screen.size.x, maxf(glass.x, maxf(glass.y, glass.z))),
 		[screen.size, glass])
+
+
+# ---- the ports, plugs, lights and labels are where the models have them ----
+
+## Set up a pre-built PC's three cable missions, against the shared checks.
+func _test_act1_ports_are_the_models_own() -> void:
+	for scene in [ConnectPeripherals, PowerOn, GoOnline]:
+		var mission := await _fresh(scene.instantiate())
+		var eye: Vector3 = mission.get_node("Room/Camera3D").global_position
+		for row in [
+			["every port is the model's own port", PortChecks.ports_off_their_models(mission)],
+			["the plugs that are already in stand in the models' ports", PortChecks.fixed_plugs_off_their_models(mission)],
+			["the link lights sit on their models", PortChecks.lights_off_their_models(mission)],
+			["no label is inside or behind something", PortChecks.labels_out_of_sight(mission, eye)],
+			["the player can see every port", PortChecks.ports_out_of_sight(mission, eye)],
+			["the drop areas of different ports don't overlap", PortChecks.drop_areas_overlap(mission)],
+		]:
+			check("%s: %s" % [mission.name, row[0]], row[1].is_empty(), "; ".join(row[1]))
+
+
+## The two look-alike ports beside the right ones: neither takes the plug, and
+## each says what it is for.
+func _test_wrong_ports_that_teach() -> void:
+	var mission := await _fresh(ConnectPeripherals.instantiate())
+	var hdmi: GrabbablePart = mission.get_node("HdmiCable/EndA")
+	manager.note_grab()
+	await _carry_and_drop(hdmi, _over(mission, "Tower/BoardHdmi"))
+	check("an HDMI plug on the motherboard's own port is turned away, and the panel says to use the graphics card's",
+		not hdmi.is_installed and manager.mistakes == 1 and "graphics card" in mission.panel.text(), mission.panel.text())
+	await _carry_and_drop(hdmi, _over(mission, "Tower/GpuHdmi"))
+	check("the same plug goes into the graphics card", mission.get_node("Tower/GpuHdmi").installed_part == hdmi)
+	mission = await _fresh(GoOnline.instantiate())
+	var plug: GrabbablePart = mission.get_node("EthernetCable/EndB")
+	manager.note_grab()
+	await _carry_and_drop(plug, _over(mission, "Router/Wan"))
+	check("the PC's cable on the router's WAN port is turned away: a mistake that says what WAN is for",
+		not plug.is_installed and not mission.get_node("Router/Lan1").is_filled() and manager.mistakes == 1
+			and "WAN port goes out to the internet" in mission.panel.text(), mission.panel.text())
+	await _carry_and_drop(plug, _over(mission, "Router/Lan1"))
+	check("and the LAN port beside it takes it", plug.is_installed)
+
+
+## In the headset the trigger both grabs and presses the Back to menu plate, so
+## no part may lie where one hand reaches both.
+func _test_grabbing_never_reaches_the_back_button() -> void:
+	var apart: float = preload("res://scripts/ui/back_button.gd").POKE_REACH + 0.12
+	var near := []
+	for scene in [Unbox, ConnectPeripherals, PowerOn, GoOnline]:
+		var mission := await _fresh(scene.instantiate())
+		var button: Node3D = mission.get_node("Room/BackButton")
+		for part in mission.parts:
+			var gap: float = part.grab_position().distance_to(button.global_position)
+			if gap < apart:
+				near.append("%s %s: %.0f cm" % [mission.name, part.name, gap * 100.0])
+		if scene == Unbox:
+			await _drag_all(mission, [["Tower", "Desk/TowerSpot"], ["Monitor", "Desk/MonitorSpot"]])
+			var camera: Camera3D = mission.get_node("Room/Camera3D")
+			var hidden := 0
+			for x in [-0.08, 0.0, 0.08]:
+				for y in [-0.022, 0.022]:
+					if not button.is_under(camera.unproject_position(button.global_transform * Vector3(x, y, 0.004))):
+						hidden += 1
+			check("Unbox: once the tower and the monitor stand, they don't cover Back to menu", hidden == 0, "%d of 6 points" % hidden)
+	check("no part lies where the trigger would also press Back to menu", near.is_empty(), "; ".join(near))
+
+
+## The monitor's sockets are on its back. In Plug in power it stands with its
+## back to the player until its cable is in, then turns so they see it boot.
+func _test_monitor_turns_to_face_the_player() -> void:
+	var MenuTheme = preload("res://scripts/ui/menu_theme.gd")
+	var moving: bool = MenuTheme.reduce_motion
+	MenuTheme.reduce_motion = true
+	var mission := await _fresh(PowerOn.instantiate())
+	var monitor: Node3D = mission.get_node("Monitor")
+	mission.get_node("Monitor/MonitorScreen").line_seconds = 0.0
+	var to_eye: Vector3 = mission.get_node("Room/Camera3D").global_position - monitor.global_position
+	check("the monitor starts with its back to the player", monitor.global_basis.z.dot(to_eye) < 0.0)
+	manager.note_grab()
+	await _carry_and_drop(mission.get_node("TowerPower/EndA"), _over(mission, "Tower/PowerIn"))
+	check("the tower's cable doesn't turn it", monitor.global_basis.z.dot(to_eye) < 0.0)
+	await _carry_and_drop(mission.get_node("MonitorPower/EndA"), _over(mission, "Monitor/PowerIn"))
+	var plug: GrabbablePart = mission.get_node("MonitorPower/EndA")
+	check("its own cable does: the screen faces the player", monitor.global_basis.z.dot(to_eye) > 0.0)
+	check("and the plug is still in its socket",
+		plug.is_installed and plug.global_position.distance_to(mission.get_node("Monitor/PowerIn").snap_transform().origin) < 0.001, plug.global_position)
+	await _carry_and_drop(mission.get_node("TowerPower/EndB"), _over(mission, "Wall/Socket"))
+	await _carry_and_drop(mission.get_node("MonitorPower/EndB"), _over(mission, "Wall/Socket"))
+	check("with both in the wall it boots", manager.state == manager.State.SUCCESS and mission.get_node("Monitor/MonitorScreen").is_on)
+	check("no wire runs through its screen", _wires_through_the_screen(mission).is_empty(), _wires_through_the_screen(mission))
+	MenuTheme.reduce_motion = moving
+	mission = await _fresh(GoOnline.instantiate())
+	check("nor in Connect to the network", _wires_through_the_screen(mission).is_empty(), _wires_through_the_screen(mission))
+
+
+func _wires_through_the_screen(mission: Node3D) -> Array:
+	var screen: Node3D = mission.get_node("Monitor/MonitorScreen")
+	var through := []
+	for cable in mission.find_children("*", "Node3D", true, false):
+		if not cable.has_method("wire_ends") or cable.wire_ends().size() < 2:
+			continue
+		var a: Vector3 = screen.to_local(cable.wire_ends()[0])
+		var b: Vector3 = screen.to_local(cable.wire_ends()[1])
+		if a.z * b.z < 0.0:
+			var at := a.lerp(b, a.z / (a.z - b.z))
+			if absf(at.x) < 0.18 and absf(at.y) < 0.115:
+				through.append(String(cable.name))
+	return through
+
 
 
 # --- Acts 2 and 3: the screens, the sockets and the words --------------------

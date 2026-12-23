@@ -1,26 +1,68 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://scripts/missions/cloud_mission.gd" id="1_mq30m"]
-[ext_resource type="PackedScene" path="res://scenes/room_base.tscn" id="2_slkey"]
-[ext_resource type="Script" path="res://scripts/room.gd" id="3_53cop"]
-[ext_resource type="PackedScene" path="res://scenes/cloud/cloud_world.tscn" id="4_wb8a6"]
-[ext_resource type="Script" path="res://scripts/cloud/cloud_space.gd" id="5_2h5a2"]
-[ext_resource type="Script" path="res://scripts/ui/info_panel.gd" id="6_bp7c3"]
-[ext_resource type="PackedScene" path="res://scenes/cloud/tower.tscn" id="7_yswy3"]
-[ext_resource type="Script" path="res://scripts/network/network_device.gd" id="8_reeev"]
-[ext_resource type="Script" path="res://scripts/snap_zone.gd" id="9_2q4a5"]
-[ext_resource type="PackedScene" path="res://scenes/cloud/link.tscn" id="10_hydwd"]
-[ext_resource type="Script" path="res://scripts/parts/cable.gd" id="11_6ibhe"]
-[ext_resource type="Script" path="res://scripts/grabbable_part.gd" id="12_gc4k2"]
-[ext_resource type="Script" path="res://scripts/network/job_board.gd" id="13_4wmae"]
-[ext_resource type="Script" path="res://scripts/network/packet_flow.gd" id="14_u6dpx"]
-[ext_resource type="PackedScene" path="res://scenes/cloud/packet.tscn" id="15_s2jb8"]
+[ext_resource type="Script" path="res://scripts/missions/cloud_mission.gd" id="1_slkey"]
+[ext_resource type="PackedScene" path="res://scenes/room_base.tscn" id="2_53cop"]
+[ext_resource type="Script" path="res://scripts/room.gd" id="3_wb8a6"]
+[ext_resource type="PackedScene" path="res://scenes/cloud/cloud_world.tscn" id="4_2h5a2"]
+[ext_resource type="Script" path="res://scripts/cloud/cloud_space.gd" id="5_bp7c3"]
+[ext_resource type="Script" path="res://scripts/ui/info_panel.gd" id="6_yswy3"]
+[ext_resource type="PackedScene" path="res://scenes/cloud/tower.tscn" id="7_reeev"]
+[ext_resource type="Script" path="res://scripts/network/network_device.gd" id="8_2q4a5"]
+[ext_resource type="Script" path="res://scripts/snap_zone.gd" id="9_hydwd"]
+[ext_resource type="Script" path="res://scripts/parts/link_light.gd" id="10_6ibhe"]
+[ext_resource type="PackedScene" path="res://scenes/cloud/link.tscn" id="11_gc4k2"]
+[ext_resource type="Script" path="res://scripts/parts/cable.gd" id="12_4wmae"]
+[ext_resource type="Script" path="res://scripts/grabbable_part.gd" id="13_u6dpx"]
+[ext_resource type="Script" path="res://scripts/network/job_board.gd" id="14_s2jb8"]
+[ext_resource type="Script" path="res://scripts/network/packet_flow.gd" id="15_ac3y2"]
+[ext_resource type="PackedScene" path="res://scenes/cloud/packet.tscn" id="16_2ce8s"]
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_ac3y2"]
-size = Vector3(0.1, 0.3979, 0.1)
+[sub_resource type="BoxShape3D" id="BoxShape3D_qse8d"]
+size = Vector3(0.078, 0.2379, 0.078)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_2ce8s"]
-size = Vector3(0.1, 0.3979, 0.1)
+[sub_resource type="BoxShape3D" id="BoxShape3D_83a0p"]
+size = Vector3(0.035, 0.147, 0.035)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bmc5e"]
+albedo_color = Color(0.2901961, 0.3529412, 0.45490196, 1)
+roughness = 0.75
+
+[sub_resource type="BoxMesh" id="BoxMesh_xk568"]
+material = SubResource("StandardMaterial3D_bmc5e")
+size = Vector3(0.012, 0.008, 0.012)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_kd0km"]
+size = Vector3(0.035, 0.147, 0.035)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_80p4d"]
+albedo_color = Color(0.2901961, 0.3529412, 0.45490196, 1)
+roughness = 0.75
+
+[sub_resource type="BoxMesh" id="BoxMesh_bea0s"]
+material = SubResource("StandardMaterial3D_80p4d")
+size = Vector3(0.012, 0.008, 0.012)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_npr6m"]
+size = Vector3(0.035, 0.147, 0.035)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sp4am"]
+albedo_color = Color(0.2901961, 0.3529412, 0.45490196, 1)
+roughness = 0.75
+
+[sub_resource type="BoxMesh" id="BoxMesh_dyoqp"]
+material = SubResource("StandardMaterial3D_sp4am")
+size = Vector3(0.012, 0.008, 0.012)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_nulqe"]
+size = Vector3(0.035, 0.147, 0.035)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_jr7sj"]
+albedo_color = Color(0.2901961, 0.3529412, 0.45490196, 1)
+roughness = 0.75
+
+[sub_resource type="BoxMesh" id="BoxMesh_qoqq3"]
+material = SubResource("StandardMaterial3D_jr7sj")
+size = Vector3(0.012, 0.008, 0.012)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_rlexh"]
 size = Vector3(0.1, 0.3979, 0.1)
@@ -29,553 +71,923 @@ size = Vector3(0.1, 0.3979, 0.1)
 size = Vector3(0.1, 0.3979, 0.1)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_3u3ru"]
+size = Vector3(0.1, 0.3979, 0.1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_tti5k"]
+size = Vector3(0.1, 0.3979, 0.1)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_eywww"]
 size = Vector3(0.03, 0.03, 0.03)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_tti5k"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_5cyfx"]
 albedo_color = Color(0.9490196, 0.70980394, 0.26666668, 1)
 roughness = 0.75
 
-[sub_resource type="BoxMesh" id="BoxMesh_eywww"]
-material = SubResource("StandardMaterial3D_tti5k")
+[sub_resource type="BoxMesh" id="BoxMesh_4isyv"]
+material = SubResource("StandardMaterial3D_5cyfx")
 size = Vector3(0.028, 0.028, 0.028)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_5cyfx"]
+[sub_resource type="BoxShape3D" id="BoxShape3D_nm5wr"]
 size = Vector3(0.03, 0.03, 0.03)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_4isyv"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_h8otm"]
 albedo_color = Color(0.9490196, 0.70980394, 0.26666668, 1)
 roughness = 0.75
 
-[sub_resource type="BoxMesh" id="BoxMesh_nm5wr"]
-material = SubResource("StandardMaterial3D_4isyv")
+[sub_resource type="BoxMesh" id="BoxMesh_bgjrb"]
+material = SubResource("StandardMaterial3D_h8otm")
 size = Vector3(0.028, 0.028, 0.028)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_h8otm"]
+[sub_resource type="BoxShape3D" id="BoxShape3D_fccho"]
 size = Vector3(0.03, 0.03, 0.03)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bgjrb"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_kfhnx"]
 albedo_color = Color(0.9490196, 0.70980394, 0.26666668, 1)
 roughness = 0.75
 
-[sub_resource type="BoxMesh" id="BoxMesh_fccho"]
-material = SubResource("StandardMaterial3D_bgjrb")
+[sub_resource type="BoxMesh" id="BoxMesh_668nw"]
+material = SubResource("StandardMaterial3D_kfhnx")
 size = Vector3(0.028, 0.028, 0.028)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_kfhnx"]
+[sub_resource type="BoxShape3D" id="BoxShape3D_xa33f"]
 size = Vector3(0.03, 0.03, 0.03)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_668nw"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sucml"]
 albedo_color = Color(0.9490196, 0.70980394, 0.26666668, 1)
 roughness = 0.75
 
-[sub_resource type="BoxMesh" id="BoxMesh_xa33f"]
-material = SubResource("StandardMaterial3D_668nw")
+[sub_resource type="BoxMesh" id="BoxMesh_beaks"]
+material = SubResource("StandardMaterial3D_sucml")
 size = Vector3(0.028, 0.028, 0.028)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_sucml"]
+[sub_resource type="BoxShape3D" id="BoxShape3D_fpq31"]
 size = Vector3(0.03, 0.03, 0.03)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_beaks"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7q1kh"]
 albedo_color = Color(0.9490196, 0.70980394, 0.26666668, 1)
 roughness = 0.75
 
-[sub_resource type="BoxMesh" id="BoxMesh_fpq31"]
-material = SubResource("StandardMaterial3D_beaks")
+[sub_resource type="BoxMesh" id="BoxMesh_wyfik"]
+material = SubResource("StandardMaterial3D_7q1kh")
 size = Vector3(0.028, 0.028, 0.028)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_7q1kh"]
+[sub_resource type="BoxShape3D" id="BoxShape3D_72h2i"]
 size = Vector3(0.03, 0.03, 0.03)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wyfik"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bxykd"]
 albedo_color = Color(0.9490196, 0.70980394, 0.26666668, 1)
 roughness = 0.75
 
-[sub_resource type="BoxMesh" id="BoxMesh_72h2i"]
-material = SubResource("StandardMaterial3D_wyfik")
+[sub_resource type="BoxMesh" id="BoxMesh_d0ywa"]
+material = SubResource("StandardMaterial3D_bxykd")
 size = Vector3(0.028, 0.028, 0.028)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_bxykd"]
+[sub_resource type="BoxShape3D" id="BoxShape3D_2sm4h"]
 size = Vector3(0.03, 0.03, 0.03)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_d0ywa"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_qfyyc"]
 albedo_color = Color(0.9490196, 0.70980394, 0.26666668, 1)
 roughness = 0.75
 
-[sub_resource type="BoxMesh" id="BoxMesh_2sm4h"]
-material = SubResource("StandardMaterial3D_d0ywa")
+[sub_resource type="BoxMesh" id="BoxMesh_wdkrh"]
+material = SubResource("StandardMaterial3D_qfyyc")
 size = Vector3(0.028, 0.028, 0.028)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_qfyyc"]
+[sub_resource type="BoxShape3D" id="BoxShape3D_4cbaj"]
 size = Vector3(0.03, 0.03, 0.03)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wdkrh"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2ev7n"]
 albedo_color = Color(0.9490196, 0.70980394, 0.26666668, 1)
 roughness = 0.75
 
-[sub_resource type="BoxMesh" id="BoxMesh_4cbaj"]
-material = SubResource("StandardMaterial3D_wdkrh")
+[sub_resource type="BoxMesh" id="BoxMesh_6lafk"]
+material = SubResource("StandardMaterial3D_2ev7n")
 size = Vector3(0.028, 0.028, 0.028)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_2ev7n"]
+[sub_resource type="BoxShape3D" id="BoxShape3D_4lvxw"]
 size = Vector3(0.03, 0.03, 0.03)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_6lafk"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2dd3y"]
 albedo_color = Color(0.9490196, 0.70980394, 0.26666668, 1)
 roughness = 0.75
 
-[sub_resource type="BoxMesh" id="BoxMesh_4lvxw"]
-material = SubResource("StandardMaterial3D_6lafk")
+[sub_resource type="BoxMesh" id="BoxMesh_dek8s"]
+material = SubResource("StandardMaterial3D_2dd3y")
 size = Vector3(0.028, 0.028, 0.028)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_2dd3y"]
+[sub_resource type="BoxShape3D" id="BoxShape3D_wb5fs"]
 size = Vector3(0.03, 0.03, 0.03)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_dek8s"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_5pywr"]
 albedo_color = Color(0.9490196, 0.70980394, 0.26666668, 1)
 roughness = 0.75
 
-[sub_resource type="BoxMesh" id="BoxMesh_wb5fs"]
-material = SubResource("StandardMaterial3D_dek8s")
+[sub_resource type="BoxMesh" id="BoxMesh_83l2r"]
+material = SubResource("StandardMaterial3D_5pywr")
 size = Vector3(0.028, 0.028, 0.028)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_5pywr"]
+[sub_resource type="BoxShape3D" id="BoxShape3D_v726a"]
 size = Vector3(0.03, 0.03, 0.03)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_83l2r"]
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_aceia"]
 albedo_color = Color(0.9490196, 0.70980394, 0.26666668, 1)
 roughness = 0.75
 
-[sub_resource type="BoxMesh" id="BoxMesh_v726a"]
-material = SubResource("StandardMaterial3D_83l2r")
+[sub_resource type="BoxMesh" id="BoxMesh_ef0ag"]
+material = SubResource("StandardMaterial3D_aceia")
 size = Vector3(0.028, 0.028, 0.028)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_aceia"]
+[sub_resource type="BoxShape3D" id="BoxShape3D_b7jyg"]
 size = Vector3(0.03, 0.03, 0.03)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ef0ag"]
-albedo_color = Color(0.9490196, 0.70980394, 0.26666668, 1)
-roughness = 0.75
-
-[sub_resource type="BoxMesh" id="BoxMesh_b7jyg"]
-material = SubResource("StandardMaterial3D_ef0ag")
-size = Vector3(0.028, 0.028, 0.028)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sqhti"]
-shading_mode = 0
-albedo_color = Color(0.2901961, 0.3529412, 0.45490196, 1)
+albedo_color = Color(0.9490196, 0.70980394, 0.26666668, 1)
+roughness = 0.75
 
 [sub_resource type="BoxMesh" id="BoxMesh_hk2mi"]
 material = SubResource("StandardMaterial3D_sqhti")
-size = Vector3(1, 0.006, 0.025)
+size = Vector3(0.028, 0.028, 0.028)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_dwsfr"]
 shading_mode = 0
-albedo_color = Color(0.33333334, 0.83137256, 0.93333334, 1)
+albedo_color = Color(0.2901961, 0.3529412, 0.45490196, 1)
 
 [sub_resource type="BoxMesh" id="BoxMesh_lgoor"]
 material = SubResource("StandardMaterial3D_dwsfr")
 size = Vector3(1, 0.006, 0.025)
 
-[node name="SplitJob" type="Node3D" unique_id=579431982]
-script = ExtResource("1_mq30m")
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_uef45"]
+shading_mode = 0
+albedo_color = Color(0.33333334, 0.83137256, 0.93333334, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_q81gx"]
+material = SubResource("StandardMaterial3D_uef45")
+size = Vector3(1, 0.006, 0.025)
+
+[node name="SplitJob" type="Node3D" unique_id=1773415379]
+script = ExtResource("1_slkey")
 job_host = "router"
 mission_id = "cloud_parallel.split_job"
 
-[node name="Room" type="Node3D" parent="." unique_id=1016338238 instance=ExtResource("2_slkey")]
-script = ExtResource("3_53cop")
+[node name="Room" type="Node3D" parent="." unique_id=1503838360 instance=ExtResource("2_53cop")]
+script = ExtResource("3_wb8a6")
 focus = Vector3(0, 0.98, -0.2)
 
-[node name="CloudSpace" type="Node3D" parent="." unique_id=1918569981 instance=ExtResource("4_wb8a6")]
-script = ExtResource("5_2h5a2")
+[node name="CloudSpace" type="Node3D" parent="." unique_id=1918569981 instance=ExtResource("4_2h5a2")]
+script = ExtResource("5_bp7c3")
 
-[node name="InfoPanel" type="Node3D" parent="." unique_id=419459826]
+[node name="InfoPanel" type="Node3D" parent="." unique_id=301609989]
 transform = Transform3D(1, 0, 0, 0, 0.9396926, 0.34202012, 0, -0.34202012, 0.9396926, 0, 1.25, -0.5)
-script = ExtResource("6_bp7c3")
+script = ExtResource("6_yswy3")
 size = Vector2(0.62, 0.34)
 
-[node name="Router" type="StaticBody3D" parent="." unique_id=531165016 instance=ExtResource("7_yswy3")]
+[node name="Router" type="StaticBody3D" parent="." unique_id=1148527576 instance=ExtResource("7_reeev")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, -0.08)
-script = ExtResource("8_reeev")
+script = ExtResource("8_2q4a5")
 device_id = "router"
 kind = "router"
 display_name = "Router"
 
-[node name="Server1" type="StaticBody3D" parent="." unique_id=913039218 instance=ExtResource("7_yswy3")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.32, 0.9, -0.12)
-script = ExtResource("8_reeev")
+[node name="Server1" parent="." unique_id=2004975424 instance=ExtResource("7_reeev")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.42, 0.9, -0.12)
+script = ExtResource("8_2q4a5")
 device_id = "server_1"
 kind = "server"
 display_name = "Server 1"
 
-[node name="Job" type="Area3D" parent="Server1" unique_id=1826090621]
+[node name="Model" parent="Server1/Mesh" parent_id_path=PackedInt32Array(2004975424, 1729592971) index="0" unique_id=451112600]
+transform = Transform3D(0.13, 0, 0, 0, 0.13, 0, 0, 0, 0.13, 0, 0, 0)
+
+[node name="CollisionShape3D" parent="Server1" index="1" unique_id=1661150909]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.11895, 0)
+shape = SubResource("BoxShape3D_qse8d")
+
+[node name="Label" parent="Server1" index="2" unique_id=627471485]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0.075)
+pixel_size = 0.0004
+billboard = 1
+text = "Router"
+font_size = 44
+outline_size = 8
+
+[node name="Address" parent="Server1" index="3" unique_id=168977032]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2629, 0)
+pixel_size = 0.0004
+billboard = 1
+modulate = Color(0.33333334, 0.83137256, 0.93333334, 1)
+font_size = 36
+outline_size = 8
+
+[node name="Port1" parent="Server1" index="4" unique_id=663649113]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0429, 0.117, 0)
+script = ExtResource("9_hydwd")
+accepts = &"link"
+
+[node name="CollisionShape3D" parent="Server1/Port1" index="0" unique_id=905861037]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0435, 0)
+shape = SubResource("BoxShape3D_83a0p")
+
+[node name="SnapPoint" parent="Server1/Port1" index="1" unique_id=716151551]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.004, 0, 0)
+
+[node name="Light" parent="Server1/Port1" index="2" unique_id=1158334955]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+mesh = SubResource("BoxMesh_xk568")
+script = ExtResource("10_6ibhe")
+
+[node name="Port2" parent="Server1" index="5" unique_id=91788497]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0429, 0.117, 0)
+script = ExtResource("9_hydwd")
+accepts = &"link"
+
+[node name="CollisionShape3D" parent="Server1/Port2" index="0" unique_id=938937603]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0435, 0)
+shape = SubResource("BoxShape3D_kd0km")
+
+[node name="SnapPoint" parent="Server1/Port2" index="1" unique_id=1903936534]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.004, 0, 0)
+
+[node name="Light" parent="Server1/Port2" index="2" unique_id=699256224]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+mesh = SubResource("BoxMesh_bea0s")
+script = ExtResource("10_6ibhe")
+
+[node name="Port3" parent="Server1" index="6" unique_id=1485815960]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.117, 0.0429)
+script = ExtResource("9_hydwd")
+accepts = &"link"
+
+[node name="CollisionShape3D" parent="Server1/Port3" index="0" unique_id=712007176]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0435, 0)
+shape = SubResource("BoxShape3D_npr6m")
+
+[node name="SnapPoint" parent="Server1/Port3" index="1" unique_id=347719356]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.004)
+
+[node name="Light" parent="Server1/Port3" index="2" unique_id=1697406206]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+mesh = SubResource("BoxMesh_dyoqp")
+script = ExtResource("10_6ibhe")
+
+[node name="Port4" parent="Server1" index="7" unique_id=1935683731]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.117, -0.0429)
+script = ExtResource("9_hydwd")
+accepts = &"link"
+
+[node name="CollisionShape3D" parent="Server1/Port4" index="0" unique_id=711612983]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0435, 0)
+shape = SubResource("BoxShape3D_nulqe")
+
+[node name="SnapPoint" parent="Server1/Port4" index="1" unique_id=1398826743]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.004)
+
+[node name="Light" parent="Server1/Port4" index="2" unique_id=1109253013]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+mesh = SubResource("BoxMesh_qoqq3")
+script = ExtResource("10_6ibhe")
+
+[node name="Job" type="Area3D" parent="Server1" unique_id=1716833513]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2379, 0)
-script = ExtResource("9_2q4a5")
+script = ExtResource("9_hydwd")
 stack_spacing = 0.034
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Server1/Job" unique_id=1544412239]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Server1/Job" unique_id=1255464975]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.03895, 0)
-shape = SubResource("BoxShape3D_ac3y2")
+shape = SubResource("BoxShape3D_rlexh")
 
-[node name="SnapPoint" type="Marker3D" parent="Server1/Job" unique_id=228642199]
+[node name="SnapPoint" type="Marker3D" parent="Server1/Job" unique_id=1808061837]
 transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0, 0.002, 0)
 
-[node name="Server2" type="StaticBody3D" parent="." unique_id=466073353 instance=ExtResource("7_yswy3")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.18, 0.9, -0.34)
-script = ExtResource("8_reeev")
+[node name="Server2" parent="." unique_id=191613144 instance=ExtResource("7_reeev")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.28, 0.9, -0.2)
+script = ExtResource("8_2q4a5")
 device_id = "server_2"
 kind = "server"
 display_name = "Server 2"
 
-[node name="Job" type="Area3D" parent="Server2" unique_id=1858824465]
+[node name="Model" parent="Server2/Mesh" parent_id_path=PackedInt32Array(191613144, 1729592971) index="0" unique_id=451112600]
+transform = Transform3D(0.13, 0, 0, 0, 0.13, 0, 0, 0, 0.13, 0, 0, 0)
+
+[node name="CollisionShape3D" parent="Server2" index="1" unique_id=1661150909]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.11895, 0)
+shape = SubResource("BoxShape3D_qse8d")
+
+[node name="Label" parent="Server2" index="2" unique_id=627471485]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0.075)
+pixel_size = 0.0004
+billboard = 1
+text = "Router"
+font_size = 44
+outline_size = 8
+
+[node name="Address" parent="Server2" index="3" unique_id=168977032]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2629, 0)
+pixel_size = 0.0004
+billboard = 1
+modulate = Color(0.33333334, 0.83137256, 0.93333334, 1)
+font_size = 36
+outline_size = 8
+
+[node name="Port1" parent="Server2" index="4" unique_id=663649113]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0429, 0.117, 0)
+script = ExtResource("9_hydwd")
+accepts = &"link"
+
+[node name="CollisionShape3D" parent="Server2/Port1" index="0" unique_id=905861037]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0435, 0)
+shape = SubResource("BoxShape3D_83a0p")
+
+[node name="SnapPoint" parent="Server2/Port1" index="1" unique_id=716151551]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.004, 0, 0)
+
+[node name="Light" parent="Server2/Port1" index="2" unique_id=1158334955]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+mesh = SubResource("BoxMesh_xk568")
+script = ExtResource("10_6ibhe")
+
+[node name="Port2" parent="Server2" index="5" unique_id=91788497]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0429, 0.117, 0)
+script = ExtResource("9_hydwd")
+accepts = &"link"
+
+[node name="CollisionShape3D" parent="Server2/Port2" index="0" unique_id=938937603]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0435, 0)
+shape = SubResource("BoxShape3D_kd0km")
+
+[node name="SnapPoint" parent="Server2/Port2" index="1" unique_id=1903936534]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.004, 0, 0)
+
+[node name="Light" parent="Server2/Port2" index="2" unique_id=699256224]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+mesh = SubResource("BoxMesh_bea0s")
+script = ExtResource("10_6ibhe")
+
+[node name="Port3" parent="Server2" index="6" unique_id=1485815960]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.117, 0.0429)
+script = ExtResource("9_hydwd")
+accepts = &"link"
+
+[node name="CollisionShape3D" parent="Server2/Port3" index="0" unique_id=712007176]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0435, 0)
+shape = SubResource("BoxShape3D_npr6m")
+
+[node name="SnapPoint" parent="Server2/Port3" index="1" unique_id=347719356]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.004)
+
+[node name="Light" parent="Server2/Port3" index="2" unique_id=1697406206]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+mesh = SubResource("BoxMesh_dyoqp")
+script = ExtResource("10_6ibhe")
+
+[node name="Port4" parent="Server2" index="7" unique_id=1935683731]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.117, -0.0429)
+script = ExtResource("9_hydwd")
+accepts = &"link"
+
+[node name="CollisionShape3D" parent="Server2/Port4" index="0" unique_id=711612983]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0435, 0)
+shape = SubResource("BoxShape3D_nulqe")
+
+[node name="SnapPoint" parent="Server2/Port4" index="1" unique_id=1398826743]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.004)
+
+[node name="Light" parent="Server2/Port4" index="2" unique_id=1109253013]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+mesh = SubResource("BoxMesh_qoqq3")
+script = ExtResource("10_6ibhe")
+
+[node name="Job" type="Area3D" parent="Server2" unique_id=438600205]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2379, 0)
-script = ExtResource("9_2q4a5")
+script = ExtResource("9_hydwd")
 stack_spacing = 0.034
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Server2/Job" unique_id=185592169]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Server2/Job" unique_id=610158947]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.03895, 0)
-shape = SubResource("BoxShape3D_2ce8s")
+shape = SubResource("BoxShape3D_jnqo0")
 
-[node name="SnapPoint" type="Marker3D" parent="Server2/Job" unique_id=1711835009]
+[node name="SnapPoint" type="Marker3D" parent="Server2/Job" unique_id=1477725471]
 transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0, 0.002, 0)
 
-[node name="Server3" type="StaticBody3D" parent="." unique_id=604166287 instance=ExtResource("7_yswy3")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.36, 0.9, 0)
-script = ExtResource("8_reeev")
+[node name="Server3" parent="." unique_id=1364817039 instance=ExtResource("7_reeev")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.34, 0.9, 0.06)
+script = ExtResource("8_2q4a5")
 device_id = "server_3"
 kind = "server"
 display_name = "Server 3"
 
-[node name="Job" type="Area3D" parent="Server3" unique_id=32154306]
+[node name="Model" parent="Server3/Mesh" parent_id_path=PackedInt32Array(1364817039, 1729592971) index="0" unique_id=451112600]
+transform = Transform3D(0.13, 0, 0, 0, 0.13, 0, 0, 0, 0.13, 0, 0, 0)
+
+[node name="CollisionShape3D" parent="Server3" index="1" unique_id=1661150909]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.11895, 0)
+shape = SubResource("BoxShape3D_qse8d")
+
+[node name="Label" parent="Server3" index="2" unique_id=627471485]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0.075)
+pixel_size = 0.0004
+billboard = 1
+text = "Router"
+font_size = 44
+outline_size = 8
+
+[node name="Address" parent="Server3" index="3" unique_id=168977032]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2629, 0)
+pixel_size = 0.0004
+billboard = 1
+modulate = Color(0.33333334, 0.83137256, 0.93333334, 1)
+font_size = 36
+outline_size = 8
+
+[node name="Port1" parent="Server3" index="4" unique_id=663649113]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0429, 0.117, 0)
+script = ExtResource("9_hydwd")
+accepts = &"link"
+
+[node name="CollisionShape3D" parent="Server3/Port1" index="0" unique_id=905861037]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0435, 0)
+shape = SubResource("BoxShape3D_83a0p")
+
+[node name="SnapPoint" parent="Server3/Port1" index="1" unique_id=716151551]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.004, 0, 0)
+
+[node name="Light" parent="Server3/Port1" index="2" unique_id=1158334955]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+mesh = SubResource("BoxMesh_xk568")
+script = ExtResource("10_6ibhe")
+
+[node name="Port2" parent="Server3" index="5" unique_id=91788497]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0429, 0.117, 0)
+script = ExtResource("9_hydwd")
+accepts = &"link"
+
+[node name="CollisionShape3D" parent="Server3/Port2" index="0" unique_id=938937603]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0435, 0)
+shape = SubResource("BoxShape3D_kd0km")
+
+[node name="SnapPoint" parent="Server3/Port2" index="1" unique_id=1903936534]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.004, 0, 0)
+
+[node name="Light" parent="Server3/Port2" index="2" unique_id=699256224]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+mesh = SubResource("BoxMesh_bea0s")
+script = ExtResource("10_6ibhe")
+
+[node name="Port3" parent="Server3" index="6" unique_id=1485815960]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.117, 0.0429)
+script = ExtResource("9_hydwd")
+accepts = &"link"
+
+[node name="CollisionShape3D" parent="Server3/Port3" index="0" unique_id=712007176]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0435, 0)
+shape = SubResource("BoxShape3D_npr6m")
+
+[node name="SnapPoint" parent="Server3/Port3" index="1" unique_id=347719356]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.004)
+
+[node name="Light" parent="Server3/Port3" index="2" unique_id=1697406206]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+mesh = SubResource("BoxMesh_dyoqp")
+script = ExtResource("10_6ibhe")
+
+[node name="Port4" parent="Server3" index="7" unique_id=1935683731]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.117, -0.0429)
+script = ExtResource("9_hydwd")
+accepts = &"link"
+
+[node name="CollisionShape3D" parent="Server3/Port4" index="0" unique_id=711612983]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0435, 0)
+shape = SubResource("BoxShape3D_nulqe")
+
+[node name="SnapPoint" parent="Server3/Port4" index="1" unique_id=1398826743]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.004)
+
+[node name="Light" parent="Server3/Port4" index="2" unique_id=1109253013]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+mesh = SubResource("BoxMesh_qoqq3")
+script = ExtResource("10_6ibhe")
+
+[node name="Job" type="Area3D" parent="Server3" unique_id=39594309]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2379, 0)
-script = ExtResource("9_2q4a5")
+script = ExtResource("9_hydwd")
 stack_spacing = 0.034
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Server3/Job" unique_id=595330048]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Server3/Job" unique_id=2085843123]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.03895, 0)
-shape = SubResource("BoxShape3D_rlexh")
+shape = SubResource("BoxShape3D_3u3ru")
 
-[node name="SnapPoint" type="Marker3D" parent="Server3/Job" unique_id=1252190765]
+[node name="SnapPoint" type="Marker3D" parent="Server3/Job" unique_id=1757900333]
 transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0, 0.002, 0)
 
-[node name="Server4" type="StaticBody3D" parent="." unique_id=1889647342 instance=ExtResource("7_yswy3")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.24, 0.9, 0.14)
-script = ExtResource("8_reeev")
+[node name="Server4" parent="." unique_id=1549494628 instance=ExtResource("7_reeev")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.2, 0.9, 0.13)
+script = ExtResource("8_2q4a5")
 device_id = "server_4"
 kind = "server"
 display_name = "Server 4"
 
-[node name="Job" type="Area3D" parent="Server4" unique_id=1570409079]
+[node name="Model" parent="Server4/Mesh" parent_id_path=PackedInt32Array(1549494628, 1729592971) index="0" unique_id=451112600]
+transform = Transform3D(0.13, 0, 0, 0, 0.13, 0, 0, 0, 0.13, 0, 0, 0)
+
+[node name="CollisionShape3D" parent="Server4" index="1" unique_id=1661150909]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.11895, 0)
+shape = SubResource("BoxShape3D_qse8d")
+
+[node name="Label" parent="Server4" index="2" unique_id=627471485]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0.075)
+pixel_size = 0.0004
+billboard = 1
+text = "Router"
+font_size = 44
+outline_size = 8
+
+[node name="Address" parent="Server4" index="3" unique_id=168977032]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2629, 0)
+pixel_size = 0.0004
+billboard = 1
+modulate = Color(0.33333334, 0.83137256, 0.93333334, 1)
+font_size = 36
+outline_size = 8
+
+[node name="Port1" parent="Server4" index="4" unique_id=663649113]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0429, 0.117, 0)
+script = ExtResource("9_hydwd")
+accepts = &"link"
+
+[node name="CollisionShape3D" parent="Server4/Port1" index="0" unique_id=905861037]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0435, 0)
+shape = SubResource("BoxShape3D_83a0p")
+
+[node name="SnapPoint" parent="Server4/Port1" index="1" unique_id=716151551]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.004, 0, 0)
+
+[node name="Light" parent="Server4/Port1" index="2" unique_id=1158334955]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+mesh = SubResource("BoxMesh_xk568")
+script = ExtResource("10_6ibhe")
+
+[node name="Port2" parent="Server4" index="5" unique_id=91788497]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0429, 0.117, 0)
+script = ExtResource("9_hydwd")
+accepts = &"link"
+
+[node name="CollisionShape3D" parent="Server4/Port2" index="0" unique_id=938937603]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0435, 0)
+shape = SubResource("BoxShape3D_kd0km")
+
+[node name="SnapPoint" parent="Server4/Port2" index="1" unique_id=1903936534]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.004, 0, 0)
+
+[node name="Light" parent="Server4/Port2" index="2" unique_id=699256224]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+mesh = SubResource("BoxMesh_bea0s")
+script = ExtResource("10_6ibhe")
+
+[node name="Port3" parent="Server4" index="6" unique_id=1485815960]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.117, 0.0429)
+script = ExtResource("9_hydwd")
+accepts = &"link"
+
+[node name="CollisionShape3D" parent="Server4/Port3" index="0" unique_id=712007176]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0435, 0)
+shape = SubResource("BoxShape3D_npr6m")
+
+[node name="SnapPoint" parent="Server4/Port3" index="1" unique_id=347719356]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.004)
+
+[node name="Light" parent="Server4/Port3" index="2" unique_id=1697406206]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+mesh = SubResource("BoxMesh_dyoqp")
+script = ExtResource("10_6ibhe")
+
+[node name="Port4" parent="Server4" index="7" unique_id=1935683731]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.117, -0.0429)
+script = ExtResource("9_hydwd")
+accepts = &"link"
+
+[node name="CollisionShape3D" parent="Server4/Port4" index="0" unique_id=711612983]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.0435, 0)
+shape = SubResource("BoxShape3D_nulqe")
+
+[node name="SnapPoint" parent="Server4/Port4" index="1" unique_id=1398826743]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.004)
+
+[node name="Light" parent="Server4/Port4" index="2" unique_id=1109253013]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+mesh = SubResource("BoxMesh_qoqq3")
+script = ExtResource("10_6ibhe")
+
+[node name="Job" type="Area3D" parent="Server4" unique_id=1139249767]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2379, 0)
-script = ExtResource("9_2q4a5")
+script = ExtResource("9_hydwd")
 stack_spacing = 0.034
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Server4/Job" unique_id=1488900691]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Server4/Job" unique_id=681251614]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.03895, 0)
-shape = SubResource("BoxShape3D_jnqo0")
+shape = SubResource("BoxShape3D_tti5k")
 
-[node name="SnapPoint" type="Marker3D" parent="Server4/Job" unique_id=1923080670]
+[node name="SnapPoint" type="Marker3D" parent="Server4/Job" unique_id=2018921027]
 transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0, 0.002, 0)
 
-[node name="Link1" type="Node3D" parent="." unique_id=1497713113 instance=ExtResource("10_hydwd")]
-script = ExtResource("11_6ibhe")
-end_a_position = Vector3(-0.0429, 1.017, -0.08)
-end_b_position = Vector3(-0.2771, 1.017, -0.12)
+[node name="Link1" type="Node3D" parent="." unique_id=1497713113 instance=ExtResource("11_gc4k2")]
+script = ExtResource("12_4wmae")
+end_a_position = Vector3(-0.1279, 0.916, -0.08)
+end_b_position = Vector3(-0.29209998, 0.916, -0.12)
 start_ports = Array[NodePath]([NodePath("../Router/Port2"), NodePath("../Server1/Port1")])
 wire_lift = 0.0
 
-[node name="Link2" type="Node3D" parent="." unique_id=2018406496 instance=ExtResource("10_hydwd")]
-script = ExtResource("11_6ibhe")
-end_a_position = Vector3(0, 1.017, -0.122899994)
-end_b_position = Vector3(0.18, 1.017, -0.2971)
-start_ports = Array[NodePath]([NodePath("../Router/Port4"), NodePath("../Server2/Port3")])
+[node name="Link2" type="Node3D" parent="." unique_id=1684957387 instance=ExtResource("11_gc4k2")]
+script = ExtResource("12_4wmae")
+end_a_position = Vector3(0, 0.916, -0.20789999)
+end_b_position = Vector3(0.1521, 0.916, -0.2)
+start_ports = Array[NodePath]([NodePath("../Router/Port4"), NodePath("../Server2/Port2")])
 wire_lift = 0.0
 
-[node name="Link3" type="Node3D" parent="." unique_id=1820540939 instance=ExtResource("10_hydwd")]
-script = ExtResource("11_6ibhe")
-end_a_position = Vector3(0.0429, 1.017, -0.08)
-end_b_position = Vector3(0.31710002, 1.017, 0)
+[node name="Link3" type="Node3D" parent="." unique_id=151282041 instance=ExtResource("11_gc4k2")]
+script = ExtResource("12_4wmae")
+end_a_position = Vector3(0.1279, 0.916, -0.08)
+end_b_position = Vector3(0.2121, 0.916, 0.06)
 start_ports = Array[NodePath]([NodePath("../Router/Port1"), NodePath("../Server3/Port2")])
 wire_lift = 0.0
 
-[node name="SpareLink" type="Node3D" parent="." unique_id=1956444306 instance=ExtResource("10_hydwd")]
-script = ExtResource("11_6ibhe")
+[node name="SpareLink" type="Node3D" parent="." unique_id=1720446861 instance=ExtResource("11_gc4k2")]
+script = ExtResource("12_4wmae")
 end_a_position = Vector3(-0.5, 0.91599995, 0.24)
 end_b_position = Vector3(-0.38, 0.91599995, 0.24)
 wire_lift = 0.0
 
-[node name="Jobs" type="Node3D" parent="." unique_id=935036645]
+[node name="Jobs" type="Node3D" parent="." unique_id=577735183]
 
-[node name="Job1" type="RigidBody3D" parent="Jobs" unique_id=318128947]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0.9, 0.18)
-script = ExtResource("12_gc4k2")
+[node name="Job1" type="RigidBody3D" parent="Jobs" unique_id=1195214435]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.02, 0.9, 0.18)
+script = ExtResource("13_u6dpx")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job1" unique_id=1129366934]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job1" unique_id=1905664170]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
-shape = SubResource("BoxShape3D_3u3ru")
+shape = SubResource("BoxShape3D_eywww")
 
-[node name="Mesh" type="Node3D" parent="Jobs/Job1" unique_id=1573040197]
+[node name="Mesh" type="Node3D" parent="Jobs/Job1" unique_id=519771194]
 
-[node name="Block" type="MeshInstance3D" parent="Jobs/Job1/Mesh" unique_id=217949047]
+[node name="Block" type="MeshInstance3D" parent="Jobs/Job1/Mesh" unique_id=638886995]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
-mesh = SubResource("BoxMesh_eywww")
+mesh = SubResource("BoxMesh_4isyv")
 
-[node name="Number" type="Label3D" parent="Jobs/Job1" unique_id=1541732652]
+[node name="Number" type="Label3D" parent="Jobs/Job1" unique_id=798457018]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.0295, 0)
 pixel_size = 0.0003
 text = "1"
 font_size = 44
 outline_size = 8
 
-[node name="Job2" type="RigidBody3D" parent="Jobs" unique_id=729363978]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 0.9, 0.18)
-script = ExtResource("12_gc4k2")
+[node name="Job2" type="RigidBody3D" parent="Jobs" unique_id=272967687]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.03, 0.9, 0.18)
+script = ExtResource("13_u6dpx")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job2" unique_id=1997883386]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job2" unique_id=473915332]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
-shape = SubResource("BoxShape3D_5cyfx")
+shape = SubResource("BoxShape3D_nm5wr")
 
-[node name="Mesh" type="Node3D" parent="Jobs/Job2" unique_id=372446371]
+[node name="Mesh" type="Node3D" parent="Jobs/Job2" unique_id=165457109]
 
-[node name="Block" type="MeshInstance3D" parent="Jobs/Job2/Mesh" unique_id=884598106]
+[node name="Block" type="MeshInstance3D" parent="Jobs/Job2/Mesh" unique_id=1000827365]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
-mesh = SubResource("BoxMesh_nm5wr")
+mesh = SubResource("BoxMesh_bgjrb")
 
-[node name="Number" type="Label3D" parent="Jobs/Job2" unique_id=375803450]
+[node name="Number" type="Label3D" parent="Jobs/Job2" unique_id=548861779]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.0295, 0)
 pixel_size = 0.0003
 text = "2"
 font_size = 44
 outline_size = 8
 
-[node name="Job3" type="RigidBody3D" parent="Jobs" unique_id=357524650]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, 0.9, 0.18)
-script = ExtResource("12_gc4k2")
+[node name="Job3" type="RigidBody3D" parent="Jobs" unique_id=1843087314]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.08, 0.9, 0.18)
+script = ExtResource("13_u6dpx")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job3" unique_id=318293384]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job3" unique_id=1661195328]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
-shape = SubResource("BoxShape3D_h8otm")
+shape = SubResource("BoxShape3D_fccho")
 
-[node name="Mesh" type="Node3D" parent="Jobs/Job3" unique_id=1158495407]
+[node name="Mesh" type="Node3D" parent="Jobs/Job3" unique_id=1166037421]
 
-[node name="Block" type="MeshInstance3D" parent="Jobs/Job3/Mesh" unique_id=1493745705]
+[node name="Block" type="MeshInstance3D" parent="Jobs/Job3/Mesh" unique_id=261413045]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
-mesh = SubResource("BoxMesh_fccho")
+mesh = SubResource("BoxMesh_668nw")
 
-[node name="Number" type="Label3D" parent="Jobs/Job3" unique_id=54461465]
+[node name="Number" type="Label3D" parent="Jobs/Job3" unique_id=1845661452]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.0295, 0)
 pixel_size = 0.0003
 text = "3"
 font_size = 44
 outline_size = 8
 
-[node name="Job4" type="RigidBody3D" parent="Jobs" unique_id=1881868246]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.25, 0.9, 0.18)
-script = ExtResource("12_gc4k2")
+[node name="Job4" type="RigidBody3D" parent="Jobs" unique_id=1527113213]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.13, 0.9, 0.18)
+script = ExtResource("13_u6dpx")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job4" unique_id=1903410167]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job4" unique_id=786387810]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
-shape = SubResource("BoxShape3D_kfhnx")
+shape = SubResource("BoxShape3D_xa33f")
 
-[node name="Mesh" type="Node3D" parent="Jobs/Job4" unique_id=1229540172]
+[node name="Mesh" type="Node3D" parent="Jobs/Job4" unique_id=1075779159]
 
-[node name="Block" type="MeshInstance3D" parent="Jobs/Job4/Mesh" unique_id=1056180276]
+[node name="Block" type="MeshInstance3D" parent="Jobs/Job4/Mesh" unique_id=385212032]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
-mesh = SubResource("BoxMesh_xa33f")
+mesh = SubResource("BoxMesh_beaks")
 
-[node name="Number" type="Label3D" parent="Jobs/Job4" unique_id=616384430]
+[node name="Number" type="Label3D" parent="Jobs/Job4" unique_id=2075392981]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.0295, 0)
 pixel_size = 0.0003
 text = "4"
 font_size = 44
 outline_size = 8
 
-[node name="Job5" type="RigidBody3D" parent="Jobs" unique_id=1680851153]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, 0.9, 0.18)
-script = ExtResource("12_gc4k2")
+[node name="Job5" type="RigidBody3D" parent="Jobs" unique_id=685337993]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.18, 0.9, 0.18)
+script = ExtResource("13_u6dpx")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job5" unique_id=1166015984]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job5" unique_id=1925304656]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
-shape = SubResource("BoxShape3D_sucml")
+shape = SubResource("BoxShape3D_fpq31")
 
-[node name="Mesh" type="Node3D" parent="Jobs/Job5" unique_id=300938709]
+[node name="Mesh" type="Node3D" parent="Jobs/Job5" unique_id=568962094]
 
-[node name="Block" type="MeshInstance3D" parent="Jobs/Job5/Mesh" unique_id=1709522606]
+[node name="Block" type="MeshInstance3D" parent="Jobs/Job5/Mesh" unique_id=72516214]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
-mesh = SubResource("BoxMesh_fpq31")
+mesh = SubResource("BoxMesh_wyfik")
 
-[node name="Number" type="Label3D" parent="Jobs/Job5" unique_id=577562798]
+[node name="Number" type="Label3D" parent="Jobs/Job5" unique_id=839552694]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.0295, 0)
 pixel_size = 0.0003
 text = "5"
 font_size = 44
 outline_size = 8
 
-[node name="Job6" type="RigidBody3D" parent="Jobs" unique_id=1830808699]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35, 0.9, 0.18)
-script = ExtResource("12_gc4k2")
+[node name="Job6" type="RigidBody3D" parent="Jobs" unique_id=1000111305]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.23, 0.9, 0.18)
+script = ExtResource("13_u6dpx")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job6" unique_id=1076516513]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job6" unique_id=1529119110]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
-shape = SubResource("BoxShape3D_7q1kh")
+shape = SubResource("BoxShape3D_72h2i")
 
-[node name="Mesh" type="Node3D" parent="Jobs/Job6" unique_id=5255618]
+[node name="Mesh" type="Node3D" parent="Jobs/Job6" unique_id=437466214]
 
-[node name="Block" type="MeshInstance3D" parent="Jobs/Job6/Mesh" unique_id=1379114490]
+[node name="Block" type="MeshInstance3D" parent="Jobs/Job6/Mesh" unique_id=884216769]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
-mesh = SubResource("BoxMesh_72h2i")
+mesh = SubResource("BoxMesh_d0ywa")
 
-[node name="Number" type="Label3D" parent="Jobs/Job6" unique_id=497286619]
+[node name="Number" type="Label3D" parent="Jobs/Job6" unique_id=1623304903]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.0295, 0)
 pixel_size = 0.0003
 text = "6"
 font_size = 44
 outline_size = 8
 
-[node name="Job7" type="RigidBody3D" parent="Jobs" unique_id=907646888]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0.9, 0.24)
-script = ExtResource("12_gc4k2")
+[node name="Job7" type="RigidBody3D" parent="Jobs" unique_id=286678182]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.02, 0.9, 0.24)
+script = ExtResource("13_u6dpx")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job7" unique_id=1823641351]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job7" unique_id=436472103]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
-shape = SubResource("BoxShape3D_bxykd")
+shape = SubResource("BoxShape3D_2sm4h")
 
-[node name="Mesh" type="Node3D" parent="Jobs/Job7" unique_id=160661549]
+[node name="Mesh" type="Node3D" parent="Jobs/Job7" unique_id=484841773]
 
-[node name="Block" type="MeshInstance3D" parent="Jobs/Job7/Mesh" unique_id=1786421631]
+[node name="Block" type="MeshInstance3D" parent="Jobs/Job7/Mesh" unique_id=1558022393]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
-mesh = SubResource("BoxMesh_2sm4h")
+mesh = SubResource("BoxMesh_wdkrh")
 
-[node name="Number" type="Label3D" parent="Jobs/Job7" unique_id=1276245951]
+[node name="Number" type="Label3D" parent="Jobs/Job7" unique_id=1277745445]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.0295, 0)
 pixel_size = 0.0003
 text = "7"
 font_size = 44
 outline_size = 8
 
-[node name="Job8" type="RigidBody3D" parent="Jobs" unique_id=1092611614]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 0.9, 0.24)
-script = ExtResource("12_gc4k2")
+[node name="Job8" type="RigidBody3D" parent="Jobs" unique_id=514215488]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.03, 0.9, 0.24)
+script = ExtResource("13_u6dpx")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job8" unique_id=1799405998]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job8" unique_id=1152927562]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
-shape = SubResource("BoxShape3D_qfyyc")
+shape = SubResource("BoxShape3D_4cbaj")
 
-[node name="Mesh" type="Node3D" parent="Jobs/Job8" unique_id=1995374703]
+[node name="Mesh" type="Node3D" parent="Jobs/Job8" unique_id=134716973]
 
-[node name="Block" type="MeshInstance3D" parent="Jobs/Job8/Mesh" unique_id=1208124144]
+[node name="Block" type="MeshInstance3D" parent="Jobs/Job8/Mesh" unique_id=942350461]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
-mesh = SubResource("BoxMesh_4cbaj")
+mesh = SubResource("BoxMesh_6lafk")
 
-[node name="Number" type="Label3D" parent="Jobs/Job8" unique_id=100974540]
+[node name="Number" type="Label3D" parent="Jobs/Job8" unique_id=1327137545]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.0295, 0)
 pixel_size = 0.0003
 text = "8"
 font_size = 44
 outline_size = 8
 
-[node name="Job9" type="RigidBody3D" parent="Jobs" unique_id=1398135860]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, 0.9, 0.24)
-script = ExtResource("12_gc4k2")
+[node name="Job9" type="RigidBody3D" parent="Jobs" unique_id=1448265204]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.08, 0.9, 0.24)
+script = ExtResource("13_u6dpx")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job9" unique_id=1570176275]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job9" unique_id=1428107370]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
-shape = SubResource("BoxShape3D_2ev7n")
+shape = SubResource("BoxShape3D_4lvxw")
 
-[node name="Mesh" type="Node3D" parent="Jobs/Job9" unique_id=817518931]
+[node name="Mesh" type="Node3D" parent="Jobs/Job9" unique_id=1820021462]
 
-[node name="Block" type="MeshInstance3D" parent="Jobs/Job9/Mesh" unique_id=1256047908]
+[node name="Block" type="MeshInstance3D" parent="Jobs/Job9/Mesh" unique_id=1554061663]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
-mesh = SubResource("BoxMesh_4lvxw")
+mesh = SubResource("BoxMesh_dek8s")
 
-[node name="Number" type="Label3D" parent="Jobs/Job9" unique_id=847116691]
+[node name="Number" type="Label3D" parent="Jobs/Job9" unique_id=1243115452]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.0295, 0)
 pixel_size = 0.0003
 text = "9"
 font_size = 44
 outline_size = 8
 
-[node name="Job10" type="RigidBody3D" parent="Jobs" unique_id=456466475]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.25, 0.9, 0.24)
-script = ExtResource("12_gc4k2")
+[node name="Job10" type="RigidBody3D" parent="Jobs" unique_id=1138060224]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.13, 0.9, 0.24)
+script = ExtResource("13_u6dpx")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job10" unique_id=1938924671]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job10" unique_id=2090241086]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
-shape = SubResource("BoxShape3D_2dd3y")
+shape = SubResource("BoxShape3D_wb5fs")
 
-[node name="Mesh" type="Node3D" parent="Jobs/Job10" unique_id=1226640559]
+[node name="Mesh" type="Node3D" parent="Jobs/Job10" unique_id=891564011]
 
-[node name="Block" type="MeshInstance3D" parent="Jobs/Job10/Mesh" unique_id=2024665026]
+[node name="Block" type="MeshInstance3D" parent="Jobs/Job10/Mesh" unique_id=1985927381]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
-mesh = SubResource("BoxMesh_wb5fs")
+mesh = SubResource("BoxMesh_83l2r")
 
-[node name="Number" type="Label3D" parent="Jobs/Job10" unique_id=386984678]
+[node name="Number" type="Label3D" parent="Jobs/Job10" unique_id=1461490174]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.0295, 0)
 pixel_size = 0.0003
 text = "10"
 font_size = 44
 outline_size = 8
 
-[node name="Job11" type="RigidBody3D" parent="Jobs" unique_id=2087192597]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, 0.9, 0.24)
-script = ExtResource("12_gc4k2")
+[node name="Job11" type="RigidBody3D" parent="Jobs" unique_id=858017127]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.18, 0.9, 0.24)
+script = ExtResource("13_u6dpx")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job11" unique_id=335998875]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job11" unique_id=1006491945]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
-shape = SubResource("BoxShape3D_5pywr")
+shape = SubResource("BoxShape3D_v726a")
 
-[node name="Mesh" type="Node3D" parent="Jobs/Job11" unique_id=688716297]
+[node name="Mesh" type="Node3D" parent="Jobs/Job11" unique_id=938912856]
 
-[node name="Block" type="MeshInstance3D" parent="Jobs/Job11/Mesh" unique_id=1359986778]
+[node name="Block" type="MeshInstance3D" parent="Jobs/Job11/Mesh" unique_id=1736335581]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
-mesh = SubResource("BoxMesh_v726a")
+mesh = SubResource("BoxMesh_ef0ag")
 
-[node name="Number" type="Label3D" parent="Jobs/Job11" unique_id=579379013]
+[node name="Number" type="Label3D" parent="Jobs/Job11" unique_id=1045357858]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.0295, 0)
 pixel_size = 0.0003
 text = "11"
 font_size = 44
 outline_size = 8
 
-[node name="Job12" type="RigidBody3D" parent="Jobs" unique_id=23439896]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.35, 0.9, 0.24)
-script = ExtResource("12_gc4k2")
+[node name="Job12" type="RigidBody3D" parent="Jobs" unique_id=1763403330]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.23, 0.9, 0.24)
+script = ExtResource("13_u6dpx")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job12" unique_id=311939531]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Jobs/Job12" unique_id=1336057487]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
-shape = SubResource("BoxShape3D_aceia")
+shape = SubResource("BoxShape3D_b7jyg")
 
-[node name="Mesh" type="Node3D" parent="Jobs/Job12" unique_id=394672853]
+[node name="Mesh" type="Node3D" parent="Jobs/Job12" unique_id=1513670440]
 
-[node name="Block" type="MeshInstance3D" parent="Jobs/Job12/Mesh" unique_id=1915445784]
+[node name="Block" type="MeshInstance3D" parent="Jobs/Job12/Mesh" unique_id=597211050]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
-mesh = SubResource("BoxMesh_b7jyg")
+mesh = SubResource("BoxMesh_hk2mi")
 
-[node name="Number" type="Label3D" parent="Jobs/Job12" unique_id=1162161936]
+[node name="Number" type="Label3D" parent="Jobs/Job12" unique_id=274095375]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.0295, 0)
 pixel_size = 0.0003
 text = "12"
 font_size = 44
 outline_size = 8
 
-[node name="JobBoard" type="Node3D" parent="." unique_id=799333571]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.52, 0.9, -0.3)
-script = ExtResource("13_4wmae")
+[node name="JobBoard" type="Node3D" parent="." unique_id=1096086009]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.45, 0.9, 0.17)
+script = ExtResource("14_s2jb8")
 bar_m_per_s = 0.018
 
-[node name="TimeBar" type="Node3D" parent="JobBoard" unique_id=1737362676]
-transform = Transform3D(1, 0, 0, 0, 0.9659258, 0.25881904, 0, -0.25881904, 0.9659258, 0.18, 0.2, -0.02)
-script = ExtResource("6_bp7c3")
+[node name="TimeBar" type="Node3D" parent="JobBoard" unique_id=892427505]
+transform = Transform3D(1, 0, 0, 0, 0.9659258, 0.25881904, 0, -0.25881904, 0.9659258, 0.25, 0.2, -0.49)
+script = ExtResource("6_yswy3")
 size = Vector2(0.36, 0.17)
 body_size = 34
 
-[node name="SequentialBar" type="Node3D" parent="JobBoard" unique_id=109006125]
+[node name="SequentialBar" type="Node3D" parent="JobBoard" unique_id=601147636]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.006, 0)
 
-[node name="Mesh" type="MeshInstance3D" parent="JobBoard/SequentialBar" unique_id=1399937805]
+[node name="Mesh" type="MeshInstance3D" parent="JobBoard/SequentialBar" unique_id=273363163]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0, 0)
-mesh = SubResource("BoxMesh_hk2mi")
+mesh = SubResource("BoxMesh_lgoor")
 
-[node name="SeqLabel" type="Label3D" parent="JobBoard" unique_id=1126049236]
+[node name="SeqLabel" type="Label3D" parent="JobBoard" unique_id=649568794]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, -0.005, 0.013, 0)
 pixel_size = 0.0005
 text = "One server"
@@ -583,14 +995,14 @@ font_size = 44
 outline_size = 8
 horizontal_alignment = 2
 
-[node name="ParallelBar" type="Node3D" parent="JobBoard" unique_id=1317416221]
+[node name="ParallelBar" type="Node3D" parent="JobBoard" unique_id=676138197]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.006, 0.04)
 
-[node name="Mesh" type="MeshInstance3D" parent="JobBoard/ParallelBar" unique_id=14147141]
+[node name="Mesh" type="MeshInstance3D" parent="JobBoard/ParallelBar" unique_id=810014102]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0, 0)
-mesh = SubResource("BoxMesh_lgoor")
+mesh = SubResource("BoxMesh_q81gx")
 
-[node name="ParLabel" type="Label3D" parent="JobBoard" unique_id=977010905]
+[node name="ParLabel" type="Label3D" parent="JobBoard" unique_id=1127495777]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, -0.005, 0.013, 0.04)
 pixel_size = 0.0005
 text = "Split"
@@ -598,7 +1010,12 @@ font_size = 44
 outline_size = 8
 horizontal_alignment = 2
 
-[node name="PacketFlow" type="Node3D" parent="." unique_id=247100227]
-script = ExtResource("14_u6dpx")
-packet_scene = ExtResource("15_s2jb8")
+[node name="PacketFlow" type="Node3D" parent="." unique_id=1335680625]
+script = ExtResource("15_ac3y2")
+packet_scene = ExtResource("16_2ce8s")
 lift = 0.012
+
+[editable path="Server1"]
+[editable path="Server2"]
+[editable path="Server3"]
+[editable path="Server4"]

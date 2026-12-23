@@ -13,14 +13,7 @@
 [ext_resource type="Script" path="res://scripts/parts/monitor_screen.gd" id="11_monitor_screen"]
 [ext_resource type="Script" path="res://scripts/ui/info_panel.gd" id="12_info_panel"]
 [ext_resource type="PackedScene" path="res://models/ocs/power_strip/power_strip.glb" id="ocs_power_strip"]
-
-[sub_resource type="StandardMaterial3D" id="Mat_1"]
-albedo_color = Color(0.2, 0.22, 0.26, 1)
-roughness = 0.8
-
-[sub_resource type="BoxMesh" id="Mesh_2"]
-material = SubResource("Mat_1")
-size = Vector3(0.03, 0.02, 0.045)
+[ext_resource type="Script" path="res://scripts/parts/fixed_plug.gd" id="p_fixed_plug"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_3"]
 albedo_color = Color(0.9, 0.9, 0.88, 1)
@@ -38,15 +31,41 @@ roughness = 0.8
 material = SubResource("Mat_5")
 size = Vector3(0.032, 0.002, 0.03)
 
-[sub_resource type="BoxShape3D" id="Shape_7"]
-size = Vector3(0.06, 0.34, 0.07)
-
-[sub_resource type="BoxShape3D" id="Shape_8"]
-size = Vector3(0.05, 0.12, 0.08)
-
 [sub_resource type="BoxMesh" id="Mesh_9"]
 material = SubResource("Mat_3")
 size = Vector3(0.012, 0.006, 0.012)
+
+[sub_resource type="BoxShape3D" id="Area_Tower_Ethernet"]
+size = Vector3(0.09, 0.05, 0.034)
+
+[sub_resource type="StandardMaterial3D" id="Rim_lan"]
+shading_mode = 0
+albedo_color = Color(1, 0.8, 0.25, 1)
+
+[sub_resource type="TorusMesh" id="Rim_mesh_lan"]
+material = SubResource("Rim_lan")
+inner_radius = 0.6
+outer_radius = 0.75
+rings = 4
+ring_segments = 4
+
+[sub_resource type="BoxShape3D" id="Area_Router_Lan1"]
+size = Vector3(0.06, 0.05, 0.05)
+
+[sub_resource type="BoxMesh" id="Bar_lan_60"]
+material = SubResource("Rim_lan")
+size = Vector3(0.06, 0.001, 0.002)
+
+[sub_resource type="BoxShape3D" id="Area_Router_Wan"]
+size = Vector3(0.032, 0.05, 0.05)
+
+[sub_resource type="StandardMaterial3D" id="Rim_wan"]
+shading_mode = 0
+albedo_color = Color(0.33, 0.6, 1, 1)
+
+[sub_resource type="BoxMesh" id="Bar_wan_10"]
+material = SubResource("Rim_wan")
+size = Vector3(0.01, 0.001, 0.002)
 
 [node name="GoOnline" type="Node3D"]
 script = ExtResource("1_mission")
@@ -54,9 +73,9 @@ mission_id = "setup_pc.go_online"
 
 [node name="Room" parent="." instance=ExtResource("2_room")]
 
-
 [node name="BackButton" parent="Room"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 0.97, 0.24)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 1.24, -0.36)
+
 [node name="Tower" type="Node3D" parent="."]
 transform = Transform3D(0.866, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866, -0.44, 0.9, -0.165)
 
@@ -84,25 +103,43 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.21, 0.9, -0.1)
 [node name="CableOut" type="Marker3D" parent="Mouse"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.012, -0.05)
 
-[node name="HdmiPlug" type="MeshInstance3D" parent="Tower"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.05, 0.125, 0.181)
-mesh = SubResource("Mesh_2")
+[node name="HdmiPlug" type="Node3D" parent="Tower"]
+transform = Transform3D(-1, 0, 0, 0, 0, 1, 0, 1, 0, -0.037971, 0.142679, 0.147096)
+script = ExtResource("p_fixed_plug")
+part_type = &"hdmi"
 
-[node name="Usb1Plug" type="MeshInstance3D" parent="Tower"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.06, 0.24, 0.181)
-mesh = SubResource("Mesh_2")
+[node name="Usb1Plug" type="Node3D" parent="Tower"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, -0.034157, 0.262016, 0.147096)
+script = ExtResource("p_fixed_plug")
+part_type = &"usb"
 
-[node name="Usb2Plug" type="MeshInstance3D" parent="Tower"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.02, 0.24, 0.181)
-mesh = SubResource("Mesh_2")
+[node name="Usb2Plug" type="Node3D" parent="Tower"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, -0.04665, 0.252811, 0.147096)
+script = ExtResource("p_fixed_plug")
+part_type = &"usb"
 
-[node name="HdmiPlug" type="MeshInstance3D" parent="Monitor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.11, 0.0575, 0.022)
-mesh = SubResource("Mesh_2")
+[node name="HdmiPlug" type="Node3D" parent="Monitor"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.073198, 0.126433, -0.016636)
+script = ExtResource("p_fixed_plug")
+part_type = &"hdmi"
+
+[node name="HdmiOut" type="Marker3D" parent="Monitor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.045, 0.012, -0.075)
+
+[node name="HdmiTail" parent="Monitor" instance=ExtResource("7_cable")]
+fixed_end = NodePath("../HdmiOut")
+fixed_end_b = NodePath("../HdmiPlug")
+
+[node name="PowerOut" type="Marker3D" parent="Monitor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.045, 0.012, -0.075)
+
+[node name="PowerTail" parent="Monitor" instance=ExtResource("7_cable")]
+fixed_end = NodePath("../PowerOut")
+fixed_end_b = NodePath("../PowerPlug")
 
 [node name="HdmiCable" parent="." instance=ExtResource("7_cable")]
 fixed_end = NodePath("../Tower/HdmiPlug")
-fixed_end_b = NodePath("../Monitor/HdmiPlug")
+fixed_end_b = NodePath("../Monitor/HdmiOut")
 
 [node name="KeyboardCable" parent="." instance=ExtResource("7_cable")]
 fixed_end = NodePath("../Keyboard/CableOut")
@@ -112,13 +149,15 @@ fixed_end_b = NodePath("../Tower/Usb1Plug")
 fixed_end = NodePath("../Mouse/CableOut")
 fixed_end_b = NodePath("../Tower/Usb2Plug")
 
-[node name="PowerPlug" type="MeshInstance3D" parent="Tower"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.04, 0.05, 0.181)
-mesh = SubResource("Mesh_2")
+[node name="PowerPlug" type="Node3D" parent="Tower"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, -0.03041, 0.039976, 0.147096)
+script = ExtResource("p_fixed_plug")
+part_type = &"power_plug"
 
-[node name="PowerPlug" type="MeshInstance3D" parent="Monitor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.11, 0.0575, 0.022)
-mesh = SubResource("Mesh_2")
+[node name="PowerPlug" type="Node3D" parent="Monitor"]
+transform = Transform3D(-1, 0, 0, 0, 0, -1, 0, -1, 0, 0.079852, 0.126433, -0.016636)
+script = ExtResource("p_fixed_plug")
+part_type = &"power_plug"
 
 [node name="Wall" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.16, 0.9, 0.28)
@@ -139,45 +178,29 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.03, 0.031, 0)
 mesh = SubResource("Mesh_6")
 
 [node name="Label" type="Label3D" parent="Wall"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.002, -0.055)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.002, 0.042)
 pixel_size = 0.0004
 text = "Wall power"
 font_size = 44
 outline_size = 8
 
-[node name="Plug1" type="MeshInstance3D" parent="Wall"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.03, 0.04, 0)
-mesh = SubResource("Mesh_2")
+[node name="Plug1" type="Node3D" parent="Wall"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -0.0098, 0.02716, -0.00245)
+script = ExtResource("p_fixed_plug")
+part_type = &"wall_plug"
 
-[node name="Plug2" type="MeshInstance3D" parent="Wall"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.03, 0.04, 0)
-mesh = SubResource("Mesh_2")
+[node name="Plug2" type="Node3D" parent="Wall"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0.0658, 0.02716, -0.00245)
+script = ExtResource("p_fixed_plug")
+part_type = &"wall_plug"
 
 [node name="TowerPower" parent="." instance=ExtResource("7_cable")]
 fixed_end = NodePath("../Tower/PowerPlug")
 fixed_end_b = NodePath("../Wall/Plug1")
 
 [node name="MonitorPower" parent="." instance=ExtResource("7_cable")]
-fixed_end = NodePath("../Monitor/PowerPlug")
+fixed_end = NodePath("../Monitor/PowerOut")
 fixed_end_b = NodePath("../Wall/Plug2")
-
-[node name="Ethernet" type="Area3D" parent="Tower"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.045, 0, 0.15)
-script = ExtResource("8_snap_zone")
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Tower/Ethernet"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.17, 0.04)
-shape = SubResource("Shape_7")
-
-[node name="SnapPoint" type="Marker3D" parent="Tower/Ethernet"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.235, 0.031)
-
-[node name="Label" type="Label3D" parent="Tower/Ethernet"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.269, 0.012)
-pixel_size = 0.0004
-text = "LAN"
-font_size = 36
-outline_size = 8
 
 [node name="Router" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.2, 0.9, 0.2)
@@ -185,25 +208,15 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.2, 0.9, 0.2)
 [node name="Shape" parent="Router" instance=ExtResource("9_router")]
 
 [node name="Label" type="Label3D" parent="Router"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.032, -0.008)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.185, 0)
 pixel_size = 0.0004
 text = "Router"
-font_size = 40
+font_size = 44
 outline_size = 8
-
-[node name="Lan1" type="Area3D" parent="Router"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.02, 0, 0.045)
-script = ExtResource("8_snap_zone")
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Router/Lan1"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0.04)
-shape = SubResource("Shape_8")
-
-[node name="SnapPoint" type="Marker3D" parent="Router/Lan1"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.004, 0.029)
+billboard = 1
 
 [node name="Lan1Light" type="MeshInstance3D" parent="Router"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.02, 0.033, 0.03)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0325, 0.03)
 mesh = SubResource("Mesh_9")
 script = ExtResource("10_link_light")
 zones = Array[NodePath]([NodePath("../Lan1"), NodePath("../../Tower/Ethernet")])
@@ -224,4 +237,67 @@ transform = Transform3D(1, 0, 0, 0, 0.9063, 0.4226, 0, -0.4226, 0.9063, -0.02, 1
 script = ExtResource("12_info_panel")
 
 [node name="OcsModel" parent="Wall" instance=ExtResource("ocs_power_strip")]
-transform = Transform3D(0.4245283, 0, 0, 0, 0.4245283, 0, 0, 0, 0.4245283, 0.028443396, 0, 0)
+transform = Transform3D(0.7, 0, 0, 0, 0.7, 0, 0, 0, 0.7, 0.0469, 0, 0)
+
+[node name="Ethernet" type="Area3D" parent="Tower"]
+transform = Transform3D(-1, 0, 0, 0, 0, 1, 0, 1, 0, -0.040404, 0.238346, 0.147096)
+script = ExtResource("8_snap_zone")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Tower/Ethernet"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+shape = SubResource("Area_Tower_Ethernet")
+
+[node name="SnapPoint" type="Marker3D" parent="Tower/Ethernet"]
+
+[node name="Rim" type="MeshInstance3D" parent="Tower/Ethernet"]
+transform = Transform3D(0.009192, 0, 0.009192, 0, 0.0016, 0, -0.009192, 0, 0.009192, 0, 0.0008, 0)
+mesh = SubResource("Rim_mesh_lan")
+
+[node name="Label" type="Label3D" parent="Tower/Ethernet"]
+transform = Transform3D(-1, 0, 0, 0, 0, 1, 0, 1, 0, -0.05, 0.004, 0)
+pixel_size = 0.0004
+text = "LAN"
+font_size = 40
+outline_size = 10
+
+[node name="Lan1" type="Area3D" parent="Router"]
+transform = Transform3D(-1, 0, 0, 0, 0, 1, 0, 1, 0, -0.021375, 0.01125, 0.040875)
+script = ExtResource("8_snap_zone")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Router/Lan1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0.012)
+shape = SubResource("Area_Router_Lan1")
+
+[node name="SnapPoint" type="Marker3D" parent="Router/Lan1"]
+
+[node name="Label" type="Label3D" parent="Router/Lan1"]
+transform = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, -0.012, 0.045, -0.009)
+pixel_size = 0.0004
+text = "LAN"
+font_size = 44
+outline_size = 10
+
+[node name="Bar" type="MeshInstance3D" parent="Router/Lan1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0004, 0.0068)
+mesh = SubResource("Bar_lan_60")
+
+[node name="Wan" type="Area3D" parent="Router"]
+transform = Transform3D(-1, 0, 0, 0, 0, 1, 0, 1, 0, -0.057375, 0.01125, 0.040875)
+script = ExtResource("8_snap_zone")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Router/Wan"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.01, 0.022, 0.012)
+shape = SubResource("Area_Router_Wan")
+
+[node name="SnapPoint" type="Marker3D" parent="Router/Wan"]
+
+[node name="Label" type="Label3D" parent="Router/Wan"]
+transform = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, 0.012, 0.045, -0.009)
+pixel_size = 0.0004
+text = "WAN"
+font_size = 44
+outline_size = 10
+
+[node name="Bar" type="MeshInstance3D" parent="Router/Wan"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0004, 0.0068)
+mesh = SubResource("Bar_wan_10")

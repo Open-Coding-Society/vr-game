@@ -11,7 +11,7 @@ material = SubResource("Mat_plug")
 size = Vector3(0.012, 0.02, 0.016)
 
 [sub_resource type="BoxShape3D" id="Shape_plug"]
-size = Vector3(0.016, 0.03, 0.03)
+size = Vector3(0.013, 0.03, 0.03)
 
 [sub_resource type="StandardMaterial3D" id="Mat_wire"]
 albedo_color = Color(0.17, 0.42, 0.82, 1)
@@ -26,6 +26,7 @@ radial_segments = 8
 rings = 1
 
 [node name="Cat6Cable" instance=ExtResource("1_cable")]
+wire_lift = 0.02
 
 [node name="Mesh" parent="EndA" index="0"]
 mesh = SubResource("Mesh_plug")

@@ -122,7 +122,7 @@ From `OCSVR_Phase5_Plan.md` in the team Drive (Aaditya, vr-game issue #15): fill
 
 Where Phase 5 differs from its plan:
 - **Back to menu** is a plate beside the info panel, not on it (`info_panel.gd` isn't restyled; that's Phase 7). The three Act 1 scenes and Diagnose a failure place it where their tower or monitor doesn't hide it.
-- **The server rack lies on its back**, as the case in Swap in an SSD lies on its side: the laptop's mouse carries parts at one height, so ports stacked one above another couldn't be told apart. Each machine carries its own network port into the rack, and the ports wait until all four bays are full.
+- **The server rack lies on its front**, as the case in Swap in an SSD lies on its side: every machine's network ports, which are on its back, then face up where the player sees them. Each machine carries its own network port into the rack, and the ports wait until all four bays are full.
 - **Settings has two settings, not three:** Comfort and the menu pointer's hand. No volume while the game has no sound, and no hands/controllers switch until hand tracking is built ("only settings that work").
 - **The cooler has two screws** each way, not four, so it isn't eight trips with the screwdriver.
 - **The Pi cluster needs all four Pis** (`min_machines` 4): it's the cluster, so 3 tiles each also earns the even-spread bonus.
