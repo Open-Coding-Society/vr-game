@@ -83,7 +83,9 @@ func _ready() -> void:
 		tray.snapped.connect(func(_z, board) -> void: fit_slots_to(board))
 	for part in parts:
 		part.installed.connect(_seat_on_board)
+		part.installed.connect(_tidy_labels)
 		part.removed.connect(_back_to_shelf_look)
+		part.removed.connect(_tidy_labels)
 		part.dropped.connect(_aim_storage)
 	var screen := _monitor_screen()
 	if screen:
@@ -157,6 +159,9 @@ func fit_slots_to(board: Node3D) -> void:
 		if mark:
 			# The board model shows the real slot now.
 			mark.visible = false
+		var label := zone.get_node_or_null("Label") as Node3D
+		if label:
+			label.visible = false
 	# The heatsink over the first M.2 slot comes off, so the drive that goes
 	# there can be seen.
 	_show_m2_cover(model, false)
@@ -222,6 +227,18 @@ func _show_loose_cooler(card: Node, on: bool) -> void:
 		var found := card.find_child(piece, true, false) as Node3D
 		if found:
 			found.visible = on
+
+
+## In its slot, a part's tag would lie sideways or upside down across the other
+## parts, so it's hidden until the part comes out again, and so is the label
+## of the slot it fills.
+func _tidy_labels(part: GrabbablePart, zone: Node3D) -> void:
+	var tag := part.get_node_or_null("Name") as Node3D
+	if tag:
+		tag.visible = not part.is_installed
+	var label := zone.get_node_or_null("Label") as Node3D
+	if label and not ON_BOARD.has(String(get_path_to(zone))):
+		label.visible = not zone.is_filled()
 
 
 ## A part left its slot (sent home): its shelf look again, and for a board
