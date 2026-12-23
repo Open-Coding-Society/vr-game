@@ -581,7 +581,7 @@ func _headset_tests() -> Array:
 	return [_test_vr_only_the_button_that_grabbed_lets_go, _test_vr_hand_to_hand, _test_vr_letting_go_near_a_wrist_is_free,
 		_test_vr_big_parts_by_their_edges, _test_vr_every_part_can_be_taken, _test_vr_not_through_a_closed_panel,
 		_test_vr_parts_on_a_board_dont_block_it, _test_vr_trigger_grabs_or_leaves_not_both, _test_vr_back_button_in_every_mission,
-		_test_vr_hands_feel_it, _test_vr_open_world_by_the_shell,
+		_test_vr_hands_feel_it, _test_vr_open_world_trigger_does_one_thing, _test_vr_open_world_by_the_shell,
 		]
 
 
@@ -884,6 +884,56 @@ func _test_vr_hands_feel_it() -> void:
 	rig.xr.pulses.clear()
 	await _press(rig.right)
 	check("so does touching a drive before the strap is on", hands.held == null and rig.xr.pulses.size() == 2, rig.xr.pulses)
+	await _headset_off()
+
+
+func _test_vr_open_world_trigger_does_one_thing() -> void:
+	var world := await _in_headset(OpenWorld)
+	world.clear_desk()
+	await _settle()
+	var hands = world.room.grabber
+	var part: GrabbablePart = world.place("cpu_mid", Transform3D(Basis(), Vector3(0, 0.9, 0.1)))
+	await _reach(rig.left, Vector3(-0.7, 1.0, 0.6))
+	var also := []
+	var missed := []
+	for x in [-0.45, -0.2, 0.0, 0.2, 0.45]:
+		for z in [-0.15, 0.05, 0.25]:
+			part.move_home(Transform3D(Basis(), Vector3(x, 0.9, z)))
+			rig.put(rig.right, rig.aimed(Vector3(x, 0.94, z + 0.04), Vector3(-x * 0.5, 0, -1)))
+			await _settle(2)
+			var before: int = world.items().size()
+			await _press(rig.right, "trigger_click")
+			# The front corner is over the tool rack: a tool there will do.
+			if hands.held == null:
+				missed.append([x, z])
+			await _let_go(rig.right, "trigger_click")
+			if world.items().size() != before:
+				also.append([x, z])
+				world.undo_spawn()
+				await _settle()
+	check("a trigger pull on a part picks it up", missed.is_empty(), missed)
+	check("and never presses the panel behind it too", also.is_empty(), also)
+	# Away from every part, the trigger is the panel's.
+	var button: Button = world.screen.ui_root.find_children("Spawn_*", "Button", true, false)[0]
+	var spot: Vector3 = world.screen.control_to_world(button)
+	var from: Vector3 = spot + world.screen.global_basis.z * 0.5
+	rig.put(rig.right, rig.aimed(from, spot - from))
+	await _settle()
+	var before: int = world.items().size()
+	await _press(rig.right, "trigger_click")
+	await _let_go(rig.right, "trigger_click")
+	check("away from the parts it presses the panel", world.items().size() == before + 1 and hands.held == null, world.items().size() - before)
+	# Holding by the grip, the same hand can still press a panel.
+	await _reach(rig.right, part.global_position)
+	await _press(rig.right)
+	rig.put(rig.right, rig.aimed(from, spot - from))
+	await _settle()
+	var held = hands.held
+	before = world.items().size()
+	await _press(rig.right, "trigger_click")
+	await _let_go(rig.right, "trigger_click")
+	check("with a part in the grip, the trigger presses the panel and keeps the part", held != null and hands.held == held
+		and world.items().size() == before + 1, [held, hands.held, world.items().size() - before])
 	await _headset_off()
 
 
