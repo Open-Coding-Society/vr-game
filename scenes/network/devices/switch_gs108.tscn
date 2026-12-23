@@ -16,89 +16,40 @@ size = Vector3(0.16, 0.028, 0.1)
 [sub_resource type="BoxShape3D" id="Shape_3"]
 size = Vector3(0.16, 0.028, 0.1)
 
-[sub_resource type="BoxShape3D" id="Shape_4"]
-size = Vector3(0.018, 0.12, 0.04)
+[sub_resource type="BoxShape3D" id="Area_Port1"]
+size = Vector3(0.03, 0.05, 0.05)
 
-[sub_resource type="StandardMaterial3D" id="Mat_5"]
-albedo_color = Color(0.106, 0.122, 0.141, 1)
-roughness = 0.8
+[sub_resource type="BoxMesh" id="Mesh_light"]
+size = Vector3(0.007, 0.003, 0.004)
 
-[sub_resource type="BoxMesh" id="Mesh_6"]
-material = SubResource("Mat_5")
-size = Vector3(0.012, 0.002, 0.012)
+[sub_resource type="BoxShape3D" id="Area_Port2"]
+size = Vector3(0.0138, 0.05, 0.05)
 
-[sub_resource type="BoxMesh" id="Mesh_7"]
-size = Vector3(0.006, 0.003, 0.006)
+[sub_resource type="BoxShape3D" id="Area_Port3"]
+size = Vector3(0.0138, 0.05, 0.05)
 
-[sub_resource type="BoxShape3D" id="Shape_8"]
-size = Vector3(0.018, 0.12, 0.04)
+[sub_resource type="BoxShape3D" id="Area_Port4"]
+size = Vector3(0.0138, 0.05, 0.05)
 
-[sub_resource type="BoxMesh" id="Mesh_9"]
-material = SubResource("Mat_5")
-size = Vector3(0.012, 0.002, 0.012)
+[sub_resource type="BoxShape3D" id="Area_Port5"]
+size = Vector3(0.0138, 0.05, 0.05)
 
-[sub_resource type="BoxMesh" id="Mesh_10"]
-size = Vector3(0.006, 0.003, 0.006)
+[sub_resource type="BoxShape3D" id="Area_Port6"]
+size = Vector3(0.0138, 0.05, 0.05)
 
-[sub_resource type="BoxShape3D" id="Shape_11"]
-size = Vector3(0.018, 0.12, 0.04)
+[sub_resource type="BoxShape3D" id="Area_Port7"]
+size = Vector3(0.0138, 0.05, 0.05)
 
-[sub_resource type="BoxMesh" id="Mesh_12"]
-material = SubResource("Mat_5")
-size = Vector3(0.012, 0.002, 0.012)
+[sub_resource type="BoxShape3D" id="Area_Port8"]
+size = Vector3(0.03, 0.05, 0.05)
 
-[sub_resource type="BoxMesh" id="Mesh_13"]
-size = Vector3(0.006, 0.003, 0.006)
+[sub_resource type="StandardMaterial3D" id="Mat_strip"]
+albedo_color = Color(0.1, 0.11, 0.14, 1)
+roughness = 0.9
 
-[sub_resource type="BoxShape3D" id="Shape_14"]
-size = Vector3(0.018, 0.12, 0.04)
-
-[sub_resource type="BoxMesh" id="Mesh_15"]
-material = SubResource("Mat_5")
-size = Vector3(0.012, 0.002, 0.012)
-
-[sub_resource type="BoxMesh" id="Mesh_16"]
-size = Vector3(0.006, 0.003, 0.006)
-
-[sub_resource type="BoxShape3D" id="Shape_17"]
-size = Vector3(0.018, 0.12, 0.04)
-
-[sub_resource type="BoxMesh" id="Mesh_18"]
-material = SubResource("Mat_5")
-size = Vector3(0.012, 0.002, 0.012)
-
-[sub_resource type="BoxMesh" id="Mesh_19"]
-size = Vector3(0.006, 0.003, 0.006)
-
-[sub_resource type="BoxShape3D" id="Shape_20"]
-size = Vector3(0.018, 0.12, 0.04)
-
-[sub_resource type="BoxMesh" id="Mesh_21"]
-material = SubResource("Mat_5")
-size = Vector3(0.012, 0.002, 0.012)
-
-[sub_resource type="BoxMesh" id="Mesh_22"]
-size = Vector3(0.006, 0.003, 0.006)
-
-[sub_resource type="BoxShape3D" id="Shape_23"]
-size = Vector3(0.018, 0.12, 0.04)
-
-[sub_resource type="BoxMesh" id="Mesh_24"]
-material = SubResource("Mat_5")
-size = Vector3(0.012, 0.002, 0.012)
-
-[sub_resource type="BoxMesh" id="Mesh_25"]
-size = Vector3(0.006, 0.003, 0.006)
-
-[sub_resource type="BoxShape3D" id="Shape_26"]
-size = Vector3(0.018, 0.12, 0.04)
-
-[sub_resource type="BoxMesh" id="Mesh_27"]
-material = SubResource("Mat_5")
-size = Vector3(0.012, 0.002, 0.012)
-
-[sub_resource type="BoxMesh" id="Mesh_28"]
-size = Vector3(0.006, 0.003, 0.006)
+[sub_resource type="BoxMesh" id="Mesh_strip"]
+material = SubResource("Mat_strip")
+size = Vector3(0.112, 0.0085, 0.0012)
 
 [node name="Switch" type="StaticBody3D" unique_id=607459327]
 script = ExtResource("1_device")
@@ -115,242 +66,140 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.014, 0)
 shape = SubResource("Shape_3")
 
 [node name="Port1" type="Area3D" parent="." unique_id=769171933]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.063, 0, 0.025)
+transform = Transform3D(-1, 0, 0, 0, 0, 1, 0, 1, 0, -0.046305, 0.010542, 0.049507)
 script = ExtResource("2_zone")
 accepts = &"ethernet"
 display_name = "Port1"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Port1" unique_id=961196903]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
-shape = SubResource("Shape_4")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0081, 0.022, 0.012)
+shape = SubResource("Area_Port1")
 
 [node name="SnapPoint" type="Marker3D" parent="Port1" unique_id=1979871841]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.028, 0)
-
-[node name="Socket" type="MeshInstance3D" parent="Port1" unique_id=208586909]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.029, 0)
-mesh = SubResource("Mesh_6")
 
 [node name="Light" type="MeshInstance3D" parent="Port1" unique_id=286048631]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0295, -0.012)
-mesh = SubResource("Mesh_7")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0005, 0.0125)
+mesh = SubResource("Mesh_light")
 script = ExtResource("3_light")
 
-[node name="Tag" type="Label3D" parent="Port1" unique_id=1209231658]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.03, 0.016)
-pixel_size = 0.0003
-text = "1"
-font_size = 28
-outline_size = 8
-
 [node name="Port2" type="Area3D" parent="." unique_id=2031076760]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.045, 0, 0.025)
+transform = Transform3D(-1, 0, 0, 0, 0, 1, 0, 1, 0, -0.032512, 0.010542, 0.049507)
 script = ExtResource("2_zone")
 accepts = &"ethernet"
 display_name = "Port2"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Port2" unique_id=1176821249]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
-shape = SubResource("Shape_8")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0.012)
+shape = SubResource("Area_Port2")
 
 [node name="SnapPoint" type="Marker3D" parent="Port2" unique_id=1587503204]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.028, 0)
-
-[node name="Socket" type="MeshInstance3D" parent="Port2" unique_id=1940012948]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.029, 0)
-mesh = SubResource("Mesh_9")
 
 [node name="Light" type="MeshInstance3D" parent="Port2" unique_id=1909268349]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0295, -0.012)
-mesh = SubResource("Mesh_10")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0005, 0.0125)
+mesh = SubResource("Mesh_light")
 script = ExtResource("3_light")
 
-[node name="Tag" type="Label3D" parent="Port2" unique_id=623599706]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.03, 0.016)
-pixel_size = 0.0003
-text = "2"
-font_size = 28
-outline_size = 8
-
 [node name="Port3" type="Area3D" parent="." unique_id=1322443674]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.027, 0, 0.025)
+transform = Transform3D(-1, 0, 0, 0, 0, 1, 0, 1, 0, -0.018719, 0.010542, 0.049507)
 script = ExtResource("2_zone")
 accepts = &"ethernet"
 display_name = "Port3"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Port3" unique_id=243739533]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
-shape = SubResource("Shape_11")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0.012)
+shape = SubResource("Area_Port3")
 
 [node name="SnapPoint" type="Marker3D" parent="Port3" unique_id=1755658699]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.028, 0)
-
-[node name="Socket" type="MeshInstance3D" parent="Port3" unique_id=392485436]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.029, 0)
-mesh = SubResource("Mesh_12")
 
 [node name="Light" type="MeshInstance3D" parent="Port3" unique_id=600161133]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0295, -0.012)
-mesh = SubResource("Mesh_13")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0005, 0.0125)
+mesh = SubResource("Mesh_light")
 script = ExtResource("3_light")
 
-[node name="Tag" type="Label3D" parent="Port3" unique_id=504756603]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.03, 0.016)
-pixel_size = 0.0003
-text = "3"
-font_size = 28
-outline_size = 8
-
 [node name="Port4" type="Area3D" parent="." unique_id=391190146]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.009, 0, 0.025)
+transform = Transform3D(-1, 0, 0, 0, 0, 1, 0, 1, 0, -0.004926, 0.010542, 0.049507)
 script = ExtResource("2_zone")
 accepts = &"ethernet"
 display_name = "Port4"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Port4" unique_id=314470577]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
-shape = SubResource("Shape_14")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0.012)
+shape = SubResource("Area_Port4")
 
 [node name="SnapPoint" type="Marker3D" parent="Port4" unique_id=1894690954]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.028, 0)
-
-[node name="Socket" type="MeshInstance3D" parent="Port4" unique_id=1392888427]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.029, 0)
-mesh = SubResource("Mesh_15")
 
 [node name="Light" type="MeshInstance3D" parent="Port4" unique_id=1659392906]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0295, -0.012)
-mesh = SubResource("Mesh_16")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0005, 0.0125)
+mesh = SubResource("Mesh_light")
 script = ExtResource("3_light")
 
-[node name="Tag" type="Label3D" parent="Port4" unique_id=1804896949]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.03, 0.016)
-pixel_size = 0.0003
-text = "4"
-font_size = 28
-outline_size = 8
-
 [node name="Port5" type="Area3D" parent="." unique_id=493625425]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.009, 0, 0.025)
+transform = Transform3D(-1, 0, 0, 0, 0, 1, 0, 1, 0, 0.008867, 0.010542, 0.049507)
 script = ExtResource("2_zone")
 accepts = &"ethernet"
 display_name = "Port5"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Port5" unique_id=682653702]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
-shape = SubResource("Shape_17")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0.012)
+shape = SubResource("Area_Port5")
 
 [node name="SnapPoint" type="Marker3D" parent="Port5" unique_id=1216819878]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.028, 0)
-
-[node name="Socket" type="MeshInstance3D" parent="Port5" unique_id=1582218357]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.029, 0)
-mesh = SubResource("Mesh_18")
 
 [node name="Light" type="MeshInstance3D" parent="Port5" unique_id=516911702]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0295, -0.012)
-mesh = SubResource("Mesh_19")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0005, 0.0125)
+mesh = SubResource("Mesh_light")
 script = ExtResource("3_light")
 
-[node name="Tag" type="Label3D" parent="Port5" unique_id=351304325]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.03, 0.016)
-pixel_size = 0.0003
-text = "5"
-font_size = 28
-outline_size = 8
-
 [node name="Port6" type="Area3D" parent="." unique_id=1830720038]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.027, 0, 0.025)
+transform = Transform3D(-1, 0, 0, 0, 0, 1, 0, 1, 0, 0.02266, 0.010542, 0.049507)
 script = ExtResource("2_zone")
 accepts = &"ethernet"
 display_name = "Port6"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Port6" unique_id=842240815]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
-shape = SubResource("Shape_20")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0.012)
+shape = SubResource("Area_Port6")
 
 [node name="SnapPoint" type="Marker3D" parent="Port6" unique_id=2095391337]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.028, 0)
-
-[node name="Socket" type="MeshInstance3D" parent="Port6" unique_id=2005047928]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.029, 0)
-mesh = SubResource("Mesh_21")
 
 [node name="Light" type="MeshInstance3D" parent="Port6" unique_id=1615494320]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0295, -0.012)
-mesh = SubResource("Mesh_22")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0005, 0.0125)
+mesh = SubResource("Mesh_light")
 script = ExtResource("3_light")
 
-[node name="Tag" type="Label3D" parent="Port6" unique_id=173298991]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.03, 0.016)
-pixel_size = 0.0003
-text = "6"
-font_size = 28
-outline_size = 8
-
 [node name="Port7" type="Area3D" parent="." unique_id=1005538048]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.045, 0, 0.025)
+transform = Transform3D(-1, 0, 0, 0, 0, 1, 0, 1, 0, 0.036453, 0.010542, 0.049507)
 script = ExtResource("2_zone")
 accepts = &"ethernet"
 display_name = "Port7"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Port7" unique_id=391231249]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
-shape = SubResource("Shape_23")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0.012)
+shape = SubResource("Area_Port7")
 
 [node name="SnapPoint" type="Marker3D" parent="Port7" unique_id=1977535203]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.028, 0)
-
-[node name="Socket" type="MeshInstance3D" parent="Port7" unique_id=1055354066]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.029, 0)
-mesh = SubResource("Mesh_24")
 
 [node name="Light" type="MeshInstance3D" parent="Port7" unique_id=779847770]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0295, -0.012)
-mesh = SubResource("Mesh_25")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0005, 0.0125)
+mesh = SubResource("Mesh_light")
 script = ExtResource("3_light")
 
-[node name="Tag" type="Label3D" parent="Port7" unique_id=1987399714]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.03, 0.016)
-pixel_size = 0.0003
-text = "7"
-font_size = 28
-outline_size = 8
-
 [node name="Port8" type="Area3D" parent="." unique_id=311385166]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.063, 0, 0.025)
+transform = Transform3D(-1, 0, 0, 0, 0, 1, 0, 1, 0, 0.050246, 0.010542, 0.049507)
 script = ExtResource("2_zone")
 accepts = &"ethernet"
 display_name = "Port8"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Port8" unique_id=956327640]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
-shape = SubResource("Shape_26")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0081, 0.022, 0.012)
+shape = SubResource("Area_Port8")
 
 [node name="SnapPoint" type="Marker3D" parent="Port8" unique_id=148241850]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.028, 0)
-
-[node name="Socket" type="MeshInstance3D" parent="Port8" unique_id=542701172]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.029, 0)
-mesh = SubResource("Mesh_27")
 
 [node name="Light" type="MeshInstance3D" parent="Port8" unique_id=983069868]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0295, -0.012)
-mesh = SubResource("Mesh_28")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0005, 0.0125)
+mesh = SubResource("Mesh_light")
 script = ExtResource("3_light")
-
-[node name="Tag" type="Label3D" parent="Port8" unique_id=339245586]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.03, 0.016)
-pixel_size = 0.0003
-text = "8"
-font_size = 28
-outline_size = 8
-
-[node name="Model" type="Label3D" parent="." unique_id=929252093]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.029, -0.03)
-pixel_size = 0.0003
-text = "GS108"
-outline_size = 8
 
 [node name="Label" type="Label3D" parent="." unique_id=2033275459]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0)
@@ -362,3 +211,14 @@ outline_size = 8
 
 [node name="OcsModel" type="Node3D" parent="." unique_id=1671075253 instance=ExtResource("4_bl0n2")]
 transform = Transform3D(0.9852216, 0, 0, 0, 0.9852216, 0, 0, 0, 0.9852216, 0, 0, -0.00024630502)
+
+[node name="LightStrip" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0019, 0.0198, 0.05)
+mesh = SubResource("Mesh_strip")
+
+[node name="Numbers" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.642788, 0.766044, 0, -0.766044, 0.642788, 0.002, 0.0325, 0.034)
+pixel_size = 0.000395
+text = "1  2  3  4  5  6  7  8"
+font_size = 32
+outline_size = 8
