@@ -1363,7 +1363,7 @@ func _test_server_rack_perfect_run() -> void:
 	check("server rack: each machine stands in its bay", server.is_installed and server.installed_zone == mission.get_node("Rack/Bay2"))
 	check("server rack: the checklist ticks the bays", "[x] rack bay 4" in mission.panel.text(), mission.panel.text())
 	check("server rack: its ports went into the rack with it",
-		mission.get_node("Server2/Device/Eth0").global_position.distance_to(mission.get_node("Rack/Bay2").global_position + Vector3(-0.08, 0.17, 0)) < 0.01,
+		mission.get_node("Server2/Device/Eth0").global_position.distance_to(mission.get_node("Rack/Bay2").global_position + Vector3(-0.0588, 0.185, 0)) < 0.01,
 		mission.get_node("Server2/Device/Eth0").global_position)
 	await _plug(mission, "CableA/EndA", "Server1/Device/Eth0")
 	await _plug(mission, "CableA/EndB", "SwitchUnit/Device/Port1")
@@ -1380,7 +1380,7 @@ func _test_server_rack_perfect_run() -> void:
 func _test_server_rack_unit_off_the_rack() -> void:
 	var mission := await _mission(SERVER_RACK)
 	var server: GrabbablePart = mission.get_node("Server1")
-	await _drag(mission, "Server1", Vector3(0.0, 0.9, -0.15))
+	await _drag(mission, "Server1", Vector3(0.15, 0.9, 0.3))
 	check("server rack: a machine let go away from the rack just goes back, and its own port never judges it",
 		manager.mistakes == 0 and not server.is_installed and server.global_position.is_equal_approx(server.home_transform.origin), manager.mistakes)
 
@@ -1499,7 +1499,7 @@ func _test_server_rack_units_are_the_ocs_models() -> void:
 # --- the ports, lights and labels are where the models have them --------------
 
 const PortChecks := preload("res://tests/port_checks.gd")
-const NETWORK_SCENES := ["connect_two", "switch", "router", "send_packets", "interrupt", "redundancy", "distribute", "pi_cluster"]
+const NETWORK_SCENES := ["connect_two", "switch", "router", "send_packets", "interrupt", "redundancy", "distribute", "pi_cluster", "server_rack"]
 
 
 func _network_scene(scene_name: String) -> Node3D:

@@ -2260,7 +2260,7 @@
           "image": "task_build_network_server_rack",
           "scene": "res://scenes/network/server_rack.tscn",
           "intro": [
-            "A server rack holds many machines in a small space, each in its own bay. This one lies on its back so you can see every machine's front.",
+            "A server rack holds many machines in a small space, each in its own bay. This one lies on its front so you can reach every machine's back, where the network ports are.",
             "Slide the three servers and the switch into the rack's four bays. Then cable each server to the switch."
           ],
           "success": [
