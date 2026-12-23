@@ -28,6 +28,7 @@ const MenuScreen3D := preload("res://scripts/ui/menu_screen_3d.gd")
 const WorldItem := preload("res://scripts/open_world/world_item.gd")
 const WorldPower := preload("res://scripts/open_world/world_power.gd")
 const WorldMenus := preload("res://scripts/open_world/world_menus.gd")
+const DeskSpace := preload("res://scripts/open_world/desk_space.gd")
 const NetworkGraph := preload("res://scripts/network/network_graph.gd")
 const NetworkDevice := preload("res://scripts/network/network_device.gd")
 
@@ -37,10 +38,14 @@ const MENU_SCENE := "res://scenes/menus/menu.tscn"
 ## (meters): parts stay on the desk.
 const TABLE_TOP := 0.9
 const DESK_HALF := Vector2(0.57, 0.32)
-## Where a new item appears, and how far along the next one goes if that
-## spot is taken.
-const SPAWN_AT := Vector3(-0.05, TABLE_TOP, 0.05)
-const SPAWN_STEP := 0.13
+## Where a new item appears, or as near it as there's room (desk_space.gd):
+## small parts in front of the player, big ones (a footprint over SPAWN_BIG
+## square meters) to the right, tall ones at the back. That keeps the middle
+## from filling up with bits, so a whole PC's parts fit.
+const SPAWN_SMALL_AT := Vector3(-0.05, TABLE_TOP, 0.22)
+const SPAWN_BIG_AT := Vector3(0.42, TABLE_TOP, 0.16)
+const SPAWN_TALL_AT := Vector3(-0.25, TABLE_TOP, -0.19)
+const SPAWN_BIG := 0.02
 ## The most items the desk takes. Each is about 12 draw calls, so this many is
 ## about 650 with the room, what a Quest 3 can still draw 72 times a second. A
 ## bigger desk from an older version still loads whole.
@@ -88,6 +93,12 @@ var note_label: Label3D
 
 ## How many times the desk has been worked out (tests: a loaded desk is once).
 var refreshes := 0
+
+## What was on the desk before any item: the tool rack and the monitor, as
+## boxes nothing can be put in; and points on the panels and the monitor that
+## a tall item shouldn't hide.
+var _fixtures: Array[AABB] = []
+var _keep_seen: Array[Vector3] = []
 
 ## Every item, in the order they were put down.
 var _items: Array[Node3D] = []
@@ -137,6 +148,7 @@ func _ready() -> void:
 	note_label.name = "NoteLabel"
 	note_label.visible = false
 	add_child(note_label)
+	_note_fixtures()
 	load_layout()
 	if saves:
 		saves.profile_changed.connect(_on_profile_changed)
@@ -179,24 +191,100 @@ func item(uid: String) -> Node3D:
 	return null
 
 
-## Puts a new item on the desk, at the spawn spot or the next free place
-## along. Undo last spawn takes it away again.
+## Puts a new item on the desk, in the free place nearest the spawn spot.
+## Undo last spawn takes it away again. Returns null, and says why, when the
+## desk has no room for it.
 func spawn(item_id: String) -> Node3D:
 	if items().size() >= MAX_ITEMS:
 		_say("This desk takes %d items. Put something away first." % MAX_ITEMS)
 		return null
-	var at := SPAWN_AT
-	var loose := items().filter(func(n) -> bool: return n.get_parent() == items_node)
-	for i in 8:
-		if loose.all(func(n) -> bool: return Vector2(n.global_position.x - at.x, n.global_position.z - at.z).length() > SPAWN_STEP * 0.8):
-			break
-		at = SPAWN_AT + Vector3(SPAWN_STEP * ((i + 1) % 4), 0, -SPAWN_STEP * ((i + 1) / 4))
-	var made := place(item_id, Transform3D(Basis(), at))
-	if made:
-		_spawned.append(made.get_meta("uid"))
-		_say("")
+	var made := place(item_id, Transform3D(Basis(), SPAWN_SMALL_AT))
+	if made == null:
+		return null
+	var at = _free_place(made, _spawn_spot(made), 2.0)
+	if at == null:
+		remove_item(made)
+		_say("Your desk is full. Put something away first.")
+		return null
+	_put(made, at)
+	_spawned.append(made.get_meta("uid"))
+	_say("")
 	return made
 
+
+# ---------------------------------------------------------------- room on the desk
+
+func _spawn_spot(made: Node3D) -> Vector3:
+	if made.has_meta("ends"):
+		return SPAWN_SMALL_AT
+	var size: Vector3 = DeskSpace.own_boxes(made)[0].size
+	if size.y > DeskSpace.TALL and size.x * size.z > SPAWN_BIG:
+		return SPAWN_TALL_AT
+	return SPAWN_BIG_AT if size.x * size.z > SPAWN_BIG else SPAWN_SMALL_AT
+
+
+func _note_fixtures() -> void:
+	for n in [$ToolRack, $Monitor]:
+		var box := AABB()
+		for piece in n.find_children("*", "VisualInstance3D", true, false):
+			if not piece is Label3D and piece.is_visible_in_tree():
+				var b: AABB = piece.global_transform * piece.get_aabb()
+				box = box.merge(b) if box.has_volume() else b
+		_fixtures.append(box)
+	for panel in [screen, tools_screen]:
+		for x in [-0.45, -0.25, 0.0, 0.25, 0.45]:
+			for y in [-0.4, 0.0, 0.4]:
+				_keep_seen.append(panel.global_transform * Vector3(panel.size.x * x, panel.size.y * y, 0))
+	# The category tabs, down the spawn panel's left side: hide those and
+	# there's no way to spawn anything else.
+	for y in [-0.42, -0.27, -0.12, 0.03, 0.18, 0.33]:
+		_keep_seen.append(screen.global_transform * Vector3(screen.size.x * -0.38, screen.size.y * y, 0))
+	_keep_seen.append(_fixtures[1].get_center())
+
+
+## The parts of an item that are put down on their own: the item itself, or a
+## cable's two plugs.
+func _loose_parts(item_node: Node3D) -> Array:
+	var parts: Array = item_node.get_meta("ends") if item_node.has_meta("ends") else [item_node]
+	return parts.filter(func(p) -> bool: return not p.is_installed)
+
+
+## The room everything else on the desk takes up, as boxes.
+func _taken(but: Array) -> Array[AABB]:
+	var out: Array[AABB] = _fixtures.duplicate()
+	for n in items():
+		for part in _loose_parts(n):
+			if not part in but:
+				out.append_array(DeskSpace.boxes(part))
+	return out
+
+
+## A free place for `thing` (an item, or one plug) near `want`, or null.
+func _free_place(thing: Node3D, want: Vector3, along := 1.0) -> Variant:
+	var parts := _loose_parts(thing) if thing.has_meta("ends") else [thing]
+	var shape: Array[AABB] = []
+	for part in parts:
+		var off := Vector3(part.global_position.x - thing.global_position.x, DeskSpace.stand(part), 0)
+		for b in DeskSpace.shape(part):
+			shape.append(AABB(b.position + off, b.size))
+	var others := _taken(parts)
+	var seen: Array = _keep_seen + (others.map(func(b) -> Vector3: return b.get_center()) if others.size() < 40 else [])
+	return DeskSpace.find(shape, Vector3(want.x, TABLE_TOP, want.z), others, room.camera.global_position, seen, along)
+
+
+## Stands an item on the desk at a point (a cable's plugs either side of it).
+func _put(thing: Node3D, at: Vector3) -> void:
+	if not thing.has_meta("ends"):
+		thing.move_home(_on_desk(thing, at))
+		return
+	var ends: Array = thing.get_meta("ends")
+	thing.global_position = Vector3(at.x, TABLE_TOP, at.z)
+	for end in ends:
+		if not end.is_installed:
+			end.move_home(_on_desk(end, at + Vector3(end.global_position.x - thing.global_position.x, 0, 0)))
+
+
+# ---------------------------------------------------------------- making and removing
 
 ## Makes an item and puts it at `at`. Returns it, or null for an unknown id.
 func place(item_id: String, at: Transform3D, uid := "") -> Node3D:
@@ -210,11 +298,13 @@ func place(item_id: String, at: Transform3D, uid := "") -> Node3D:
 	items_node.add_child(made)
 	_items.append(made)
 	if made is GrabbablePart:
+		made.set_meta("boxes", DeskSpace.measure(made))
 		_fit_shape(made, catalog.item(item_id).get("grab_boxes", []))
 		_number_device(made)
 		made.removed.connect(_on_part_removed)
 	else:
 		for end in made.get_meta("ends"):
+			end.set_meta("boxes", DeskSpace.measure(end))
 			end.removed.connect(_on_part_removed)
 	_touch()
 	return made
@@ -298,7 +388,7 @@ func _on_part_dropped(part) -> void:
 func _on_part_grabbed(part) -> void:
 	if part.has_meta("picked_from"):
 		part.remove_meta("picked_from")
-	if items_node.is_ancestor_of(part) and not part.is_installed and absf(part.global_position.y - TABLE_TOP) < 0.001:
+	if items_node.is_ancestor_of(part) and not part.is_installed and part.global_position.is_equal_approx(part.home_transform.origin):
 		part.set_meta("picked_from", part.global_transform)
 
 
@@ -342,9 +432,10 @@ func _set_down(part) -> void:
 	part.move_home(_on_desk(part, part.global_position))
 
 
-## `part` standing on the desk at (or by the edge nearest) a point.
-func _on_desk(_part, at: Vector3) -> Transform3D:
-	return Transform3D(Basis(), Vector3(clampf(at.x, -DESK_HALF.x, DESK_HALF.x), TABLE_TOP, clampf(at.z, -DESK_HALF.y, DESK_HALF.y)))
+## `part` standing on the desk at (or by the edge nearest) a point: its lowest
+## point on the desk, not its origin (a graphics card's is 8 mm further up).
+func _on_desk(part, at: Vector3) -> Transform3D:
+	return Transform3D(Basis(), Vector3(clampf(at.x, -DESK_HALF.x, DESK_HALF.x), TABLE_TOP + DeskSpace.stand(part), clampf(at.z, -DESK_HALF.y, DESK_HALF.y)))
 
 
 # ---------------------------------------------------------------- power
@@ -838,24 +929,16 @@ func _fit_shape(part: Node3D, boxes: Array) -> void:
 			shape.position = turn * Vector3(b[0], b[1], b[2])
 			part.add_child(shape)
 		return
-	var box := AABB()
-	var first := true
-	var to_part: Transform3D = part.global_transform.affine_inverse()
-	for node in part.get_node("Mesh").find_children("*", "VisualInstance3D", true, false):
-		if node is Label3D or not node.is_visible_in_tree():
-			continue
-		var piece: AABB = (to_part * node.global_transform) * node.get_aabb()
-		box = piece if first else box.merge(piece)
-		first = false
-	if first:
-		box = AABB(Vector3(-0.05, 0, -0.05), Vector3(0.1, 0.05, 0.1))
-	var shape := CollisionShape3D.new()
-	shape.name = "CollisionShape3D"
-	var bs := BoxShape3D.new()
-	bs.size = box.size.max(Vector3(0.02, 0.01, 0.02))
-	shape.shape = bs
-	shape.position = box.get_center()
-	part.add_child(shape)
+	var n := 0
+	for box in DeskSpace.own_boxes(part):
+		var shape := CollisionShape3D.new()
+		shape.name = "CollisionShape3D" if n == 0 else "CollisionShape3D%d" % n
+		var bs := BoxShape3D.new()
+		bs.size = box.size.max(Vector3(0.02, 0.01, 0.02))
+		shape.shape = bs
+		shape.position = box.get_center()
+		part.add_child(shape)
+		n += 1
 
 
 ## A button on any of Open World's panels by name, or null.

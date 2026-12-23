@@ -50,6 +50,7 @@ func _run() -> void:
 			_test_the_cooler_keeps_the_cpu_in,
 			# After the audit: nothing is lost, and the mouse can do all of it
 			_test_closing_the_game_keeps_the_desk, _test_the_desk_saves_itself, _test_an_untouched_desk_isnt_saved,
+			_test_new_items_find_room, _test_a_full_desk_says_so, _test_parts_rest_on_the_desk,
 			_test_a_cleared_pc_turns_the_monitor_off, _test_a_big_desk_changes_once_a_frame]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
@@ -127,6 +128,15 @@ func _drag(world: Node3D, part: Node3D, to: Vector3) -> bool:
 	grabber.release()
 	await physics_frame
 	return true
+
+
+## How high a part's lowest point is: 0.9 when it stands on the desk.
+func _lowest(part: Node3D) -> float:
+	var low := INF
+	for piece in part.get_node("Mesh").find_children("*", "VisualInstance3D", true, false):
+		if not piece is Label3D and piece.is_visible_in_tree():
+			low = minf(low, (piece.global_transform * piece.get_aabb()).position.y)
+	return low
 
 
 ## What a hand does: picks `part` up, holds it over `zone`, lets go there.
@@ -233,7 +243,7 @@ func _test_parts_stay_where_dropped() -> void:
 	var to := Vector3(0.35, 0.9, 0.15)
 	check("a spawned part can be picked up through the camera", await _drag(world, gpu, to))
 	check("let go, it stays where it was put, on the desk",
-		Vector2(gpu.global_position.x - to.x, gpu.global_position.z - to.z).length() < 0.02 and absf(gpu.global_position.y - 0.9) < 0.001,
+		Vector2(gpu.global_position.x - to.x, gpu.global_position.z - to.z).length() < 0.02 and absf(_lowest(gpu) - 0.9) < 0.001,
 		gpu.global_position)
 	check("and that is its new home", gpu.home_transform.origin.is_equal_approx(gpu.global_position))
 	check("nothing is scored: no mission is running", manager.state == manager.State.IDLE, manager.state)
@@ -545,7 +555,7 @@ func _test_parts_pull_out_again() -> void:
 	await _settle()
 	gpu.drop()
 	world.room.grabber.part_dropped.emit(gpu)
-	check("let go away from a slot, it's set down on the desk", absf(gpu.global_position.y - 0.9) < 0.001 and not gpu.is_installed)
+	check("let go away from a slot, it's set down on the desk", absf(_lowest(gpu) - 0.9) < 0.001 and not gpu.is_installed)
 
 
 func _test_boards_and_psus_snap_into_cases() -> void:
@@ -983,8 +993,8 @@ func _tangled(world: Node3D) -> Array:
 	var out := []
 	for i in loose.size():
 		for j in range(i + 1, loose.size()):
-			var a := _box(loose[i]).grow(-0.0015)
-			if a.intersects(_box(loose[j]).grow(-0.0015)) and not (loose[i].has_meta("cable") and loose[j].has_meta("cable")
+			var both := _box(loose[i]).intersection(_box(loose[j]))
+			if both.size.x > 0.003 and both.size.z > 0.003 and both.size.y > 0.0005 and not (loose[i].has_meta("cable") and loose[j].has_meta("cable")
 					and loose[i].get_meta("cable") == loose[j].get_meta("cable")):
 				out.append("%s in %s" % [loose[i].display_name, loose[j].display_name])
 	return out
@@ -1076,6 +1086,75 @@ func _ports_missed(world: Node3D, item: Node3D) -> Array:
 		for end in cables[id].get_meta("ends"):
 			end.move_home(_spot(0.4, -0.3))
 	return missed
+
+
+func _test_new_items_find_room() -> void:
+	var world := await _world()
+	for id in ["case", "board_mid", "gpu_mid", "psu_mid", "net_router", "net_switch", "net_pc"]:
+		world.spawn(id)
+	await _settle()
+	check("seven big items all land on the desk", world.items().size() == 7, world.menus.status.text)
+	check("none of them inside another", _tangled(world).is_empty(), _tangled(world))
+	var pc := await _world()
+	for id in ["board_mid", "cpu_mid", "cooler_mid", "ram_mid", "ram_mid", "gpu_mid", "storage_mid", "psu_mid", "case", "power_strip",
+			"cable_24pin", "cable_cpu_8pin", "cable_pcie", "cable_power"]:
+		pc.spawn(id)
+	await _settle()
+	check("a whole PC's parts all land on the desk", pc.items().size() == 14, pc.items().map(func(n) -> String: return n.get_meta("item")))
+	check("none of them inside another, or in the tool rack", _tangled(pc).is_empty() and pc.items().all(func(n) -> bool:
+		return n.has_meta("ends") or _box(n).intersection(_box(pc.get_node("ToolRack"))).size.x < 0.003), _tangled(pc))
+	var lost := []
+	for n in pc.items():
+		for part in (n.get_meta("ends") if n.has_meta("ends") else [n]):
+			if pc.room.mouse_grabber.part_at(_seen(pc, _middle(part))) != part and n.get_meta("item") != "case":
+				lost.append(part.display_name)
+	check("and each can be picked up where it landed", lost.is_empty(), lost)
+	var hidden := []
+	for c in pc.catalog.categories:
+		pc.menus.show_category(c.id)
+		await process_frame
+		var tab: Button = pc.find_button("Tab_" + c.id)
+		var p: Vector3 = pc.screen.control_to_world(tab)
+		var from: Vector3 = pc.room.camera.global_position
+		var hit = pc.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + (p - from) * 1.1))
+		if not hit or not hit.collider.has_meta("menu_screen"):
+			hidden.append(c.id)
+	check("and the case leaves the spawn panel's tabs in sight", hidden.is_empty(), hidden)
+
+
+func _test_a_full_desk_says_so() -> void:
+	var world := await _world()
+	var boards := 0
+	while boards < 30 and world.spawn("board_mid") != null:
+		boards += 1
+		await _settle(1)
+	check("when there's no room left, nothing more is put down", boards > 2 and boards < 20 and _tangled(world).is_empty(), [boards, _tangled(world)])
+	check("and the panel says the desk is full", "full" in world.menus.status.text, world.menus.status.text)
+	var many := await _world()
+	var made := 0
+	for i in 60:
+		if many.spawn("cpu_mid"):
+			made += 1
+	check("there's a limit that keeps the headset smooth", made == many.items().size() and made <= 45, made)
+	check("and it says what to do", str(made) in many.menus.status.text and "away" in many.menus.status.text, many.menus.status.text)
+
+
+func _test_parts_rest_on_the_desk() -> void:
+	var world := await _world()
+	var sunk := []
+	for id in world.item_ids():
+		var n = world.spawn(id)
+		if n == null:
+			sunk.append(id + " wasn't made")
+			continue
+		await _settle(1)
+		for part in (n.get_meta("ends") if n.has_meta("ends") else [n]):
+			var low := _box(part).position.y
+			if low < 0.8985 or low > 0.905:
+				sunk.append("%s at %.3f" % [id, low])
+		world.remove_item(n)
+		await _settle(1)
+	check("every item rests on the desk, not sunk into it", sunk.is_empty(), sunk)
 
 
 ## What a layout says of each item, without the order they're in.
