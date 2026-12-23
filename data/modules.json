@@ -663,7 +663,8 @@
               "tool": "screwdriver",
               "capacity": 2,
               "name": "cooler screws out",
-              "hint": "Use the screwdriver for that: two screws hold the cooler down on the CPU."
+              "hint": "Use the screwdriver for that: two screws hold the cooler down on the CPU.",
+              "screen": "off"
             },
             "CoolerSpot": {
               "accepts": "cooler",

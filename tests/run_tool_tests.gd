@@ -59,7 +59,8 @@ func _tests() -> Array:
 		_test_swap_ssd_order_and_bare_hands,
 		_test_cooler_loads, _test_cooler_perfect_run, _test_cooler_order,
 		_test_meter_reads_on_its_own_screen, _test_strap_can_be_seen_on_the_pad, _test_wrist_only_judges_the_strap,
-		_test_swap_ssd_is_the_ocs_case, _test_swap_ssd_tool_stays_in_sight, _test_swap_ssd_on_what_you_see]
+		_test_swap_ssd_is_the_ocs_case, _test_swap_ssd_tool_stays_in_sight, _test_swap_ssd_on_what_you_see,
+		_test_cooler_has_one_fan_plug]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -710,3 +711,19 @@ func _test_swap_ssd_on_what_you_see() -> void:
 	await _drag_to_sight(mission, "SidePanel", mission.get_node("Case/CloseCase/SnapPoint").global_position)
 	check("aiming at what you see finishes Swap in an SSD with no mistakes",
 		manager.state == manager.State.SUCCESS and manager.mistakes == 0, "%s, %d mistakes: %s" % [manager.state, manager.mistakes, mission.panel.text()])
+
+
+## The cooler showed two fan plugs, and the one you plug in wasn't joined to
+## it. There's one now, on a wire that goes where the cooler goes.
+func _test_cooler_has_one_fan_plug() -> void:
+	var mission := await _cooler()
+	var plugs := mission.find_children("cooler_starter_fan_plug", "MeshInstance3D", true, false).filter(func(n) -> bool: return n.is_visible_in_tree())
+	check("there's one fan plug, the one you pick up", plugs.size() == 1 and mission.get_node("FanPlug").is_ancestor_of(plugs[0]), plugs)
+	var wire = mission.get_node("FanWire")
+	var cooler: Node3D = mission.get_node("Cooler")
+	var ends: Array = wire.wire_ends()
+	check("a wire joins it to the cooler", ends.size() == 2 and ends[0].distance_to(cooler.global_position) < 0.07
+		and ends[1].distance_to(mission.get_node("FanPlug").global_position) < 0.03, ends)
+	await _drag_all(mission, COOLER_RUN.slice(0, 3))
+	check("the wire goes with the cooler", wire.wire_ends()[0].distance_to(cooler.global_position) < 0.07, wire.wire_ends())
+	check("taking the PC apart, its screen is off: it has no power", not mission.get_node("Monitor/MonitorScreen").is_on)
