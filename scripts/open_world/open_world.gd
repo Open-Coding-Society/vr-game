@@ -543,13 +543,16 @@ func _on_part_dropped(part) -> void:
 
 # ---------------------------------------------------------------- which port
 
-## What the player let `part` go on: {point (where), from (the eye, for the
-## mouse), offset (the part's middle, when `point` is about that), item}.
+## What the player let `part` go on: {point (where), origin (where that puts
+## the part's own origin, which goes in the slot), offset (from one to the
+## other: a long part is held by its middle), from (the eye, for the mouse),
+## item}.
 func _aim_of(part) -> Dictionary:
-	var aim := {"point": part.global_position, "offset": Vector3.ZERO, "from": null, "item": null}
+	var aim := {"point": part.global_position, "origin": part.global_position, "offset": Vector3.ZERO, "from": null, "item": null}
 	if "let_go_at" in part:
 		aim.point = part.let_go_at
 		aim.offset = part.middle_offset()
+		aim.origin = aim.point - part.global_basis * aim.offset
 	if not room.in_vr:
 		aim.from = room.camera.global_position
 	aim.item = _item_at(aim.point, part)
@@ -603,13 +606,13 @@ func _port_for(part, aim: Dictionary) -> Area3D:
 	var taking := over.filter(func(z) -> bool: return z.can_take(part) and z.compat_problem(part) == "")
 	if not taking.is_empty():
 		return _nearest(taking, aim)
-	var on := over.filter(func(z) -> bool: return _points_at(z, aim) or _is_in(z, aim.point))
+	var on := over.filter(func(z) -> bool: return _points_at(z, aim) or _is_in(z, aim))
 	var its_kind := on.filter(func(z) -> bool: return z.accepts == part.part_type)
 	if not its_kind.is_empty():
 		return _nearest(its_kind, aim)
 	if part.part_type in [&"motherboard", &"psu"] or _goes_into(part).is_empty():
 		return null
-	on = on.filter(func(z) -> bool: return _is_in(z, aim.point))
+	on = on.filter(func(z) -> bool: return _is_in(z, aim))
 	return _nearest(on, aim) if not on.is_empty() else null
 
 
@@ -687,14 +690,17 @@ func _points_at(zone: Area3D, aim: Dictionary) -> bool:
 	var shape := zone.get_node("CollisionShape3D") as CollisionShape3D
 	var half: Vector3 = (shape.shape as BoxShape3D).size * 0.5
 	var to_box := shape.global_transform.affine_inverse()
-	var past: Vector3 = aim.point + (aim.point - aim.from).normalized() * PORT_NEAR
-	return AABB(-half, half * 2.0).intersects_segment(to_box * aim.from, to_box * past) != null
+	return [aim.point, aim.origin].any(func(at: Vector3) -> bool:
+		var past: Vector3 = at + (at - aim.from).normalized() * PORT_NEAR
+		return AABB(-half, half * 2.0).intersects_segment(to_box * aim.from, to_box * past) != null)
 
 
-func _is_in(zone: Area3D, point: Vector3) -> bool:
+## True when a part was let go right in a port's box.
+func _is_in(zone: Area3D, aim: Dictionary) -> bool:
 	var shape := zone.get_node("CollisionShape3D") as CollisionShape3D
 	var half: Vector3 = (shape.shape as BoxShape3D).size * 0.5
-	return AABB(-half, half * 2.0).has_point(shape.global_transform.affine_inverse() * point)
+	var to_box := shape.global_transform.affine_inverse()
+	return [aim.point, aim.origin].any(func(at: Vector3) -> bool: return AABB(-half, half * 2.0).has_point(to_box * at))
 
 
 ## What an item is in, right out to what stands on the desk.
