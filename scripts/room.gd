@@ -6,15 +6,17 @@ extends Node3D
 ## Phase 10: a real computer lab from the OCS room kit (models/ocs/room_*),
 ## 2.4 m modules tiled to ROOM_SIZE with a 3 m ceiling:
 ## - walls with a window (left, beside the desk) and a door (behind you)
-## - a suspended ceiling, its two LED panels over the desk lit
-##   (CeilingLights), and the window's light as the one shadow light (Sun)
+## - a suspended ceiling whose LED panels glow (they light nothing: the sky's
+##   soft light does), and the window's light as the one real light (Sun)
 ## - the rack corner with the server rack (back left), a wall shelf (right
 ##   wall), the Ethernet wall jack behind the desk and a power strip under it
 ## - the parts shelf beside the desk, and the tool board (the pegboard) on
 ##   the back wall to its right. The missions' tools stay on their tray on
 ##   the desk, in reach standing or seated; the board is on the wall rather
 ##   than the desk's back edge so it can't run into a mission's monitor.
-## All of it is in room.tscn, so every mission and Open World get it.
+## All of it is in room.tscn, so every mission and Open World get it. The
+## player, the camera, the hands and the Back button are in room_base.tscn,
+## which room.tscn adds the workshop to and the Cloud uses on its own.
 ##
 ## Phase 11, Real desk: with Background on "Real desk" in the headset and the
 ## desk lined up (scripts/desk_anchor.gd), the player's origin is moved so the
@@ -59,6 +61,20 @@ const GLASS_COLOR := Color(0.78, 0.86, 0.92, 0.18)
 ## height moves with the floor. The desk, the table and the lights stay.
 const VIRTUAL_ROOM := ["Floor", "Ceiling", "BackWall", "LeftWall", "RightWall", "FrontWall",
 	"RackCorner", "WallShelf", "WallJack", "PartsShelf", "ToolBoard", "PowerStrip"]
+## The parts of it built from the same tile over and over: each is drawn at once.
+const TILED := ["Floor", "Ceiling", "BackWall", "LeftWall", "RightWall", "FrontWall"]
+## The ceiling's LED panels: a warm white glow.
+const LED_COLOR := Color(1.0, 0.98, 0.94)
+## The walls a little darker and cooler than the model's cream, so pale panels
+## and the dark parts both stand out in front of them.
+const WALL_TINT := Color(0.84, 0.85, 0.86)
+const FLOOR_TINT := Color(0.84, 0.83, 0.82)
+## Only things at least this wide the second longest way cast a shadow
+## (meters): a RAM stick's, a plug's or a cable's can hardly be seen, and each
+## one is drawn a second time.
+const SHADOW_WIDTH := 0.06
+## Nor do thin mats and pads (meters).
+const SHADOW_THICKNESS := 0.004
 
 ## Where the camera looks: the middle of the work area on the table.
 @export var focus := Vector3(0, TABLE_TOP, -0.1)
@@ -105,6 +121,10 @@ func _ready() -> void:
 	_see_through_glass()
 	_wall_mount_tool_board()
 	_shell_casts_no_shadows()
+	_light_the_panels()
+	_tint_the_shell()
+	_draw_tiles_at_once()
+	_small_things_cast_no_shadows()
 	apply_comfort()
 	apply_background()
 	back_button.setup(camera, [$XROrigin3D/LeftHand, $XROrigin3D/RightHand] if in_vr else [])
@@ -146,17 +166,6 @@ func virtual_room() -> Array:
 		.filter(func(n: Node) -> bool: return n != null)
 
 
-## Everything that makes the workshop, for a scene that hides it (the Cloud):
-## the virtual room, plus the desk, the tool board and the ceiling lights.
-func workshop() -> Array:
-	var out := virtual_room()
-	for n in ["Desk", "CeilingLights"]:
-		var node := get_node_or_null(n)
-		if node:
-			out.append(node)
-	return out
-
-
 ## The room's shell (walls, floor, ceiling) and the far furniture cast no
 ## shadows: only the desk and what's on it do, which keeps the one shadow light
 ## cheap for the Quest (its shadow only reaches 4 m, the work area).
@@ -169,6 +178,95 @@ func _shell_casts_no_shadows() -> void:
 		if node:
 			for mesh in node.find_children("*", "GeometryInstance3D", true, false):
 				(mesh as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## The LED panels glow by their material alone, which costs nothing. Two real
+## lights here cost a third of every frame and left two glare spots.
+func _light_the_panels() -> void:
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = LED_COLOR
+	for panel in find_children("room_ceiling_led", "MeshInstance3D", true, false):
+		(panel as MeshInstance3D).material_override = glow
+
+
+func _tint_the_shell() -> void:
+	var tinted := {}
+	for n in ["Floor", "BackWall", "LeftWall", "RightWall", "FrontWall"]:
+		var node := get_node_or_null(n)
+		if node == null:
+			continue
+		for mesh: MeshInstance3D in node.find_children("*", "MeshInstance3D", true, false):
+			var paint := mesh.get_active_material(0) as BaseMaterial3D
+			if paint == null or mesh.material_override:
+				continue
+			if not tinted.has(paint):
+				tinted[paint] = paint.duplicate()
+				tinted[paint].albedo_color = FLOOR_TINT if n == "Floor" else WALL_TINT
+			mesh.material_override = tinted[paint]
+
+
+## The same tile many times over is one draw call, not one each. The tiles
+## stay in the scene, hidden, for their snap points; the drawing goes in an
+## internal child, so it moves and hides with its wall and nothing counts it.
+func _draw_tiles_at_once() -> void:
+	for n in TILED:
+		var group := get_node_or_null(n) as Node3D
+		if group == null:
+			continue
+		var same := {}
+		for mesh: MeshInstance3D in group.find_children("*", "MeshInstance3D", true, false):
+			if mesh.is_visible_in_tree():
+				same[mesh.mesh] = same.get(mesh.mesh, []) + [mesh]
+		for mesh: Mesh in same:
+			var tiles: Array = same[mesh]
+			if tiles.size() < 2:
+				continue
+			var all := MultiMesh.new()
+			all.transform_format = MultiMesh.TRANSFORM_3D
+			all.mesh = mesh
+			all.instance_count = tiles.size()
+			for i in tiles.size():
+				all.set_instance_transform(i, group.global_transform.affine_inverse() * tiles[i].global_transform)
+				tiles[i].visible = false
+			var drawn := MultiMeshInstance3D.new()
+			drawn.multimesh = all
+			drawn.material_override = tiles[0].material_override
+			drawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			group.add_child(drawn, false, Node.INTERNAL_MODE_BACK)
+
+
+## Only big things cast shadows, in the whole scene the room is in, and in
+## whatever is added to it later (packets, Open World's items).
+func _small_things_cast_no_shadows() -> void:
+	get_tree().node_added.connect(_on_node_added)
+	var scene: Node = self
+	while scene.get_parent() and scene.get_parent() != get_tree().root:
+		scene = scene.get_parent()
+	(func() -> void:
+		for node in scene.find_children("*", "GeometryInstance3D", true, false):
+			_trim_shadow(node)).call_deferred()
+
+
+func _on_node_added(node: Node) -> void:
+	if node is GeometryInstance3D:
+		_trim_shadow.call_deferred(node)
+
+
+## Untyped, because the thing may be gone by the time this runs.
+static func _trim_shadow(thing) -> void:
+	if is_instance_valid(thing) and not casts_worth_drawing(thing):
+		thing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+static func casts_worth_drawing(thing: GeometryInstance3D) -> bool:
+	if not thing is MeshInstance3D:
+		return false  # a label
+	var scale := thing.global_basis.get_scale().abs() if thing.is_inside_tree() else Vector3.ONE
+	var size := thing.get_aabb().size * scale
+	var sides := [size.x, size.y, size.z]
+	sides.sort()
+	return sides[1] >= SHADOW_WIDTH and sides[0] >= SHADOW_THICKNESS
 
 
 ## The tool board hangs on the wall: its desk clamps are hidden.
