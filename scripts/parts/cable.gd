@@ -148,6 +148,15 @@ func _wire_start(end: Node3D) -> Vector3:
 	return end.global_position + end.global_basis.y.normalized() * wire_lift
 
 
+## The wire ends at `at` instead of at this plug, for a plug on the far side of
+## something the wire must go round (the sockets on a monitor's back).
+func lead_out(plug: Node3D, at: Node3D) -> void:
+	if plug == _from:
+		_from = at
+	elif plug == _to:
+		_to = at
+
+
 func _stretch() -> void:
 	var ends := wire_ends()
 	if ends.is_empty() or ends[0].distance_to(ends[1]) < 0.001:

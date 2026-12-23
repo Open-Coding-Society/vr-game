@@ -57,7 +57,7 @@ func _run() -> void:
 
 
 func _tests() -> Array:
-	return [_test_cable_wire_follows_its_ends, _test_wire_leaves_a_plug_by_its_back, _test_cable_end_fits_its_port_only,
+	return [_test_cable_wire_follows_its_ends, _test_wire_leaves_a_plug_by_its_back, _test_wire_can_end_beside_its_plug, _test_cable_end_fits_its_port_only,
 		_test_cable_requires_order, _test_cable_fixed_to_a_device,
 		_test_setup_pc_is_in_the_registry, _test_unbox_perfect_run, _test_unbox_wrong_spot,
 		_test_connect_perfect_run, _test_connect_wrong_ports, _test_long_title_fits_the_panel,
@@ -221,6 +221,18 @@ func _test_wire_leaves_a_plug_by_its_back() -> void:
 	cable._from = made_fixed
 	check("the same for a fixed end, whatever its size",
 		cable.wire_ends()[0].is_equal_approx(made_fixed.global_position + Vector3(lift, 0, 0)), cable.wire_ends()[0] - made_fixed.global_position)
+
+
+func _test_wire_can_end_beside_its_plug() -> void:
+	var made := await _bench_with_cable("hdmi")
+	var cable: Node3D = made[1]
+	var foot := Node3D.new()
+	foot.position = Vector3(0.2, 0.0, -0.3)
+	made[0].add_child(foot)
+	var before: Array = cable.wire_ends()
+	cable.lead_out(cable.get_node("EndB"), foot)
+	check("a wire led out behind its device ends there, its other end unmoved",
+		cable.wire_ends()[1].is_equal_approx(foot.global_position + Vector3(0, cable.wire_lift, 0)) and cable.wire_ends()[0] == before[0], cable.wire_ends())
 
 
 func _test_cable_end_fits_its_port_only() -> void:
