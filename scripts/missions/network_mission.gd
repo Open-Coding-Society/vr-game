@@ -178,6 +178,26 @@ func _on_snapped(zone: SnapZone, part: GrabbablePart) -> void:
 		_changed()
 
 
+## A cable joins nothing until both its ends are in, so after the first one
+## the panel asks for the other.
+func _installed_text(zone: SnapZone, part: GrabbablePart) -> String:
+	var cable := part.get_parent()
+	if not cables.has(cable) or not port_of.has(zone):
+		return super(zone, part)
+	if not cable.is_plugged():
+		return "%s %s" % [super(zone, part), say("other_end")]
+	var a := NetworkGraph.device_of(port_of[cable.port_a])
+	var b := NetworkGraph.device_of(port_of[cable.port_b])
+	if a == b:
+		return say("same_device", {"name": _in_text(a)})
+	return _joined_text(zone, part, a, b)
+
+
+## Both ends of a cable are in, one in device `a` and one in `b`.
+func _joined_text(zone: SnapZone, part: GrabbablePart, _a: String, _b: String) -> String:
+	return super._installed_text(zone, part)
+
+
 func _on_removed(zone: SnapZone, part: GrabbablePart) -> void:
 	super(zone, part)
 	if job_zones.values().has(zone):

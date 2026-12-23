@@ -61,7 +61,8 @@ func _tests() -> Array:
 		_test_scenes_load, _test_cloud_space,
 		_test_follow_a_packet, _test_follow_wrong_drop_is_a_mistake,
 		_test_dns_send_too_early, _test_dns_perfect_run,
-		_test_routing_broken_ports_take_nothing, _test_routing_perfect_run,
+		_test_routing_broken_ports_take_nothing,
+		_test_link_text_waits_for_both_ends, _test_routing_perfect_run,
 		_test_rebuild_one_link_is_not_enough,
 		_test_rebuild_needs_two_ways_to_the_server,
 		_test_rebuild_takes_any_second_path, _test_rebuild_perfect_run,
@@ -298,6 +299,20 @@ func _test_routing_broken_ports_take_nothing() -> void:
 	await _plug(mission, "SpareLink/EndA", "RouterB/Port1")
 	check("routing: the broken link's port takes no new link", not mission.get_node("SpareLink/EndA").is_installed)
 	check("routing: and says to find another way round", _panel_text(mission).contains("Find another way round"), mission.panel.lines)
+
+
+func _test_link_text_waits_for_both_ends() -> void:
+	var mission := await _mission(ROUTING)
+	mission.flow.set_process(false)
+	await _hand_plug(mission, "SpareLink/EndA", "RouterA/Port3")
+	check("links: one end in isn't linked yet: the panel asks for the other", not _panel_text(mission).contains("hop between")
+		and _panel_text(mission).contains("Now plug in the other end"), mission.panel.lines)
+	await _hand_plug(mission, "SpareLink/EndB", "RouterC/Port2")
+	check("links: both ends in, it says which two are linked", _panel_text(mission).contains("Linked! Packets can now hop between Router A and Router C"),
+		mission.panel.lines)
+	await _hand_plug(mission, "SpareLink/EndB", "RouterA/Port4")
+	check("links: a link with both ends in one router joins nothing, and says so", _panel_text(mission).contains("Both ends are in Router A")
+		and not _panel_text(mission).contains("Linked!"), mission.panel.lines)
 
 
 func _test_routing_perfect_run() -> void:

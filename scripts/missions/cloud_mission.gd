@@ -118,6 +118,10 @@ func _on_snapped(zone: SnapZone, part: GrabbablePart) -> void:
 		_sent(part)
 
 
+func _joined_text(_zone: SnapZone, _part: GrabbablePart, a: String, b: String) -> String:
+	return say("installed_role", {"role": say("linked", {"a": _in_text(a), "b": _in_text(b)})})
+
+
 ## The packet went out: the token in the tray is now the one on the links.
 func _sent(part: Node) -> void:
 	part.visible = false

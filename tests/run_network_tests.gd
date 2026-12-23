@@ -66,7 +66,8 @@ func _tests() -> Array:
 		_test_registry_checks_words, _test_goal_jobs_done, _test_registry_checks_goals,
 		_test_registry_optional_slots, _test_optional_slot_is_not_needed, _test_old_mission_finishes_the_old_way,
 		_test_goal_mission_ignores_full_slots, _test_cable_start_ports,
-		_test_build_network_is_in_the_registry, _test_network_scenes_load, _test_connect_two, _test_mission_panels_use_the_theme,
+		_test_build_network_is_in_the_registry, _test_network_scenes_load, _test_connect_two,
+		_test_first_end_asks_for_the_other, _test_mission_panels_use_the_theme,
 		_test_connect_two_power_socket_is_a_mistake, _test_unplugging_in_a_mission, _test_switch_any_ports,
 		_test_router_starts_cabled,
 		_test_router_list_reads_well, _test_router_wan_lan_swapped, _test_router_perfect_run,
@@ -827,6 +828,12 @@ func _test_connect_two() -> void:
 	var light_b: MeshInstance3D = mission.devices.pc_b.port_light(mission.get_node("PcB/Eth0"))
 	check("connect two: both link lights are green", light_a.is_lit and light_b.is_lit and light_a.shown_color() == light_a.on_color)
 	check("connect two: PC A's screen says PC B found", screen.lines.has("PC B found"), screen.lines)
+
+
+func _test_first_end_asks_for_the_other() -> void:
+	var mission := await _mission(MISSIONS_1_3["build_network.connect_two"])
+	await _plug(mission, "Cable/EndA", "PcA/Eth0")
+	check("connect two: after one end, the panel asks for the other", "Now plug in the other end" in mission.panel.text(), mission.panel.text())
 
 
 func _test_connect_two_power_socket_is_a_mistake() -> void:
