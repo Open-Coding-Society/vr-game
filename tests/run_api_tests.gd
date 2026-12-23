@@ -68,7 +68,7 @@ func _run() -> void:
 			_test_a_slow_start_never_lands_on_the_next_mission, _test_a_result_is_read_when_the_mission_ends,
 			_test_a_retry_never_goes_to_another_account, _test_desk_line_up_stays_on_its_headset,
 			_test_sync_refused_says_why,
-			_test_a_damaged_save_never_reaches_the_account, _test_a_reply_that_is_not_a_save,
+			_test_a_damaged_save_never_reaches_the_account, _test_a_reply_that_is_not_a_save, _test_a_full_device_still_saves_online,
 			_test_first_sign_in_on_a_used_headset, _test_guest_progress_goes_to_one_account, _test_an_old_headset_has_given_its_guest_save,
 			_test_the_newest_desk_wins, _test_a_reset_stays, _test_two_headsets_in_the_same_second,
 			_test_a_very_big_desk,
@@ -988,6 +988,28 @@ func _test_a_reply_that_is_not_a_save() -> void:
 		saves.set_setting("comfort", "seated" if saves.setting("comfort") == "standing" else "standing")
 		await _settled()
 		check("%s: and the account keeps everything" % odd, _ada_on_server() == [true, true, 2], _ada_on_server())
+	await _account()
+
+
+## This device can't write its file (full): the account still gets the save,
+## and the old file left here never goes up over it at the next start.
+func _test_a_full_device_still_saves_online() -> void:
+	await _school()
+	var saves := root.get_node("SaveService")
+	await _ada_with_progress()
+	var path: String = saves.backend.path
+	saves.backend.path = "user://no_such_folder/save.json"
+	saves.record_task_result("setup_pc.power_on", 70, 5, 1)
+	await _settled()
+	check("a device that can't save still sends the save to the account", _on_server("ada").free_play.has("setup_pc.power_on"), _on_server("ada").free_play.keys())
+	check("and says which one has it", saves.cloud.status.contains("this device couldn't"), saves.cloud.status)
+	saves.backend.path = path
+	school_t += 5
+	await _start_again()
+	saves.set_setting("comfort", "seated")
+	await _settled()
+	check("its old file never replaces the account's newer save", _on_server("ada").free_play.has("setup_pc.power_on") and saves.is_task_done("setup_pc.power_on"),
+		[_on_server("ada").free_play.keys(), saves.profile.free_play.keys()])
 	await _account()
 
 

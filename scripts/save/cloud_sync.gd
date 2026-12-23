@@ -253,7 +253,9 @@ func _send(uid: String, data: Dictionary, seen: Dictionary, account_first := fal
 	_remember(uid, reply.updated_at, sent)
 	if str(service.profile.updated_at) != sent:
 		_again = true
-	if not whole:
+	if service.problem != "":
+		_say(true, "Your game is saved to your OCS account, but this device couldn't keep a copy.")
+	elif not whole:
 		_say(true, "Your game is saved to your OCS account. Your Open World desk is too big to go with it, so it's only on this device.")
 	else:
 		_say(true, SAVED)
@@ -433,7 +435,12 @@ func _kept(uid: String) -> Dictionary:
 	return {"remote": str(file.get_value("sync", "remote", "")), "local": str(file.get_value("sync", "local", ""))}
 
 
+## With the device not taking saves, there's no match to remember: the file
+## here is older than what the account has.
 func _remember(uid: String, remote: String, local: String) -> void:
+	if saves().problem != "":
+		_forget(uid)
+		return
 	var file := ConfigFile.new()
 	file.set_value("sync", "remote", remote)
 	file.set_value("sync", "local", local)
