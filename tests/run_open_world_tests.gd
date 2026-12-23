@@ -56,8 +56,8 @@ func _run() -> void:
 			_test_parts_put_down_near_others_stay, _test_clearing_asks_and_can_be_undone, _test_put_away_takes_one_item,
 			_test_a_cleared_pc_turns_the_monitor_off, _test_the_monitor_moves_on_to_the_next_part,
 			_test_a_dead_pc_never_finishes_starting, _test_several_pcs_are_counted, _test_every_graphics_card_is_checked,
-			_test_link_lights_sit_on_their_ports, _test_only_live_ports_have_names, _test_labels_say_where_a_drive_goes,
-			_test_a_big_desk_changes_once_a_frame, _test_a_category_loads_ahead]:
+			_test_link_lights_sit_on_their_ports, _test_only_live_ports_have_names, _test_everything_in_the_case_fits,
+			_test_labels_say_where_a_drive_goes, _test_a_big_desk_changes_once_a_frame, _test_a_category_loads_ahead]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -1432,6 +1432,38 @@ func _test_only_live_ports_have_names() -> void:
 	var router = world.spawn("net_router")
 	check("the router's label tells its WAN port from its LAN ports", "WAN port" in world.describe(router) and "LAN" in world.describe(router),
 		world.describe(router))
+
+
+func _test_everything_in_the_case_fits() -> void:
+	for parts in [{"board": "board_high", "cpu": "cpu_high", "ram": "ram_high", "gpu": "gpu_high", "psu": "psu_high", "cooler": "cooler_high"},
+			{"cooler": "cooler_mid"}, {"gpu": "gpu_starter", "cooler": "cooler_high"},
+			{"board": "board_starter", "cpu": "cpu_starter", "ram": "ram_starter", "gpu": "gpu_starter", "psu": "psu_starter", "cooler": "cooler_starter"}]:
+		var world := await _world()
+		var b := await _build(world, parts, ["storage", "atx24", "eps8", "gpu_power", "mains"])
+		var cooler = world.place(parts.cooler, _spot(0.4, 0.2))
+		var case = world.place("case", _spot(0.0, 0.0))
+		await _settle()
+		world.try_install(cooler, _port(b.board, "cooler_1"))
+		world.try_install(b.board, _port(case, "board_1"))
+		world.try_install(b.psu, _port(case, "psu_1"))
+		world._changed()
+		await _settle()
+		var room := _box(case, false).grow(0.01)
+		var out := []
+		for part in [b.board, b.cpu, b.ram, b.gpu, b.psu, cooler]:
+			if not part.is_installed or not room.encloses(_box(part, false)):
+				out.append("%s: %s outside %s" % [part.display_name, _box(part, false), room])
+		check("with a %s and a %s, nothing sticks out of the case" % [cooler.display_name, b.gpu.display_name], out.is_empty(), out)
+		if parts.cooler == "cooler_high":
+			var inside := _box(cooler, false)
+			b.board.grab()
+			b.board.global_position = Vector3(0.45, 1.0, 0.2)
+			await _settle()
+			b.board.drop()
+			world.room.grabber.part_dropped.emit(b.board)
+			await _settle()
+			check("out of the case, its radiator is over the board again", _box(cooler, false).position.y > 0.9
+				and absf(_box(cooler, false).get_center().x - b.cpu.global_position.x) < 0.02, [inside, _box(cooler, false)])
 
 
 func _test_labels_say_where_a_drive_goes() -> void:

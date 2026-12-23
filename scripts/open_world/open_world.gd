@@ -29,6 +29,7 @@ const WorldItem := preload("res://scripts/open_world/world_item.gd")
 const WorldPower := preload("res://scripts/open_world/world_power.gd")
 const WorldMenus := preload("res://scripts/open_world/world_menus.gd")
 const Compatibility := preload("res://scripts/parts/compatibility.gd")
+const Radiator := preload("res://scripts/open_world/radiator.gd")
 const DeskSpace := preload("res://scripts/open_world/desk_space.gd")
 const NetworkGraph := preload("res://scripts/network/network_graph.gd")
 const NetworkDevice := preload("res://scripts/network/network_device.gd")
@@ -363,8 +364,7 @@ func place(item_id: String, at: Transform3D, uid := "") -> Node3D:
 	items_node.add_child(made)
 	_items.append(made)
 	if made is GrabbablePart:
-		made.set_meta("boxes", DeskSpace.measure(made))
-		_fit_shape(made, catalog.item(item_id).get("grab_boxes", []))
+		_measure(made)
 		_number_device(made)
 		made.removed.connect(_on_part_removed)
 	else:
@@ -373,6 +373,35 @@ func place(item_id: String, at: Transform3D, uid := "") -> Node3D:
 			end.removed.connect(_on_part_removed)
 	_touch()
 	return made
+
+
+## Measures a part, and gives it its grab boxes: around its look (its radiator
+## apart, so the board between the two can be reached), or the ones its data
+## gives.
+func _measure(part: Node3D) -> void:
+	var entry: Dictionary = catalog.item(part.get_meta("item"))
+	var radiator: Dictionary = entry.get("radiator", {})
+	part.set_meta("boxes", DeskSpace.measure(part, radiator.get("pieces", []), radiator.get("hoses", []) + [Radiator.HOSES]))
+	for shape in part.find_children("CollisionShape3D*", "CollisionShape3D", false, false):
+		part.remove_child(shape)
+		shape.queue_free()
+	_fit_shape(part, entry.get("grab_boxes", []))
+
+
+## Radiators on hoses go to their place in the case they're now in, or back.
+func _mount_radiators() -> void:
+	for n in items():
+		var data: Dictionary = catalog.item(n.get_meta("item")).get("radiator", {})
+		if data.is_empty():
+			continue
+		var case := _outermost(n) as Node3D
+		if case.part_type != &"case":
+			case = null
+		var id := case.get_instance_id() if case else 0
+		if id != n.get_meta("in_case", 0):
+			n.set_meta("in_case", id)
+			Radiator.mount(n, data, case)
+			_measure(n)
 
 
 ## Takes an item away: what's snapped into it or plugged into it is let go
@@ -952,6 +981,7 @@ func _changed() -> void:
 	if not is_inside_tree() or is_queued_for_deletion():
 		return
 	refreshes += 1
+	_mount_radiators()
 	_update_network()
 	# A CPU under its cooler stays put until the cooler comes off.
 	for board in items().filter(func(n) -> bool: return n is GrabbablePart and n.part_type == &"motherboard"):

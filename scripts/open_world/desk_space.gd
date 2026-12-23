@@ -25,9 +25,10 @@ const HIDES_COST := 0.15
 
 
 ## The boxes around a part's look, in its own space: one, or two for a part
-## with a radiator on tubes (`radiator`, its pieces' names). Link lights and
-## name tags don't count. The part must be in the scene.
-static func measure(part: Node3D, radiator: Array = []) -> Array[AABB]:
+## with a radiator on hoses (`radiator`, its pieces' names). The hoses
+## (`skip`), link lights and name tags don't count. The part must be in the
+## scene.
+static func measure(part: Node3D, radiator: Array = [], skip: Array = []) -> Array[AABB]:
 	var look := part.get_node_or_null("Plug")
 	if look == null:
 		look = part.get_node_or_null("Mesh")
@@ -36,6 +37,8 @@ static func measure(part: Node3D, radiator: Array = []) -> Array[AABB]:
 	var to_part := part.global_transform.affine_inverse()
 	for piece in ([look] + look.find_children("*", "VisualInstance3D", true, false) if look else []):
 		if not piece is VisualInstance3D or piece is Label3D or piece.name == "Light" or not piece.is_visible_in_tree():
+			continue
+		if String(piece.name) in skip:
 			continue
 		var on := 1 if String(piece.name) in radiator else 0
 		var box: AABB = (to_part * piece.global_transform) * piece.get_aabb()
