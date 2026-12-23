@@ -74,7 +74,7 @@ func _run() -> void:
 			_test_a_very_big_desk,
 			_test_merge_joins_the_activity, _test_two_headsets_join_their_days_and_notes, _test_a_reset_forgets_the_endings_everywhere,
 			_test_a_guests_activity_goes_along, _test_an_older_game_cannot_drop_the_activity,
-			_test_a_big_desk_leaves_room_for_progress,
+			_test_a_big_desk_leaves_room_for_progress, _test_sound_and_vibration_stay_on_their_device,
 			_test_odd_user_ids_save_on_this_device, _test_the_sync_tries_again_by_itself,
 			_test_a_run_out_login_keeps_playing, _test_bob_signs_in_after_adas_login_ran_out, _test_sign_in_pressed_twice,
 			_test_a_late_answer_about_the_old_login, _test_the_login_is_not_sent_on,
@@ -1447,6 +1447,33 @@ func _test_a_big_desk_leaves_room_for_progress() -> void:
 	check("a desk that just fits doesn't stop later progress", _on_server("ada").free_play.has("setup_pc.power_on") and _on_server("ada").activity.days.size() == 301,
 		[_on_server("ada").open_world.layout.size(), saves.cloud.status.left(140)])
 	check("and it's still whole on this device", saves.load_world_layout().size() == desk.size())
+	await _account()
+
+
+## A loud laptop must not make a headset loud: sound and vibration belong to the
+## device, whichever way the save travels.
+func _test_sound_and_vibration_stay_on_their_device() -> void:
+	await _school()
+	var saves := root.get_node("SaveService")
+	await _school_in()
+	var there := await _second_headset()
+	there[0].set_setting("sound", "low")
+	await _school_in("ada", there)
+	school_t += 5
+	saves.set_setting("sound", "loud")
+	saves.set_setting("vibration", "off")
+	saves.set_setting("comfort", "seated")
+	await _settled()
+	school_t += 5
+	await there[0].cloud.sync_now()
+	check("one device's sound and vibration don't change the other's", there[0].setting("sound") == "low" and there[0].setting("vibration") == null, there[0].profile.settings)
+	check("the player's other settings do", there[0].setting("comfort") == "seated", there[0].profile.settings)
+	there[0].record_task_result(MISSION, 60, 5, 1)
+	await _settled(there)
+	school_t += 5
+	await saves.cloud.sync_now()
+	check("nor the other way round", saves.is_task_done(MISSION) and saves.setting("sound") == "loud" and saves.setting("vibration") == "off", saves.profile.settings)
+	await _put_away(there)
 	await _account()
 
 

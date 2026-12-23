@@ -35,8 +35,9 @@ const DeskAnchor := preload("res://scripts/desk_anchor.gd")
 const Progress := preload("res://scripts/progress/progress.gd")
 ## Settings about this device, not the player, so they never come from another
 ## device's save: the desk line-up is two points in this headset's own tracking
-## space (desk_anchor.gd), which mean nothing on another headset.
-const DEVICE_SETTINGS := [DeskAnchor.SETTING]
+## space (desk_anchor.gd), which mean nothing on another headset, and a loud
+## laptop shouldn't make a headset loud.
+const DEVICE_SETTINGS := [DeskAnchor.SETTING, "sound", "vibration"]
 ## The most to send: a little under what the server keeps (vr-backend
 ## model/vr_profile.py, DATA_MAX_BYTES, 256 KB).
 const MAX_BYTES := 255 * 1024
