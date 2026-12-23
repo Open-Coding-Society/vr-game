@@ -581,9 +581,9 @@ func _headset_tests() -> Array:
 	return [_test_vr_only_the_button_that_grabbed_lets_go, _test_vr_hand_to_hand, _test_vr_letting_go_near_a_wrist_is_free,
 		_test_vr_big_parts_by_their_edges, _test_vr_every_part_can_be_taken, _test_vr_not_through_a_closed_panel,
 		_test_vr_parts_on_a_board_dont_block_it, _test_vr_trigger_grabs_or_leaves_not_both, _test_vr_back_button_in_every_mission,
-		_test_vr_hands_feel_it, _test_vr_player_is_put_at_the_desk,
+		_test_vr_hands_feel_it, _test_vr_physics_keeps_up_with_the_headset, _test_vr_player_is_put_at_the_desk,
 		_test_vr_real_desk_stays_on_the_desk, _test_vr_open_world_trigger_does_one_thing, _test_vr_open_world_by_the_shell,
-		]
+		_test_headset_picture_settings]
 
 
 ## Puts the stand-in headset on, then loads the scene, as a Quest would.
@@ -888,6 +888,20 @@ func _test_vr_hands_feel_it() -> void:
 	await _headset_off()
 
 
+func _test_vr_physics_keeps_up_with_the_headset() -> void:
+	var mission := await _in_headset(Workbench)
+	check("in the headset the game steps as often as it draws: 72 a second", Engine.physics_ticks_per_second == 72, Engine.physics_ticks_per_second)
+	rig.xr.refresh_rate = 90.0
+	rig.xr.refresh_rate_changed.emit(90.0)
+	check("and follows the headset if it changes", Engine.physics_ticks_per_second == 90, Engine.physics_ticks_per_second)
+	rig.xr.refresh_rate = 0.0
+	rig.xr.session_begun.emit()
+	check("a headset that doesn't say is taken as 72", Engine.physics_ticks_per_second == 72, Engine.physics_ticks_per_second)
+	check("the headset picture is sharpest in the middle (foveation)", root.vrs_mode == Viewport.VRS_XR)
+	mission.queue_free()
+	await _headset_off()
+
+
 ## Someone off to the side of their play area, turned away: the game comes to
 ## them, once as a scene loads and again when they recentre.
 func _test_vr_player_is_put_at_the_desk() -> void:
@@ -1017,3 +1031,11 @@ func _test_vr_open_world_by_the_shell() -> void:
 				stuck.append("%s %s" % [id, side - c])
 	check("every Open World item can be taken by its top, sides or front", stuck.is_empty(), stuck)
 	await _headset_off()
+
+
+func _test_headset_picture_settings() -> void:
+	check("edges are smoothed", int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d")) >= Viewport.MSAA_2X)
+	check("the headset draws its edges with less detail", int(ProjectSettings.get_setting("xr/openxr/foveation_level")) > 0
+		and ProjectSettings.get_setting("xr/openxr/foveation_dynamic"))
+	check("places are measured from the play area (Stage), which the saved desk corners need",
+		int(ProjectSettings.get_setting("xr/openxr/reference_space")) == 1)

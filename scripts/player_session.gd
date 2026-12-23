@@ -10,11 +10,15 @@ extends Node
 ##   (Stage), which never moves. That is also why the saved desk corners
 ##   (desk_anchor.gd) stay right. It's never done during play (VR rule 6: no
 ##   camera motion), and on a lined-up real desk the desk decides instead.
+## - In the headset, how often the game steps: as often as the headset draws,
+##   so a part in the hand doesn't stutter.
 
 ## room.gd sets this meta on the XROrigin3D when the real desk places it.
 const ON_REAL_DESK := &"on_real_desk"
 ## The origin's own place in its scene, kept in this meta: the standing spot.
 const SPOT := &"standing_spot"
+## Quest headsets draw 72 a second unless told otherwise.
+const DEFAULT_RATE := 72.0
 
 var _xr: XRInterface = null
 
@@ -31,12 +35,24 @@ func follow_headset() -> void:
 	_xr = xr if xr and xr.is_initialized() else null
 	if _xr == null:
 		return
+	_listen("session_begun", _match_refresh_rate)
+	_listen("refresh_rate_changed", func(_rate: float) -> void: _match_refresh_rate())
 	_listen("pose_recentered", place_player)
+	_match_refresh_rate()
+	# With the project's foveation level: less detail at the edges of the view.
+	get_viewport().vrs_mode = Viewport.VRS_XR
 
 
 func _listen(signal_name: String, what: Callable) -> void:
 	if _xr.has_signal(signal_name) and not _xr.is_connected(signal_name, what):
 		_xr.connect(signal_name, what)
+
+
+## Physics steps carry the held part and find the slots, so they keep the
+## headset's own rate (project.godot's 60 is for the laptop).
+func _match_refresh_rate() -> void:
+	var rate: float = _xr.get_display_refresh_rate() if _xr.has_method("get_display_refresh_rate") else 0.0
+	Engine.physics_ticks_per_second = roundi(rate if rate > 0.0 else DEFAULT_RATE)
 
 
 # ---------------------------------------------------------------- the player's place
