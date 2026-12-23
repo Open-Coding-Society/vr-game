@@ -14,6 +14,9 @@ extends Node
 ## with a fake server. It takes (method, url, headers, body) and returns
 ## {code, headers, body}; code 0 means the server couldn't be reached.
 
+## The server no longer takes this login (401 on a signed request).
+signal refused(token: String)
+
 ## e.g. "http://127.0.0.1:8587" on the laptop. The Quest reaches the laptop's
 ## backend at the same address after `adb reverse tcp:8587 tcp:8587`.
 var base_url := ""
@@ -84,9 +87,13 @@ func _send(method: int, path: String, body: Dictionary, signed := true) -> Dicti
 	if method != HTTPClient.METHOD_GET:
 		headers.append("Content-Type: application/json")
 		payload = JSON.stringify(body)
-	if signed and token != "":
-		headers.append("Authorization: Bearer " + token)
-	return await transport.call(method, base_url.trim_suffix("/") + path, headers, payload)
+	var with := token if signed else ""
+	if with != "":
+		headers.append("Authorization: Bearer " + with)
+	var reply: Dictionary = await transport.call(method, base_url.trim_suffix("/") + path, headers, payload)
+	if reply.code == 401 and with != "":
+		refused.emit(with)
+	return reply
 
 
 func _result(reply: Dictionary) -> Dictionary:

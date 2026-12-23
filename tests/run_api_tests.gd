@@ -72,7 +72,9 @@ func _run() -> void:
 			_test_first_sign_in_on_a_used_headset, _test_guest_progress_goes_to_one_account, _test_an_old_headset_has_given_its_guest_save,
 			_test_the_newest_desk_wins, _test_a_reset_stays, _test_two_headsets_in_the_same_second,
 			_test_a_very_big_desk,
-			_test_odd_user_ids_save_on_this_device, _test_the_sync_tries_again_by_itself]:
+			_test_odd_user_ids_save_on_this_device, _test_the_sync_tries_again_by_itself,
+			_test_a_run_out_login_keeps_playing, _test_bob_signs_in_after_adas_login_ran_out, _test_sign_in_pressed_twice,
+			_test_a_late_answer_about_the_old_login]:
 		_reset()
 		await test.call()
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
@@ -345,7 +347,9 @@ func _test_account_kept_login_expired() -> void:
 	file.save(TEST_ACCOUNT)
 	replies = [{"code": 401, "headers": [], "body": {"message": "Token expired"}}]
 	await account.restore()
-	check("a kept login the server no longer takes signs out", not account.is_signed_in() and not FileAccess.file_exists(TEST_ACCOUNT))
+	check("a kept login the server no longer takes isn't used, but whose game it is stays", not account.is_signed_in() and account.uid == "ada"
+		and account.api.token == "" and not FileAccess.get_file_as_string(TEST_ACCOUNT).contains("OLD"), [account.uid, account.api.token])
+	await _account()
 
 
 func _test_scores_go_to_the_signed_in_account() -> void:
@@ -1285,6 +1289,110 @@ func _test_the_sync_tries_again_by_itself() -> void:
 	await _until(func() -> bool: return _on_server("ada").free_play.has(MISSION), 2.0)
 	check("once the server is back, the save goes up by itself", _on_server("ada").free_play.has(MISSION), saves.cloud.status)
 	saves.cloud.set("retry_first_s", 30.0)
+	await _account()
+
+
+## A week later the kept login has run out. The learner keeps playing in their
+## own save, is told, and what they play goes up once they sign in again.
+func _test_a_run_out_login_keeps_playing() -> void:
+	var account := await _school()
+	var saves := root.get_node("SaveService")
+	await _ada_with_progress()
+	school_says = "401"
+	account.api.token = ""
+	account.uid = ""
+	saves.use_backend(LocalSaveBackend.new(TEST_GUEST))
+	await account.restore()
+	await _settled()
+	check("a login that ran out: their own progress is still there", saves.is_task_done(MISSION) and saves.backend.path == TEST_LEARNER_SAVE % "ada", saves.backend.path)
+	check("a login that ran out: the game says to sign in again", saves.cloud.status.contains("sign in again"), saves.cloud.status)
+	saves.record_task_result("setup_pc.power_on", 95, 50, 1)
+	await _settled()
+	await _start_again()
+	check("a login that ran out: the same after a restart", saves.is_task_done("setup_pc.power_on") and not account.is_signed_in() and account.uid == "ada", account.uid)
+	school_says = ""
+	school_t += 5
+	await _school_in("ada")
+	check("what was played meanwhile goes up after signing in again", _on_server("ada").free_play.has("setup_pc.power_on") and _on_server("ada").free_play.has(MISSION),
+		_on_server("ada").free_play.keys())
+	# It can run out in the middle of playing, too.
+	school_says = "401"
+	saves.record_task_result("build_network.switch", 95, 50, 1)
+	await _settled()
+	check("a login that runs out while playing says so", not account.is_signed_in() and account.uid == "ada" and saves.cloud.status.contains("sign in again"), saves.cloud.status)
+	school_says = ""
+	account.sign_out()
+	await _settled()
+	check("signing out then goes back to the guest save", account.uid == "" and saves.backend.path == TEST_GUEST and not saves.is_task_done(MISSION), saves.backend.path)
+	await _account()
+
+
+## Ada's login has run out and Bob signs in on her headset: nothing of hers may
+## go out on his login, not even in between the sign-in's two replies.
+func _test_bob_signs_in_after_adas_login_ran_out() -> void:
+	var account := await _school()
+	var saves := root.get_node("SaveService")
+	await _ada_with_progress()
+	school_says = "401"
+	await saves.cloud.sync_now()
+	await _settled()
+	school_says = ""
+	delay = 0.1
+	account.sign_in("bob", "pw")
+	await create_timer(0.15).timeout
+	saves.record_task_result("setup_pc.power_on", 95, 50, 1)
+	await _until(func() -> bool: return account.is_signed_in() and account.uid == "bob")
+	await _settled()
+	delay = 0.0
+	check("bob's account has none of ada's progress", school.has("bob") and _on_server("bob").free_play.is_empty(), _on_server("bob").get("free_play"))
+	account.sign_out()
+	school_t += 5
+	await _school_in("ada")
+	check("ada's is there when she signs in", _on_server("ada").free_play.has("setup_pc.power_on"), _on_server("ada").free_play.keys())
+	await _account()
+
+
+## Sign in pressed twice, with the second reply lost: still signed in, and
+## Sign out still works.
+func _test_sign_in_pressed_twice() -> void:
+	var account := await _school()
+	var saves := root.get_node("SaveService")
+	delay = 0.1
+	account.sign_in("ada", "pw")
+	await create_timer(0.15).timeout
+	account.sign_in("ada", "pw")
+	await create_timer(0.1).timeout
+	school_says = "down"
+	await create_timer(0.3).timeout
+	school_says = ""
+	await _settled()
+	delay = 0.0
+	check("pressing Sign in twice is one sign-in", requests.filter(func(r) -> bool: return r.path == "/api/authenticate").size() == 1, _paths())
+	check("pressing it twice never leaves you half signed out", account.is_signed_in() == (saves.backend.path != TEST_GUEST), [account.uid, account.api.token, saves.backend.path])
+	account.sign_out()
+	await _settled()
+	check("and Sign out still goes back to the guest save", saves.backend.path == TEST_GUEST, saves.backend.path)
+	await _account()
+
+
+## The launch check of an old login answers late, after somebody has signed in.
+func _test_a_late_answer_about_the_old_login() -> void:
+	var account := await _school()
+	var file := ConfigFile.new()
+	file.set_value("account", "uid", "old")
+	file.set_value("account", "name", "old")
+	file.set_value("account", "token", "T-old")
+	file.save(TEST_ACCOUNT)
+	delay = 0.4
+	school_says = "401"
+	account.restore()
+	await process_frame
+	delay = 0.0
+	school_says = ""
+	account.sign_out()
+	await _school_in("ada")
+	await create_timer(0.6).timeout
+	check("a late answer about the old login doesn't sign out the new one", account.uid == "ada" and account.is_signed_in(), [account.uid, account.api.token])
 	await _account()
 
 
