@@ -1101,3 +1101,8 @@ func _test_headset_picture_settings() -> void:
 		and ProjectSettings.get_setting("xr/openxr/foveation_dynamic"))
 	check("places are measured from the play area (Stage), which the saved desk corners need",
 		int(ProjectSettings.get_setting("xr/openxr/reference_space")) == 1)
+	var preset := ConfigFile.new()
+	preset.load("res://export_presets.cfg")
+	var left_out := str(preset.get_value("preset.0", "exclude_filter", ""))
+	check("tests, tools and model thumbnails stay out of the Quest app",
+		["tests/*", "tools/*", "*_thumbnail.png"].all(func(f) -> bool: return f in left_out), left_out)
