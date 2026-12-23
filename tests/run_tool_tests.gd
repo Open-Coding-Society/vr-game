@@ -583,7 +583,8 @@ func _headset_tests() -> Array:
 		_test_vr_parts_on_a_board_dont_block_it, _test_vr_trigger_grabs_or_leaves_not_both, _test_vr_back_button_in_every_mission,
 		_test_vr_hands_feel_it, _test_vr_physics_keeps_up_with_the_headset, _test_vr_player_is_put_at_the_desk,
 		_test_vr_real_desk_stays_on_the_desk, _test_vr_open_world_trigger_does_one_thing, _test_vr_open_world_by_the_shell,
-		_test_clock_stops_while_paused, _test_vr_headset_off_stops_the_clock, _test_headset_picture_settings]
+		_test_clock_stops_while_paused, _test_vr_headset_off_stops_the_clock, _test_open_world_saves_on_the_way_out,
+		_test_headset_picture_settings]
 
 
 ## Puts the stand-in headset on, then loads the scene, as a Quest would.
@@ -1073,6 +1074,24 @@ func _test_vr_headset_off_stops_the_clock() -> void:
 	now[0] += 5000
 	manager.complete()
 	check("with the headset off, the clock waits until it's back on", manager.duration_s == 15, manager.duration_s)
+	await _headset_off()
+
+
+## Open World keeps the desk however the game ends or stops.
+func _test_open_world_saves_on_the_way_out() -> void:
+	var saves := root.get_node("SaveService")
+	for out in [["closing the window", func() -> void: root.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)],
+			["pausing the app", func() -> void: root.propagate_notification(Node.NOTIFICATION_APPLICATION_PAUSED)],
+			["opening the Quest's menu", func() -> void: rig.xr.session_visible.emit()],
+			["taking the headset off", func() -> void: rig.xr.user_presence_changed.emit(false)]]:
+		saves.save_world_layout([])
+		var world := await _in_headset(OpenWorld)
+		world.spawn("cpu_mid")
+		await _settle()
+		out[1].call()
+		check("%s saves the Open World desk" % out[0], saves.load_world_layout().size() == 1, saves.load_world_layout().size())
+		root.propagate_notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	saves.save_world_layout([])
 	await _headset_off()
 
 

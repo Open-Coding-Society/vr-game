@@ -134,6 +134,8 @@ func _notification(what: int) -> void:
 			take_break("app")
 		NOTIFICATION_APPLICATION_RESUMED:
 			end_break("app")
+		NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_WM_GO_BACK_REQUEST:
+			save_desk()
 
 
 ## The player is away, for `why`. The clock waits until every reason is over.
@@ -141,9 +143,21 @@ func take_break(why: String) -> void:
 	var manager := get_node_or_null("/root/TrainingManager")
 	if manager:
 		manager.pause_clock(why)
+	save_desk()
 
 
 func end_break(why: String) -> void:
 	var manager := get_node_or_null("/root/TrainingManager")
 	if manager:
 		manager.resume_clock(why)
+
+
+## Saves the desk of an open Open World (the only scene with save_layout()). If
+## it can tell that nothing changed, it decides: an untouched desk must not
+## replace a newer one from the player's account.
+func save_desk() -> void:
+	if not is_inside_tree():
+		return
+	for scene in get_tree().root.get_children():
+		if scene.has_method("save_layout") and not scene.is_queued_for_deletion():
+			scene.call(&"_save_if_changed" if scene.has_method(&"_save_if_changed") else &"save_layout")
