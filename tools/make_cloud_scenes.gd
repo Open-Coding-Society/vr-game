@@ -210,7 +210,7 @@ func _flow_packet() -> Node3D:
 ## Act 1, task 1: send one packet and follow it router by router.
 func _follow_a_packet() -> Array:
 	var root := _mission("FollowAPacket", "cloud_internet.follow_a_packet")
-	var laptop := _place(root, "Laptop", "laptop", "laptop", "Your laptop", Vector3(-0.6, TOP, -0.05))
+	var laptop := _place(root, "Laptop", "laptop", "laptop", "Your laptop", Vector3(-0.58, TOP, 0.02))
 	_place(root, "RouterA", "tower", "router_a", "Router A", Vector3(-0.3, TOP, 0.05))
 	_place(root, "RouterB", "tower", "router_b", "Router B", Vector3(0.0, TOP, -0.11))
 	_place(root, "RouterC", "tower", "router_c", "Router C", Vector3(0.3, TOP, 0.05))
@@ -232,10 +232,10 @@ func _follow_a_packet() -> Array:
 ## the address it gives.
 func _addresses_dns() -> Array:
 	var root := _mission("AddressesDns", "cloud_internet.addresses_dns")
-	var laptop := _place(root, "Laptop", "laptop", "laptop", "Your laptop", Vector3(-0.6, TOP, 0.01))
-	var dns := _place(root, "Dns", "data_store", "dns", "DNS server", Vector3(-0.56, TOP, -0.31))
-	_place(root, "RouterA", "tower", "router_a", "Router A", Vector3(-0.26, TOP, 0.01))
-	_place(root, "RouterB", "tower", "router_b", "Router B", Vector3(0.06, TOP, -0.07))
+	var laptop := _place(root, "Laptop", "laptop", "laptop", "Your laptop", Vector3(-0.55, TOP, 0.06))
+	var dns := _place(root, "Dns", "data_store", "dns", "DNS server", Vector3(-0.36, TOP, -0.2))
+	_place(root, "RouterA", "tower", "router_a", "Router A", Vector3(-0.16, TOP, 0.05))
+	_place(root, "RouterB", "tower", "router_b", "Router B", Vector3(0.12, TOP, -0.07))
 	_place(root, "Server1", "data_store", "server_1", "Server", Vector3(0.42, TOP, -0.27))
 	_place(root, "Server2", "data_store", "server_2", "Server", Vector3(0.6, TOP, -0.05))
 	_place(root, "Server3", "data_store", "server_3", "Server", Vector3(0.38, TOP, 0.15))
@@ -247,7 +247,7 @@ func _addresses_dns() -> Array:
 	_link_between(root, "Link6", "RouterB/Port3", "Server3/Port2")
 	_outbox(laptop)
 	var lookup := _zone(dns, "Lookup", Vector3(0, 0, 0.11), Vector3(0.12, 0.08, 0.07), Vector3(0, 0.003, 0))
-	_box(lookup, "Tray", Vector3(0.1, 0.004, 0.06), Vector3(0, 0.002, 0), CloudStyle.NAVY)
+	_box(lookup, "Tray", Vector3(0.1, 0.004, 0.06), Vector3(0, 0.002, 0), CloudStyle.SLATE)
 	var tag := _label(lookup, "Tag", "Look up", Vector3(0, 0.005, 0.038), 36)
 	tag.rotation_degrees = Vector3(-90, 0, 0)
 	_packet_part(root, "Packet", Vector3(-0.3, TOP, 0.21))
@@ -305,15 +305,20 @@ func _split_job() -> Array:
 	var root := _mission("SplitJob", "cloud_parallel.split_job")
 	root.job_host = "router"
 	# The router in the middle, a server on each side of it. Servers don't
-	# pass packets on, so each one needs its own link to the router.
+	# pass packets on, so each one needs its own link to the router. The jobs
+	# pile up on the servers, so each stands where its pile covers neither
+	# panel, and where its top is in reach.
 	_place(root, "Router", "tower", "router", "Router", Vector3(0.0, TOP, -0.08))
-	var servers := [["Server1", "server_1", "Server 1", Vector3(-0.32, TOP, -0.12)],
-		["Server2", "server_2", "Server 2", Vector3(0.18, TOP, -0.34)],
-		["Server3", "server_3", "Server 3", Vector3(0.36, TOP, 0.0)],
-		["Server4", "server_4", "Server 4", Vector3(-0.24, TOP, 0.14)]]
+	var servers := [["Server1", "server_1", "Server 1", Vector3(-0.42, TOP, -0.12)],
+		["Server2", "server_2", "Server 2", Vector3(0.28, TOP, -0.2)],
+		["Server3", "server_3", "Server 3", Vector3(0.34, TOP, 0.06)],
+		["Server4", "server_4", "Server 4", Vector3(-0.2, TOP, 0.13)]]
 	for s in servers:
 		var device := _place(root, s[0], "tower", s[1], s[2], s[3])
 		device.kind = "server"
+		# Its name goes to its foot: the jobs pile up where it would float.
+		root.set_editable_instance(device, true)
+		(device.get_node("Label") as Node3D).position = Vector3(0, 0.02, 0.075)
 		# Jobs stack on the tower's top; the drop area reaches down to the
 		# platform, so a job carried low over the tower still lands.
 		var top := 1.83 * S
@@ -322,14 +327,14 @@ func _split_job() -> Array:
 		job.get_node("SnapPoint").rotation_degrees = Vector3(0, 0, 90)
 		job.stack_spacing = 0.034
 	_link_between(root, "Link1", "Router/Port2", "Server1/Port1")
-	_link_between(root, "Link2", "Router/Port4", "Server2/Port3")
+	_link_between(root, "Link2", "Router/Port4", "Server2/Port2")
 	_link_between(root, "Link3", "Router/Port1", "Server3/Port2")
 	_spare_link(root, "SpareLink", Vector3(-0.5, TOP, 0.24), Vector3(-0.38, TOP, 0.24))
 	var jobs := Node3D.new()
 	jobs.name = "Jobs"
 	root.add_child(jobs)
 	for i in 12:
-		var at := Vector3(0.1 + (i % 6) * 0.05, TOP, 0.18 + (i / 6) * 0.06)
+		var at := Vector3(-0.02 + (i % 6) * 0.05, TOP, 0.18 + (i / 6) * 0.06)
 		var job_block := _part(jobs, "Job%d" % (i + 1), at, Vector3(0.03, 0.03, 0.03), Vector3(0, 0.015, 0))
 		_box(job_block.get_node("Mesh"), "Block", Vector3(0.028, 0.028, 0.028), Vector3(0, 0.014, 0), CloudStyle.AMBER)
 		var n := _label(job_block, "Number", str(i + 1), Vector3(0, 0.0295, 0), 44)
@@ -338,13 +343,14 @@ func _split_job() -> Array:
 	var board := Node3D.new()
 	board.set_script(JobBoard)
 	board.name = "JobBoard"
-	board.position = Vector3(0.52, TOP, -0.3)
+	# The two bars lie at the front, with nothing between them and the player.
+	board.position = Vector3(0.45, TOP, 0.17)
 	board.bar_m_per_s = 0.018
 	root.add_child(board)
 	var time_panel := Node3D.new()
 	time_panel.set_script(InfoPanel)
 	time_panel.name = "TimeBar"
-	time_panel.position = Vector3(0.18, 0.2, -0.02)
+	time_panel.position = Vector3(0.25, 0.2, -0.49)
 	time_panel.rotation_degrees = Vector3(-15, 0, 0)
 	time_panel.size = Vector2(0.36, 0.17)
 	time_panel.body_size = 34
@@ -464,7 +470,7 @@ func _broken_link(root: Node3D, node_name: String, a: Vector3, b: Vector3) -> No
 func _outbox(laptop: Node3D) -> Area3D:
 	var outbox := _zone(laptop, "Outbox", Vector3(0, 0, 0.11), Vector3(0.12, 0.08, 0.07), Vector3(0, 0.003, 0))
 	outbox.accepts = &"packet"
-	_box(outbox, "Tray", Vector3(0.1, 0.004, 0.06), Vector3(0, 0.002, 0), CloudStyle.NAVY)
+	_box(outbox, "Tray", Vector3(0.1, 0.004, 0.06), Vector3(0, 0.002, 0), CloudStyle.SLATE)
 	var tag := _label(outbox, "Tag", "Outbox", Vector3(0, 0.005, 0.038), 36)
 	tag.rotation_degrees = Vector3(-90, 0, 0)
 	return outbox

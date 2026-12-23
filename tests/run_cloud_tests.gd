@@ -63,7 +63,9 @@ func _tests() -> Array:
 		_test_dns_send_too_early, _test_dns_perfect_run,
 		_test_routing_broken_ports_take_nothing, _test_routing_perfect_run,
 		_test_rebuild_one_link_is_not_enough, _test_rebuild_perfect_run,
-		_test_split_job_needs_a_link, _test_split_job_even_run, _test_plugged_links_can_be_pulled_out, _test_pulled_link_looks_pulled]
+		_test_split_job_needs_a_link, _test_split_job_even_run,
+		_test_cloud_ports_are_the_models_own, _test_plugged_links_can_be_pulled_out, _test_pulled_link_looks_pulled,
+		_test_split_job_bars_and_piles, _test_trays_are_in_reach]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -367,6 +369,19 @@ func _put(mission: Node3D, part_path: String, slot_path: String) -> void:
 	await _settle()
 
 
+func _test_cloud_ports_are_the_models_own() -> void:
+	for id in TASKS:
+		var mission := await _mission(TASKS[id])
+		var eye: Vector3 = mission.get_node("Room/Camera3D").global_position
+		# The laptop is made of plain shapes, with its port on its side.
+		var wrong := PortChecks.ports_off_their_models(mission, ["Laptop/Port1"])
+		check("%s: every port is the model's own port" % id, wrong.is_empty(), "; ".join(wrong))
+		wrong = PortChecks.lights_off_their_models(mission)
+		check("%s: the link lights sit on their models" % id, wrong.is_empty(), "; ".join(wrong))
+		wrong = PortChecks.labels_out_of_sight(mission, eye)
+		check("%s: no label is behind something or over a panel" % id, wrong.is_empty(), "; ".join(wrong))
+
+
 ## One wrong link must not end the level: whatever port of a tower the player
 ## can see, the mouse can take the link out of it again.
 func _test_plugged_links_can_be_pulled_out() -> void:
@@ -403,3 +418,41 @@ func _test_pulled_link_looks_pulled() -> void:
 				if not part.is_installed and part.global_position.distance_to(port.snap_transform().origin) < 0.05:
 					fooled.append("%s at %s" % [mission.get_path_to(part), mission.get_path_to(port)])
 		check("%s: a link pulled out and let go of doesn't look plugged in" % id, fooled.is_empty(), fooled)
+
+
+func _test_split_job_bars_and_piles() -> void:
+	var mission := await _mission(SPLIT)
+	await _put(mission, "SpareLink/EndA", "Router/Port3")
+	await _put(mission, "SpareLink/EndB", "Server4/Port1")
+	for i in 11:
+		await _put(mission, "Jobs/Job%d" % (i + 1), "Server%d/Job" % (i % 4 + 1))
+	var eye: Vector3 = mission.get_node("Room/Camera3D").global_position
+	var solid := PortChecks._solids(mission).filter(func(row) -> bool: return not mission.job_board.is_ancestor_of(row[0]))
+	var hidden := []
+	for bar in ["SequentialBar", "ParallelBar"]:
+		var mesh: MeshInstance3D = mission.job_board.get_node(bar + "/Mesh")
+		for x in [-0.45, 0.0, 0.45]:
+			var hit := PortChecks._first_hit(solid, eye, (mesh.global_transform * Vector3(x, 0, 0)).move_toward(eye, 0.01))
+			if hit != "":
+				hidden.append("%s behind %s" % [bar, hit])
+	check("split: nothing stands in front of the two time bars", hidden.is_empty(), hidden)
+	var over := []
+	for i in 11:
+		var at: Vector3 = mission.get_node("Jobs/Job%d" % (i + 1)).global_position
+		for panel in [mission.panel, mission.job_board.get_node("TimeBar")]:
+			if PortChecks._behind_is_panel(panel, eye, at):
+				over.append("Job%d over %s" % [i + 1, panel.name])
+	check("split: the piles of jobs cover neither panel", over.is_empty(), over)
+
+
+## The trays are within a standing arm's reach (0.9 m from the shoulder).
+func _test_trays_are_in_reach() -> void:
+	var shoulder := Vector3(0.0, 1.35, 0.55)
+	var far := []
+	for row in [[FOLLOW, "Laptop/Outbox"], [DNS, "Laptop/Outbox"], [DNS, "Dns/Lookup"], [SPLIT, "Server1/Job"],
+			[SPLIT, "Server2/Job"], [SPLIT, "Server3/Job"], [SPLIT, "Server4/Job"]]:
+		var mission := await _mission(row[0])
+		var reach: float = mission.get_node(row[1]).snap_transform().origin.distance_to(shoulder)
+		if reach > 0.9:
+			far.append("%s %s: %.2f m" % [mission.name, row[1], reach])
+	check("the Cloud's trays are all in arm's reach", far.is_empty(), far)
