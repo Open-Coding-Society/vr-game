@@ -58,7 +58,8 @@ func _run() -> void:
 			_test_a_dead_pc_never_finishes_starting, _test_several_pcs_are_counted, _test_every_graphics_card_is_checked,
 			_test_link_lights_sit_on_their_ports, _test_only_live_ports_have_names, _test_everything_in_the_case_fits,
 			_test_labels_say_where_a_drive_goes, _test_check_network_leads_with_the_failures,
-			_test_a_big_desk_changes_once_a_frame, _test_a_category_loads_ahead, _test_the_label_goes_with_its_part]:
+			_test_a_big_desk_changes_once_a_frame, _test_a_category_loads_ahead, _test_the_label_goes_with_its_part,
+			_test_a_damaged_desk_still_loads, _test_a_part_its_slot_refuses_comes_out]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -1552,3 +1553,32 @@ func _test_the_label_goes_with_its_part() -> void:
 	world.try_install(cooler, _port(board, "cooler_1"))
 	world._changed()
 	check("a CPU under its cooler says to take the cooler off first", "cooler off first" in world.describe(cpu), world.describe(cpu))
+
+
+func _test_a_damaged_desk_still_loads() -> void:
+	saves.profile.open_world.layout = [
+		{"item": "cpu_mid", "uid": "i1", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, "x", 0.9, 0.2]},
+		{"item": "ram_mid", "uid": "i2", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 40.0, 7.0, -30.0]},
+		{"item": "psu_mid", "uid": "i3", "transform": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0.1, 0.9, 0.0]},
+		{"item": "gpu_mid", "uid": "i4", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 1.35, -0.1]},
+	]
+	var world := await _world()
+	var far = world.item("i2")
+	check("an item saved far away is back on the desk", far != null and absf(far.global_position.x) < 0.6 and absf(far.global_position.z) < 0.35
+		and absf(far.global_position.y - 0.9) < 0.01, far.global_position if far else null)
+	check("an item saved with no size has one", world.item("i3") != null and absf(world.item("i3").global_basis.determinant() - 1.0) < 0.01)
+	check("an item saved in mid-air is set down", world.item("i4") != null and world.item("i4").global_position.y < 0.92,
+		world.item("i4").global_position if world.item("i4") else null)
+
+
+## An old desk can have a part in a slot that turns it away now (an NVMe drive
+## in the H110's SATA M.2 slot). It comes out onto the desk, with the reason.
+func _test_a_part_its_slot_refuses_comes_out() -> void:
+	saves.profile.open_world.layout = [
+		{"item": "board_mid", "uid": "i1", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 0.9, 0.0]},
+		{"item": "storage_starter", "uid": "i2", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.02, 0.905, 0.03], "in": {"uid": "i1", "port": "m2_1"}},
+	]
+	var world := await _world()
+	var drive = world.item("i2")
+	check("a drive its slot refuses is on the desk, not stuck in the board", drive != null and not drive.is_installed and _tangled(world).is_empty(), _tangled(world))
+	check("and the panel says why", "SATA drive" in world.menus.status.text, world.menus.status.text)

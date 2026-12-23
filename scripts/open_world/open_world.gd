@@ -148,6 +148,8 @@ var _save_in := 0.0
 var _touched := false
 ## The layout as the save has it, to tell when a sync brings another.
 var _last_saved := []
+## What came out of its slot as the desk loaded, and why ("" for nothing).
+var _came_out := ""
 ## The layout is being put back: nothing is saved or worked out until it's done.
 var _loading := false
 
@@ -1126,7 +1128,11 @@ static func _numbers(t: Transform3D) -> Array:
 static func _transform(n) -> Variant:
 	if typeof(n) != TYPE_ARRAY or n.size() != 12:
 		return null
-	return Transform3D(Vector3(n[0], n[1], n[2]), Vector3(n[3], n[4], n[5]), Vector3(n[6], n[7], n[8]), Vector3(n[9], n[10], n[11]))
+	if not n.all(func(x) -> bool: return typeof(x) in [TYPE_FLOAT, TYPE_INT] and is_finite(x)):
+		return null
+	var turn := Basis(Vector3(n[0], n[1], n[2]), Vector3(n[3], n[4], n[5]), Vector3(n[6], n[7], n[8]))
+	# A part is never stretched or flat: numbers that say so are damage.
+	return Transform3D(turn if absf(turn.determinant() - 1.0) < 0.1 else Basis(), Vector3(n[9], n[10], n[11]))
 
 
 func save_layout() -> void:
@@ -1154,6 +1160,8 @@ func load_layout() -> void:
 	_undo.clear()
 	_put_back(loaded)
 	_changed()
+	if _came_out != "":
+		_say(_came_out)
 
 
 ## Puts back what Put away or Clear the desk took. A thing whose place is
@@ -1212,6 +1220,20 @@ func _put_back(loaded) -> Array:
 			if zone and try_install(w[0], zone):
 				waiting.erase(w)
 				progress = true
+	# Everything else stands on the desk, wherever a damaged save (or one made
+	# with a part in the hand) says it was.
+	for pair in made:
+		for part in _loose_parts(pair[0]):
+			part.move_home(_on_desk(part, part.global_position))
+	# What its slot turns away now (an old desk can have an NVMe drive in the
+	# H110's SATA slot) comes out beside it, and the panel says why.
+	_came_out = ""
+	for w in waiting:
+		var host := item(str(w[1].get("uid", "")))
+		var zone = _port(host, str(w[1].get("port", ""))) if host else null
+		if zone:
+			_came_out = "%s is on the desk now. %s" % [w[0].display_name, _why_not(w[0], zone)]
+			_set_down(w[0])
 	_loading = false
 	return made.map(func(pair) -> Node3D: return pair[0])
 
