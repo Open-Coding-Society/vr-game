@@ -57,7 +57,7 @@ func _run() -> void:
 
 
 func _tests() -> Array:
-	return [_test_cable_wire_follows_its_ends, _test_cable_end_fits_its_port_only,
+	return [_test_cable_wire_follows_its_ends, _test_wire_leaves_a_plug_by_its_back, _test_cable_end_fits_its_port_only,
 		_test_cable_requires_order, _test_cable_fixed_to_a_device,
 		_test_setup_pc_is_in_the_registry, _test_unbox_perfect_run, _test_unbox_wrong_spot,
 		_test_connect_perfect_run, _test_connect_wrong_ports, _test_long_title_fits_the_panel,
@@ -202,6 +202,26 @@ func _test_cable_wire_follows_its_ends() -> void:
 		is_equal_approx(wire.global_transform.basis.y.length(), a.global_position.distance_to(b.global_position)),
 		wire.global_transform.basis.y.length())
 	b.drop()
+
+
+func _test_wire_leaves_a_plug_by_its_back() -> void:
+	# A plug in a real port can lie on its side. The wire starts at the plug's
+	# back (its own up), so it doesn't come out of the plug's flank.
+	var made := await _bench_with_cable("hdmi")
+	var cable: Node3D = made[1]
+	var a: GrabbablePart = cable.get_node("EndA")
+	var lift: float = cable.wire_lift
+	check("an upright plug's wire leaves it straight up", cable.wire_ends()[0].is_equal_approx(a.global_position + Vector3(0, lift, 0)), cable.wire_ends())
+	a.rotation_degrees = Vector3(90, 0, 0)
+	check("a plug lying in its port has its wire at its back, not above it",
+		cable.wire_ends()[0].is_equal_approx(a.global_position + Vector3(0, 0, lift)), cable.wire_ends()[0] - a.global_position)
+	var made_fixed := Node3D.new()
+	made_fixed.rotation_degrees = Vector3(0, 0, -90)
+	made_fixed.scale = Vector3.ONE * 3.0
+	cable.add_child(made_fixed)
+	cable._from = made_fixed
+	check("the same for a fixed end, whatever its size",
+		cable.wire_ends()[0].is_equal_approx(made_fixed.global_position + Vector3(lift, 0, 0)), cable.wire_ends()[0] - made_fixed.global_position)
 
 
 func _test_cable_end_fits_its_port_only() -> void:

@@ -46,7 +46,8 @@ signal unplugged(cable, port_a, port_b)
 ## the ports, SnapZones, its EndA and EndB start in. The mission calls
 ## plug_in_start_ports() once it has given the ports their types.
 @export var start_ports: Array[NodePath] = []
-## How far above a plug's origin the wire leaves it (meters).
+## How far behind a plug's origin the wire leaves it (meters): along the plug's
+## own up, so a plug lying in its port has the wire at its back too.
 @export var wire_lift := 0.012
 
 var _from: Node3D
@@ -139,8 +140,12 @@ func _process(_delta: float) -> void:
 func wire_ends() -> Array[Vector3]:
 	if _from == null or _to == null:
 		return []
-	var lift := Vector3(0.0, wire_lift, 0.0)
-	return [_from.global_position + lift, _to.global_position + lift]
+	return [_wire_start(_from), _wire_start(_to)]
+
+
+## Where the wire meets one end: at the plug's back.
+func _wire_start(end: Node3D) -> Vector3:
+	return end.global_position + end.global_basis.y.normalized() * wire_lift
 
 
 func _stretch() -> void:
