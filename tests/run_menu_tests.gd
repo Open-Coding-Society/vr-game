@@ -69,7 +69,7 @@ func _tests() -> Array:
 		_test_every_task_has_its_own_picture, _test_double_click_is_one_click, _test_reset_needs_two_real_presses,
 		_test_scroll_bar_can_be_dragged, _test_wheel_reaches_the_end, _test_card_lets_go_off_the_panel,
 		_test_long_user_id_fits_the_header, _test_account_settings_apply_at_once,
-		_test_settings_show_what_is_chosen, _test_bridge_belongs_to_story,
+		_test_free_play_comes_back_to_the_task, _test_settings_show_what_is_chosen, _test_bridge_belongs_to_story,
 		_test_done_marks_are_drawn, _test_pictures_keep_their_edges,
 		_test_tiles_hold_what_is_in_them, 
 		_test_login_page_signs_in, _test_onscreen_keyboard_types]
@@ -2080,6 +2080,30 @@ func _test_account_settings_apply_at_once() -> void:
 	check("and going back to this device's save puts them back", not MenuTheme.solid and not MenuTheme.reduce_motion)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_ocsvr_save_theirs.json"))
 	menu.queue_free()
+	await process_frame
+
+
+## Back from a mission, Free Play shows the task you played, not the top.
+func _test_free_play_comes_back_to_the_task() -> void:
+	_opened.clear()
+	var manager := root.get_node("TrainingManager")
+	var menu := await _menu()
+	menu.show_page("free_play", "computer")
+	await process_frame
+	await _scroll_to(menu, "Task_build_network_router")
+	await _click(menu, "Task_build_network_router")
+	check("the mission far down the list opens", _opened == ["res://scenes/network/router.tscn"], _opened)
+	menu.queue_free()
+	await process_frame
+	var back := await _menu()
+	for i in 5:
+		await process_frame
+	var list := back.screen.ui_root.find_child("TaskList", true, false) as ScrollContainer
+	var card: Control = back.find_button("Task_build_network_router").get_parent()
+	check("coming back, the list is where that mission is", back.page == "free_play" and list.scroll_vertical > 0
+		and list.get_global_rect().has_point(card.get_global_rect().get_center()), [back.page, list.scroll_vertical])
+	_forget_mission(manager)
+	back.queue_free()
 	await process_frame
 
 

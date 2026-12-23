@@ -56,6 +56,8 @@ func _ready() -> void:
 		manager.play_mode = ""
 		manager.story_chapter = ""
 		show_page(bits[0], bits[1] if bits.size() > 1 else "")
+		if page == "free_play":
+			_back_to_task(_last_free_play)
 	else:
 		show_page("home")
 
@@ -130,7 +132,25 @@ func launch_task(full_id: String, return_page: String, label: String, mode := "f
 	manager.return_label = label
 	manager.play_mode = mode
 	manager.story_chapter = chapter
+	if mode == "free_play":
+		_last_free_play = full_id
 	manager.open_scene(mission.scene)
+
+
+## The last mission started from Free Play. Static, so it's still here when the
+## menu is opened again after the mission, and the list can go back to it.
+static var _last_free_play := ""
+
+
+func _back_to_task(full_id: String) -> void:
+	var button := find_button("Task_" + full_id.replace(".", "_"))
+	var list := screen.ui_root.find_child("TaskList", true, false) as ScrollContainer
+	if button == null or list == null:
+		return
+	# The tiles' text wraps, and the rows find their places, over two frames.
+	await get_tree().process_frame
+	if is_instance_valid(list) and is_instance_valid(button):
+		_scroll_to_middle(list, button.get_parent())
 
 
 ## Opens Open World (scenes/open_world/open_world.tscn). "Back to menu" there
