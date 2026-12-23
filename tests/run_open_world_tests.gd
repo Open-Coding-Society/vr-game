@@ -54,7 +54,9 @@ func _run() -> void:
 			_test_a_full_item_says_its_ports_are_taken, _test_new_items_find_room, _test_a_full_desk_says_so,
 			_test_a_part_put_on_another_stays_in_sight, _test_parts_rest_on_the_desk,
 			_test_parts_put_down_near_others_stay, _test_a_cleared_pc_turns_the_monitor_off,
-			_test_labels_say_where_a_drive_goes, _test_a_big_desk_changes_once_a_frame]:
+			_test_the_monitor_moves_on_to_the_next_part, _test_a_dead_pc_never_finishes_starting,
+			_test_several_pcs_are_counted, _test_every_graphics_card_is_checked, _test_labels_say_where_a_drive_goes,
+			_test_a_big_desk_changes_once_a_frame]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -1287,6 +1289,75 @@ func _test_a_cleared_pc_turns_the_monitor_off() -> void:
 
 func _screen_text(world: Node3D) -> String:
 	return "%s\n%s" % [world.monitor.title, "\n".join(world.monitor.lines)]
+
+
+func _test_the_monitor_moves_on_to_the_next_part() -> void:
+	var world := await _world()
+	var b := await _build(world, {}, ["cpu", "ram"])
+	await _settle()
+	check("with no CPU and no RAM, the monitor starts with the CPU", world.last_power.failed == "cpu", world.last_power.failed)
+	var cpu = world.place("cpu_mid", _spot(0.4, 0.25))
+	await _settle()
+	await _drop_on(world, cpu, _port(b.board, "cpu_1"))
+	check("put the CPU in and it moves on to the RAM", world.last_power.failed == "ram" and "memory" in _screen_text(world), _screen_text(world))
+
+
+func _test_a_dead_pc_never_finishes_starting() -> void:
+	var world := await _world()
+	world.monitor.line_seconds = 0.15
+	var b := await _build(world)
+	await _settle(2)
+	check("the PC is starting", world.monitor.is_booting)
+	b.ram.grab()
+	b.ram.global_position = Vector3(0.4, 1.0, 0.25)
+	await _settle(2)
+	b.ram.drop()
+	world.room.grabber.part_dropped.emit(b.ram)
+	await create_timer(1.0).timeout
+	check("pull the RAM out meanwhile and it stays dead", "memory" in _screen_text(world) and not "Desktop" in _screen_text(world), _screen_text(world))
+
+
+func _test_several_pcs_are_counted() -> void:
+	var world := await _world()
+	var good := await _build(world)
+	# Out of the second one's way.
+	for part in [good.board, good.psu, good.strip]:
+		part.global_position.y += 0.4
+	var bad := await _build(world, {}, ["ram"])
+	await _settle()
+	await _click(world, "PowerOn")
+	check("with two PCs, one broken, the monitor says how many start", "1 of 2" in _screen_text(world) and "memory" in _screen_text(world), _screen_text(world))
+	check("and the panel says the same", "1 of 2" in world.menus.status.text, world.menus.status.text)
+	var cord = bad.cord.get_meta("ends")[0]
+	cord.grab()
+	cord.global_position = Vector3(0.45, 1.0, 0.25)
+	await _settle()
+	cord.drop()
+	world.room.grabber.part_dropped.emit(cord)
+	await _settle()
+	check("unplug the broken one and the monitor shows the one still on", world.monitor.visible and "Desktop ready" in _screen_text(world)
+		and world.powered.keys() == [good.psu], _screen_text(world))
+
+
+func _test_every_graphics_card_is_checked() -> void:
+	var world := await _world()
+	var b := await _build(world)
+	var second = world.place("gpu_high", _spot(0.3, 0.2))
+	await _settle()
+	check("a PC runs", world.last_power.ok)
+	await _drop_on(world, second, _port(b.board, "gpu_2"))
+	check("a second card with no power cable stops it", world.last_power.ok == false and world.last_power.failed == "gpu_power", world.last_power.get("says"))
+	var both := await _world()
+	var c := await _build(both, {"gpu": "gpu_high", "psu": "psu_high", "cpu": "cpu_high"})
+	var other = both.place("gpu_high", _spot(0.3, 0.2))
+	var cable = both.place("cable_12v2x6", _spot(0.3, 0.25))
+	await _settle()
+	both.try_install(other, _port(c.board, "gpu_2"))
+	await _settle()
+	check("a second big card needs its own cable too", both.last_power.failed == "gpu_power", both.last_power.get("says"))
+	await _plug(both, cable, _port(c.board, "gpu_2"), _port(other, "power_1"))
+	check("and then the power supply is too small for the two", both.last_power.failed == "gpu_power" or both.last_power.failed == "parts_work",
+		both.last_power.get("says"))
 
 
 func _test_labels_say_where_a_drive_goes() -> void:

@@ -93,8 +93,11 @@ var wrist_screen = null
 ## The network as Phase 3's graph: every device item, and the Ethernet cables
 ## joining their ports. Rebuilt after every change.
 var graph := NetworkGraph.new()
-## Power supplies whose cord is in the power strip, and what each said.
+## Power supplies whose cord is in the power strip: did each one's PC start?
 var powered: Dictionary = {}
+## And what each said, to tell when a PC that still won't start has a new
+## reason: the CPU is in now, so it's the memory that's missing.
+var _said: Dictionary = {}
 ## The last power-on, as WorldPower.check returns it ({} before any).
 var last_power: Dictionary = {}
 ## The item the pointer is on (null when none), and the label over it.
@@ -366,8 +369,9 @@ func _empty_desk() -> void:
 	for n in items_node.get_children():
 		n.queue_free()
 	powered.clear()
+	_said.clear()
 	last_power = {}
-	monitor.visible = false
+	monitor.turn_off()
 
 
 # ---------------------------------------------------------------- snapping
@@ -587,6 +591,7 @@ func try_install(part, zone) -> bool:
 	if not part.is_installed:
 		return false
 	part.reparent(zone, true)
+	_touch()
 	return true
 
 
@@ -652,17 +657,17 @@ func psus_with_mains() -> Array:
 ## Switches on the build behind `psu`, and shows how it went on the monitor:
 ## the start-up lines and the desktop, or why it won't start.
 func power_on(psu) -> Dictionary:
-	var result: Dictionary = WorldPower.check(psu, catalog.power_on.get("checks", []))
-	result.psu = psu
-	last_power = result
-	powered[psu] = result.ok
-	if result.ok:
-		monitor.play_boot(PackedStringArray(catalog.power_on.get("boot_lines", [])))
-		_say("It boots!")
-	else:
-		monitor.show_message(PackedStringArray([result.says]))
-		_say(result.says)
-	return result
+	_try(psu)
+	_show_power(psu)
+	return last_power
+
+
+## Tries the build behind `psu`, without showing it.
+func _try(psu) -> void:
+	last_power = WorldPower.check(psu, catalog.power_on.get("checks", []))
+	last_power.psu = psu
+	powered[psu] = last_power.ok
+	_said[psu] = last_power.says
 
 
 ## Power on: tries every build whose power supply has its cord in the strip.
@@ -672,7 +677,41 @@ func power_on_all() -> void:
 		_say("Nothing has power: plug a power cord from a power supply into the power strip.")
 		return
 	for psu in psus:
-		power_on(psu)
+		_try(psu)
+	_show_power(psus[-1])
+
+
+## Shows how the PCs with power are doing on the monitor and the tools panel.
+## One PC: its start-up, or why it won't start. Several share the monitor: how
+## many start, and what's wrong with each that doesn't. `started` is the one
+## that has just been switched on, or null when one was switched off.
+func _show_power(started) -> void:
+	if powered.is_empty():
+		monitor.turn_off()
+		return
+	var psus := powered.keys()
+	var dead := psus.filter(func(p) -> bool: return not powered[p])
+	var lines := PackedStringArray()
+	if psus.size() > 1 and not dead.is_empty():
+		lines.append("%d of %d PCs start." % [psus.size() - dead.size(), psus.size()])
+	for psu in dead:
+		lines.append(("%s: " % _pc_name(psu, psus.find(psu)) if psus.size() > 1 else "") + _said[psu])
+	if not lines.is_empty():
+		monitor.show_message(lines)
+		_say("\n".join(lines))
+		return
+	var boot := PackedStringArray(catalog.power_on.get("boot_lines", []))
+	if started != null:
+		monitor.play_boot(boot)
+		_say("It boots!" if psus.size() == 1 else "All %d PCs start." % psus.size())
+	elif not monitor.is_booting:
+		monitor.show_desktop(boot[-1] if not boot.is_empty() else "", PackedStringArray())
+
+
+## Which PC a line is about: the motherboard is what tells them apart.
+func _pc_name(psu, index: int) -> String:
+	var board := WorldPower.board_of(psu)
+	return "PC %d (%s)" % [index + 1, board.display_name if board else psu.display_name]
 
 
 # ---------------------------------------------------------------- network
@@ -806,18 +845,28 @@ func _changed() -> void:
 			zone.locked = cooled
 	if hovered and is_instance_valid(hovered):
 		hover_label.text = describe(hovered)
+	_update_power()
+
+
+## Starts each PC that was plugged in just now, or whose build changed (it
+## works, it doesn't, or it's something else that's missing now), and forgets
+## the ones that lost their power.
+func _update_power() -> void:
 	var now := psus_with_mains()
+	var went_off := false
 	for psu in powered.keys():
 		if not is_instance_valid(psu) or not psu in now:
 			powered.erase(psu)
-			if last_power.get("psu") == psu:
-				monitor.visible = false
+			_said.erase(psu)
+			went_off = true
+	var started = null
 	for psu in now:
-		var ok: bool = WorldPower.check(psu, catalog.power_on.get("checks", [])).ok
-		# Plugged in just now, or the build changed from working to not (or
-		# back): start it again and show how it went.
-		if not powered.has(psu) or ok != powered[psu]:
-			power_on(psu)
+		var result: Dictionary = WorldPower.check(psu, catalog.power_on.get("checks", []))
+		if not powered.has(psu) or result.ok != powered[psu] or result.says != _said[psu]:
+			_try(psu)
+			started = psu
+	if started != null or went_off:
+		_show_power(started)
 
 
 # ---------------------------------------------------------------- saving
