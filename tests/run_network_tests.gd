@@ -81,7 +81,8 @@ func _tests() -> Array:
 		_test_job_board_sums, _test_job_board_even_spread, _test_distribute_scene, _test_unconnected_mini_turns_work_away,
 		_test_distribute_even_run, _test_distribute_uneven_run, _test_tiles_can_move, _test_slot_gate,
 		_test_cables_have_the_ocs_plugs, _test_server_rack_units_are_the_ocs_models,
-		_test_network_ports_are_the_models_own, _test_marked_cable_is_marked, _test_router_is_a_sane_size]
+		_test_network_ports_are_the_models_own, _test_marked_cable_is_marked,
+		_test_second_path_can_be_seen, _test_router_is_a_sane_size]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1154,7 +1155,7 @@ func _test_redundancy_scene() -> void:
 	var mission := await _redundancy_mission()
 	check("redundancy: the scene loads with no problems", mission.problems.is_empty(), mission.problems)
 	check("redundancy: all four PCs start connected", mission.graph.all_connected(["pc_a", "pc_b", "pc_c", "pc_d"]))
-	check("redundancy: through one switch-to-switch cable", mission.graph.bridges().has(["sw1:port8", "sw2:port8"]))
+	check("redundancy: through one switch-to-switch cable", mission.graph.bridges().has(["sw1:port8", "sw2:port1"]))
 
 
 func _test_redundancy_second_path() -> void:
@@ -1165,7 +1166,7 @@ func _test_redundancy_second_path() -> void:
 	check("redundancy: a second cable between the switches passes the test", manager.state == manager.State.SUCCESS, mission.cut_report)
 	check("redundancy: the test cut both switch-to-switch cables", mission.cut_report.size() == 2, mission.cut_report)
 	check("redundancy: and says every PC stayed connected", Array(mission.cut_report).all(func(l) -> bool: return l.ends_with("still connected")), mission.cut_report)
-	check("redundancy: it names the cables", mission.cut_report[0].contains("Switch 1 port 8") and mission.cut_report[0].contains("Switch 2 port 8"), mission.cut_report)
+	check("redundancy: it names the cables", mission.cut_report[0].contains("Switch 1 port 8") and mission.cut_report[0].contains("Switch 2 port 1"), mission.cut_report)
 
 
 func _test_redundancy_loop_on_one_switch_fails() -> void:
@@ -1526,6 +1527,18 @@ func _test_marked_cable_is_marked() -> void:
 	check("interrupt: the marked cable's wire has a colour of its own", color.call("MarkedCable") != color.call("CableA"), color.call("MarkedCable"))
 	check("interrupt: its label is on the cable's plug, so it goes where the plug goes",
 		mission.get_node("MarkedCable/EndB").find_children("*", "Label3D", true, false).any(func(l) -> bool: return l.text == "Marked cable"))
+
+
+func _test_second_path_can_be_seen() -> void:
+	var mission := await _redundancy_mission()
+	mission.cut_step_s = 5.0
+	await _carry_and_drop(mission.get_node("Spare/EndA"), _over(mission, "Sw1/Port7"))
+	await _carry_and_drop(mission.get_node("Spare/EndB"), _over(mission, "Sw2/Port6"))
+	var link: Array = mission.get_node("Link").wire_ends()
+	var spare: Array = mission.get_node("Spare").wire_ends()
+	var middle: Vector3 = (spare[0] + spare[1]) / 2.0
+	var apart := middle.distance_to(Geometry3D.get_closest_point_to_segment(middle, link[0], link[1]))
+	check("redundancy: the two cables between the switches lie apart, so you can see both", apart >= 0.02, "%.0f mm" % (apart * 1000.0))
 
 
 func _test_router_is_a_sane_size() -> void:
