@@ -67,13 +67,14 @@ func _tests() -> Array:
 		_test_registry_checks_goal_text,
 		_test_registry_optional_slots, _test_optional_slot_is_not_needed, _test_old_mission_finishes_the_old_way,
 		_test_goal_mission_ignores_full_slots, _test_cable_start_ports,
-		_test_build_network_is_in_the_registry, _test_network_scenes_load,
-		_test_goal_missions_keep_a_hint, _test_connect_two,
-		_test_first_end_asks_for_the_other, _test_mission_panels_use_the_theme,
+		_test_tiles_never_share_a_place, _test_a_full_slot_says_so, _test_a_pulled_plug_lies_in_the_open,
+		_test_redundancy_shows_two_cables, _test_a_click_does_not_unplug, _test_build_network_is_in_the_registry, _test_network_scenes_load,
+		_test_connect_two, _test_mission_panels_use_the_theme, _test_goal_missions_keep_a_hint,
+		_test_first_end_asks_for_the_other,
 		_test_connect_two_power_socket_is_a_mistake, _test_unplugging_in_a_mission, _test_switch_any_ports,
 		_test_router_starts_cabled,
 		_test_router_list_reads_well, _test_router_wan_lan_swapped, _test_router_perfect_run,
-		_test_packet_is_cheap, _test_send_packets_scene, _test_packets_follow_the_path, _test_packets_reordered,
+		_test_packet_is_cheap, _test_send_packets_scene, _test_packets_follow_the_path, _test_packets_ride_the_wires, _test_packets_reordered,
 		_test_packets_pause_at_switch, _test_packet_cap, _test_message_needs_the_outbox, _test_registry_checks_messages,
 		_test_interrupt_scene, _test_interrupt_cut_and_restore,
 		_test_stuck_packets_wait_in_line, _test_interrupt_other_cable_is_not_the_cut,
@@ -92,10 +93,12 @@ func _tests() -> Array:
 		_test_pi_cluster_even_run,
 		_test_registry_checks_streams,
 		_test_job_board_sums, _test_job_board_even_spread, _test_distribute_scene, _test_unconnected_mini_turns_work_away,
-		_test_distribute_even_run,
-		_test_speedup_is_never_more_than_the_machines, _test_distribute_uneven_run, _test_tiles_can_move,
-		_test_unplugged_mini_says_its_work_waits, _test_slot_gate,
-		_test_cables_have_the_ocs_plugs, _test_server_rack_units_are_the_ocs_models]
+		_test_distribute_even_run, _test_distribute_uneven_run, _test_tiles_can_move, _test_slot_gate,
+		_test_cables_have_the_ocs_plugs, _test_server_rack_units_are_the_ocs_models,
+		_test_network_ports_are_the_models_own, _test_pulled_plugs_lie_in_the_open,
+		_test_marked_cable_is_marked, _test_second_path_can_be_seen, _test_no_cable_crosses_a_tile,
+		_test_router_is_a_sane_size, _test_speedup_is_never_more_than_the_machines,
+		_test_unplugged_mini_says_its_work_waits]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -708,7 +711,7 @@ func _go_online_with(slot_changes: Dictionary) -> Node3D:
 
 func _test_optional_slot_is_not_needed() -> void:
 	var mission := await _go_online_with({"Router/Lan1": {"optional": true}})
-	check("mission: an optional slot isn't on the list of slots to fill", mission.goals.size() == 1 and mission.zones.size() == 2, mission.goals.size())
+	check("mission: an optional slot isn't on the list of slots to fill", mission.goals.size() == 1 and mission.zones.size() == 3, mission.goals.size())
 	mission.get_node("Room/MouseGrabber").part_grabbed.emit(null)
 	var plug: GrabbablePart = mission.get_node("EthernetCable/EndA")
 	await _carry_and_drop(plug, mission.get_node("Tower/Ethernet/CollisionShape3D").global_position)
@@ -763,8 +766,106 @@ func _test_cable_start_ports() -> void:
 	check("start ports: and says so, like a player plugging it", events == [[p1, p2]], events)
 	var a: GrabbablePart = cable.get_node("EndA")
 	a.grab()
+	a.global_position = Vector3(-0.3, 0.0, 0.2)
 	a.drop()
 	check("start ports: pulled out and let go, a plug goes to where it started on the table", not a.is_installed and a.global_position.is_equal_approx(Vector3(-0.2, 0, 0)), a.global_position)
+
+
+## Moving tiles about never puts one inside another, and a row has no gap.
+func _test_tiles_never_share_a_place() -> void:
+	var mission := await _mission(DISTRIBUTE)
+	var row: SnapZone = mission.get_node("MiniA/Job")
+	var spots := func() -> Array: return row.installed_parts.map(func(p) -> float: return snappedf((row.snap_transform().affine_inverse() * p.global_position).x / row.stack_spacing, 0.01))
+	for n in [1, 2, 3]:
+		await _plug(mission, "Tiles/Tile%d" % n, "MiniA/Job")
+	await _drag(mission, "Tiles/Tile1", Vector3(-0.05, 0.9, 0.24))
+	check("a tile taken off the front: the others move up", spots.call() == [0.0, 1.0], spots.call())
+	await _plug(mission, "Tiles/Tile1", "MiniA/Job")
+	check("put back, it has a place of its own", spots.call() == [0.0, 1.0, 2.0], spots.call())
+	await _plug(mission, "Tiles/Tile2", "MiniB/Job")
+	await _plug(mission, "Tiles/Tile4", "MiniA/Job")
+	check("so does the next one after a tile has moved to another machine", spots.call() == [0.0, 1.0, 2.0], spots.call())
+	var order: Array = row.installed_parts.duplicate()
+	var front: GrabbablePart = order[0]
+	front.grab()
+	front.cancel_grab()
+	check("a click on a tile leaves the row as it was", row.installed_parts == order and spots.call() == [0.0, 1.0, 2.0], spots.call())
+
+
+## A slot with no room left says so, and trying it isn't a mistake.
+func _test_a_full_slot_says_so() -> void:
+	var mission := await _mission(DISTRIBUTE)
+	for n in [1, 2, 3, 4, 5]:
+		await _plug(mission, "Tiles/Tile%d" % n, "MiniA/Job")
+	check("a fifth tile on a machine that takes four goes home, and the panel says why",
+		mission.get_node("MiniA/Job").installed_parts.size() == 4 and not mission.get_node("Tiles/Tile5").is_installed
+			and "No room left: the %s takes 4." % mission.get_node("MiniA/Job").display_name in mission.panel.text(), mission.panel.text())
+	await _drag(mission, "CableD/EndB", _over(mission, "Switch/Port1"))
+	check("a plug on a port in use is told the same", not mission.get_node("CableD/EndB").is_installed and "takes 1." in mission.panel.text(), mission.panel.text())
+	check("and neither is a mistake", manager.mistakes == 0, manager.mistakes)
+
+
+## A plug that started in its port, pulled out and let go over nothing, lies
+## somewhere the player can see it's out and can pick it up again: not in front
+## of its port as if it were still in, and not behind a device.
+func _test_a_pulled_plug_lies_in_the_open() -> void:
+	for full_id in ["build_network.router", "build_network.send_packets", "build_network.interrupt", "build_network.redundancy",
+			"build_network.distribute", "build_network.pi_cluster", "cloud_internet.follow_a_packet", "cloud_internet.addresses_dns",
+			"cloud_internet.routing", "cloud_parallel.rebuild_route", "cloud_parallel.split_job"]:
+		var mission := await _mission(manager.registry.mission(full_id).scene)
+		var grabber = mission.get_node("Room/MouseGrabber")
+		var camera: Camera3D = mission.get_node("Room/Camera3D")
+		manager.note_grab()
+		var bad := []
+		for part: GrabbablePart in mission.parts:
+			if not part.is_installed or not part.can_grab():
+				continue
+			part.grab()
+			part.global_position = Vector3(0.0, 1.6, 0.2)
+			part.drop()
+			await _settle(2)
+			var where := str(mission.get_path_to(part))
+			if part.is_installed:
+				bad.append(where + " is in a port")
+				continue
+			for zone in mission.zones:
+				if zone.accepts == part.part_type and zone.snap_transform().origin.distance_to(part.global_position) < 0.05:
+					bad.append("%s looks plugged into %s" % [where, mission.get_path_to(zone)])
+			for other in mission.parts:
+				if other != part and other.global_position.distance_to(part.global_position) < 0.015:
+					bad.append("%s lies in %s" % [where, mission.get_path_to(other)])
+			if grabber.part_at(camera.unproject_position((part.get_node("CollisionShape3D") as Node3D).global_position)) != part:
+				bad.append(where + " can't be picked up")
+		check("%s: every pulled plug lies loose, in the open" % full_id, bad.is_empty(), "; ".join(bad))
+
+
+## Clicking a plug isn't pulling it out: in Interrupt a connection the cable has
+## to be dragged out, and it takes no click for cut and restored.
+func _test_a_click_does_not_unplug() -> void:
+	var mission := await _mission("res://scenes/network/interrupt.tscn")
+	var grabber = mission.get_node("Room/MouseGrabber")
+	var camera: Camera3D = mission.get_node("Room/Camera3D")
+	var plug: GrabbablePart = mission.get_node("MarkedCable/EndA")
+	var port: SnapZone = plug.installed_zone
+	var came_out := [0]
+	mission.get_node("MarkedCable").unplugged.connect(func(_c, _a, _b) -> void: came_out[0] += 1)
+	var at := camera.unproject_position((plug.get_node("CollisionShape3D") as Node3D).global_position)
+	grabber.try_grab_at(at)
+	grabber.carry_to(at + Vector2(0.1, 0.1))
+	grabber.release()
+	check("interrupt: a click on the marked cable leaves it in",
+		came_out[0] == 0 and plug.installed_zone == port and not plug.is_held and not mission.was_cut, [came_out[0], mission.was_cut])
+	await _drag(mission, "MarkedCable/EndA", Vector3(0.1, 0.9, 0.25))
+	check("interrupt: dragged away, it's out", came_out[0] == 1 and not plug.is_installed and mission.was_cut and not mission.restored)
+
+
+func _test_redundancy_shows_two_cables() -> void:
+	var mission := await _mission("res://scenes/network/redundancy.tscn")
+	mission.cut_step_s = 0.0
+	await _plug(mission, "Spare/EndA", "Sw1/Port7")
+	await _plug(mission, "Spare/EndB", "Sw2/Port6")
+	var gap: float = mission.get_node("Spare").wire_point(0.5).distance_to(mission.get_node("Link").wire_point(0.5))
+	check("the second path is a second line, not hidden on the first", mission.get_node("Spare").is_plugged() and gap >= 0.02, gap)
 
 
 # --- Step 5: missions 1-3 -----------------------------------------------------
@@ -781,14 +882,13 @@ func _mission(path: String) -> Node3D:
 	return await _fresh(load(path).instantiate())
 
 
-## The middle of a slot's drop area: where a carried part has to be for the
-## slot to see it.
+## Where a slot's part goes: the place the player sees and aims at.
 func _over(mission: Node3D, slot_path: String) -> Vector3:
-	return (mission.get_node(slot_path).get_node("CollisionShape3D") as Node3D).global_position
+	return mission.get_node(slot_path).snap_transform().origin
 
 
 ## The real input path, as the mouse does it: press on the part through the
-## camera, carry it above the table to over `to`, let go.
+## camera, carry it until the cursor is on `to`, let go.
 func _drag(mission: Node3D, part_path: String, to: Vector3) -> void:
 	var part: GrabbablePart = mission.get_node(part_path)
 	var grabber = mission.get_node("Room/MouseGrabber")
@@ -797,7 +897,7 @@ func _drag(mission: Node3D, part_path: String, to: Vector3) -> void:
 	if grabber.try_grab_at(camera.unproject_position(middle)) != part:
 		check("pressing on %s through the camera picks it up" % part_path, false)
 		return
-	grabber.carry_to(camera.unproject_position(Vector3(to.x, grabber.carry_height, to.z)))
+	grabber.carry_to(camera.unproject_position(to))
 	await _settle()
 	grabber.release()
 	await _settle()
@@ -998,8 +1098,6 @@ func _test_packets_follow_the_path() -> void:
 	var p: Dictionary = flow.live[0]
 	var stops := ["pc_a"]
 	var on_cable := true
-	var a: Vector3 = mission.zone_of["pc_a:eth0"].snap_transform().origin
-	var b: Vector3 = mission.zone_of["switch:port1"].snap_transform().origin
 	for i in 400:
 		if flow.live.is_empty():
 			break
@@ -1008,15 +1106,75 @@ func _test_packets_follow_the_path() -> void:
 			break
 		if stops.back() != p.at:
 			stops.append(p.at)
-		if p.at == "pc_a" and p.dist > 0.0:
-			# On the first cable, the packet is on the line between its two ports.
-			var pos: Vector3 = p.node.global_position - Vector3(0, flow.lift, 0)
-			var t := clampf((pos - a).dot(b - a) / (b - a).length_squared(), 0.0, 1.0)
-			on_cable = on_cable and pos.distance_to(a.lerp(b, t)) < 0.002
+		if p.at == "pc_a" and p.dist > 0.04 and p.length - p.dist > 0.04:
+			# On the first cable, the packet sits on its wire.
+			on_cable = on_cable and _off_the_wire(mission, p) < 0.013
 	stops.append("pc_c")
 	check("packets: a packet goes hop by hop along path()", stops == mission.graph.path("pc_a", "pc_c"), stops)
 	check("packets: it moves along the cable's line", on_cable)
 	check("packets: and arrives", flow.arrived_count("pc_a", "pc_c") == 1)
+
+
+## How far a packet is from the wire of the cable it's on (meters).
+func _off_the_wire(mission: Node3D, p: Dictionary) -> float:
+	for cable in mission.cables:
+		if not cable.is_plugged() or not [mission.zone_of[p.link.a], mission.zone_of[p.link.b]].has(cable.port_a) \
+				or not [mission.zone_of[p.link.a], mission.zone_of[p.link.b]].has(cable.port_b):
+			continue
+		var nearest := INF
+		for i in 200:
+			nearest = minf(nearest, p.node.global_position.distance_to(
+				Geometry3D.get_closest_point_to_segment(p.node.global_position, cable.wire_point(i / 200.0), cable.wire_point((i + 1) / 200.0))))
+		return nearest
+	return INF
+
+
+## Wires bend, and packets go along the bend, both ways round a cable, without
+## a jump where they get on and off.
+func _test_packets_ride_the_wires() -> void:
+	for scene in [SEND_PACKETS, INTERRUPT, REDUNDANCY, "res://scenes/cloud/follow_a_packet.tscn", "res://scenes/cloud/rebuild_route.tscn"]:
+		var mission := await _mission(scene)
+		var flow: Node = mission.flow
+		flow.set_process(false)
+		flow.stop_streams()
+		flow.delay_spread = 0.0
+		flow.pause_s = 0.0
+		var senders: Array = {SEND_PACKETS: ["pc_a", "pc_c"], INTERRUPT: ["pc_a", "server"], REDUNDANCY: ["pc_a", "pc_c"]}.get(scene, ["laptop", "server"])
+		mission.finished = true  # no test of the cuts while we measure
+		if scene == REDUNDANCY:  # by the spare cable, which bows the most
+			manager.note_grab()
+			await _plug(mission, "Spare/EndA", "Sw1/Port7")
+			await _plug(mission, "Spare/EndB", "Sw2/Port6")
+			mission.graph.set_link_up("sw1:port8", "sw2:port1", false)
+		for i in 3000:  # the ones already on their way
+			if flow.live.is_empty() and flow.queued.is_empty():
+				break
+			flow.step(0.05)
+		var off := 0.0
+		var jump := 0.0
+		var rode := {}
+		for way in [senders, [senders[1], senders[0]]]:
+			var arrived: int = flow.arrived_count(way[0], way[1])
+			flow.send(way[0], way[1], 1, "hi")
+			var before: Vector3 = flow.live[0].node.global_position
+			var was_on := ""
+			for i in 3000:
+				flow.step(0.01)
+				if flow.live.is_empty():
+					break
+				var p: Dictionary = flow.live[0]
+				# Inside a device it does go from one port to another at once.
+				var on: String = p.link.a if not p.link.is_empty() else was_on
+				if on == was_on or (was_on == "" and mission.devices[p.from].ports().size() == 1):
+					jump = maxf(jump, before.distance_to(p.node.global_position))
+				before = p.node.global_position
+				was_on = on
+				if not p.link.is_empty() and p.dist > 0.04 and p.length - p.dist > 0.04:
+					rode[p.link.a + ">" + p.link.b] = true
+					off = maxf(off, _off_the_wire(mission, p))
+			check("%s: a packet gets from %s to %s" % [mission.name, way[0], way[1]], flow.live.is_empty() and flow.arrived_count(way[0], way[1]) == arrived + 1)
+		check("%s: packets ride on the wires, bend and all" % mission.name, off < 0.013 and rode.size() >= 4, "%.0f mm off, %s" % [off * 1000.0, rode.keys()])
+		check("%s: and never jump" % mission.name, jump < flow.speed * 0.01 * 3.0, "%.0f mm in one step" % (jump * 1000.0))
 
 
 func _test_packets_reordered() -> void:
@@ -1231,7 +1389,7 @@ func _test_redundancy_scene() -> void:
 	var mission := await _redundancy_mission()
 	check("redundancy: the scene loads with no problems", mission.problems.is_empty(), mission.problems)
 	check("redundancy: all four PCs start connected", mission.graph.all_connected(["pc_a", "pc_b", "pc_c", "pc_d"]))
-	check("redundancy: through one switch-to-switch cable", mission.graph.bridges().has(["sw1:port8", "sw2:port8"]))
+	check("redundancy: through one switch-to-switch cable", mission.graph.bridges().has(["sw1:port8", "sw2:port1"]))
 
 
 func _test_redundancy_second_path() -> void:
@@ -1242,7 +1400,7 @@ func _test_redundancy_second_path() -> void:
 	check("redundancy: a second cable between the switches passes the test", manager.state == manager.State.SUCCESS, mission.cut_report)
 	check("redundancy: the test cut both switch-to-switch cables", mission.cut_report.size() == 2, mission.cut_report)
 	check("redundancy: and says every PC stayed connected", Array(mission.cut_report).all(func(l) -> bool: return l.ends_with("still connected")), mission.cut_report)
-	check("redundancy: it names the cables", mission.cut_report[0].contains("Switch 1 port 8") and mission.cut_report[0].contains("Switch 2 port 8"), mission.cut_report)
+	check("redundancy: it names the cables", mission.cut_report[0].contains("Switch 1 port 8") and mission.cut_report[0].contains("Switch 2 port 1"), mission.cut_report)
 
 
 func _test_redundancy_says_between_the_switches() -> void:
@@ -1492,7 +1650,8 @@ func _test_unplugged_mini_says_its_work_waits() -> void:
 	await _tile(mission, 1, "MiniB")
 	await _tile(mission, 2, "MiniB")
 	check("distribute: a tile going in says what the machine does with it", "Mac mini B works on its tiles" in mission.panel.text(), mission.panel.text())
-	await _drag(mission, "CableB/EndB", Vector3(0.0, 0.9, 0.3))
+	await _drag(mission, "CableB/EndB", Vector3(0.12, 0.9, 0.38))  # clear of the switch's ports
+	check("distribute: the pulled plug is out", not mission.get_node("CableB/EndB").is_installed)
 	check("distribute: unplug a mini with work and the panel says its tiles are waiting", "Mac mini B is off the network" in mission.panel.text()
 		and "waiting (2)" in mission.panel.text(), mission.panel.text())
 	check("distribute: the time bar counts the same tiles as the checklist", mission.job_board.get_node("TimeBar").lines[1].contains("0 of 12"),
@@ -1557,7 +1716,7 @@ func _test_server_rack_perfect_run() -> void:
 	check("server rack: each machine stands in its bay", server.is_installed and server.installed_zone == mission.get_node("Rack/Bay2"))
 	check("server rack: the checklist ticks the bays", "[x] rack bay 4" in mission.panel.text(), mission.panel.text())
 	check("server rack: its ports went into the rack with it",
-		mission.get_node("Server2/Device/Eth0").global_position.distance_to(mission.get_node("Rack/Bay2").global_position + Vector3(-0.08, 0.17, 0)) < 0.01,
+		mission.get_node("Server2/Device/Eth0").global_position.distance_to(mission.get_node("Rack/Bay2").global_position + Vector3(-0.0588, 0.185, 0)) < 0.01,
 		mission.get_node("Server2/Device/Eth0").global_position)
 	await _plug(mission, "CableA/EndA", "Server1/Device/Eth0")
 	await _plug(mission, "CableA/EndB", "SwitchUnit/Device/Port1")
@@ -1574,7 +1733,7 @@ func _test_server_rack_perfect_run() -> void:
 func _test_server_rack_unit_off_the_rack() -> void:
 	var mission := await _mission(SERVER_RACK)
 	var server: GrabbablePart = mission.get_node("Server1")
-	await _drag(mission, "Server1", Vector3(0.0, 0.9, -0.15))
+	await _drag(mission, "Server1", Vector3(0.15, 0.9, 0.3))
 	check("server rack: a machine let go away from the rack just goes back, and its own port never judges it",
 		manager.mistakes == 0 and not server.is_installed and server.global_position.is_equal_approx(server.home_transform.origin), manager.mistakes)
 
@@ -1689,3 +1848,98 @@ func _test_server_rack_units_are_the_ocs_models() -> void:
 			missing.append(n)
 	check("the rack's servers and its switch are the OCS server and switch models", missing.is_empty(), missing)
 
+
+# --- the ports, lights and labels are where the models have them --------------
+
+const PortChecks := preload("res://tests/port_checks.gd")
+const NETWORK_SCENES := ["connect_two", "switch", "router", "send_packets", "interrupt", "redundancy", "distribute", "pi_cluster", "server_rack"]
+
+
+func _network_scene(scene_name: String) -> Node3D:
+	return await _mission("res://scenes/network/%s.tscn" % scene_name)
+
+
+func _test_network_ports_are_the_models_own() -> void:
+	for scene_name in NETWORK_SCENES:
+		var mission := await _network_scene(scene_name)
+		var eye: Vector3 = mission.get_node("Room/Camera3D").global_position
+		for row in [
+			["every port is the model's own port", PortChecks.ports_off_their_models(mission)],
+			["the link lights sit on their models", PortChecks.lights_off_their_models(mission)],
+			["no label is behind something or over a panel", PortChecks.labels_out_of_sight(mission, eye)],
+			["the player can see every port", PortChecks.ports_out_of_sight(mission, eye)],
+			["the drop areas of different ports don't overlap", PortChecks.drop_areas_overlap(mission)],
+		]:
+			check("%s: %s" % [scene_name, row[0]], row[1].is_empty(), "; ".join(row[1]))
+
+
+## A plug pulled out and let go of lies where the mouse can take it again.
+func _test_pulled_plugs_lie_in_the_open() -> void:
+	for scene_name in ["router", "send_packets", "interrupt", "redundancy", "distribute", "pi_cluster"]:
+		var mission := await _network_scene(scene_name)
+		var grabber = mission.get_node("Room/MouseGrabber")
+		var camera: Camera3D = mission.get_node("Room/Camera3D")
+		var lost := []
+		for part in mission.parts:
+			if not part.is_installed:
+				continue
+			var zone: Node = part.installed_zone
+			await _carry_and_drop(part, Vector3(0.0, 1.3, 0.45))
+			var middle: Vector3 = part.get_node("CollisionShape3D").global_position
+			if grabber.part_at(camera.unproject_position(middle)) != part:
+				lost.append(str(mission.get_path_to(part)))
+			part.global_transform = zone.snap_transform()
+			zone.judge(part)
+			await _settle()
+		check("%s: a plug pulled out and let go of can be picked up again" % scene_name, lost.is_empty(), lost)
+
+
+func _test_marked_cable_is_marked() -> void:
+	var mission := await _interrupt_mission()
+	var color := func(cable: String) -> Color:
+		return (mission.get_node(cable + "/Wire") as MeshInstance3D).get_active_material(0).albedo_color
+	check("interrupt: the marked cable's wire has a colour of its own", color.call("MarkedCable") != color.call("CableA"), color.call("MarkedCable"))
+	check("interrupt: its label is on the cable's plug, so it goes where the plug goes",
+		mission.get_node("MarkedCable/EndB").find_children("*", "Label3D", true, false).any(func(l) -> bool: return l.text == "Marked cable"))
+
+
+func _test_second_path_can_be_seen() -> void:
+	var mission := await _redundancy_mission()
+	mission.cut_step_s = 5.0
+	await _carry_and_drop(mission.get_node("Spare/EndA"), _over(mission, "Sw1/Port7"))
+	await _carry_and_drop(mission.get_node("Spare/EndB"), _over(mission, "Sw2/Port6"))
+	var link: Array = mission.get_node("Link").wire_ends()
+	var spare: Array = mission.get_node("Spare").wire_ends()
+	var middle: Vector3 = (spare[0] + spare[1]) / 2.0
+	var apart := middle.distance_to(Geometry3D.get_closest_point_to_segment(middle, link[0], link[1]))
+	check("redundancy: the two cables between the switches lie apart, so you can see both", apart >= 0.02, "%.0f mm" % (apart * 1000.0))
+
+
+func _test_no_cable_crosses_a_tile() -> void:
+	for row in [["distribute", "Mini"], ["pi_cluster", "Pi"]]:
+		var mission := await _network_scene(row[0])
+		manager.note_grab()
+		var n := 0
+		for cable in ["CableA", "CableB", "CableC", "CableD"]:
+			n += 1
+			var end: GrabbablePart = mission.get_node(cable + "/EndB")
+			if not end.is_installed:
+				await _carry_and_drop(end, _over(mission, "Switch/Port%d" % [1, 2, 3, 6][n - 1]))
+		for i in range(1, 13):
+			await _carry_and_drop(mission.get_node("Tiles/Tile%d" % i), _over(mission, "%s%s/Job" % [row[1], "ABCD"[(i - 1) % 4]]))
+		var crossed := []
+		for cable in ["CableA", "CableB", "CableC", "CableD"]:
+			var ends: Array = mission.get_node(cable).wire_ends()
+			for i in range(1, 13):
+				var mesh: MeshInstance3D = mission.get_node("Tiles/Tile%d/Mesh" % i)
+				if (mesh.global_transform * mesh.get_aabb()).grow(0.003).intersects_segment(ends[0], ends[1]):
+					crossed.append("%s through tile %d" % [cable, i])
+		check("%s: with every tile handed out, no cable runs through one" % row[0],
+			manager.state == manager.State.SUCCESS and crossed.is_empty(), [manager.state, crossed])
+
+
+func _test_router_is_a_sane_size() -> void:
+	var router := await _device("res://scenes/network/devices/router_glinet.tscn", "router")
+	var body := router.find_child("net_router_body", true, false) as MeshInstance3D
+	var wide: float = (body.global_transform * body.get_aabb()).size.x
+	check("device: the router is at least as wide as the switch beside it (its model was 35 mm)", wide >= 0.15, wide)

@@ -23,6 +23,7 @@ const Compatibility := preload("res://scripts/parts/compatibility.gd")
 const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const SnapZone := preload("res://scripts/snap_zone.gd")
 const ModuleRegistry := preload("res://scripts/module_registry.gd")
+const PortChecks := preload("res://tests/port_checks.gd")
 const TrainingManagerScript := preload("res://scripts/training_manager.gd")
 
 ## Nodes under the root that stay between tests.
@@ -57,7 +58,7 @@ func _run() -> void:
 
 
 func _tests() -> Array:
-	return [_test_cable_wire_follows_its_ends, _test_cable_end_fits_its_port_only,
+	return [_test_cable_wire_follows_its_ends, _test_wire_leaves_a_plug_by_its_back, _test_wire_can_end_beside_its_plug, _test_two_cables_are_two_lines, _test_cable_end_fits_its_port_only,
 		_test_cable_requires_order, _test_cable_fixed_to_a_device,
 		_test_setup_pc_is_in_the_registry, _test_unbox_perfect_run, _test_unbox_wrong_spot,
 		_test_connect_perfect_run, _test_connect_wrong_ports, _test_long_title_fits_the_panel,
@@ -81,11 +82,15 @@ func _tests() -> Array:
 		_test_part_tags_can_be_read, _test_installed_parts_hide_their_tags, _test_seated_cards_stay_over_the_case,
 		_test_a_memory_kit_fills_two_slots,
 		_test_panel_draws_real_steps, _test_panel_title_row, _test_panel_hint_box, _test_panel_miss_fades,
-		_test_panel_success_screen, _test_panel_long_checklists_fit,
+		_test_panel_success_screen, _test_success_panel_fits_every_mission, _test_success_panel_can_be_left_at_once,
+		_test_panel_notes_keep_their_brackets, _test_no_title_is_cut, _test_panel_long_checklists_fit,
+		_test_panel_draws_only_when_it_changes, _test_panel_keeps_its_rows, _test_panel_corners_are_clear,
 		_test_parts_have_prices_and_numbers, _test_build_stats_come_from_the_parts, _test_challenges_judge_builds,
 		_test_every_challenge_has_a_choice,
 		_test_registry_reads_challenges, _test_monitor_shows_the_stats, _test_challenge_mission_plays,
-		_test_monitor_and_keyboard_are_the_ocs_models, _test_diagnose_screen_shows_the_fault,
+		_test_monitor_and_keyboard_are_the_ocs_models, _test_act1_ports_are_the_models_own,
+		_test_wrong_ports_that_teach, _test_grabbing_never_reaches_the_back_button,
+		_test_monitor_turns_to_face_the_player, _test_diagnose_screen_shows_the_fault,
 		_test_photo_opens_on_the_screen, _test_nothing_covers_the_instructions,
 		_test_power_cable_ends_in_the_power_supply, _test_parts_in_the_wrong_socket,
 		_test_names_can_be_read_at_the_end, _test_hints_start_with_what_to_do,
@@ -125,14 +130,13 @@ func _carry_and_drop(part: GrabbablePart, to: Vector3) -> void:
 	await _settle()
 
 
-## The middle of a slot's drop area: where a carried part has to be for the
-## slot to see it.
+## Where a slot's part goes: the place the player sees and aims at.
 func _over(mission: Node3D, slot_path: String) -> Vector3:
-	return (mission.get_node(slot_path).get_node("CollisionShape3D") as Node3D).global_position
+	return mission.get_node(slot_path).snap_transform().origin
 
 
 ## The real input path, as the mouse does it: press on the part through the
-## camera, carry it above the table to over `to`, let go. The press is on the
+## camera, carry it until the cursor is on `to`, let go. The press is on the
 ## middle of the part's grab shape, moved by `press` for a part that is partly
 ## under another.
 func _drag(mission: Node3D, part_path: String, to: Vector3, press := Vector3.ZERO) -> void:
@@ -143,7 +147,7 @@ func _drag(mission: Node3D, part_path: String, to: Vector3, press := Vector3.ZER
 	if grabber.try_grab_at(camera.unproject_position(middle)) != part:
 		check("pressing on %s through the camera picks it up" % part_path, false)
 		return
-	grabber.carry_to(camera.unproject_position(Vector3(to.x, grabber.carry_height, to.z)))
+	grabber.carry_to(camera.unproject_position(to))
 	await _settle()
 	grabber.release()
 	await _settle()
@@ -200,16 +204,116 @@ func _test_cable_wire_follows_its_ends() -> void:
 	await process_frame
 	var wire: MeshInstance3D = cable.get_node("Wire")
 	var ends: Array = cable.wire_ends()
-	check("the wire sits halfway between the two plugs", wire.global_position.is_equal_approx((ends[0] + ends[1]) * 0.5), wire.global_position)
-	check("and is as long as the gap between them", is_equal_approx(wire.global_transform.basis.y.length(), 0.4), wire.global_transform.basis.y.length())
+	check("the wire runs from one plug to the other", cable.wire_point(0.0).is_equal_approx(ends[0]) and cable.wire_point(1.0).is_equal_approx(ends[1])
+		and _wire_reaches(wire, ends), "%s %s" % [wire.global_position, wire.get_aabb()])
+	var drawn := [0]
+	wire.mesh.changed.connect(func() -> void: drawn[0] += 1)
+	for i in 3:
+		await process_frame
+	check("a cable that lies still isn't drawn again", drawn[0] == 0, drawn[0])
 	b.grab()
 	b.global_position = Vector3(0.2, 0.3, 0.4)
 	await process_frame
 	await process_frame
 	check("carrying one plug stretches the wire after it",
-		is_equal_approx(wire.global_transform.basis.y.length(), a.global_position.distance_to(b.global_position)),
-		wire.global_transform.basis.y.length())
+		drawn[0] > 0 and _wire_reaches(wire, cable.wire_ends()), wire.get_aabb())
 	b.drop()
+
+
+## True when the wire's mesh starts and ends at these two points (its corners
+## are a wire's thickness off).
+func _wire_reaches(wire: MeshInstance3D, ends: Array) -> bool:
+	var box := wire.global_transform * wire.get_aabb()
+	return ends.all(func(at) -> bool: return box.grow(0.001).has_point(at)) and box.get_longest_axis_size() < ends[0].distance_to(ends[1]) + 0.02
+
+
+## Two cables between the same two devices are two lines, whichever way they
+## run; and carrying one end round never makes the wire jump.
+func _test_two_cables_are_two_lines() -> void:
+	var bench := Node3D.new()
+	bench.name = "Bench"
+	var cables := []
+	for i in 3:
+		var cable := Cable.instantiate()
+		cable.end_a_position = Vector3(-0.2, 0.0, 0.3 + 0.1 * i)
+		cable.end_b_position = Vector3(0.2, 0.0, 0.3 + 0.1 * i)
+		bench.add_child(cable)
+		cables.append(cable)
+	await _fresh(bench)
+	for cable in cables:
+		cable.get_node("EndA").part_type = &"hdmi"
+		cable.get_node("EndB").part_type = &"hdmi"
+	var left := Node3D.new()
+	var right := Node3D.new()
+	bench.add_child(left)
+	bench.add_child(right)
+	var close := []
+	for turn in [0, 30, 60, 90, 135, 180, 270]:
+		var ports := []
+		for i in 3:
+			# All on one line, as on two switches side by side.
+			ports.append(_port(left, "A%d" % i, "hdmi", Vector3(-0.2 - 0.02 * i, 0, 0)))
+			ports.append(_port(right, "B%d" % i, "hdmi", Vector3(0.2 + 0.02 * i, 0, 0)))
+		bench.rotation_degrees.y = turn
+		await _settle()
+		for i in 3:
+			# One of them the other way round.
+			ports[i * 2 + (1 if i == 1 else 0)].judge(cables[i].get_node("EndA"))
+			ports[i * 2 + (0 if i == 1 else 1)].judge(cables[i].get_node("EndB"))
+		for i in 3:
+			for j in i:
+				var gap: float = cables[i].wire_point(0.5).distance_to(cables[j].wire_point(0.5))
+				if not cables[i].is_plugged() or gap < 0.02:
+					close.append("%d and %d at %d degrees: %.0f mm" % [i, j, turn, gap * 1000.0])
+		for port in ports:
+			port.eject_all()
+			port.free()
+	check("cables between the same two devices are at least 2 cm apart in the middle", close.is_empty(), "; ".join(close))
+	bench.rotation_degrees.y = 0
+	var b: GrabbablePart = cables[1].get_node("EndB")
+	var jumped := 0.0
+	cables[1]._beside = 1
+	b.global_position = Vector3(0.2, 0.0, 0.0)
+	var last: Vector3 = cables[1].wire_point(0.5) - b.global_position * 0.5
+	for degree in 360:
+		b.global_position = cables[1].get_node("EndA").global_position + Vector3(0.3, 0, 0).rotated(Vector3.UP, deg_to_rad(degree))
+		var now: Vector3 = cables[1].wire_point(0.5) - b.global_position * 0.5
+		if degree > 0:
+			jumped = maxf(jumped, now.distance_to(last))
+		last = now
+	check("carried round in a circle, the wire's bow never jumps", jumped < 0.004, jumped)
+
+
+func _test_wire_leaves_a_plug_by_its_back() -> void:
+	# A plug in a real port can lie on its side. The wire starts at the plug's
+	# back (its own up), so it doesn't come out of the plug's flank.
+	var made := await _bench_with_cable("hdmi")
+	var cable: Node3D = made[1]
+	var a: GrabbablePart = cable.get_node("EndA")
+	var lift: float = cable.wire_lift
+	check("an upright plug's wire leaves it straight up", cable.wire_ends()[0].is_equal_approx(a.global_position + Vector3(0, lift, 0)), cable.wire_ends())
+	a.rotation_degrees = Vector3(90, 0, 0)
+	check("a plug lying in its port has its wire at its back, not above it",
+		cable.wire_ends()[0].is_equal_approx(a.global_position + Vector3(0, 0, lift)), cable.wire_ends()[0] - a.global_position)
+	var made_fixed := Node3D.new()
+	made_fixed.rotation_degrees = Vector3(0, 0, -90)
+	made_fixed.scale = Vector3.ONE * 3.0
+	cable.add_child(made_fixed)
+	cable._from = made_fixed
+	check("the same for a fixed end, whatever its size",
+		cable.wire_ends()[0].is_equal_approx(made_fixed.global_position + Vector3(lift, 0, 0)), cable.wire_ends()[0] - made_fixed.global_position)
+
+
+func _test_wire_can_end_beside_its_plug() -> void:
+	var made := await _bench_with_cable("hdmi")
+	var cable: Node3D = made[1]
+	var foot := Node3D.new()
+	foot.position = Vector3(0.2, 0.0, -0.3)
+	made[0].add_child(foot)
+	var before: Array = cable.wire_ends()
+	cable.lead_out(cable.get_node("EndB"), foot)
+	check("a wire led out behind its device ends there, its other end unmoved",
+		cable.wire_ends()[1].is_equal_approx(foot.global_position + Vector3(0, cable.wire_lift, 0)) and cable.wire_ends()[0] == before[0], cable.wire_ends())
 
 
 func _test_cable_end_fits_its_port_only() -> void:
@@ -1767,6 +1871,145 @@ func _test_panel_success_screen() -> void:
 	check("no steps or count on the success screen", panel.step_states().is_empty() and panel.progress_text() == "")
 
 
+## The longest lines the score reporter can put under a result: the outcomes in
+## scripts/net/score_reporter.gd and the reasons in training_api.gd, with a
+## user ID as long as GitHub allows.
+const SAVE_LINES := ["Score saved to nighthawkcodersocs2027studentaccountname's progress.",
+	"Score kept on this device. nighthawkcodersocs2027studentaccountname signed out, so it will be sent when they sign in again.",
+	"Score kept on this device. " + preload("res://scripts/net/score_reporter.gd").RAN_OUT,
+	"Score not saved. Request failed (HTTP 500): The server had a problem with this request.",
+	"Score saved on this device. Sign in to keep it in your OCS account too.",
+	"Score kept on this device. It will be sent later. Can't reach the server at https://vr-backend.opencodingsociety.com"]
+
+
+## Every mission's success screen, with its real words (what it taught, its
+## bonus or how to get it, the job's times, the build), where next and the
+## saving line, is all on the panel, in Free Play and in Story Mode.
+func _test_success_panel_fits_every_mission() -> void:
+	manager.scene_opener = func(_path: String) -> void: pass
+	var cut := []
+	var small := []
+	var short := []
+	var seen := 0
+	var size := func(panel) -> int: return panel._body_label.get_theme_font_size("font_size")
+	for id in manager.registry.missions:
+		var shown := []
+		for mode in [["Free Play", "free_play", ""], ["Story Mode", "story", "irl"]]:
+			manager.return_scene = Mission.MENU_SCENE
+			manager.return_label = mode[0]
+			manager.play_mode = mode[1]
+			manager.story_chapter = mode[2]
+			var mission := await _fresh(load(manager.registry.mission(id).scene).instantiate())
+			var panel = mission.panel
+			var screen: Node = mission._monitor_screen()
+			if screen:
+				screen.line_seconds = 0.0
+			manager.note_grab()
+			for i in 12:
+				manager.note_mistake()
+			for bonus in ([false, true] if _give_result(mission) else [false]):
+				manager.bonus = 20 if bonus else 0
+				_give_result(mission, bonus)
+				mission._save_message = ""
+				await mission._on_module_completed(id, 100, 725)
+				for line in [""] + SAVE_LINES:
+					mission._save_message = line
+					mission._show_result()
+					await _settle(2)
+					seen += 1
+					var what := "%s in %s, %s" % [id, mode[0], [bonus, panel.content_height(), panel.content_room(), size.call(panel)]]
+					if panel.overflows():
+						cut.append(what)
+					if size.call(panel) < panel.BODY_SIZE_MIN:
+						small.append(what)
+				shown = Array(panel.body_lines())
+				var back: Array = shown.filter(func(l) -> bool: return l.begins_with("Back to " + mode[0]))
+				if back.is_empty() or not (mission.config.practice or shown.has(SAVE_LINES[-1])) or not shown.has(str(mission.config.success[-1])):
+					cut.append("%s: a line is missing %s" % [id, shown])
+					continue
+				# 3 words a second, after 4 to notice it: a slow reader finishes.
+				var words := " ".join(shown.filter(func(l) -> bool: return not l in back and not l in SAVE_LINES)).split(" ", false).size()
+				var stays := int(back[0].get_slice(" in ", 1))
+				if stays < maxi(6, floori(4.0 + words / 3.0)):
+					short.append("%s: %d s for %d words" % [id, stays, words])
+	check("all 30 missions' success screens fit their panels, in both modes, with every bonus and saving line", cut.is_empty() and seen >= 30 * 2 * (1 + SAVE_LINES.size()),
+		[seen, cut])
+	check("and no words are smaller than the smallest readable size", small.is_empty(), small)
+	check("and each stays up long enough to read, 6 seconds or more", short.is_empty(), short)
+	manager.return_scene = ""
+	manager.return_label = ""
+	manager.play_mode = ""
+	manager.story_chapter = ""
+
+
+## Fills in what a finished run would have for the missions that add lines of
+## their own: a build (the longest names) or tiles handed out. Returns true
+## for those.
+func _give_result(mission: Node, passed := false) -> bool:
+	if mission.has_method("build_specs"):
+		mission._booted = _tier_build("high")
+		if mission.config.has("challenge"):
+			mission.challenge_result = BuildStats.judge(mission._booted, mission.config.challenge)
+			mission.challenge_result.passed = passed
+		return true
+	if "job_zones" in mission and not mission.job_zones.is_empty():
+		for id in mission.job_zones:
+			mission.job_counts[id] = 3
+		if not passed and mission.job_zones.size() > 0:
+			# One machine with more tiles than the rest: the longer line.
+			var first = mission.job_zones.values()[0]
+			first.installed_parts.assign([mission.parts[0], mission.parts[1], mission.parts[2]])
+		else:
+			for zone in mission.job_zones.values():
+				zone.installed_parts.clear()
+		return true
+	return false
+
+
+## A player who has finished reading doesn't have to wait: "Back to menu" goes
+## on at once, and the panel says so.
+func _test_success_panel_can_be_left_at_once() -> void:
+	var opened := []
+	manager.scene_opener = func(path: String) -> void: opened.append(path)
+	manager.return_scene = Mission.MENU_SCENE
+	manager.return_label = "Free Play"
+	var mission := await _fresh(Unbox.instantiate())
+	manager.note_grab()
+	manager.complete()
+	await _settle()
+	check("the success screen says Back to menu goes on now", "press Back to menu" in mission.panel.text(), mission.panel.text())
+	check("and waits until it's pressed", opened.is_empty(), opened)
+	mission.get_node("Room/BackButton").press()
+	check("pressing Back to menu on the success screen goes back at once", opened == [Mission.MENU_SCENE], opened)
+	manager.return_scene = ""
+	manager.return_label = ""
+
+
+## "after: memory (RAM)", not "after: memory RAM)".
+func _test_panel_notes_keep_their_brackets() -> void:
+	var panel = await _bare_panel()
+	panel.show_steps("Build", PackedStringArray(["[  ] memory (RAM)", "[  ] processor (CPU)  (after: memory (RAM))"]))
+	check("a step's note keeps the brackets in a part's name", panel.step_notes() == ["", "after: memory (RAM)"], panel.step_notes())
+	var faint := []
+	for label in panel.find_child("Steps", true, false).find_children("*", "Label", true, false):
+		if label.get_theme_color("font_color") == panel.MenuTheme.FAINT:
+			faint.append(label.text)
+	check("and is in text you can read, not the faint decoration color", faint.is_empty(), faint)
+
+
+## No mission's title is cut short with "..." once the steps' count shows.
+func _test_no_title_is_cut() -> void:
+	var cut := []
+	var panel = await _bare_panel()
+	for id in manager.registry.missions:
+		var entry: Dictionary = manager.registry.mission(id)
+		panel.set_header(entry.module_title, entry.image)
+		panel.show_steps(entry.title, PackedStringArray(["[  ] a step"]))
+		if panel.title_width() > panel.title_room():
+			cut.append("%s: %d in %d" % [entry.title, panel.title_width(), panel.title_room()])
+	check("every mission's title fits beside its picture and the steps' count", cut.is_empty(), cut)
+
+
 func _test_panel_long_checklists_fit() -> void:
 	var panel = await _bare_panel()
 	var ten := PackedStringArray()
@@ -1797,6 +2040,58 @@ func _test_panel_long_checklists_fit() -> void:
 	check("30 steps still to do fit: the current one first, the rest as \"N more\"", not panel.overflows()
 		and states[0] == panel.STEP_CURRENT and texts[texts.size() - 1] == "%d more" % panel.cut and panel.cut > 0,
 		[panel.content_height(), texts])
+
+
+## A panel that nobody changes isn't drawn again every frame (72 times a second
+## in the headset, for every panel in the room).
+func _test_panel_draws_only_when_it_changes() -> void:
+	var panel = await _bare_panel()
+	panel.miss_seconds = 0.2
+	var drawing := func() -> bool: return panel._viewport.render_target_update_mode in [SubViewport.UPDATE_ALWAYS, SubViewport.UPDATE_WHEN_VISIBLE] or panel.is_processing()
+	panel.show_steps("Build", PackedStringArray(["[  ] CPU socket", "[  ] memory slots"]))
+	check("a change is drawn", drawing.call())
+	for i in 8:
+		await process_frame
+	check("then the panel rests until the next one", not drawing.call(), panel._viewport.render_target_update_mode)
+	panel.set_tone(panel.TONE_DONE)
+	check("a new tone is a change too", drawing.call())
+	for i in 8:
+		await process_frame
+	panel.show_steps("Build", PackedStringArray(["[  ] CPU socket", "[  ] memory slots"]), "Not there.", true)
+	await create_timer(0.35).timeout
+	check("a miss is drawn all the while it fades", panel.miss_showing and drawing.call(), [panel.miss_showing, drawing.call()])
+	await create_timer(1.0).timeout
+	check("and then the panel rests again", not panel.miss_showing and not drawing.call(), [panel.miss_showing, drawing.call()])
+	var screen = await _fresh(MonitorScreen.new())
+	check("a monitor's screen draws only while it can be seen", screen._viewport.render_target_update_mode == SubViewport.UPDATE_WHEN_VISIBLE,
+		screen._viewport.render_target_update_mode)
+
+
+## A part going in changes the rows it has to, and makes none again.
+func _test_panel_keeps_its_rows() -> void:
+	var panel = await _bare_panel()
+	var rows := func() -> Array:
+		return panel.find_child("Steps", true, false).get_children().filter(func(n) -> bool: return n.name != "Hint").map(func(n) -> int: return n.get_instance_id())
+	var said := func() -> Array:
+		return panel.find_child("Steps", true, false).find_children("*", "Label", true, false).filter(func(l) -> bool: return l.is_visible_in_tree()).map(func(l) -> String: return l.text)
+	panel.show_steps("Build", PackedStringArray(["[  ] CPU socket", "[  ] memory slots  (after: CPU socket)", "[  ] drive bay"]), "", false, "The square one.")
+	var before: Array = rows.call()
+	check("the rows say the steps, the hint under the first", said.call() == ["CPU socket", "The square one.", "memory slots", "after: CPU socket", "drive bay"], said.call())
+	panel.show_steps("Build", PackedStringArray(["[x] CPU socket", "[  ] memory slots", "[  ] drive bay"]), "Yes!", false, "The long ones.")
+	check("after a part goes in, the same rows say the new steps", rows.call() == before
+		and said.call() == ["CPU socket", "memory slots", "The long ones.", "drive bay"], said.call())
+	panel.show_steps("Build", PackedStringArray(["[x] CPU socket", "[  ] memory slots"]))
+	check("a shorter list drops the rows it doesn't need", rows.call() == before.slice(0, 2) and said.call() == ["CPU socket", "memory slots"], said.call())
+	panel.show_text("Welcome", PackedStringArray(["Hello."]))
+	check("and plain text shows none", said.call().is_empty(), said.call())
+
+
+func _test_panel_corners_are_clear() -> void:
+	var panel = await _bare_panel()
+	check("outside a panel's rounded corners there's nothing, not a grey square", panel._viewport.transparent_bg)
+	var backing := panel.find_child("Backing", true, false) as Panel
+	check("and its words stay on a solid backing, whatever the room behind is", backing != null
+		and (backing.get_theme_stylebox("panel") as StyleBoxFlat).bg_color.a == 1.0)
 
 
 # --- Phase 9: Build your own PC challenges and the monitor's stats -------------
@@ -2036,6 +2331,114 @@ func _test_monitor_and_keyboard_are_the_ocs_models() -> void:
 	var glass: Vector3 = screen.model_screen.get_aabb().size * screen.model_screen.global_transform.basis.get_scale()
 	check("and it's drawn at the model screen's size, so its text fits", is_equal_approx(screen.size.x, maxf(glass.x, maxf(glass.y, glass.z))),
 		[screen.size, glass])
+
+
+# ---- the ports, plugs, lights and labels are where the models have them ----
+
+## Set up a pre-built PC's three cable missions, against the shared checks.
+func _test_act1_ports_are_the_models_own() -> void:
+	for scene in [ConnectPeripherals, PowerOn, GoOnline]:
+		var mission := await _fresh(scene.instantiate())
+		var eye: Vector3 = mission.get_node("Room/Camera3D").global_position
+		for row in [
+			["every port is the model's own port", PortChecks.ports_off_their_models(mission)],
+			["the plugs that are already in stand in the models' ports", PortChecks.fixed_plugs_off_their_models(mission)],
+			["the link lights sit on their models", PortChecks.lights_off_their_models(mission)],
+			["no label is inside or behind something", PortChecks.labels_out_of_sight(mission, eye)],
+			["the player can see every port", PortChecks.ports_out_of_sight(mission, eye)],
+			["the drop areas of different ports don't overlap", PortChecks.drop_areas_overlap(mission)],
+		]:
+			check("%s: %s" % [mission.name, row[0]], row[1].is_empty(), "; ".join(row[1]))
+
+
+## The two look-alike ports beside the right ones: neither takes the plug, and
+## each says what it is for.
+func _test_wrong_ports_that_teach() -> void:
+	var mission := await _fresh(ConnectPeripherals.instantiate())
+	var hdmi: GrabbablePart = mission.get_node("HdmiCable/EndA")
+	manager.note_grab()
+	await _carry_and_drop(hdmi, _over(mission, "Tower/BoardHdmi"))
+	check("an HDMI plug on the motherboard's own port is turned away, and the panel says to use the graphics card's",
+		not hdmi.is_installed and manager.mistakes == 1 and "graphics card" in mission.panel.text(), mission.panel.text())
+	await _carry_and_drop(hdmi, _over(mission, "Tower/GpuHdmi"))
+	check("the same plug goes into the graphics card", mission.get_node("Tower/GpuHdmi").installed_part == hdmi)
+	mission = await _fresh(GoOnline.instantiate())
+	var plug: GrabbablePart = mission.get_node("EthernetCable/EndB")
+	manager.note_grab()
+	await _carry_and_drop(plug, _over(mission, "Router/Wan"))
+	check("the PC's cable on the router's WAN port is turned away: a mistake that says what WAN is for",
+		not plug.is_installed and not mission.get_node("Router/Lan1").is_filled() and manager.mistakes == 1
+			and "WAN port goes out to the internet" in mission.panel.text(), mission.panel.text())
+	await _carry_and_drop(plug, _over(mission, "Router/Lan1"))
+	check("and the LAN port beside it takes it", plug.is_installed)
+
+
+## In the headset the trigger both grabs and presses the Back to menu plate, so
+## no part may lie where one hand reaches both.
+func _test_grabbing_never_reaches_the_back_button() -> void:
+	var apart: float = preload("res://scripts/ui/back_button.gd").POKE_REACH + 0.12
+	var near := []
+	for scene in [Unbox, ConnectPeripherals, PowerOn, GoOnline]:
+		var mission := await _fresh(scene.instantiate())
+		var button: Node3D = mission.get_node("Room/BackButton")
+		for part in mission.parts:
+			var gap: float = part.grab_position().distance_to(button.global_position)
+			if gap < apart:
+				near.append("%s %s: %.0f cm" % [mission.name, part.name, gap * 100.0])
+		if scene == Unbox:
+			await _drag_all(mission, [["Tower", "Desk/TowerSpot"], ["Monitor", "Desk/MonitorSpot"]])
+			var camera: Camera3D = mission.get_node("Room/Camera3D")
+			var hidden := 0
+			for x in [-0.08, 0.0, 0.08]:
+				for y in [-0.022, 0.022]:
+					if not button.is_under(camera.unproject_position(button.global_transform * Vector3(x, y, 0.004))):
+						hidden += 1
+			check("Unbox: once the tower and the monitor stand, they don't cover Back to menu", hidden == 0, "%d of 6 points" % hidden)
+	check("no part lies where the trigger would also press Back to menu", near.is_empty(), "; ".join(near))
+
+
+## The monitor's sockets are on its back. In Plug in power it stands with its
+## back to the player until its cable is in, then turns so they see it boot.
+func _test_monitor_turns_to_face_the_player() -> void:
+	var MenuTheme = preload("res://scripts/ui/menu_theme.gd")
+	var moving: bool = MenuTheme.reduce_motion
+	MenuTheme.reduce_motion = true
+	var mission := await _fresh(PowerOn.instantiate())
+	var monitor: Node3D = mission.get_node("Monitor")
+	mission.get_node("Monitor/MonitorScreen").line_seconds = 0.0
+	var to_eye: Vector3 = mission.get_node("Room/Camera3D").global_position - monitor.global_position
+	check("the monitor starts with its back to the player", monitor.global_basis.z.dot(to_eye) < 0.0)
+	manager.note_grab()
+	await _carry_and_drop(mission.get_node("TowerPower/EndA"), _over(mission, "Tower/PowerIn"))
+	check("the tower's cable doesn't turn it", monitor.global_basis.z.dot(to_eye) < 0.0)
+	await _carry_and_drop(mission.get_node("MonitorPower/EndA"), _over(mission, "Monitor/PowerIn"))
+	var plug: GrabbablePart = mission.get_node("MonitorPower/EndA")
+	check("its own cable does: the screen faces the player", monitor.global_basis.z.dot(to_eye) > 0.0)
+	check("and the plug is still in its socket",
+		plug.is_installed and plug.global_position.distance_to(mission.get_node("Monitor/PowerIn").snap_transform().origin) < 0.001, plug.global_position)
+	await _carry_and_drop(mission.get_node("TowerPower/EndB"), _over(mission, "Wall/Socket"))
+	await _carry_and_drop(mission.get_node("MonitorPower/EndB"), _over(mission, "Wall/Socket"))
+	check("with both in the wall it boots", manager.state == manager.State.SUCCESS and mission.get_node("Monitor/MonitorScreen").is_on)
+	check("no wire runs through its screen", _wires_through_the_screen(mission).is_empty(), _wires_through_the_screen(mission))
+	MenuTheme.reduce_motion = moving
+	mission = await _fresh(GoOnline.instantiate())
+	check("nor in Connect to the network", _wires_through_the_screen(mission).is_empty(), _wires_through_the_screen(mission))
+
+
+func _wires_through_the_screen(mission: Node3D) -> Array:
+	var screen: Node3D = mission.get_node("Monitor/MonitorScreen")
+	var through := []
+	for cable in mission.find_children("*", "Node3D", true, false):
+		if not cable.has_method("wire_ends") or cable.wire_ends().size() < 2:
+			continue
+		var a: Vector3 = screen.to_local(cable.wire_ends()[0])
+		var b: Vector3 = screen.to_local(cable.wire_ends()[1])
+		if a.z * b.z < 0.0:
+			var at := a.lerp(b, a.z / (a.z - b.z))
+			if absf(at.x) < 0.18 and absf(at.y) < 0.115:
+				through.append(String(cable.name))
+	return through
+
 
 
 # --- Acts 2 and 3: the screens, the sockets and the words --------------------

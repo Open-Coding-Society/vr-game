@@ -29,9 +29,13 @@ static func owner_of(zone: Node) -> GrabbablePart:
 
 ## The ports of `item` itself (not those of parts installed in it), the ones
 ## whose port_id is `port_id` ("" for all).
+## world_item.gd lists them on the item as it's made: this is asked about
+## every item after every change, and looking through a whole model each time
+## took longer than a frame on a big desk.
 static func ports(item: Node, port_id := "") -> Array:
-	return item.find_children("*", "Area3D", true, false).filter(func(z) -> bool:
-		return z.has_meta("port_id") and owner_of(z) == item and (port_id == "" or z.get_meta("port_id") == port_id))
+	if port_id == "":
+		return item.get_meta("ports", [])
+	return item.get_meta("ports_by_id", {}).get(port_id, [])
 
 
 ## The parts installed in `item`'s ports named `port_id`.
@@ -95,18 +99,25 @@ static func check(psu: Node, checks: Array) -> Dictionary:
 			"gpu":
 				ok = not gpus.is_empty()
 			"gpu_power":
-				ok = gpus.any(func(gpu) -> bool: return cabled(gpu, "power", psu))
+				# Every card needs its own cable, a second one too.
+				var bare := gpus.filter(func(gpu) -> bool: return not cabled(gpu, "power", psu))
+				ok = bare.is_empty()
 				# A card this power supply has no cable for: say that, not "plug
 				# it in" (the missions' gpu_plug rule).
-				var no_cable := Compatibility.check("gpu_plug", gpus[0].spec, [psu.spec]) if not ok and not gpus.is_empty() else ""
-				if no_cable != "":
-					return {"ok": false, "failed": "gpu_power", "says": no_cable, "board": board}
+				for gpu in bare:
+					var no_cable := Compatibility.check("gpu_plug", gpu.spec, [psu.spec])
+					if no_cable != "":
+						return {"ok": false, "failed": "gpu_power", "says": no_cable, "board": board}
 			"storage":
 				ok = has_boot_drive(board, psu)
 			"parts_work":
 				if cpu.is_empty() or gpus.is_empty():
 					continue
-				var problem := Compatibility.check("power", {}, [cpu[0].spec, gpus[0].spec, psu.spec])
+				# All the cards together: the rule knows one, so it gets one that
+				# draws what they all do.
+				var cards: Dictionary = gpus[0].spec.duplicate()
+				cards.watts = gpus.reduce(func(sum: float, gpu) -> float: return sum + float(gpu.spec.watts), 0.0)
+				var problem := Compatibility.check("power", {}, [cpu[0].spec, cards, psu.spec])
 				if problem != "":
 					return {"ok": false, "failed": "parts_work", "says": problem, "board": board}
 		if not ok:

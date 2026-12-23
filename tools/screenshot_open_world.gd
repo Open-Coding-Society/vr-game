@@ -112,6 +112,7 @@ func _run() -> void:
 	await _shot("network")
 	await _panel(world.tools_screen, "tools_network")
 
+	world.room.get_node("XROrigin3D").visible = true  # a hidden screen isn't drawn
 	world.build_wrist_menu(world.room.get_node("XROrigin3D/LeftHand"))
 	await _frames(6)
 	await _panel(world.wrist_screen, "wrist")

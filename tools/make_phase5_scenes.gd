@@ -341,9 +341,9 @@ func _open_world() -> Array:
 
 
 ## Act 4, "Build a mini server rack" (step 9): three servers and a switch
-## stand on the desk, and a 10-inch rack lies on its back, so the laptop
-## camera sees every machine's front (as the case in Swap in an SSD lies on
-## its side). Slide each machine into a bay, then cable each server to the
+## stand on the desk, and a 10-inch rack lies on its front, so the laptop
+## camera sees every machine's back, where the ports are (as the case in
+## Swap in an SSD lies on its side). Slide each machine into a bay, then cable each server to the
 ## switch. Each machine carries its own network port(s), a network device
 ## (network_device.gd) inside the part; data/modules.json makes the ports wait
 ## for the rack to be full.
@@ -365,44 +365,46 @@ func _server_rack() -> Array:
 
 	var rack := Node3D.new()
 	rack.name = "Rack"
-	rack.position = Vector3(0.27, TABLE_TOP, -0.15)
+	# Far enough right that the full rack doesn't stand in front of the panel.
+	rack.position = Vector3(0.33, TABLE_TOP, -0.06)
 	root.add_child(rack)
 	var frame := Color(0.17, 0.18, 0.2)
-	_box(rack, "Base", Vector3(0.29, 0.006, 0.27), Vector3(0, 0.003, 0), frame)
-	_box(rack, "RailLeft", Vector3(0.008, 0.03, 0.27), Vector3(-0.141, 0.015, 0), frame)
-	_box(rack, "RailRight", Vector3(0.008, 0.03, 0.27), Vector3(0.141, 0.015, 0), frame)
-	_label(rack, "Sign", "Rack (lying on its back)", Vector3(0, 0.035, 0.145), 36).rotation_degrees = Vector3(-60, 0, 0)
+	_box(rack, "Base", Vector3(0.19, 0.006, 0.27), Vector3(0, 0.003, 0), frame)
+	_box(rack, "RailLeft", Vector3(0.008, 0.03, 0.27), Vector3(-0.091, 0.015, 0), frame)
+	_box(rack, "RailRight", Vector3(0.008, 0.03, 0.27), Vector3(0.091, 0.015, 0), frame)
+	_label(rack, "Sign", "Rack (lying on its front)", Vector3(0, 0.035, 0.145), 36).rotation_degrees = Vector3(-60, 0, 0)
 	for i in 4:
-		var bay := _zone(rack, "Bay%d" % (i + 1), Vector3(0, 0, -0.09 + 0.06 * i), Vector3(0.27, 0.24, 0.05))
-		_box(bay, "Mesh", Vector3(0.26, 0.002, 0.045), Vector3(0, 0.007, 0), Color(0.3, 0.32, 0.35))
+		var bay := _zone(rack, "Bay%d" % (i + 1), Vector3(0, 0, -0.09 + 0.06 * i), Vector3(0.18, 0.24, 0.05))
+		_box(bay, "Mesh", Vector3(0.17, 0.002, 0.045), Vector3(0, 0.007, 0), Color(0.3, 0.32, 0.35))
 
 	var servers := [["Server1", "server_1", "Server 1"], ["Server2", "server_2", "Server 2"], ["Server3", "server_3", "Server 3"]]
-	var starts := [Vector3(-0.45, TABLE_TOP, 0.1), Vector3(-0.19, TABLE_TOP, 0.1), Vector3(-0.45, TABLE_TOP, 0.25)]
 	for i in 3:
-		_rack_unit(root, servers[i][0], "server", servers[i][1], servers[i][2], ["Eth0"], starts[i], Color(0.24, 0.26, 0.3))
-	_rack_unit(root, "SwitchUnit", "switch", "switch", "Switch", ["Port1", "Port2", "Port3", "Port4"],
-		Vector3(-0.19, TABLE_TOP, 0.25), Color(0.85, 0.86, 0.88))
+		_rack_unit(root, servers[i][0], "server", servers[i][1], servers[i][2], RACK_SERVER, Vector3(-0.54 + 0.17 * i, TABLE_TOP, 0.06))
+	_rack_unit(root, "SwitchUnit", "switch", "switch", "Switch", RACK_SWITCH, Vector3(-0.03, TABLE_TOP, 0.06))
 
 	for i in 3:
 		var cable: Node3D = Cat6Cable.instantiate()
 		cable.name = "Cable" + "ABC"[i]
-		cable.end_a_position = Vector3(0.04, TABLE_TOP, 0.1 + 0.08 * i)
-		cable.end_b_position = Vector3(0.22, TABLE_TOP, 0.1 + 0.08 * i)
+		cable.end_a_position = Vector3(-0.2, TABLE_TOP, 0.17 + 0.065 * i)
+		cable.end_b_position = Vector3(-0.02, TABLE_TOP, 0.17 + 0.065 * i)
 		root.add_child(cable)
 	return ["res://scenes/network/server_rack.tscn", root]
 
 
-## A machine that slides into the rack: a 1U box standing on its side (its
-## front, with the ports, faces up) and its network device inside.
-func _rack_unit(root: Node3D, node_name: String, kind: String, device_id: String, title: String, ports: Array, at: Vector3, color: Color) -> RigidBody3D:
+## A machine that slides into the rack, standing on its side with its network
+## ports up (the OCS model's own, `look.ports` maps ours to its snap nodes).
+func _rack_unit(root: Node3D, node_name: String, kind: String, device_id: String, title: String, look: Dictionary, at: Vector3) -> RigidBody3D:
 	var unit := _part(root, node_name, at, UNIT, Vector3(0, UNIT.y / 2.0, 0))
 	var mesh := unit.get_node("Mesh")
-	_box(mesh, "Body", UNIT, Vector3(0, UNIT.y / 2.0, 0), color)
-	_box(mesh, "Front", Vector3(UNIT.x, 0.003, UNIT.z), Vector3(0, UNIT.y + 0.0015, 0), color.darkened(0.35))
-	_box(mesh, "Leds", Vector3(0.03, 0.002, 0.006), Vector3(0.09, UNIT.y + 0.004, 0), Color(0.2, 0.85, 0.35))
-	var tag := _label(unit, "Name", title, Vector3(0.0, UNIT.y + 0.035, 0), 40)
-	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	tag.pixel_size = 0.0003
+	var model: Node3D = load("res://models/ocs/%s/%s.glb" % [look.model, look.model]).instantiate()
+	model.name = "OcsModel"
+	model.transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(look.turn), 0, 0)).scaled(Vector3.ONE * float(look.scale)), look.at)
+	mesh.add_child(model)
+	if look.has("bracket"):
+		# The switch isn't as deep as a server: it stands on a filler of the
+		# same width, so its ports are level with theirs.
+		_box(mesh, "Bracket", look.bracket, Vector3(0, look.bracket.y / 2.0, 0), Color(0.17, 0.18, 0.2))
+	var tag := _label(unit, "Name", title, Vector3(0.0, 0.125, look.face), 40)
 	var device := StaticBody3D.new()
 	device.set_script(NetworkDevice)
 	device.name = "Device"
@@ -410,23 +412,41 @@ func _rack_unit(root: Node3D, node_name: String, kind: String, device_id: String
 	device.kind = kind
 	device.display_name = title
 	unit.add_child(device)
-	var spacing := 0.04
-	for i in ports.size():
-		var x := -0.08 if ports.size() == 1 else (i - (ports.size() - 1) / 2.0) * spacing
-		var port := _zone(device, ports[i], Vector3(x, UNIT.y, 0), Vector3(0.03, 0.2, 0.03), Vector2.ZERO, "", Vector3(0, 0.002, 0))
+	for port_name in look.ports:
+		var snap := model.find_child(look.ports[port_name], true, false) as Node3D
+		var spot: Vector3 = model.transform * _under(snap, model).origin
+		var port := _zone(device, port_name, spot, Vector3(0.03, 0.05, 0.05), Vector2.ZERO, "", Vector3.ZERO)
 		port.accepts = &"ethernet"
-		port.get_node("CollisionShape3D").position = Vector3(0, -0.06, 0)
-		_box(port, "Socket", Vector3(0.012, 0.002, 0.012), Vector3(0, 0.003, 0), Color(0.1, 0.12, 0.14))
-		var light := _box(port, "Light", Vector3(0.006, 0.003, 0.006), Vector3(0, 0.004, -0.012), Color(0.5, 0.5, 0.5))
+		port.get_node("CollisionShape3D").position = Vector3(0, 0.022, 0)
+		var light := _box(port, "Light", Vector3(0.007, 0.003, 0.004), look.light, Color(0.5, 0.5, 0.5))
 		light.set_script(LinkLight)
-		var port_tag := _label(port, "Tag", "LAN" if kind == "server" else str(i + 1), Vector3(0, 0.005, 0.014), 28)
-		port_tag.rotation_degrees = Vector3(-90, 0, 0)
-		port_tag.pixel_size = 0.0003
+		# Its name on the side that faces the player, just below the port.
+		var port_tag := _label(port, "Tag", "LAN" if kind == "server" else port_name.trim_prefix("Port"),
+			Vector3(0.006 if kind == "server" else 0.0, -0.014, look.face - spot.z), 36)
+		port_tag.outline_size = 10
 	return unit
 
 
-## A rack machine's size: 10-inch 1U, standing on its side (meters).
-const UNIT := Vector3(0.24, 0.17, 0.04)
+## Where a model's node is inside the model, before it's in the scene.
+static func _under(node: Node, top: Node) -> Transform3D:
+	var t := Transform3D()
+	var at := node
+	while at != null and at != top:
+		if at is Node3D:
+			t = (at as Node3D).transform * t
+		at = at.get_parent()
+	return t
+
+
+## A rack machine's size: small 1U, standing on its side (meters).
+const UNIT := Vector3(0.15, 0.187, 0.03)
+## How the OCS server and switch stand in it: their port side up. "face" is how
+## far their near side is from the middle.
+const RACK_SERVER := {"model": "server", "scale": 0.3, "turn": 90.0, "at": Vector3(0, 0.0084, -0.00675), "face": 0.0082,
+	"ports": {"Eth0": "snap_lan_1"}, "light": Vector3(0.022, 0.0005, 0)}
+const RACK_SWITCH := {"model": "net_switch", "scale": 0.9, "turn": -90.0, "at": Vector3(0, 0.1411, 0.0126), "face": 0.0142,
+	"ports": {"Port1": "snap_port_1", "Port2": "snap_port_3", "Port3": "snap_port_5", "Port4": "snap_port_7"},
+	"light": Vector3(0, 0.0005, -0.0113), "bracket": Vector3(0.142, 0.095, 0.024)}
 
 
 ## How tall the placeholder cooler is (meters).

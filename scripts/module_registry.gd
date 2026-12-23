@@ -42,6 +42,7 @@ const MESSAGE_DEFAULTS := {
 	"working_part": "Not that one. {hint}",
 	"needs_tool": "Not with the {part}. {hint}",
 	"too_early": "Not yet. First finish: {first}. {hint}",
+	"slot_full": "No room left: the {slot} takes {count}.",
 	"strap_first": "Put on the anti-static wrist strap first: a spark of static from your hand can kill a part you touch.",
 	"probe": "Multimeter on the {slot}: {reads}. {means}",
 	"goal_connected": "{names} can reach each other",

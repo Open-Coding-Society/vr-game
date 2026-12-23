@@ -9,6 +9,7 @@
     "working_part": "Not that one. {hint}",
     "needs_tool": "Not with the {part}. {hint}",
     "too_early": "Not yet. First finish: {first}. {hint}",
+    "slot_full": "No room left: the {slot} takes {count}.",
     "strap_first": "Put on the anti-static wrist strap first: a spark of static from your hand can kill a part you touch.",
     "probe": "Multimeter on the {slot}: {reads}. {means}",
     "goal_connected": "{names} can reach each other",
@@ -58,7 +59,7 @@
     "stat_mistakes": "Mistakes",
     "bonus": "{why}: +{points}",
     "bonus_missed": "{how} for {points} more points.",
-    "back_to": "Back to {label} in {seconds} seconds",
+    "back_to": "Back to {label} in {seconds} seconds, or press Back to menu to go now.",
     "next_mission": "Next: {title} in {seconds} seconds",
     "saving": "Saving your score..."
   },
@@ -855,7 +856,7 @@
           "difficulty": "Beginner",
           "scene": "res://scenes/setup_pc/connect_peripherals.tscn",
           "intro": [
-            "The tower is turned round so you can reach the ports on its back.",
+            "The tower and the monitor are turned round so you can reach the ports on their backs.",
             "Plug the HDMI cable into the tower and the monitor, then plug the keyboard and the mouse into the USB ports."
           ],
           "success": [
@@ -896,6 +897,11 @@
               "hint": "Plug the HDMI cable into the monitor's port too: it takes the picture that comes from the computer.",
               "role": "The picture comes into the monitor here, so the monitor is an output device."
             },
+            "Tower/BoardHdmi": {
+              "working": true,
+              "name": "motherboard HDMI port",
+              "hint": "This HDMI port is the motherboard's. This PC has a graphics card, so the monitor plugs into the card, the one lower down on the back."
+            },
             "Tower/Usb1": {
               "accepts": "usb",
               "name": "first USB port",
@@ -919,7 +925,7 @@
           "scene": "res://scenes/setup_pc/power_on.tscn",
           "intro": [
             "Everything is connected except power. This PC is set to start as soon as it gets power; most wait for you to press the power button.",
-            "Plug a power cable into the tower and one into the monitor. Then plug both into the power strip: wall power always comes last."
+            "Plug a power cable into the tower and one into the monitor, which then turns to face you. Then plug both into the power strip: wall power always comes last."
           ],
           "success": [
             "It boots! First the PC tests its own hardware (POST), then the BIOS finds the drive, then the operating system loads from storage into memory."
@@ -1021,8 +1027,13 @@
             "Tower/Ethernet": {
               "accepts": "ethernet",
               "name": "tower network port",
-              "hint": "Plug the Ethernet cable into the network (LAN) port, the yellow one near the top of the tower's back.",
+              "hint": "Plug the Ethernet cable into the network (LAN) port, the yellow one under the USB ports on the tower's back.",
               "role": "The network port is how the PC sends and receives data over a cable."
+            },
+            "Router/Wan": {
+              "working": true,
+              "name": "router WAN port",
+              "hint": "The blue WAN port goes out to the internet. Your own computers plug into the yellow LAN ports."
             },
             "Router/Lan1": {
               "accepts": "ethernet",
@@ -2332,7 +2343,7 @@
           "image": "task_build_network_server_rack",
           "scene": "res://scenes/network/server_rack.tscn",
           "intro": [
-            "A server rack holds many machines in a small space, each in its own bay. This one lies on its back so you can reach every machine.",
+            "A server rack holds many machines in a small space, each in its own bay. This one lies on its front so you can reach every machine's back, where the network ports are.",
             "Slide the three servers and the switch into the rack's four bays. Then cable each server to the switch."
           ],
           "success": [

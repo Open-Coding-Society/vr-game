@@ -61,6 +61,10 @@ var story_chapter := ""
 ## menu's screen out of the tree under it (the `!is_inside_tree()` error).
 var scene_opener: Callable = func(path: String) -> void: get_tree().change_scene_to_file.call_deferred(path)
 var _started_ms := 0
+## Why the clock is stopped right now (PlayerSession's reasons: the app in the
+## background, the headset off), and since when.
+var _breaks := {}
+var _break_ms := 0
 
 
 func _ready() -> void:
@@ -108,8 +112,28 @@ func next_mission_id(full_id: String) -> String:
 ## The student picked something up. The first grab starts the mission's clock.
 func note_grab() -> void:
 	if state == State.INTRO:
-		_started_ms = now_ms.call()
+		_started_ms = _clock()
 		_set_state(State.ACTIVE)
+
+
+## Stops the mission's clock for a break, so it only counts playing. Breaks can
+## overlap (the headset off, then the app in the background): the clock runs
+## again once resume_clock() has been called for each `why`.
+func pause_clock(why := "break") -> void:
+	if _breaks.is_empty():
+		_break_ms = now_ms.call()
+	_breaks[why] = true
+
+
+func resume_clock(why := "break") -> void:
+	if _breaks.erase(why) and _breaks.is_empty():
+		# The break is taken off by starting that much later.
+		_started_ms += now_ms.call() - _break_ms
+
+
+## The time now, or when the break began during one.
+func _clock() -> int:
+	return now_ms.call() if _breaks.is_empty() else _break_ms
 
 
 ## A part went in the wrong place. Each one costs `per_mistake` points.
@@ -139,7 +163,7 @@ func _update_score() -> void:
 func complete() -> void:
 	if state != State.ACTIVE:
 		return
-	duration_s = roundi((now_ms.call() - _started_ms) / 1000.0)
+	duration_s = roundi((_clock() - _started_ms) / 1000.0)
 	_set_state(State.SUCCESS)
 	module_completed.emit(mission.full_id, score, duration_s)
 

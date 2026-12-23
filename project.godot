@@ -22,20 +22,30 @@ TrainingManager="*res://scripts/training_manager.gd"
 ScoreReporter="*res://scripts/net/score_reporter.gd"
 SaveService="*res://scripts/save/save_service.gd"
 OcsAccount="*res://scripts/net/ocs_account.gd"
+PlayerSession="*res://scripts/player_session.gd"
 
 [display]
 
 window/size/viewport_width=1280
 window/size/viewport_height=720
 
+[importer_defaults]
+
+scene={
+"import_script/path": "res://tools/model_import.gd"
+}
+
 [rendering]
 
 renderer/rendering_method="mobile"
 textures/vram_compression/import_etc2_astc=true
+anti_aliasing/quality/msaa_3d=1
 
 [xr]
 
 openxr/enabled=true
+openxr/foveation_level=2
+openxr/foveation_dynamic=true
 openxr/extensions/meta/passthrough=true
 openxr/startup_alert=false
 shaders/enabled=true

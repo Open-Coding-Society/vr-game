@@ -10,13 +10,15 @@ extends RefCounted
 ## The glass: a dark tint the room shows faintly through, a fine frosted
 ## grain, and a thin light rim (scripts/ui/menu_screen_3d.gd draws it).
 const GLASS_TINT := Color("#141B2A")
-const GLASS_ALPHA := 0.8
+## See-through enough to notice, not enough to read past: Open World's walls and
+## a player's own room are bright, and at 80% they washed the words out.
+const GLASS_ALPHA := 0.95
 ## The frost: how strong, and how big its soft cells are (meters).
 const GLASS_GRAIN := 0.015
 const GLASS_GRAIN_CELL := 0.004
 ## A faint sheen toward the panel's top, added to its brightness.
-const GLASS_SHEEN := 0.06
-const RIM := Color(1, 1, 1, 0.16)
+const GLASS_SHEEN := 0.03
+const RIM := Color(1, 1, 1, 0.24)
 ## The rim's width and how far the panel's edge sits inside its quad, so the
 ## edge is anti-aliased (pixels); the rim is brighter along the top.
 const RIM_WIDTH := 3.0
@@ -41,14 +43,16 @@ const LOCKED := Color("#161C28")
 const LOCKED_SURFACE := Color(0, 0, 0, 0.18)
 ## Fully see-through: no fill or no edge.
 const CLEAR := Color(0, 0, 0, 0)
+## A tag's fill, over a card or the glass.
+const TAG_FILL := Color(1, 1, 1, 0.09)
 ## Thin edges: card borders, the rail's divider.
-const BORDER := Color(1, 1, 1, 0.10)
+const BORDER := Color(1, 1, 1, 0.18)
 ## The screen behind the panels inside a scroll bar's track.
 const BG := Color(1, 1, 1, 0.04)
 
 const TEXT := Color("#F3F5F8")
 ## Secondary text: descriptions, captions.
-const MUTED := Color("#A9B1BF")
+const MUTED := Color("#B4BBC8")
 ## Decoration only (numbers on locked steps), never text you must read.
 const FAINT := Color("#6E7787")
 
@@ -118,7 +122,14 @@ const SIZE_LABEL := SIZE_SMALL + 2
 ## Layout sizes the pages share (pixels on a menu screen).
 const TAB_SIZE := Vector2(220, BUTTON_HEIGHT_SMALL)
 const TASK_COLUMNS := 3
-const TASK_IMAGE_HEIGHT := 170
+## A task picture is 460 x 300: this height gives its box the same shape.
+const TASK_IMAGE_HEIGHT := 218
+## How wide a scroll bar is: enough to see, and to hold with a ray.
+const SCROLL_WIDTH := 14
+## The space between a list and its scroll bar (it takes the pointer too).
+const SCROLL_GAP := 8
+## The longest a header chip ("Signed in: ada") gets before it ends in "...".
+const CHIP_MAX := 300
 ## Room for two lines of body text.
 const TWO_LINES_BODY := 2 * SIZE_BODY + SPACE_SM
 ## The Story path (scripts/ui/story_path.gd): round steps on one winding
@@ -133,8 +144,8 @@ const PATH_SWAY := 150
 const PATH_LABEL_WIDTH := 360
 const PATH_TRAIL_WIDTH := 10.0
 const PATH_LIP := 7.0
-## How tall a mode or chapter tile's image is.
-const CARD_IMAGE_HEIGHT := 330
+## How tall a mode or chapter tile's image is, for pictures of 860 x 680.
+const CARD_IMAGE_HEIGHT := 266
 ## Open World (Phase 8): the spawn panel's category rail, its tiles (columns,
 ## picture height, the space a tile's name takes) and the desk tools panel's
 ## button columns. The wrist menu is smaller: fewer columns and caption text.
@@ -165,6 +176,10 @@ const INFO_ACT_SIZE := SIZE_SMALL
 const INFO_NOTE_SIZE := SIZE_SMALL
 const INFO_NOTE_MIN := 24
 const INFO_STAT_SIZE := SIZE_HEADING
+## The success screen's numbers when its words need the room, and the size
+## the words shrink to before that happens.
+const INFO_STAT_SIZE_SMALL := SIZE_BODY
+const INFO_BODY_EASY := SIZE_BODY
 const INFO_MARK := 30
 ## How long a miss takes to fade out once its time is up (seconds).
 const INFO_FADE := 0.4
@@ -177,7 +192,7 @@ const KEY_SIZE := 64
 
 const MOTION_FAST := 0.12
 const MOTION := 0.18
-## How much a pointed-at button or tile grows, and how far a page slides in.
+## How much a pointed-at tile grows, and how far a page slides in.
 const HOVER_SCALE := 1.035
 const PAGE_SLIDE := 14.0
 
@@ -257,8 +272,14 @@ static func secondary_button(text: String) -> Button:
 
 ## A pill for the chosen one of several (a tab, a setting): an accent tint
 ## and rim, so the white main button stays the one main action on a screen.
+## When it can't be used (a headset setting on a laptop) it still shows which
+## one is chosen, dimmer.
 static func selected_button(text: String) -> Button:
-	return _button(text, ACCENT_SOFT, ACCENT_SOFT, ACCENT_SOFT, TEXT, ACCENT)
+	var b := _button(text, ACCENT_SOFT, ACCENT_SOFT, ACCENT_SOFT, TEXT, ACCENT)
+	b.add_theme_stylebox_override("disabled", box(Color(ACCENT_SOFT, ACCENT_SOFT.a * 0.5), Color(ACCENT, 0.4), RADIUS_PILL, SPACE_LG))
+	_flatten(b)
+	b.add_theme_color_override("font_disabled_color", MUTED)
+	return b
 
 
 static func _button(text: String, fill: Color, hover: Color, pressed: Color, font: Color, border: Color) -> Button:
@@ -273,13 +294,34 @@ static func _button(text: String, fill: Color, hover: Color, pressed: Color, fon
 	b.add_theme_stylebox_override("hover", box(hover, border, RADIUS_PILL, SPACE_LG))
 	b.add_theme_stylebox_override("pressed", box(pressed, border, RADIUS_PILL, SPACE_LG))
 	b.add_theme_stylebox_override("disabled", box(LOCKED_SURFACE, Color(0, 0, 0, 0), RADIUS_PILL, SPACE_LG))
+	_flatten(b)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	b.custom_minimum_size = Vector2(0, BUTTON_HEIGHT)
 	return b
 
 
+## Little room above and below the words, so a button is as tall as its
+## minimum size says (a pill), not taller (an oval).
+static func _flatten(b: Button) -> void:
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var style := b.get_theme_stylebox(state) as StyleBoxFlat
+		style.content_margin_top = SPACE_XS
+		style.content_margin_bottom = SPACE_XS
+
+
 ## The interim tile shown for an image that isn't made yet (ui/images/).
 const PLACEHOLDER_IMAGE := "placeholder"
+
+
+## The menu pictures loaded so far. Kept, because a page's pictures would go
+## with the page and be read from disk again each time it opens.
+static var _pictures := {}
+
+
+static func _picture(path: String) -> Texture2D:
+	if not _pictures.has(path):
+		_pictures[path] = load(path)
+	return _pictures[path]
 
 
 ## A menu image by name (e.g. "mode_free_play"), sized `size` pixels. Shows
@@ -296,7 +338,7 @@ static func image(name: String, size: Vector2) -> Control:
 		frame.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
 		frame.add_theme_stylebox_override("panel", box(Color.WHITE, Color(0, 0, 0, 0), RADIUS - 6, 0))
 		var t := TextureRect.new()
-		t.texture = load(path)
+		t.texture = _picture(path)
 		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		frame.add_child(t)
@@ -314,7 +356,7 @@ static func image(name: String, size: Vector2) -> Control:
 	p.add_theme_stylebox_override("panel", box(Color.WHITE, Color(0, 0, 0, 0), RADIUS - 6, 0))
 	if ResourceLoader.exists(stand_in):
 		var t := TextureRect.new()
-		t.texture = load(stand_in)
+		t.texture = _picture(stand_in)
 		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		p.add_child(t)
@@ -323,7 +365,8 @@ static func image(name: String, size: Vector2) -> Control:
 
 ## A small rounded tag, e.g. a topic or "Done". It stays the size of its
 ## text: a row or column it sits in can't stretch it into a wide or tall blob.
-static func tag(text: String, fill := SURFACE_HOVER, font := MUTED) -> PanelContainer:
+## `longest` (pixels, 0 for no limit) ends a longer text in "...".
+static func tag(text: String, fill := TAG_FILL, font := MUTED, longest := 0) -> PanelContainer:
 	var p := PanelContainer.new()
 	var pill := box(fill, Color(0, 0, 0, 0), RADIUS_PILL, 0)
 	pill.content_margin_left = SPACE_MD
@@ -336,8 +379,38 @@ static func tag(text: String, fill := SURFACE_HOVER, font := MUTED) -> PanelCont
 	var l := label(text, SIZE_SMALL, font)
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if longest > 0 and l.get_theme_font("font").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE_SMALL).x > longest:
+		l.clip_text = true
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		l.custom_minimum_size.x = longest
 	p.add_child(l)
 	return p
+
+
+## A green tag with a tick in front: "Done", "Saved: ...".
+static func done_tag(text: String) -> PanelContainer:
+	var p := tag(text, DONE_SOFT, DONE)
+	var words := p.get_child(0)
+	p.remove_child(words)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", SPACE_XS)
+	row.add_child(Tick.new())
+	row.add_child(words)
+	p.add_child(row)
+	return p
+
+
+## The tick in done_tag(), drawn: the font's own tick is a color emoji on some
+## computers.
+class Tick extends Control:
+	func _init() -> void:
+		name = "Tick"
+		custom_minimum_size = Vector2(SIZE_CAPTION, SIZE_CAPTION)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+	func _draw() -> void:
+		draw_polyline(PackedVector2Array([Vector2(0.08, 0.55) * size, Vector2(0.38, 0.84) * size, Vector2(0.94, 0.18) * size]),
+			DONE, size.x * 0.15, true)
 
 
 ## A vertical scroll area with a slim, quiet scrollbar.
@@ -346,17 +419,23 @@ static func scroll() -> ScrollContainer:
 	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	s.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var bar := s.get_v_scroll_bar()
-	# A slim pill and no track, so it's there without drawing the eye.
-	bar.add_theme_stylebox_override("scroll", StyleBoxEmpty.new())
-	bar.add_theme_stylebox_override("grabber", box(FAINT, Color(0, 0, 0, 0), RADIUS_PILL, 3))
-	bar.add_theme_stylebox_override("grabber_highlight", box(MUTED, Color(0, 0, 0, 0), RADIUS_PILL, 3))
-	bar.add_theme_stylebox_override("grabber_pressed", box(ACCENT, Color(0, 0, 0, 0), RADIUS_PILL, 3))
+	# A slim pill and no track, so it's there without drawing the eye. The
+	# track's margins are what gives the bar its width (and the list the room
+	# beside it): an empty track with none is 0 pixels wide.
+	var track := StyleBoxEmpty.new()
+	track.content_margin_left = SCROLL_GAP + SCROLL_WIDTH / 2.0
+	track.content_margin_right = SCROLL_WIDTH / 2.0
+	bar.add_theme_stylebox_override("scroll", track)
+	for state in [["grabber", FAINT], ["grabber_highlight", MUTED], ["grabber_pressed", ACCENT]]:
+		var pill := box(state[1], Color(0, 0, 0, 0), RADIUS_PILL, 3)
+		pill.expand_margin_left = -SCROLL_GAP
+		bar.add_theme_stylebox_override(state[0], pill)
 	return s
 
 
 # ---------------------------------------------------------------- components
 # Every clickable kind below has a style for each state: normal, hover
-# (lighter, and it grows a little toward you), pressed, focus and disabled.
+# (lighter, and a tile grows a little toward you), pressed, focus, disabled.
 # Hover and press come from the one pointer, so they work the same with the
 # mouse on a laptop and the controller ray in the headset.
 
@@ -374,6 +453,11 @@ static func page_enter(c: Control) -> void:
 	var seconds := motion()
 	if seconds <= 0.0 or not c.is_inside_tree():
 		return
+	# A page can be shown again before it has finished coming in.
+	var old = c.get_meta("enter_tween") if c.has_meta("enter_tween") else null
+	if old is Tween and old.is_valid():
+		old.custom_step(MOTION)
+		old.kill()
 	c.modulate.a = 0.0
 	c.offset_top += PAGE_SLIDE
 	c.offset_bottom += PAGE_SLIDE
@@ -381,9 +465,10 @@ static func page_enter(c: Control) -> void:
 	t.tween_property(c, "modulate:a", 1.0, seconds)
 	t.tween_property(c, "offset_top", c.offset_top - PAGE_SLIDE, seconds)
 	t.tween_property(c, "offset_bottom", c.offset_bottom - PAGE_SLIDE, seconds)
+	c.set_meta("enter_tween", t)
 
 
-## Makes a control grow slightly while it's pointed at (HOVER_SCALE), the way
+## Makes a tile grow slightly while it's pointed at (HOVER_SCALE), the way
 ## Quest menus lift what the ray is on. Nothing moves with Reduce motion on;
 ## the lighter hover color still shows.
 ## `trigger` is what the pointer is really over when it isn't `c` itself
@@ -526,7 +611,7 @@ static func room_label(note := false) -> Label3D:
 ## A tile's action, e.g. "Open ›": accent text on a soft accent pill, so it
 ## reads as something you can press.
 static func link(text: String) -> PanelContainer:
-	return tag(text + "  ›", ACCENT_SOFT, ACCENT)
+	return tag(text + "  ›", ACCENT_SOFT, ACCENT_HOVER)
 
 
 ## A see-through button laid over a card, so the whole card is one target:

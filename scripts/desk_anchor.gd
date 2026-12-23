@@ -1,10 +1,10 @@
 extends RefCounted
 ## Real desk mode (Phase 11): the game's desk lined up on the player's own desk.
 ##
-## The player touches the two front corners of their real desk with a
-## controller (Settings > Line up my desk). The two points are in the
-## headset's tracking space (a controller's position under the XROrigin3D),
-## which the Quest keeps fixed to the room. They're saved through SaveService
+## The player puts the dot at a controller's tip on the two front corners of
+## their real desk (Settings > Line up my desk). The two points are in the
+## headset's tracking space (the dot's position under the XROrigin3D), which
+## the Quest keeps fixed to the room, recentred or not. They're saved through SaveService
 ## as the "desk_anchor" setting: {"left": [x, y, z], "right": [x, y, z]}.
 ##
 ## In Real desk mode the room (scripts/room.gd) then sets the XROrigin3D's
@@ -48,6 +48,20 @@ static func problem(left: Vector3, right: Vector3) -> String:
 	if height < MIN_HEIGHT or height > MAX_HEIGHT:
 		return "That's %d cm off the floor, not a desk's height. Touch the top of the desk." % roundi(height * 100)
 	return ""
+
+
+## The two corners as [left, right], whichever was touched first. `head` is
+## the player's (tracking space), who is in front of the desk, facing it. Both
+## count: someone reaching for a corner can lean out over the desk, or look
+## along its edge, but not both and still have it behind them.
+static func in_order(first: Vector3, second: Vector3, head: Transform3D) -> Array:
+	# Towards the player, if `first` is the left corner.
+	var out := (second - first).cross(Vector3.UP)
+	out = Vector3(out.x, 0.0, out.z).normalized()
+	var gaze := -head.basis.z
+	gaze = Vector3(gaze.x, 0.0, gaze.z).normalized()
+	var in_front := (head.origin - (first + second) / 2.0).dot(out)
+	return [first, second] if in_front - 0.5 * gaze.dot(out) >= 0.0 else [second, first]
 
 
 ## A note for a desk that works but is narrower than the work area ("" if none).

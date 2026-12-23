@@ -65,21 +65,16 @@ func _tests() -> Array:
 		_test_follow_says_watch,
 		_test_hint_goes_when_there_is_nothing_left_to_do, _test_follow_wrong_drop_is_a_mistake,
 		_test_dns_send_too_early, _test_dns_perfect_run,
-		_test_dns_says_the_packet_is_stuck,
-		_test_routing_broken_ports_take_nothing,
-		_test_link_text_waits_for_both_ends,
-		_test_failed_cut_test_does_not_hide_the_next_step, _test_routing_perfect_run,
-		_test_routing_packets_get_through_one_by_one,
-		_test_rebuild_one_link_is_not_enough,
-		_test_rebuild_needs_two_ways_to_the_server,
-		_test_rebuild_takes_any_second_path, _test_rebuild_perfect_run,
-		_test_rebuild_packets_go_round_each_cut,
-		_test_rebuild_unplugging_stops_the_test,
-		_test_split_job_needs_a_link,
-		_test_cloud_says_what_the_cloud_has,
-		_test_cloud_names_read_well,
-		_test_split_job_one_block_is_no_speedup,
-		_test_split_job_says_its_jobs_wait, _test_split_job_even_run]
+		_test_routing_broken_ports_take_nothing, _test_routing_perfect_run,
+		_test_rebuild_one_link_is_not_enough, _test_rebuild_perfect_run, _test_split_job_needs_a_link,
+		_test_split_job_even_run, _test_cloud_ports_are_the_models_own, _test_plugged_links_can_be_pulled_out,
+		_test_pulled_link_looks_pulled, _test_split_job_bars_and_piles, _test_trays_are_in_reach,
+		_test_dns_says_the_packet_is_stuck, _test_link_text_waits_for_both_ends,
+		_test_failed_cut_test_does_not_hide_the_next_step, _test_routing_packets_get_through_one_by_one,
+		_test_rebuild_needs_two_ways_to_the_server, _test_rebuild_takes_any_second_path,
+		_test_rebuild_packets_go_round_each_cut, _test_rebuild_unplugging_stops_the_test,
+		_test_cloud_says_what_the_cloud_has, _test_cloud_names_read_well,
+		_test_split_job_one_block_is_no_speedup, _test_split_job_says_its_jobs_wait]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -111,13 +106,13 @@ func _mission(path: String) -> Node3D:
 	return await _fresh(load(path).instantiate())
 
 
-## The middle of a slot's drop area.
+## Where a slot's part goes: the place the player sees and aims at.
 func _over(mission: Node3D, slot_path: String) -> Vector3:
-	return (mission.get_node(slot_path).get_node("CollisionShape3D") as Node3D).global_position
+	return mission.get_node(slot_path).snap_transform().origin
 
 
-## As the mouse does it: press on the part through the camera, carry it over
-## `to`, let go.
+## As the mouse does it: press on the part through the camera, move the
+## cursor to `to`, let go.
 func _drag(mission: Node3D, part_path: String, to: Vector3) -> void:
 	var part: GrabbablePart = mission.get_node(part_path)
 	var grabber = mission.get_node("Room/MouseGrabber")
@@ -126,7 +121,7 @@ func _drag(mission: Node3D, part_path: String, to: Vector3) -> void:
 	if grabber.try_grab_at(camera.unproject_position(middle)) != part:
 		check("pressing on %s through the camera picks it up" % part_path, false)
 		return
-	grabber.carry_to(camera.unproject_position(Vector3(to.x, grabber.carry_height, to.z)))
+	grabber.carry_to(camera.unproject_position(to))
 	await _settle()
 	grabber.release()
 	await _settle()
@@ -252,10 +247,10 @@ func _test_scenes_load() -> void:
 func _test_cloud_space() -> void:
 	var mission := await _mission(FOLLOW)
 	var room: Node3D = mission.get_node("Room")
-	check("space: the workshop's walls, floor and desk are hidden",
-		["BackWall", "Floor", "Desk"].all(func(n) -> bool: return not room.get_node(n).visible))
-	check("space: so is the rest of the room: ceiling, lights, shelves and the rack corner",
-		room.workshop().all(func(n) -> bool: return not n.visible) and room.workshop().size() >= 14, room.workshop().size())
+	check("space: the workshop's walls, floor and desk aren't there",
+		["BackWall", "Floor", "Desk"].all(func(n) -> bool: return not room.has_node(n)))
+	check("space: nor is the rest of the room: ceiling, shelves and the rack corner", room.virtual_room().is_empty(), room.virtual_room())
+	check("space: the invisible table is, so parts let go of land on it", room.has_node("Table/CollisionShape3D"))
 	var space: Node3D = mission.get_node("CloudSpace")
 	check("space: it has the grid floor, the platform and towers in the distance",
 		space.has_node("GridFloor") and space.has_node("Platform") and space.get_node("Scenery").get_child_count() >= 8)
@@ -644,3 +639,107 @@ func _test_split_job_even_run() -> void:
 		await _drag(mission, "Jobs/Job%d" % (i + 1), _over(mission, "Server%d/Job" % (i % 4 + 1)))
 	check("split: linking Server 4 and spreading 3 each earns the bonus: 100", manager.state == manager.State.SUCCESS
 		and manager.score == 100, [manager.score, mission.job_counts])
+
+
+# --- What the player aims at is where they see it -----------------------------
+
+const PortChecks := preload("res://tests/port_checks.gd")
+
+
+## Carries a part to a slot as a hand does.
+func _put(mission: Node3D, part_path: String, slot_path: String) -> void:
+	var part: GrabbablePart = mission.get_node(part_path)
+	part.grab()
+	part.global_position = _over(mission, slot_path)
+	await _settle()
+	part.drop()
+	await _settle()
+
+
+func _test_cloud_ports_are_the_models_own() -> void:
+	for id in TASKS:
+		var mission := await _mission(TASKS[id])
+		var eye: Vector3 = mission.get_node("Room/Camera3D").global_position
+		# The laptop is made of plain shapes, with its port on its side.
+		var wrong := PortChecks.ports_off_their_models(mission, ["Laptop/Port1"])
+		check("%s: every port is the model's own port" % id, wrong.is_empty(), "; ".join(wrong))
+		wrong = PortChecks.lights_off_their_models(mission)
+		check("%s: the link lights sit on their models" % id, wrong.is_empty(), "; ".join(wrong))
+		wrong = PortChecks.labels_out_of_sight(mission, eye)
+		check("%s: no label is behind something or over a panel" % id, wrong.is_empty(), "; ".join(wrong))
+
+
+## One wrong link must not end the level: whatever port of a tower the player
+## can see, the mouse can take the link out of it again.
+func _test_plugged_links_can_be_pulled_out() -> void:
+	for row in [[ROUTING, "SpareLink/EndA", ["RouterC/Port2", "RouterC/Port3", "RouterB/Port3", "RouterD/Port3", "Server/Port2"]],
+			[REBUILD, "SpareA/EndA", ["RouterA/Port3", "RouterC/Port2", "RouterC/Port3", "RouterB/Port3", "Server/Port3"]],
+			[SPLIT, "SpareLink/EndA", ["Router/Port3", "Server4/Port1", "Server4/Port3"]]]:
+		var stuck := []
+		for port in row[2]:
+			var mission := await _mission(row[0])
+			var end: GrabbablePart = mission.get_node(row[1])
+			await _put(mission, row[1], port)
+			var camera: Camera3D = mission.get_node("Room/Camera3D")
+			var taken = mission.get_node("Room/MouseGrabber").try_grab_at(camera.unproject_position(end.global_position))
+			if taken != end:
+				stuck.append("%s (got %s)" % [port, taken])
+		check("%s: a link plugged into a tower can be pulled out again with the mouse" % row[0].get_file().get_basename(), stuck.is_empty(), stuck)
+
+
+func _test_pulled_link_looks_pulled() -> void:
+	for id in TASKS:
+		var mission := await _mission(TASKS[id])
+		var ports := []
+		for device in mission.devices.values():
+			ports.append_array(device.ports())
+		var fooled := []
+		for part in mission.parts:
+			if not part.is_installed:
+				continue
+			part.grab()
+			part.global_position = Vector3(0.0, 1.3, 0.45)
+			await _settle()
+			part.drop()
+			for port in ports:
+				if not part.is_installed and part.global_position.distance_to(port.snap_transform().origin) < 0.05:
+					fooled.append("%s at %s" % [mission.get_path_to(part), mission.get_path_to(port)])
+		check("%s: a link pulled out and let go of doesn't look plugged in" % id, fooled.is_empty(), fooled)
+
+
+func _test_split_job_bars_and_piles() -> void:
+	var mission := await _mission(SPLIT)
+	await _put(mission, "SpareLink/EndA", "Router/Port3")
+	await _put(mission, "SpareLink/EndB", "Server4/Port1")
+	for i in 11:
+		await _put(mission, "Jobs/Job%d" % (i + 1), "Server%d/Job" % (i % 4 + 1))
+	var eye: Vector3 = mission.get_node("Room/Camera3D").global_position
+	var solid := PortChecks._solids(mission).filter(func(row) -> bool: return not mission.job_board.is_ancestor_of(row[0]))
+	var hidden := []
+	for bar in ["SequentialBar", "ParallelBar"]:
+		var mesh: MeshInstance3D = mission.job_board.get_node(bar + "/Mesh")
+		for x in [-0.45, 0.0, 0.45]:
+			var hit := PortChecks._first_hit(solid, eye, (mesh.global_transform * Vector3(x, 0, 0)).move_toward(eye, 0.01))
+			if hit != "":
+				hidden.append("%s behind %s" % [bar, hit])
+	check("split: nothing stands in front of the two time bars", hidden.is_empty(), hidden)
+	var over := []
+	for i in 11:
+		var at: Vector3 = mission.get_node("Jobs/Job%d" % (i + 1)).global_position
+		for panel in [mission.panel, mission.job_board.get_node("TimeBar")]:
+			if PortChecks._behind_is_panel(panel, eye, at):
+				over.append("Job%d over %s" % [i + 1, panel.name])
+	check("split: the piles of jobs cover neither panel", over.is_empty(), over)
+
+
+## The trays are within a standing arm's reach (0.9 m from the shoulder).
+func _test_trays_are_in_reach() -> void:
+	var shoulder := Vector3(0.0, 1.35, 0.55)
+	var far := []
+	for row in [[FOLLOW, "Laptop/Outbox"], [DNS, "Laptop/Outbox"], [DNS, "Dns/Lookup"], [SPLIT, "Server1/Job"],
+			[SPLIT, "Server2/Job"], [SPLIT, "Server3/Job"], [SPLIT, "Server4/Job"]]:
+		var mission := await _mission(row[0])
+		var reach: float = mission.get_node(row[1]).snap_transform().origin.distance_to(shoulder)
+		if reach > 0.9:
+			far.append("%s %s: %.2f m" % [mission.name, row[1], reach])
+	check("the Cloud's trays are all in arm's reach", far.is_empty(), far)
