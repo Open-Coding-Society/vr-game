@@ -32,6 +32,7 @@ extends Node
 
 const LocalSaveBackend := preload("res://scripts/save/local_save_backend.gd")
 const DeskAnchor := preload("res://scripts/desk_anchor.gd")
+const Progress := preload("res://scripts/progress/progress.gd")
 ## Settings about this device, not the player, so they never come from another
 ## device's save: the desk line-up is two points in this headset's own tracking
 ## space (desk_anchor.gd), which mean nothing on another headset.
@@ -318,8 +319,9 @@ static func _adds_to(merged: Dictionary, theirs: Dictionary) -> bool:
 ## fastest time and the newest last score, and a Story chapter has every step
 ## done on either side, in order. Only a reset takes results away: those from
 ## before it, on the side that hadn't heard of it. The Open World desk is the
-## one changed last. Settings and the place on the roadmap are this device's,
-## or with `account_first` the account's (`remote`).
+## one changed last. The days played, the lab notes and the endings watched are
+## everything on either side. Settings and the place on the roadmap are this
+## device's, or with `account_first` the account's (`remote`).
 static func merge(local: Dictionary, remote: Dictionary, account_first := false) -> Dictionary:
 	var out: Dictionary = local.duplicate(true)
 	for key in remote:
@@ -335,6 +337,7 @@ static func merge(local: Dictionary, remote: Dictionary, account_first := false)
 		if last != "":
 			out.reset_at[mode] = last
 	out.free_play = _merge_results(_since(local, local.get("free_play", {}), "free_play", out), _since(remote, remote.get("free_play", {}), "free_play", out), account_first)
+	out.activity = _merge_activity(_activity_since(local, out), _activity_since(remote, out))
 	out.open_world = _newest_desk(local.get("open_world", {}), remote.get("open_world", {}), account_first).duplicate(true)
 	var mine: Dictionary = local.get("story", {})
 	var theirs: Dictionary = remote.get("story", {})
@@ -389,6 +392,29 @@ static func _chapter_since(side: Dictionary, chapter: Dictionary, merged: Dictio
 	out.completed = out.completed.filter(func(id) -> bool: return out.results.has(id))
 	if out.completed.is_empty():
 		out.current = ""
+	return out
+
+
+## This side's activity lists. The endings watched belong to a Story, so a reset
+## it hadn't heard of takes them too, unless every step it has is newer than the
+## reset: then they were watched after it.
+static func _activity_since(side: Dictionary, merged: Dictionary) -> Dictionary:
+	var out: Dictionary = side.get("activity", {}).duplicate()
+	if _reset(side, "story") == _reset(merged, "story") or not out.has("seen"):
+		return out
+	var story: Dictionary = side.get("story", {})
+	if story.values().any(func(c: Dictionary) -> bool: return _chapter_since(side, c, merged).completed.size() < c.get("completed", []).size()):
+		out.seen = out.seen.filter(func(id) -> bool: return not str(id).begins_with(Progress.FINALE))
+	return out
+
+
+## Every list has what's on either side, a newer game's lists too.
+static func _merge_activity(a: Dictionary, b: Dictionary) -> Dictionary:
+	var out := {}
+	for list in a.keys() + b.keys():
+		var x = a.get(list, [])
+		var y = b.get(list, [])
+		out[list] = Progress.tidy(list, x + y) if typeof(x) == TYPE_ARRAY and typeof(y) == TYPE_ARRAY else x if a.has(list) else y
 	return out
 
 

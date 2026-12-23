@@ -72,6 +72,8 @@ func _run() -> void:
 			_test_first_sign_in_on_a_used_headset, _test_guest_progress_goes_to_one_account, _test_an_old_headset_has_given_its_guest_save,
 			_test_the_newest_desk_wins, _test_a_reset_stays, _test_two_headsets_in_the_same_second,
 			_test_a_very_big_desk,
+			_test_merge_joins_the_activity, _test_two_headsets_join_their_days_and_notes, _test_a_reset_forgets_the_endings_everywhere,
+			_test_a_guests_activity_goes_along, _test_an_older_game_cannot_drop_the_activity,
 			_test_odd_user_ids_save_on_this_device, _test_the_sync_tries_again_by_itself,
 			_test_a_run_out_login_keeps_playing, _test_bob_signs_in_after_adas_login_ran_out, _test_sign_in_pressed_twice,
 			_test_a_late_answer_about_the_old_login, _test_the_login_is_not_sent_on,
@@ -1262,6 +1264,152 @@ func _test_a_very_big_desk() -> void:
 	check("and this device keeps its big one when the account's save comes in", saves.load_world_layout().size() == 900
 		and saves.is_task_done("build_network.switch"), saves.load_world_layout().size())
 	await _put_away(there)
+	await _account()
+
+
+## Each list of the activity is everything on either side, whichever device merges.
+func _test_merge_joins_the_activity() -> void:
+	var a := {"activity": {"days": ["2026-12-21", "2026-12-22"], "notes": ["two_ways"], "seen": []}}
+	var b := {"activity": {"days": ["2026-12-20", "2026-12-22"], "notes": ["no_router", "two_ways"], "seen": ["finale_irl"], "stickers": ["one"]}}
+	var all := {"days": ["2026-12-20", "2026-12-21", "2026-12-22"], "notes": ["no_router", "two_ways"], "seen": ["finale_irl"], "stickers": ["one"]}
+	for account_first in [false, true]:
+		check("merging joins the lists, a newer game's too, either way round", CloudSync.merge(a, b, account_first).get("activity") == all
+			and CloudSync.merge(b, a, account_first).get("activity") == all, [CloudSync.merge(a, b, account_first).get("activity"), CloudSync.merge(b, a, account_first).get("activity")])
+	check("and leaves both saves as they were", a.activity.days.size() == 2 and b.activity.notes.size() == 2 and not a.activity.has("stickers"), [a, b])
+	check("a save without them takes the other's", CloudSync.merge({}, b).get("activity") == b.activity and CloudSync.merge(b, {}).get("activity") == b.activity)
+	var day := func(i) -> String: return Time.get_date_string_from_unix_time((20000 + i) * 86400)
+	var many: Dictionary = CloudSync.merge({"activity": {"days": range(0, 300).map(day)}}, {"activity": {"days": range(200, 500).map(day)}})
+	check("500 days between them become the newest 400", many.activity.days == range(100, 500).map(day), many.activity.days.size())
+
+
+## Two headsets that were apart: what each one added is on both, and once they
+## match nothing more is sent.
+func _test_two_headsets_join_their_days_and_notes() -> void:
+	await _school()
+	var saves := root.get_node("SaveService")
+	await _school_in()
+	var there := await _second_headset()
+	await _school_in("ada", there)
+	school_says = "down"
+	saves.today = func() -> String: return "2026-12-21"
+	there[0].today = func() -> String: return "2026-12-22"
+	saves.record_task_result(MISSION, 80, 5, 1)
+	saves.mark("notes", "two_ways")
+	there[0].record_task_result(MISSION, 90, 5, 1)
+	there[0].mark("notes", "no_router")
+	await _settled()
+	await _settled(there)
+	school_says = ""
+	for i in 2:
+		school_t += 5
+		await saves.cloud.sync_now()
+		school_t += 5
+		await there[0].cloud.sync_now()
+	var joined := [["2026-12-21", "2026-12-22"], ["no_router", "two_ways"]]
+	var got := [saves, there[0]].map(func(s) -> Array: return [s.activity("days"), s.activity("notes")])
+	check("both headsets have both days and both notes", got == [joined, joined], got)
+	check("and so does the account", [_on_server("ada").activity.days, _on_server("ada").activity.notes] == joined, _on_server("ada").get("activity"))
+	check("on the disk too", _read_json(TEST_LEARNER_SAVE % "ada").get("activity", {}).get("days") == joined[0])
+	requests.clear()
+	await saves.cloud.sync_now()
+	await there[0].cloud.sync_now()
+	check("once they match, nothing more is sent", _puts().is_empty(), _paths())
+	saves.today = func() -> String: return Time.get_date_string_from_system()
+	await _put_away(there)
+	await _account()
+
+
+## The endings go with the Story they belong to: a reset forgets them on every
+## device, and one watched after playing the Story again stays.
+func _test_a_reset_forgets_the_endings_everywhere() -> void:
+	await _school()
+	var saves := root.get_node("SaveService")
+	await _school_in()
+	saves.record_task_result("setup_pc.unbox", 90, 5, 1, "story", "irl")
+	saves.mark("seen", "finale_irl")
+	saves.mark("notes", "two_ways")
+	await _settled()
+	school_t += 5
+	var there := await _second_headset()
+	await _school_in("ada", there)
+	check("an ending watched on one headset is known on the other", there[0].activity("seen") == ["finale_irl"], there[0].activity("seen"))
+	school_says = "down"
+	there[0].mark("notes", "no_router")
+	await _settled(there)
+	school_says = ""
+	school_t += 5
+	await create_timer(0.02).timeout
+	saves.reset_story()
+	await _settled()
+	school_t += 5
+	await there[0].cloud.sync_now()
+	school_t += 5
+	await saves.cloud.sync_now()
+	check("a headset that hadn't heard of the reset doesn't bring the ending back", saves.activity("seen") == [] and there[0].activity("seen") == []
+		and _on_server("ada").activity.seen == [], [saves.activity("seen"), there[0].activity("seen"), _on_server("ada").activity.seen])
+	check("and its note still arrives", saves.activity("notes") == ["no_router", "two_ways"], saves.activity("notes"))
+	await create_timer(0.02).timeout
+	there[0].record_task_result("setup_pc.unbox", 90, 5, 1, "story", "irl")
+	there[0].mark("seen", "finale_irl")
+	await _settled(there)
+	school_t += 5
+	await saves.cloud.sync_now()
+	check("watched again after the reset, it stays", saves.activity("seen") == ["finale_irl"] and there[0].activity("seen") == ["finale_irl"], [saves.activity("seen"), there[0].activity("seen")])
+	await _put_away(there)
+	await _account()
+	# Played after the reset by somebody who hadn't heard of it (a guest, say).
+	var reset := {"reset_at": {"story": "2026-12-10T00:00:00.000Z"}, "activity": {"seen": []}}
+	var guest := {"story": {"irl": {"current": "", "completed": ["setup_pc.unbox"], "results": {"setup_pc.unbox": {"best_score": 90, "completed_at": "2026-12-11T00:00:00.000Z"}}}},
+		"activity": {"seen": ["finale_irl"]}}
+	check("an ending whose whole Story is newer than the reset stays", CloudSync.merge(reset, guest, true).get("activity", {}).get("seen") == ["finale_irl"]
+		and CloudSync.merge(guest, reset).get("activity", {}).get("seen") == ["finale_irl"], CloudSync.merge(reset, guest, true).get("activity"))
+
+
+## What a guest did goes into the first account with the rest of their save, once.
+func _test_a_guests_activity_goes_along() -> void:
+	var account := await _school()
+	var saves := root.get_node("SaveService")
+	school.ada = {"version": 2, "t": school_t, "data": JSON.stringify({"schema_version": 2, "updated_at": "2026-12-01T00:00:00.000Z",
+		"activity": {"days": ["2026-12-01"], "notes": ["two_ways"], "seen": []}})}
+	saves.today = func() -> String: return "2026-12-21"
+	saves.record_task_result(MISSION, 80, 5, 1)
+	saves.mark("notes", "no_router")
+	saves.set_setting("comfort", "seated")
+	school_t += 5
+	await _school_in("ada")
+	check("the first account gets the guest's days and notes beside its own", saves.activity("days") == ["2026-12-01", "2026-12-21"]
+		and saves.activity("notes") == ["no_router", "two_ways"] and _on_server("ada").activity.days == ["2026-12-01", "2026-12-21"], [saves.profile.activity, _on_server("ada").activity])
+	account.sign_out()
+	await _settled()
+	check("the guest save starts fresh", saves.activity("days") == [] and saves.activity("notes") == [], saves.profile.activity)
+	await _school_in("bob")
+	check("and the next account gets none of it", saves.activity("days") == [] and _on_server("bob").activity.notes == [], saves.profile.activity)
+	saves.today = func() -> String: return Time.get_date_string_from_system()
+	account.sign_out()
+	await _account()
+
+
+## A headset with an older game saves without these lists: the headset that has
+## them puts them back.
+func _test_an_older_game_cannot_drop_the_activity() -> void:
+	await _school()
+	var saves := root.get_node("SaveService")
+	await _school_in()
+	saves.record_task_result(MISSION, 80, 5, 1)
+	saves.mark("notes", "two_ways")
+	await _settled()
+	school_t += 5
+	var older := _on_server("ada")
+	older.erase("activity")
+	older.free_play["setup_pc.unbox"] = {"best_score": 70, "completed_at": "2026-12-22T00:00:00.000Z"}
+	older.updated_at = "2999-01-01T00:00:00.000Z"
+	school.ada = {"version": 2, "data": JSON.stringify(older), "t": school_t}
+	school_t += 5
+	await saves.cloud.sync_now()
+	await _settled()
+	check("a save from an older game doesn't lose the days and notes", saves.activity("notes") == ["two_ways"] and saves.activity("days").size() == 1
+		and saves.is_task_done("setup_pc.unbox"), saves.profile.activity)
+	check("and the account has them again", _on_server("ada").get("activity", {}).get("notes") == ["two_ways"], _on_server("ada").get("activity"))
 	await _account()
 
 
