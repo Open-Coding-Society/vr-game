@@ -64,7 +64,7 @@ func _tests() -> Array:
 		_test_goal_survives_any_single_cut, _test_goal_jobs_done, _test_registry_checks_goals,
 		_test_registry_optional_slots, _test_optional_slot_is_not_needed, _test_old_mission_finishes_the_old_way,
 		_test_goal_mission_ignores_full_slots, _test_cable_start_ports,
-		_test_tiles_never_share_a_place,
+		_test_tiles_never_share_a_place, _test_a_full_slot_says_so,
 		_test_build_network_is_in_the_registry, _test_network_scenes_load, _test_connect_two, _test_mission_panels_use_the_theme,
 		_test_connect_two_power_socket_is_a_mistake, _test_unplugging_in_a_mission, _test_switch_any_ports,
 		_test_router_starts_cabled, _test_router_wan_lan_swapped, _test_router_perfect_run,
@@ -739,6 +739,19 @@ func _test_tiles_never_share_a_place() -> void:
 	front.grab()
 	front.cancel_grab()
 	check("a click on a tile leaves the row as it was", row.installed_parts == order and spots.call() == [0.0, 1.0, 2.0], spots.call())
+
+
+## A slot with no room left says so, and trying it isn't a mistake.
+func _test_a_full_slot_says_so() -> void:
+	var mission := await _mission(DISTRIBUTE)
+	for n in [1, 2, 3, 4, 5]:
+		await _plug(mission, "Tiles/Tile%d" % n, "MiniA/Job")
+	check("a fifth tile on a machine that takes four goes home, and the panel says why",
+		mission.get_node("MiniA/Job").installed_parts.size() == 4 and not mission.get_node("Tiles/Tile5").is_installed
+			and "No room left: the %s takes 4." % mission.get_node("MiniA/Job").display_name in mission.panel.text(), mission.panel.text())
+	await _drag(mission, "CableD/EndB", _over(mission, "Switch/Port1"))
+	check("a plug on a port in use is told the same", not mission.get_node("CableD/EndB").is_installed and "takes 1." in mission.panel.text(), mission.panel.text())
+	check("and neither is a mistake", manager.mistakes == 0, manager.mistakes)
 
 
 # --- Step 5: missions 1-3 -----------------------------------------------------

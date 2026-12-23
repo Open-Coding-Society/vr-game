@@ -73,7 +73,8 @@ signal blocked(zone, part)
 signal swapped(zone, old_part)
 ## A part was pulled out of a removable zone (or sent home by eject_all).
 signal removed(zone, part)
-## The `gate` turned a part of the right type away; `last_problem` says why.
+## A part of the right type was turned away and it isn't a mistake: the `gate`
+## said no (`last_problem` says why), or the zone is full (`last_problem` is "").
 signal refused(zone, part)
 ## The multimeter was dropped here to test the part (see `probe`).
 signal probed(zone, part)
@@ -266,9 +267,9 @@ func missing_prerequisites() -> Array[Area3D]:
 	return prerequisites.filter(func(z) -> bool: return not z.is_filled())
 
 
-## Decides about a part dropped on this zone: install it, turn it away, or (a
-## part of the right type over a slot that's already full) do nothing, so it
-## just goes home without counting as a mistake.
+## Decides about a part dropped on this zone: install it, or turn it away and
+## say why. A part of the right type over a slot that's already full is refused:
+## it goes home and isn't a mistake.
 func judge(part: GrabbablePart) -> void:
 	if part.is_installed or locked:
 		return
@@ -311,6 +312,10 @@ func judge(part: GrabbablePart) -> void:
 		rejected.emit(self, part)
 	elif not is_filled():
 		blocked.emit(self, part)
+	elif not installed_parts.has(part):
+		# Full: not a mistake, but say so (last_problem is ""), or the part just
+		# jumps home and nobody knows why.
+		refused.emit(self, part)
 
 
 ## What the `compat` rule says about a part going in here, given the parts in

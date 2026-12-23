@@ -230,11 +230,12 @@ func _on_removed(_zone: SnapZone, _part: GrabbablePart) -> void:
 		_show_checklist("")
 
 
-## A slot's gate turned a part away for now (a machine that isn't on the
-## network yet). Not the player's mistake: the panel just says why.
+## A slot turned a part away for now: its gate said no (a machine that isn't on
+## the network yet), or it's full. Not the player's mistake: the panel just says
+## why.
 func _on_refused(zone: SnapZone, _part: GrabbablePart) -> void:
 	if manager.state == manager.State.ACTIVE:
-		_show_checklist(zone.last_problem)
+		_show_checklist(zone.last_problem if zone.last_problem != "" else say("slot_full", {"slot": zone.display_name, "count": zone.capacity}))
 
 
 ## The slots the multimeter can test, with their registry entries.
