@@ -487,9 +487,9 @@ func _test_swap_ssd_order_and_bare_hands() -> void:
 	var mission := await _mission(SwapSsd)
 	check("the old SSD can't be reached while the side panel is on", _hidden(mission, "OldSsd"))
 	await _drag(mission, "ToolRack/WristStrap", _over(mission, "Wrist"))
-	await _drag(mission, "NewSsd", _over(mission, "Case/PanelScrews"))
+	await _drag(mission, "NewSsd", mission.get_node("Case/PanelScrews/Fasteners/Screw3").global_position)
 	check("a part on the panel's screws (bare hands) is turned away with the tool hint",
-		manager.mistakes == 1 and "Use the screwdriver for that" in mission.panel.text(), mission.panel.text())
+		manager.mistakes == 1 and "Use the screwdriver on the four screws" in mission.panel.text(), mission.panel.text())
 	await _drag(mission, "ToolRack/ThermalPaste", _over(mission, "Case/PanelScrews"))
 	check("so is the wrong tool", manager.mistakes == 2 and mission.get_node("Case/PanelScrews").installed_parts.is_empty(), manager.mistakes)
 	await _drag(mission, "ToolRack/Screwdriver", _over(mission, "Case/DriveScrew"))

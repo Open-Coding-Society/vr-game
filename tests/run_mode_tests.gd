@@ -84,7 +84,8 @@ func _tests() -> Array:
 		_test_registry_reads_challenges, _test_monitor_shows_the_stats, _test_challenge_mission_plays,
 		_test_monitor_and_keyboard_are_the_ocs_models,
 		_test_diagnose_screen_shows_the_fault, _test_photo_opens_on_the_screen, _test_nothing_covers_the_instructions,
-		_test_power_cable_ends_in_the_power_supply, _test_parts_in_the_wrong_socket, _test_names_can_be_read_at_the_end]
+		_test_power_cable_ends_in_the_power_supply, _test_parts_in_the_wrong_socket, _test_names_can_be_read_at_the_end,
+		_test_hints_start_with_what_to_do, _test_opening_a_pc_is_taught_safely]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -284,8 +285,8 @@ func _test_setup_pc_is_in_the_registry() -> void:
 		if m.description == "" or m.topic == "" or m.difficulty == "":
 			thin.append(id)
 	check("each one has the description, topic and difficulty Free Play shows", thin.is_empty(), str(thin))
-	check("the first two are Beginner tasks and the last two Intermediate",
-		ids.map(func(id) -> String: return registry.mission(id).difficulty) == ["Beginner", "Beginner", "Intermediate", "Intermediate"])
+	check("three are Beginner tasks; power, where the order matters, is Intermediate",
+		ids.map(func(id) -> String: return registry.mission(id).difficulty) == ["Beginner", "Beginner", "Intermediate", "Beginner"])
 
 
 func _test_unbox_perfect_run() -> void:
@@ -322,7 +323,7 @@ func _test_unbox_wrong_spot() -> void:
 		manager.mistakes == 1 and not keyboard.is_installed and keyboard.global_position.is_equal_approx(keyboard.home_transform.origin),
 		"%s %s" % [manager.mistakes, keyboard.global_position])
 	check("the panel says what that spot is for",
-		"The keyboard doesn't go there. This spot is for the tower" in mission.panel.text(), mission.panel.text())
+		"The keyboard doesn't go there. Put the tower on the spot marked Tower" in mission.panel.text(), mission.panel.text())
 	await _drag(mission, "Mouse", _over(mission, "Desk/KeyboardSpot"))
 	check("so is the mouse on the keyboard's spot", manager.mistakes == 2 and not mission.get_node("Mouse").is_installed, manager.mistakes)
 	await _drag_all(mission, [["Mouse", "Desk/MouseSpot"], ["Keyboard", "Desk/KeyboardSpot"],
@@ -367,15 +368,15 @@ func _test_connect_wrong_ports() -> void:
 		manager.mistakes == 1 and not hdmi.is_installed and hdmi.global_position.is_equal_approx(hdmi.home_transform.origin),
 		"%s %s" % [manager.mistakes, hdmi.global_position])
 	check("the panel says what USB ports are for",
-		"The HDMI plug doesn't go there. Keyboard and mouse are input devices" in mission.panel.text(), mission.panel.text())
+		"The HDMI plug doesn't go there. Plug the keyboard and the mouse into the USB ports" in mission.panel.text(), mission.panel.text())
 	await _drag(mission, "MouseCable/EndB", _over(mission, "Monitor/HdmiIn"))
 	check("the mouse's plug on the monitor's HDMI port is turned away too",
 		manager.mistakes == 2 and not mission.get_node("MouseCable/EndB").is_installed, manager.mistakes)
 	check("and the panel says what that port takes",
-		"The mouse plug doesn't go there. The monitor's HDMI port takes the picture" in mission.panel.text(), mission.panel.text())
+		"The mouse plug doesn't go there. Plug the HDMI cable into the monitor's port" in mission.panel.text(), mission.panel.text())
 	await _drag(mission, "KeyboardCable/EndB", _over(mission, "Tower/GpuHdmi"))
 	check("the keyboard's plug on the graphics card's port gets the hint about that port",
-		manager.mistakes == 3 and "the one lower down on the back" in mission.panel.text(), mission.panel.text())
+		manager.mistakes == 3 and "the one lower down on the tower's back" in mission.panel.text(), mission.panel.text())
 	# Either end of the HDMI cable fits either HDMI port, and either USB port
 	# takes the keyboard or the mouse.
 	await _drag_all(mission, [["MouseCable/EndB", "Tower/Usb1"], ["KeyboardCable/EndB", "Tower/Usb2"],
@@ -498,9 +499,9 @@ func _test_power_wall_goes_last() -> void:
 		manager.mistakes == 1 and not wall_plug.is_installed and wall_plug.global_position.is_equal_approx(wall_plug.home_transform.origin),
 		"%s %s" % [manager.mistakes, wall_plug.global_position])
 	check("the panel says what has to come first, and why",
-		"Not yet. First finish: power socket on the tower, power socket on the monitor. Always plug into the wall last" in mission.panel.text(), mission.panel.text())
+		"Not yet. First finish: power socket on the tower, power socket on the monitor. Always plug into wall power last" in mission.panel.text(), mission.panel.text())
 	check("and the checklist marks the wall socket as waiting",
-		"[  ] wall socket (0 of 2)  (after: power socket on the tower, power socket on the monitor)" in mission.panel.text(), mission.panel.text())
+		"[  ] power strip (0 of 2)  (after: power socket on the tower, power socket on the monitor)" in mission.panel.text(), mission.panel.text())
 	await _drag(mission, "TowerPower/EndA", _over(mission, "Tower/PowerIn"))
 	await _drag(mission, "TowerPower/EndB", _over(mission, "Wall/Socket"))
 	check("with only the tower's cable in, the wall is still blocked: the monitor's comes first too",
@@ -510,7 +511,7 @@ func _test_power_wall_goes_last() -> void:
 		manager.mistakes == 3 and "The monitor power plug doesn't go there." in mission.panel.text(), mission.panel.text())
 	await _drag_all(mission, [["MonitorPower/EndA", "Monitor/PowerIn"], ["MonitorPower/EndB", "Wall/Socket"]])
 	check("once both devices have their cable, a wall plug goes in",
-		mission.get_node("MonitorPower/EndB").is_installed and "[  ] wall socket (1 of 2)" in mission.panel.text(), mission.panel.text())
+		mission.get_node("MonitorPower/EndB").is_installed and "[  ] power strip (1 of 2)" in mission.panel.text(), mission.panel.text())
 	await _drag(mission, "TowerPower/EndB", _over(mission, "Wall/Socket"))
 	check("both wall plugs in finishes the mission, three mistakes down",
 		manager.state == manager.State.SUCCESS and manager.score == 70, "%s %s" % [manager.state, manager.score])
@@ -529,7 +530,7 @@ func _test_power_on_boots() -> void:
 	check("the last plug starts the boot: the monitor comes on with the registry's first boot line",
 		manager.state == manager.State.SUCCESS and screen.is_booting and "POST: checking CPU, memory, storage" in screen.text(), screen.text())
 	check("the success panel waits while it plays, with the checklist all ticked",
-		not "Mission complete!" in mission.panel.text() and "[x] wall socket (2 of 2)" in mission.panel.text(), mission.panel.text())
+		not "Mission complete!" in mission.panel.text() and "[x] power strip (2 of 2)" in mission.panel.text(), mission.panel.text())
 	if screen.is_booting:
 		await screen.boot_finished
 	await process_frame
@@ -1885,3 +1886,36 @@ func _label_rect(camera: Camera3D, tag: Label3D) -> Rect2:
 	var a := camera.unproject_position(at - camera.global_basis.x * half.x + camera.global_basis.y * half.y)
 	var b := camera.unproject_position(at + camera.global_basis.x * half.x - camera.global_basis.y * half.y)
 	return Rect2(a, b - a).abs()
+
+
+## The words a hint can open with: what to do, not what the slot is.
+const HINT_VERBS := ["Put", "Plug", "Drop", "Lay", "Lift", "Use", "Wipe", "Swap", "Give", "Always"]
+
+func _test_hints_start_with_what_to_do() -> void:
+	var registry = ModuleRegistry.load_from()
+	var idle := []
+	var unnamed := []
+	for id in registry.missions:
+		if not (id.begins_with("setup_pc.") or id.begins_with("build_computer.")) or id == "build_computer.build_your_own":
+			continue
+		var slots: Dictionary = registry.mission(id).slots
+		for path in slots:
+			var slot: Dictionary = slots[path]
+			if not slot.get("working", false) and not slot.hint.get_slice(" ", 0) in HINT_VERBS:
+				idle.append("%s: %s" % [path, slot.hint])
+			# "The old SSD goes in the old SSD out": a step's name isn't a
+			# place, so it needs its own sentence for when it's done.
+			if not slot.has("tool") and not slot.get("working", false) and not slot.has("role") and slot.name.split(" ")[-1] in ["on", "off", "in", "out", "back", "strap", "found\"", "picture"]:
+				unnamed.append(path)
+	check("every hint in Acts 1 to 3 starts with what to do", idle.is_empty(), "\n".join(idle))
+	check("every step says in its own words that it's done", unnamed.is_empty(), unnamed)
+
+
+## Switch off and unplug before opening a PC, and a new drive is empty until
+## the old one is copied to it.
+func _test_opening_a_pc_is_taught_safely() -> void:
+	var registry = ModuleRegistry.load_from()
+	for id in ["build_computer.swap_ssd", "build_computer.cooler_paste"]:
+		check("%s says the PC is off and unplugged" % id, "off and unplugged" in " ".join(registry.mission(id).intro), registry.mission(id).intro)
+	check("Swap in an SSD says the files were copied first", "copied" in " ".join(registry.mission("build_computer.swap_ssd").intro),
+		registry.mission("build_computer.swap_ssd").intro)
