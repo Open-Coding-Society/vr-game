@@ -176,7 +176,10 @@ func _test_not_configured() -> void:
 	reporter.password = ""
 	await _play()
 	check("with no account set up, nothing is sent", requests.is_empty(), _paths())
-	check("and the panel is told why", reports == [[false, "Score not saved: no account is set up on this computer."]], reports)
+	# The score is in the save on this device, so the panel never says it's lost.
+	check("and the panel says it's saved on this device, and that signing in keeps it in their OCS account", reports.size() == 1
+		and reports[0][1].contains("saved on this device") and reports[0][1].contains("Sign in") and reports[0][1].contains("OCS account")
+		and not reports[0][1].contains("not saved"), reports)
 
 
 func _test_practice_not_sent() -> void:

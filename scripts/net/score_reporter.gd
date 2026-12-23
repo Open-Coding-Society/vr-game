@@ -117,7 +117,8 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 	if _is_practice():
 		return
 	if not is_configured():
-		report_finished.emit(false, "Score not saved: no account is set up on this computer.", module_id)
+		# SaveService has the score, so this never reads as lost progress.
+		report_finished.emit(false, "Score saved on this device. Sign in to keep it in your OCS account too.", module_id)
 		return
 	# Everything about this mission is read now: by the time the server has
 	# answered, the player can be in the next one.
