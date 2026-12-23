@@ -83,6 +83,7 @@ func _tests() -> Array:
 		_test_parts_have_prices_and_numbers, _test_build_stats_come_from_the_parts, _test_challenges_judge_builds,
 		_test_every_challenge_has_a_choice,
 		_test_registry_reads_challenges, _test_monitor_shows_the_stats, _test_challenge_mission_plays,
+		_test_missed_challenge_can_be_tried_again, _test_build_results_fit_the_panel,
 		_test_monitor_and_keyboard_are_the_ocs_models]
 
 
@@ -1717,8 +1718,16 @@ func _test_challenges_judge_builds() -> void:
 	r = BuildStats.judge(_tier_build("starter"), {"budget": 400})
 	check("a budget-only challenge passes on the price alone", r.passed and r.spent == 350, r)
 	var lines: PackedStringArray = BuildStats.judge_lines(BuildStats.judge(cheap_card, gaming))
-	check("its lines say the money, the target and the verdict",
-		lines[0] == "Spent $600 of $800: in budget" and lines[1] == "Game fps: 60 fps (target at least 60 fps): met" and lines[2] == "Challenge passed!", lines)
+	check("its line says the money and the target", lines == PackedStringArray(["Spent $600 of $800. Game: 60 fps (target: 60 or more)."]), lines)
+	lines = BuildStats.miss_lines(BuildStats.judge(_tier_build("mid"), gaming), _tier_build("mid"))
+	check("over budget, it says by how much, and that the target was met",
+		lines == PackedStringArray(["Spent $1040 of $800: $240 over budget.", "Game: 96 fps (target: 60 or more): met."]), lines)
+	var almost := _build_of(["board_mid", "cpu_high", "ram_mid", "storage_starter", "gpu_starter", "psu_mid"])
+	lines = BuildStats.miss_lines(BuildStats.judge(almost, editing), almost)
+	check("a missed export time says which part would help", lines[0] == "Spent $1200 of $1500: in budget."
+		and lines[1] == "Video export: 51 s (target: 50 s or less): missed. A faster graphics card would help.", lines)
+	lines = BuildStats.miss_lines(BuildStats.judge(_tier_build("starter"), editing), _tier_build("starter"))
+	check("too little memory is named first", "Too little memory slows it" in lines[1], lines)
 
 
 ## Every build that meets each challenge, as its tiers in _every_build's order
@@ -1800,14 +1809,68 @@ func _test_challenge_mission_plays() -> void:
 	await _fit_all(mission, "starter", {"gpu": "mid"})
 	await _press_power(mission)
 	check("a build that meets the challenge earns its bonus", manager.state == manager.State.SUCCESS and manager.score == 100
-		and "Spent $600 of $800: in budget" in mission.panel.text() and "Challenge met: +20" in mission.panel.text(), mission.panel.text())
-	mission = await _fresh(load("res://scenes/build_pc/challenge_gaming_800.tscn").instantiate())
-	mission.get_node("Monitor/MonitorScreen").line_seconds = 0.0
+		and "Spent $600 of $800." in mission.panel.text() and "Challenge met: +20" in mission.panel.text(), mission.panel.text())
+	check("plain Build your own PC shows no prices", _build_part(await _build_mission(), "gpu", "mid").get_node("Name").text == "RTX 4060 Ti")
+
+
+## A build that boots but misses the challenge isn't a finished mission: the
+## player sees why, and can swap parts and press power again.
+func _test_missed_challenge_can_be_tried_again() -> void:
+	var mission := await _fresh(load("res://scenes/build_pc/challenge_gaming_800.tscn").instantiate())
+	var screen = mission.get_node("Monitor/MonitorScreen")
+	screen.line_seconds = 0.0
+	var finished := []
+	var on_finished := func(id: String, score: int, _s: int) -> void: finished.append([id, score])
+	manager.module_completed.connect(on_finished)
 	await _fit_all(mission, "starter")
 	await _press_power(mission)
-	check("one that misses it still boots, with no bonus", manager.state == manager.State.SUCCESS and manager.score == 80
-		and "Challenge not passed" in mission.panel.text(), mission.panel.text())
-	check("plain Build your own PC shows no prices", _build_part(await _build_mission(), "gpu", "mid").get_node("Name").text == "RTX 4060 Ti")
+	var said: String = mission.panel.text()
+	check("a build that misses the challenge doesn't finish the mission", manager.state == manager.State.ACTIVE and finished.is_empty()
+		and not "Mission complete!" in said, said)
+	check("it counts as one mistake, like any press of the power button that fails", manager.mistakes == 1 and manager.bonus == 0, manager.mistakes)
+	check("the panel says it boots, why it missed and what to do next", "It boots" in said and "Spent $350 of $800: in budget" in said
+		and "56 fps" in said and "60 or more" in said and "graphics card" in said and "press the power button again" in said, said)
+	check("the monitor shows what the build can do", screen.is_on and "Game: 56 fps, set by the graphics card" in screen.text(), screen.text())
+	check("no slot is locked and the finger is free again", mission.zones.all(func(z) -> bool: return not z.locked)
+		and not mission.get_node("Case/PowerButton").is_filled() and not mission.get_node("Finger").is_installed)
+	await _fit(mission, "gpu", "high")
+	check("a part can be swapped, and the monitor goes off until the next try", _build_part(mission, "gpu", "high").is_installed
+		and not screen.is_on and not screen.visible)
+	await _fit(mission, "psu", "high")
+	await _press_power(mission)
+	check("a build over budget is told by how much", manager.state == manager.State.ACTIVE and manager.mistakes == 2
+		and "Spent $2455 of $800: $1655 over budget" in mission.panel.text(), mission.panel.text())
+	await _fit(mission, "gpu", "mid")
+	await _fit(mission, "psu", "starter")
+	await _press_power(mission)
+	check("meeting it finishes the mission once: 100 less 10 for each miss", manager.state == manager.State.SUCCESS and manager.score == 80
+		and finished == [["build_challenges.gaming_800", 80]] and "Challenge met: +20" in mission.panel.text(), [manager.score, finished, mission.panel.text()])
+	manager.module_completed.disconnect(on_finished)
+
+
+## Everything the success panel says fits it, with the menu's "Back to" line
+## and the longest saving line.
+func _test_build_results_fit_the_panel() -> void:
+	manager.return_scene = "res://scenes/menus/menu.tscn"
+	manager.return_label = "Free Play"
+	var opener: Callable = manager.scene_opener
+	manager.scene_opener = func(_path: String) -> void: pass
+	for case in [["build_your_own", {"board": "mid", "cpu": "mid", "ram": "mid", "storage": "starter", "gpu": "mid", "psu": "high"}],
+			["challenge_gaming_800", {"gpu": "mid"}], ["challenge_editing_1500", {"board": "mid", "cpu": "high", "ram": "mid", "gpu": "mid", "psu": "mid"}],
+			["challenge_cheapest", {}]]:
+		var mission := await _fresh(load("res://scenes/build_pc/%s.tscn" % case[0]).instantiate())
+		mission.get_node("Monitor/MonitorScreen").line_seconds = 0.0
+		await _fit_all(mission, "starter", case[1])
+		await _press_power(mission)
+		mission._on_report_finished(false, "Score not saved: no account is set up on this computer.", mission.mission_id)
+		await process_frame
+		check("%s: every line of the success panel fits" % case[0], manager.state == manager.State.SUCCESS and not mission.panel.overflows()
+			and "Back to Free Play" in mission.panel.text(), "%d of %d px: %s" % [mission.panel.content_height(), mission.panel.content_room(), mission.panel.text()])
+		check("%s: it says what the build taught" % case[0], not "Every part in this PC works" in mission.panel.text()
+			and not "Here's how your build did" in mission.panel.text())
+	manager.return_scene = ""
+	manager.return_label = ""
+	manager.scene_opener = opener
 
 
 # --- The OCS monitor and keyboard (Dec 11, #82 and #85) ---------------------------

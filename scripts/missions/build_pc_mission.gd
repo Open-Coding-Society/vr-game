@@ -15,7 +15,9 @@ extends "res://scripts/missions/mission.gd"
 ## from the parts (scripts/parts/build_stats.gd): fps, export time, boot time,
 ## temperatures and power draw. A mission with a "challenge" (Build
 ## Challenges) shows each part's price on its shelf tag and scores the build
-## against the budget and target: meeting both earns the challenge's bonus.
+## against the budget and target: meeting both finishes the mission and earns
+## the challenge's bonus. A build that boots but misses them doesn't finish it:
+## the panel says why, and the player swaps parts and presses power again.
 
 const Compatibility := preload("res://scripts/parts/compatibility.gd")
 const BuildStats := preload("res://scripts/parts/build_stats.gd")
@@ -233,18 +235,34 @@ func build_specs() -> Array:
 ## The PC started (the finger went onto the power button, so the power rules
 ## passed). A balanced build, with no part more than one tier from another,
 ## earns the registry's scoring.balanced_bonus before the mission is scored.
+## In a challenge, only a build that meets it finishes the mission.
 func _on_snapped(zone: SnapZone, part: GrabbablePart) -> void:
 	if manager.state == manager.State.ACTIVE and zone.compat == &"power":
 		_booted = build_specs()
 		if config.has("challenge"):
 			challenge_result = BuildStats.judge(_booted, config.challenge)
-			if challenge_result.passed:
-				manager.add_bonus(int(config.challenge.get("bonus", 0)))
+			if not challenge_result.passed:
+				_missed_challenge(zone)
+				return
+			manager.add_bonus(int(config.challenge.get("bonus", 0)))
 		elif Compatibility.is_balanced(_booted):
 			manager.add_bonus(config.scoring.balanced_bonus)
 	elif manager.state == manager.State.ACTIVE:
 		_screen_off()
 	super._on_snapped(zone, part)
+
+
+## The build boots but misses the challenge. Like any press of the power button
+## that fails, it's a mistake, so trying every part in turn costs points. The
+## monitor shows what the build can do, the panel says why it missed (it stays
+## up until something else happens), and every slot stays open for another try.
+func _missed_challenge(button: SnapZone) -> void:
+	manager.note_mistake()
+	button.eject_all()
+	show_stats()
+	var lines := BuildStats.miss_lines(challenge_result, _booted)
+	lines.append(config.says.try_again)
+	panel.show_text(config.says.missed, lines)
 
 
 ## A press of the power button that fails a power rule: the reason goes on
@@ -257,14 +275,25 @@ func _on_rejected(zone: SnapZone, part: GrabbablePart) -> void:
 		screen.show_message(PackedStringArray([zone.last_problem]))
 
 
-## The results card lists the build, and says when it earned the bonus.
+## The text size of the results card: it says more than most missions' do, and
+## at this size what the build taught, the build and the last lines all fit.
+const RESULT_SIZE := 28
+
+
+func _show_result() -> void:
+	panel.body_size = RESULT_SIZE
+	super._show_result()
+
+
+## The results card lists the build, and says when it earned the bonus. A
+## challenge's says how the build did on it instead.
 func _result_extras() -> PackedStringArray:
-	var out := PackedStringArray(["Your build: " + Compatibility.summary(_booted)])
 	if not challenge_result.is_empty():
-		out.append_array(BuildStats.judge_lines(challenge_result))
-		if challenge_result.passed and manager.bonus > 0:
-			out.append(say("bonus", {"why": "Challenge met", "points": manager.bonus}))
-		return out
+		var met := BuildStats.judge_lines(challenge_result)
+		if manager.bonus > 0:
+			met.append(say("bonus", {"why": "Challenge met", "points": manager.bonus}))
+		return met
+	var out := PackedStringArray(["Your build: " + Compatibility.summary(_booted)])
 	if manager.bonus > 0:
 		out.append(say("bonus", {"why": "Balanced build", "points": manager.bonus}))
 	elif config.scoring.balanced_bonus > 0:
