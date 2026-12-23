@@ -66,7 +66,7 @@ func _tests() -> Array:
 		_test_settings_resets_ask_first, _test_menu_images_are_linked, _test_image_tool_keeps_the_art,
 		_test_room_kit_closes, _test_room_fixtures_on_their_snaps, _test_room_lighting,
 		_test_desk_anchor_math, _test_room_on_the_real_desk, _test_every_scene_follows_the_anchor, _test_desk_lineup_in_settings,
-		_test_every_task_has_its_own_picture, _test_double_click_is_one_click, 
+		_test_every_task_has_its_own_picture, _test_double_click_is_one_click, _test_reset_needs_two_real_presses,
 		_test_login_page_signs_in, _test_onscreen_keyboard_types]
 
 
@@ -1922,6 +1922,33 @@ func _test_double_click_is_one_click() -> void:
 	await _click_again(menu, back)
 	check("a moment later a click counts again", menu.page == "home", menu.page)
 	_forget_mission(manager)
+	menu.queue_free()
+	await process_frame
+
+
+## "Press again" comes up under the pointer, so a double click pressed it.
+func _test_reset_needs_two_real_presses() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	saves.record_task_result("build_computer.install_ram", 90, 30, 1)
+	var menu := await _menu()
+	menu.show_page("settings")
+	await process_frame
+	await _reset_in_view(menu)
+	var row_was: float = (menu.screen.ui_root.find_child("SettingRow_progress", true, false) as Control).size.y
+	var at: Vector3 = menu.screen.control_to_world(menu.find_button("Reset_free_play"))
+	await _click_again(menu, at)
+	await _click_again(menu, at)
+	check("a double click on a reset doesn't wipe the scores", saves.is_task_done("build_computer.install_ram"))
+	check("it's still asking", menu.find_button("Reset_free_play").text == "Press again", menu.find_button("Reset_free_play").text)
+	var row := menu.screen.ui_root.find_child("SettingRow_progress", true, false) as Control
+	var list := menu.screen.ui_root.find_child("SettingsList", true, false) as Control
+	check("and the row that asks stays the same height, all in view", is_equal_approx(row.size.y, row_was)
+		and row.get_global_rect().end.y <= list.get_global_rect().end.y + 1.0, [row.size.y, row_was, row.get_global_rect().end.y, list.get_global_rect().end.y])
+	await create_timer(0.8).timeout
+	await _click_again(menu, at)
+	check("a second press after a moment resets", not saves.is_task_done("build_computer.install_ram"))
+	_clear_progress(saves)
 	menu.queue_free()
 	await process_frame
 

@@ -550,12 +550,17 @@ func _on_corner_pressed(action: String, hand: XRController3D) -> void:
 		lineup_point(hand.position)
 
 
-## The reset waiting for its second press ("story" or "free_play"), or "".
+## The reset waiting for its second press ("story" or "free_play"), or "", and
+## when it was asked for.
 var _confirm_reset := ""
+var _confirm_ms := 0
+## "Press again" comes up right under the pointer, so a double click would press
+## it: the second press only counts after this long (milliseconds).
+const RESET_WAIT_MS := 700
 
 ## Settings' Progress row (Phase 9): reset Story progress or Free Play scores,
-## each on its own. The first press asks ("Press again to reset"), the second
-## one resets, so a stray click can't wipe anything.
+## each on its own. The first press asks ("Press again"), the second one resets,
+## so a stray click or a double click can't wipe anything.
 const RESETS := [["story", "Reset Story", "Story progress"], ["free_play", "Reset Free Play", "Free Play scores"]]
 
 
@@ -566,15 +571,25 @@ func _reset_row() -> Control:
 	var text := VBoxContainer.new()
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.add_child(_nowrap(MenuTheme.label("Progress", MenuTheme.SIZE_BODY + 4)))
-	text.add_child(_help_or_saved("progress", "Start Story Mode or Free Play over. Each one is reset on its own, and asks first."))
+	# Short enough for two lines either way, so the row keeps its height.
+	var help := _help_or_saved("progress", "Start Story Mode or Free Play over. Each one asks first.")
+	for r in RESETS:
+		if _confirm_reset == r[0]:
+			help = MenuTheme.label("Press again to reset your %s. This can't be undone." % r[2], MenuTheme.SIZE_SMALL, MenuTheme.WORLD_NOTE_COLOR)
+	text.add_child(help)
 	row.add_child(text)
 	for r in RESETS:
 		var asking: bool = _confirm_reset == r[0]
-		var look: Button = MenuTheme.primary_button("Press again to reset") if asking else MenuTheme.secondary_button(r[1])
+		var look: Button = MenuTheme.primary_button("Press again") if asking else MenuTheme.secondary_button(r[1])
 		var b := _button("Reset_" + r[0], look, press_reset.bind(r[0]))
-		b.custom_minimum_size = Vector2(250, 80)
+		b.custom_minimum_size = Vector2(RESET_WIDTH, 80)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(b)
 	return row
+
+
+## Wide enough for "Reset Free Play", so the buttons don't move when one asks.
+const RESET_WIDTH := 320
 
 
 ## A press on a reset button: the first asks, the second resets that mode only.
@@ -582,7 +597,10 @@ func press_reset(which: String) -> void:
 	_remember_settings_scroll()
 	if _confirm_reset != which:
 		_confirm_reset = which
+		_confirm_ms = Time.get_ticks_msec()
 		show_page("settings")
+		return
+	if Time.get_ticks_msec() - _confirm_ms < RESET_WAIT_MS:
 		return
 	_confirm_reset = ""
 	var saves := get_node_or_null("/root/SaveService")
