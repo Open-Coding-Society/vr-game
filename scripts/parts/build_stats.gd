@@ -39,8 +39,8 @@ const GPU_TEMP_PER_WATT := 0.07
 
 ## What a challenge can measure, with how it's named and what's better.
 const MEASURES := {
-	"fps": {"name": "game fps", "more_is_better": true},
-	"export_s": {"name": "video export time", "more_is_better": false},
+	"fps": {"name": "Game", "unit": " fps", "more_is_better": true},
+	"export_s": {"name": "Video export", "unit": " s", "more_is_better": false},
 }
 
 
@@ -147,16 +147,37 @@ static func judge(parts: Array, challenge: Dictionary) -> Dictionary:
 		"target": target, "target_met": target_met, "passed": in_budget and target_met}
 
 
-## The success screen's lines for a challenge: the money, the target, the
-## verdict.
+## The success screen's line for a challenge that was met: the money and the
+## target. One line, so the panel has room for what the build taught.
 static func judge_lines(result: Dictionary) -> PackedStringArray:
-	var lines := PackedStringArray()
-	lines.append("Spent $%d of $%d: %s" % [result.spent, result.budget, "in budget" if result.in_budget else "over budget"])
+	var line := "Spent $%d of $%d." % [result.spent, result.budget]
 	if MEASURES.has(result.measure):
-		var m: Dictionary = MEASURES[result.measure]
-		var unit := " fps" if result.measure == "fps" else " s"
-		var label := str(m.name)
-		lines.append("%s: %d%s (target %s %d%s): %s" % [label[0].to_upper() + label.substr(1), result.value, unit,
-			"at least" if m.more_is_better else "at most", result.target, unit, "met" if result.target_met else "missed"])
-	lines.append("Challenge passed!" if result.passed else "Challenge not passed this time. Try other parts.")
+		line += " %s." % _against_target(result)
+	return PackedStringArray([line])
+
+
+## Why a build that boots misses its challenge: the money, then the target
+## with the part to look at first.
+static func miss_lines(result: Dictionary, parts: Array) -> PackedStringArray:
+	var lines := PackedStringArray()
+	var over: int = result.spent - result.budget
+	lines.append("Spent $%d of $%d: %s." % [result.spent, result.budget, "in budget" if result.in_budget else "$%d over budget" % over])
+	if MEASURES.has(result.measure):
+		lines.append("%s: %s" % [_against_target(result), "met." if result.target_met else "missed. " + _what_would_help(parts, result.measure)])
 	return lines
+
+
+## "Game: 60 fps (target: 60 or more)".
+static func _against_target(result: Dictionary) -> String:
+	var m: Dictionary = MEASURES[result.measure]
+	return "%s: %d%s (target: %d%s)" % [m.name, result.value, m.unit, result.target, " or more" if m.more_is_better else m.unit + " or less"]
+
+
+## The part that holds a build's measure back the most.
+static func _what_would_help(parts: Array, what: String) -> String:
+	if what == "fps":
+		return "The CPU holds it back." if bottleneck(parts) == "cpu" else "The graphics card holds it back."
+	if int(Compatibility.of_type(parts, "ram").get("gb", 0)) < EXPORT_RAM_GB:
+		return "Too little memory slows it down."
+	# The CPU counts for the most, until there's no faster one to pick.
+	return "A faster graphics card would help." if Compatibility.of_type(parts, "cpu").get("tier", "") == "high" else "A faster CPU would help the most."

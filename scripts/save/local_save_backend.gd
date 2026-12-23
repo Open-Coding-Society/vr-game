@@ -2,8 +2,14 @@ extends RefCounted
 ## Keeps the save on this device, as one JSON file (user://ocsvr_save.json).
 ##
 ## SaveService talks to a backend through two calls, load_data() and
-## save_data(). This one is the local file; phase 5 adds an OCS backend with the
-## same two calls, so nothing else in the game changes.
+## save_data(). This one is the local file; the OCS account's copy is kept in
+## step with it by cloud_sync.gd, so nothing else in the game changes.
+##
+## Beside the save there can be:
+## - .tmp: a save being written. A whole one left behind (the game was closed
+##   just then) is the newest save there is.
+## - .bak: the save before this one, for when the save itself is damaged.
+## - .bad: a save that couldn't be read, kept so nothing is silently lost.
 
 const DEFAULT_PATH := "user://ocsvr_save.json"
 
@@ -14,30 +20,67 @@ func _init(save_path := DEFAULT_PATH) -> void:
 	path = save_path
 
 
-## The saved data, or {} when there is none yet. A file that isn't valid JSON is
-## kept next to it as .bad (so nothing is silently lost) and {} is returned.
+## The saved data, or {} when there is none yet: a whole .tmp first, then the
+## save, then the one before it. With no save and no .tmp there's nothing to
+## recover (somebody deleted the save), so a .bak alone isn't brought back.
 func load_data() -> Dictionary:
-	if not FileAccess.file_exists(path):
+	var writing := path + ".tmp"
+	if not FileAccess.file_exists(path) and not FileAccess.file_exists(writing):
 		return {}
-	var text := FileAccess.get_file_as_string(path)
-	var data = JSON.parse_string(text)
-	if typeof(data) != TYPE_DICTIONARY:
-		push_warning("Save file %s isn't valid JSON; kept as %s.bad and starting fresh" % [path, path])
-		DirAccess.copy_absolute(path, path + ".bad")
-		return {}
-	return data
-
-
-## Writes the data. It goes to a .tmp file first and is then renamed over the
-## old save, so a crash mid-write never leaves half a file. True when saved.
-func save_data(data: Dictionary) -> bool:
-	var temp := path + ".tmp"
-	var file := FileAccess.open(temp, FileAccess.WRITE)
-	if file == null:
-		push_error("Can't write the save to %s (error %d)" % [temp, FileAccess.get_open_error()])
-		return false
-	file.store_string(JSON.stringify(data, "  "))
-	file.close()
+	var data := _read(writing)
+	if not data.is_empty():
+		_put_in_place(writing)
+		return data
+	data = _read(path)
+	if not data.is_empty():
+		return data
 	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(path)
-	return DirAccess.rename_absolute(temp, path) == OK
+		push_warning("Save file %s can't be read; kept as %s.bad" % [path, path])
+		DirAccess.copy_absolute(path, path + ".bad")
+	return _read(path + ".bak")
+
+
+## Writes the data. It goes to a .tmp file first, checked, and only then takes
+## the place of the old save, which stays as .bak: whenever the game is closed,
+## one whole save is on the disk. True when saved.
+func save_data(data: Dictionary) -> bool:
+	var writing := path + ".tmp"
+	var file := FileAccess.open(writing, FileAccess.WRITE)
+	if file == null:
+		push_warning("Can't write the save to %s (error %d)" % [writing, FileAccess.get_open_error()])
+		return false
+	var text := JSON.stringify(data, "  ")
+	var written := file.store_string(text)
+	file.flush()
+	written = written and file.get_error() == OK and file.get_length() == text.to_utf8_buffer().size()
+	file.close()
+	if not written:
+		# A full disk: the old save stays as it was.
+		push_warning("Can't write the save to %s: is the disk full?" % writing)
+		DirAccess.remove_absolute(writing)
+		return false
+	return _put_in_place(writing)
+
+
+## A whole .tmp becomes the save, and the save becomes the .bak.
+func _put_in_place(writing: String) -> bool:
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path + ".bak")
+		if DirAccess.rename_absolute(path, path + ".bak") != OK:
+			DirAccess.remove_absolute(path)
+	return DirAccess.rename_absolute(writing, path) == OK
+
+
+## Forgets the save before this one, once it mustn't come back.
+func drop_backup() -> void:
+	DirAccess.remove_absolute(path + ".bak")
+
+
+## A file's data, or {} when it isn't there or isn't a whole save.
+static func _read(file_path: String) -> Dictionary:
+	if not FileAccess.file_exists(file_path):
+		return {}
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(file_path)) != OK or typeof(json.data) != TYPE_DICTIONARY:
+		return {}
+	return json.data

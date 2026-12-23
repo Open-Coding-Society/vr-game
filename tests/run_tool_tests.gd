@@ -61,7 +61,10 @@ func _tests() -> Array:
 		_test_rack_has_one_of_each, _test_rack_tools_go_home, _test_strap_is_worn, _test_strap_on_your_wrist_in_vr,
 		_test_swap_ssd_loads, _test_swap_ssd_perfect_run, _test_swap_ssd_strap_first,
 		_test_swap_ssd_order_and_bare_hands,
-		_test_cooler_loads, _test_cooler_perfect_run, _test_cooler_order] + _headset_tests()
+		_test_cooler_loads, _test_cooler_perfect_run, _test_cooler_order,
+		_test_meter_reads_on_its_own_screen, _test_strap_can_be_seen_on_the_pad, _test_wrist_only_judges_the_strap,
+		_test_swap_ssd_is_the_ocs_case, _test_swap_ssd_tool_stays_in_sight, _test_swap_ssd_on_what_you_see,
+		_test_cooler_has_one_fan_plug] + _headset_tests()
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -488,9 +491,9 @@ func _test_swap_ssd_order_and_bare_hands() -> void:
 	var mission := await _mission(SwapSsd)
 	check("the old SSD can't be reached while the side panel is on", _hidden(mission, "OldSsd"))
 	await _drag(mission, "ToolRack/WristStrap", _over(mission, "Wrist"))
-	await _drag(mission, "NewSsd", _over(mission, "Case/PanelScrews"))
+	await _drag(mission, "NewSsd", mission.get_node("Case/PanelScrews/Fasteners/Screw3").global_position)
 	check("a part on the panel's screws (bare hands) is turned away with the tool hint",
-		manager.mistakes == 1 and "Use the screwdriver for that" in mission.panel.text(), mission.panel.text())
+		manager.mistakes == 1 and "Use the screwdriver on the four screws" in mission.panel.text(), mission.panel.text())
 	await _drag(mission, "ToolRack/ThermalPaste", _over(mission, "Case/PanelScrews"))
 	check("so is the wrong tool", manager.mistakes == 2 and mission.get_node("Case/PanelScrews").installed_parts.is_empty(), manager.mistakes)
 	await _drag(mission, "ToolRack/Screwdriver", _over(mission, "Case/DriveScrew"))
@@ -1106,3 +1109,168 @@ func _test_headset_picture_settings() -> void:
 	var left_out := str(preset.get_value("preset.0", "exclude_filter", ""))
 	check("tests, tools and model thumbnails stay out of the Quest app",
 		["tests/*", "tools/*", "*_thumbnail.png"].all(func(f) -> bool: return f in left_out), left_out)
+
+
+# ---- Polish: what the player sees while using the tools ----
+
+## Lets go with the cursor on `seen`, a point in the picture, as a player aims:
+## the part itself rides nearer to the camera than what the cursor is on.
+func _drag_to_sight(mission: Node3D, part_path: String, seen: Vector3) -> void:
+	var part: GrabbablePart = mission.get_node(part_path)
+	if not await _hold_over(mission, part_path, seen):
+		check("pressing on %s through the camera picks it up" % part_path, false)
+		return
+	mission.get_node("Room/MouseGrabber").release()
+	await _settle()
+	if part.get("tool_type") != null and not part.is_installed:
+		await _settle(2)
+
+
+## Picks a part up with the mouse and holds it with the cursor on `seen`.
+func _hold_over(mission: Node3D, part_path: String, seen: Vector3) -> bool:
+	var part: GrabbablePart = mission.get_node(part_path)
+	var grabber = mission.get_node("Room/MouseGrabber")
+	var camera: Camera3D = mission.get_node("Room/Camera3D")
+	var middle: Vector3 = (part.get_node("CollisionShape3D") as Node3D).global_position
+	if grabber.try_grab_at(camera.unproject_position(middle)) != part:
+		return false
+	grabber.carry_to(camera.unproject_position(seen))
+	await _settle()
+	return true
+
+
+## The visible meshes under a node as one box, in world space.
+func _seen_box(node: Node) -> AABB:
+	var out := AABB()
+	var first := true
+	for mesh in node.find_children("*", "MeshInstance3D", true, false):
+		if not mesh.is_visible_in_tree() or mesh.mesh == null:
+			continue
+		var box: AABB = mesh.global_transform * mesh.get_aabb()
+		out = box if first else out.merge(box)
+		first = false
+	return out
+
+
+## The reading is on the multimeter's own LCD, and fits it (it floated on the
+## desk behind the meter).
+func _test_meter_reads_on_its_own_screen() -> void:
+	var rack: Node3D = await _fresh(ToolRack.instantiate())
+	var meter = rack.get_node("Multimeter")
+	meter.show_reading("12.1 V")
+	var display: Label3D = meter.get_node("Display")
+	var glass: MeshInstance3D = meter.find_child("tool_multimeter_lcd", true, false)
+	var lcd: AABB = glass.global_transform * glass.get_aabb()
+	var at := display.global_position
+	check("the reading is on the multimeter's LCD", at.x > lcd.position.x and at.x < lcd.end.x
+		and at.z > lcd.position.z and at.z < lcd.end.z, "%s, LCD %s" % [at, lcd])
+	check("just above its glass", at.y > lcd.end.y and at.y - lcd.end.y < 0.003, at.y - lcd.end.y)
+	var words := display.font_size * display.pixel_size
+	var wide: float = ThemeDB.fallback_font.get_string_size(display.text, HORIZONTAL_ALIGNMENT_LEFT, -1, display.font_size).x * display.pixel_size
+	check("and the text fits the LCD", wide < lcd.size.x and words < lcd.size.z, [wide, words, lcd.size])
+	check("the whole meter stays on the tray", _seen_box(meter).end.x < 0.2, _seen_box(meter))
+
+
+## The pad's "Your wrist" label was drawn over the strap once it was on.
+func _test_strap_can_be_seen_on_the_pad() -> void:
+	var mission := await _mission(SwapSsd)
+	check("the wrist pad says what it is", mission.get_node("Wrist/Label").visible)
+	await _drag(mission, "ToolRack/WristStrap", _over(mission, "Wrist"))
+	check("with the strap on, the pad's label is out of its way",
+		mission.get_node("Wrist").is_filled() and not mission.get_node("Wrist/Label").visible)
+
+
+## In the headset the wrist zone follows your free hand, so anything let go
+## near that hand would be "on" it. It only has a say about the strap.
+func _test_wrist_only_judges_the_strap() -> void:
+	var mission := await _mission(SwapSsd)
+	var left := Node3D.new()
+	left.position = Vector3(-0.2, 1.3, 0.3)
+	var right := Node3D.new()
+	right.position = Vector3(0.2, 1.3, 0.3)
+	mission.add_child(left)
+	mission.add_child(right)
+	var wrist = mission.get_node("Wrist")
+	wrist.follow_hands([left, right], null)
+	await _settle()
+	manager.note_grab()
+	await _carry_and_drop(mission.get_node("ToolRack/Screwdriver"), wrist.wrist_point(left) + Vector3(0.05, 0, 0))
+	check("a tool let go by your free wrist isn't a mistake", manager.mistakes == 0, mission.panel.text())
+	await _carry_and_drop(mission.get_node("ToolRack/WristStrap"), wrist.wrist_point(left))
+	check("the strap still goes on there", wrist.is_filled())
+
+
+## The PC being opened is the OCS case, lying on its left side, not a box of
+## grey sheets. The drive is on the back of its motherboard tray, where real
+## cases have it.
+func _test_swap_ssd_is_the_ocs_case() -> void:
+	var mission := await _mission(SwapSsd)
+	check("the case is the OCS model", mission.get_node("Case/Shell").find_child("case_chassis", true, false) != null)
+	var shell: AABB = _seen_box(mission.get_node("Case/Shell"))
+	check("it lies on the desk", absf(shell.position.y - 0.9) < 0.003, shell)
+	var panel_box: AABB = _seen_box(mission.get_node("SidePanel"))
+	check("its own side panel is the part that comes off, and closes it",
+		mission.get_node("SidePanel").find_child("case_panel_right", true, false).is_visible_in_tree()
+		and panel_box.size.x > shell.size.x * 0.9 and panel_box.end.y >= shell.end.y - 0.002, [panel_box, shell])
+	var drive: AABB = _seen_box(mission.get_node("OldSsd"))
+	check("the old SSD fits under the closed panel", drive.end.y < panel_box.position.y, [drive.end.y, panel_box.position.y])
+	for screw in mission.get_node("Case/PanelScrews/Fasteners").get_children():
+		var at: Vector3 = screw.global_position
+		if at.x < panel_box.position.x or at.x > panel_box.end.x or at.z < panel_box.position.z or at.z > panel_box.end.z \
+				or absf(at.y - panel_box.end.y) > 0.006:
+			check("%s is on the side panel" % screw.name, false, at)
+
+
+## The screwdriver was carried under the side panel, out of sight, and
+## pressing where it had been picked up the panel.
+func _test_swap_ssd_tool_stays_in_sight() -> void:
+	var mission := await _mission(SwapSsd)
+	var screwdriver: GrabbablePart = mission.get_node("ToolRack/Screwdriver")
+	var grabber = mission.get_node("Room/MouseGrabber")
+	var top: float = _seen_box(mission.get_node("SidePanel")).end.y
+	for spot in ["Screw1", "Screw2", "Screw3", "Screw4"]:
+		await _hold_over(mission, "ToolRack/Screwdriver", mission.get_node("Case/PanelScrews/Fasteners/" + spot).global_position)
+		check("held over %s, the screwdriver is above the side panel" % spot, screwdriver.global_position.y > top,
+			"%.3f, panel %.3f" % [screwdriver.global_position.y, top])
+		grabber.cancel()
+		await _settle()
+	# With the panel off, it's still above the drive it works on.
+	await _drag_all(mission, SWAP_SSD_RUN.slice(0, 6))
+	var screw: Vector3 = mission.get_node("Case/DriveScrew/Fasteners/Screw").global_position
+	await _hold_over(mission, "ToolRack/Screwdriver", screw)
+	check("held over the drive's screw, it's above the screw", screwdriver.global_position.y > screw.y,
+		"%.3f, screw %.3f" % [screwdriver.global_position.y, screw.y])
+	grabber.cancel()
+
+
+## The whole mission with the cursor on what the player sees: the screws, the
+## pads, the drive.
+func _test_swap_ssd_on_what_you_see() -> void:
+	var mission := await _mission(SwapSsd)
+	await _drag_to_sight(mission, "ToolRack/WristStrap", mission.get_node("Wrist/Mesh").global_position)
+	for spot in ["Screw1", "Screw2", "Screw3", "Screw4"]:
+		await _drag_to_sight(mission, "ToolRack/Screwdriver", mission.get_node("Case/PanelScrews/Fasteners/" + spot).global_position)
+	await _drag_to_sight(mission, "SidePanel", mission.get_node("PanelSpot/Mesh").global_position)
+	await _drag_to_sight(mission, "ToolRack/Screwdriver", mission.get_node("Case/DriveScrew/Fasteners/Screw").global_position)
+	await _drag_to_sight(mission, "OldSsd", mission.get_node("OldTray/Mesh").global_position)
+	await _drag_to_sight(mission, "NewSsd", mission.get_node("Case/DriveBay/SnapPoint").global_position)
+	await _drag_to_sight(mission, "ToolRack/Screwdriver", mission.get_node("Case/DriveScrew/Fasteners/Screw").global_position)
+	await _drag_to_sight(mission, "SidePanel", mission.get_node("Case/CloseCase/SnapPoint").global_position)
+	check("aiming at what you see finishes Swap in an SSD with no mistakes",
+		manager.state == manager.State.SUCCESS and manager.mistakes == 0, "%s, %d mistakes: %s" % [manager.state, manager.mistakes, mission.panel.text()])
+
+
+## The cooler showed two fan plugs, and the one you plug in wasn't joined to
+## it. There's one now, on a wire that goes where the cooler goes.
+func _test_cooler_has_one_fan_plug() -> void:
+	var mission := await _cooler()
+	var plugs := mission.find_children("cooler_starter_fan_plug", "MeshInstance3D", true, false).filter(func(n) -> bool: return n.is_visible_in_tree())
+	check("there's one fan plug, the one you pick up", plugs.size() == 1 and mission.get_node("FanPlug").is_ancestor_of(plugs[0]), plugs)
+	var wire = mission.get_node("FanWire")
+	var cooler: Node3D = mission.get_node("Cooler")
+	var ends: Array = wire.wire_ends()
+	check("a wire joins it to the cooler", ends.size() == 2 and ends[0].distance_to(cooler.global_position) < 0.07
+		and ends[1].distance_to(mission.get_node("FanPlug").global_position) < 0.03, ends)
+	await _drag_all(mission, COOLER_RUN.slice(0, 3))
+	check("the wire goes with the cooler", wire.wire_ends()[0].distance_to(cooler.global_position) < 0.07, wire.wire_ends())
+	check("taking the PC apart, its screen is off: it has no power", not mission.get_node("Monitor/MonitorScreen").is_on)
