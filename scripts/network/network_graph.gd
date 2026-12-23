@@ -21,15 +21,18 @@ const FORWARDS := ["switch", "router"]
 
 ## Device id -> kind.
 var devices: Dictionary = {}
+## Device id -> how many network ports it has.
+var port_counts: Dictionary = {}
 ## Every cable as {a, b, up}, a and b "device:port".
 var links: Array = []
 
 
-func add_device(id: String, kind: String) -> void:
+func add_device(id: String, kind: String, ports := 1) -> void:
 	if not kind in KINDS:
 		push_error("NetworkGraph: %s isn't a kind of device (%s)" % [kind, ", ".join(KINDS)])
 		return
 	devices[id] = kind
+	port_counts[id] = ports
 
 
 ## Joins two ports with a cable. Does nothing (and says why) if either port
@@ -135,9 +138,9 @@ func bridges() -> Array:
 
 ## Cuts each working link in turn and checks `ids` are still all connected.
 ## True only if no one cut splits them, and they are connected to start with.
-## With `skip_own_cables`, a PC's or server's only cable isn't cut: a
-## computer with one network port can't have a second path, so the test is
-## of the network between them (the redundancy mission uses this).
+## With `skip_own_cables`, the cable of a computer with one network port isn't
+## cut: it can't have a second path, so the test is of the network behind it
+## (the redundancy mission uses this).
 func survives_any_single_cut(ids: Array, skip_own_cables := false) -> bool:
 	return cut_results(ids, skip_own_cables).all(func(r) -> bool: return r.ok) and all_connected(ids)
 
@@ -158,12 +161,14 @@ func cut_results(ids: Array, skip_own_cables := false) -> Array:
 	return out
 
 
-## True for a PC's or server's only cable: the one way it has into the
-## network, which no second path could stand in for.
+## True for the cable that joins a computer with one port to the network: no
+## second path could stand in for it. A server with ports to spare could have
+## another, and a cable straight to another computer isn't a way into the
+## network but the whole of it, so neither of those counts.
 func is_own_cable(link: Dictionary) -> bool:
-	for port in [link.a, link.b]:
-		var id := device_of(port)
-		if devices.get(id) in ["pc", "server"] and links.filter(func(l) -> bool: return device_of(l.a) == id or device_of(l.b) == id).size() == 1:
+	for ends in [[link.a, link.b], [link.b, link.a]]:
+		var id := device_of(ends[0])
+		if devices.get(id) in ["pc", "server"] and port_counts.get(id, 1) == 1 and devices.get(device_of(ends[1])) in FORWARDS:
 			return true
 	return false
 
