@@ -66,7 +66,7 @@ func _tests() -> Array:
 		_test_settings_resets_ask_first, _test_menu_images_are_linked, _test_image_tool_keeps_the_art,
 		_test_room_kit_closes, _test_room_fixtures_on_their_snaps, _test_room_lighting,
 		_test_desk_anchor_math, _test_room_on_the_real_desk, _test_every_scene_follows_the_anchor, _test_desk_lineup_in_settings,
-		_test_every_task_has_its_own_picture, _test_login_page_signs_in, _test_onscreen_keyboard_types]
+		_test_every_task_has_its_own_picture, _test_login_page_signs_in, _test_onscreen_keyboard_types, _test_keyboard_has_every_symbol]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1933,3 +1933,66 @@ func _test_onscreen_keyboard_types() -> void:
 	menu.queue_free()
 	await process_frame
 
+
+## The Log in page while things are slow, refused or run out.
+var _slow := 0.0
+
+
+func _slow_menu_server(method: int, url: String, headers: PackedStringArray, body: String) -> Dictionary:
+	if _slow > 0.0:
+		await create_timer(_slow).timeout
+	return _menu_server(method, url, headers, body)
+
+
+func _label_text(menu: Node, label_name: String) -> String:
+	var l := menu.screen.ui_root.find_child(label_name, true, false) as Label
+	return l.text if l else ""
+
+
+func _sign_in_replies(then: Array) -> Array:
+	return [{"code": 200, "headers": ["Set-Cookie: jwt_python_flask=TOK; Path=/"], "body": {}},
+		{"code": 200, "headers": [], "body": {"uid": "ada", "name": "Ada Lovelace"}}] + then
+
+
+## Signed out, on throwaway files, with the slow fake server.
+func _login_test_setup() -> Node:
+	var account := root.get_node("OcsAccount")
+	var saves := root.get_node("SaveService")
+	account.sign_out()
+	_login_test_files()
+	account.account_path = "user://test_ocsvr_account.cfg"
+	account.api.transport = _slow_menu_server
+	saves.cloud.guest_path = "user://test_ocsvr_save.json"
+	saves.cloud.save_path_format = "user://test_ocsvr_save_%s.json"
+	saves.cloud.sync_path_format = "user://test_ocsvr_sync_%s.cfg"
+	return account
+
+
+func _login_test_files() -> void:
+	for f in DirAccess.get_files_at("user://"):
+		if f.begins_with("test_ocsvr_account") or f.begins_with("test_ocsvr_save_") or f.begins_with("test_ocsvr_sync_") or f.ends_with(".moved"):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://" + f))
+
+
+## Every symbol the server's password rule names has a key, and so does every
+## other one on a real keyboard.
+func _test_keyboard_has_every_symbol() -> void:
+	var menu := await _menu()
+	menu.show_page("login")
+	await process_frame
+	var password := menu.screen.ui_root.find_child("PasswordField", true, false) as LineEdit
+	password.focus_entered.emit()
+	await _click(menu, "KeySymbols")
+	var missing := []
+	for c in "`~!@#$%^&*()-_=+[]{}\\|;:'\",.<>/?":
+		if menu.find_button("Key_%d" % c.unicode_at(0)) == null:
+			missing.append(c)
+	check("the panel's keyboard has every symbol a password can have", missing.is_empty(), missing)
+	if menu.find_button("KeySpace"):
+		await _click(menu, "KeySpace")
+		await _click(menu, "Key_%d" % "`".unicode_at(0))
+	check("and a space, which it types like any other key", password.text == " `", password.text)
+	var keyboard := menu.screen.ui_root.find_child("Keyboard", true, false) as Control
+	check("and it still fits the panel", keyboard.get_global_rect().end.x <= 1600 - MenuTheme.SPACE_XL + 1, keyboard.get_global_rect())
+	menu.queue_free()
+	await process_frame
