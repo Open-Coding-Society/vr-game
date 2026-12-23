@@ -392,6 +392,7 @@ func _test_routing_packets_get_through_one_by_one() -> void:
 	await _plug(mission, "SpareLink/EndA", "RouterB/Port3")
 	await _plug(mission, "SpareLink/EndB", "RouterC/Port2")
 	var most := 0
+	flow.next_delays = [0.4, 0.4, 0.0, 0.8, 0.4]  # what the ones sent next would wait: the same as the first in line
 	for i in 1200:
 		if manager.state == manager.State.SUCCESS:
 			break

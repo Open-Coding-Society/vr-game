@@ -60,7 +60,8 @@ signal packet_hopped(from_id: String, to_id: String, index: int, at_id: String)
 ## Set by setup(): the mission whose network the packets use.
 var mission: Node = null
 ## Packets on their way: [{node, from, to, index, count, message, at, path,
-## hop, link, dist, wait, stuck, port}], port being where it waits
+## hop, link, dist, wait, stuck, port, in_turn}], port being where it waits and in_turn whether it
+## leaves behind others that were stuck there
 var live: Array = []
 ## Packets waiting at their sender for room on the cables (max_packets).
 var queued: Array = []
@@ -178,8 +179,11 @@ func _launch(packet: Dictionary) -> void:
 	packet.stuck = false
 	packet.port = ""
 	packet.wait = next_delays.pop_front() if not next_delays.is_empty() else _rng.randf_range(0.0, delay_spread)
+	packet.in_turn = false
 	node.global_position = _device_position(packet.from)
 	live.append(packet)
+	if live.any(func(p) -> bool: return p != packet and p.at == packet.at and p.in_turn and p.wait > 0.0):
+		_leave_in_turn(packet)  # behind the ones that were stuck here
 	peak = maxi(peak, live.size())
 
 
@@ -238,6 +242,7 @@ func _move(p: Dictionary, delta: float) -> void:
 	p.hop += 1
 	p.at = p.path[p.hop]
 	p.port = link.b
+	p.in_turn = false
 	p.link = {}
 	p.dist = 0.0
 	packet_hopped.emit(p.from, p.to, p.index, p.at)
@@ -272,8 +277,13 @@ func _line_up() -> void:
 ## A packet that has a way on again leaves after the others waiting where it is.
 func _leave_in_turn(p: Dictionary) -> void:
 	p.stuck = false
-	var before := live.filter(func(other) -> bool: return other != p and other.at == p.at and not other.stuck and other.wait > 0.0)
-	p.wait = leave_gap_s * (before.size() + 1)
+	p.in_turn = true
+	p.wait = 0.0
+	var last := 0.0
+	for other in live:
+		if other.at == p.at and not other.stuck:
+			last = maxf(last, other.wait)
+	p.wait = last + leave_gap_s
 
 
 func _arrive(p: Dictionary) -> void:
