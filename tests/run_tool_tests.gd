@@ -578,7 +578,8 @@ var rig: HeadsetRig
 
 
 func _headset_tests() -> Array:
-	return [_test_vr_only_the_button_that_grabbed_lets_go, _test_vr_hand_to_hand, _test_vr_big_parts_by_their_edges, _test_vr_every_part_can_be_taken, _test_vr_not_through_a_closed_panel,
+	return [_test_vr_only_the_button_that_grabbed_lets_go, _test_vr_hand_to_hand, _test_vr_letting_go_near_a_wrist_is_free,
+		_test_vr_big_parts_by_their_edges, _test_vr_every_part_can_be_taken, _test_vr_not_through_a_closed_panel,
 		_test_vr_parts_on_a_board_dont_block_it, _test_vr_open_world_by_the_shell,
 		]
 
@@ -671,6 +672,47 @@ func _test_vr_hand_to_hand() -> void:
 	check("it was one grab, with no mistake", grabs[0] == 1 and manager.mistakes == 0, [grabs[0], manager.mistakes])
 	await _let_go(rig.left)
 	check("letting go with the left hand drops it", hands.held == null)
+	await _headset_off()
+
+
+func _test_vr_letting_go_near_a_wrist_is_free() -> void:
+	var mission := await _in_headset(SwapSsd)
+	var screwdriver: GrabbablePart = mission.get_node("ToolRack/Screwdriver")
+	var strap: GrabbablePart = mission.get_node("ToolRack/WristStrap")
+	var wrist = mission.get_node("Wrist")
+	await _reach(rig.right, Vector3(0.45, 1.2, 0.5))
+	await _reach(rig.left, screwdriver.grab_position())
+	await _press(rig.left)
+	await _reach(rig.left, Vector3(-0.3, 1.25, 0.35))
+	await _settle(3)
+	await _let_go(rig.left)
+	check("setting a tool down with the strap's hand isn't a mistake", manager.mistakes == 0, manager.mistakes)
+	await _reach(rig.left, Vector3(-0.3, 1.25, 0.35))
+	await _reach(rig.right, screwdriver.grab_position())
+	await _press(rig.right)
+	await _reach(rig.right, wrist.wrist_point(mission.get_node("Room/XROrigin3D/LeftHand")) + Vector3(0.03, 0, 0))
+	await _settle(3)
+	await _let_go(rig.right)
+	check("nor is setting it down beside the other wrist", manager.mistakes == 0, manager.mistakes)
+	await _reach(rig.right, strap.grab_position())
+	await _press(rig.right)
+	await _reach(rig.right, wrist.wrist_point(mission.get_node("Room/XROrigin3D/LeftHand")))
+	await _settle(3)
+	await _let_go(rig.right)
+	check("the strap still goes on that wrist", mission.is_strap_on() and wrist.worn_on != null and manager.mistakes == 0)
+	await _reach(rig.right, Vector3(0.45, 1.2, 0.5))
+	await _reach(rig.left, screwdriver.grab_position())
+	await _press(rig.left)
+	await _reach(rig.left, Vector3(-0.3, 1.25, 0.35))
+	await _settle(3)
+	await _let_go(rig.left)
+	check("with the strap on, that hand can put tools down too", manager.mistakes == 0, manager.mistakes)
+	await _reach(rig.left, screwdriver.grab_position())
+	await _press(rig.left)
+	await _reach(rig.left, mission.get_node("Case/PanelScrews").snap_transform().origin)
+	await _settle(3)
+	await _let_go(rig.left)
+	check("and use them: a screw comes out", mission.get_node("Case/PanelScrews").installed_parts.size() == 1 and manager.mistakes == 0)
 	await _headset_off()
 
 
