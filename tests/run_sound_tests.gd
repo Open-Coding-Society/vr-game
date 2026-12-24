@@ -10,6 +10,8 @@ const Sfx := preload("res://scripts/audio/sfx.gd")
 const SnapZone := preload("res://scripts/snap_zone.gd")
 const MonitorScreen := preload("res://scripts/parts/monitor_screen.gd")
 const BackButton := preload("res://scripts/ui/back_button.gd")
+const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
+const PartsCatalog := preload("res://scripts/parts/parts_catalog.gd")
 const VolumeRow := preload("res://scripts/ui/volume_row.gd")
 const LocalSaveBackend := preload("res://scripts/save/local_save_backend.gd")
 const CableScene := preload("res://scenes/parts/cable.tscn")
@@ -51,6 +53,8 @@ func _run() -> void:
 				_test_never_waits, _test_world_sounds_keep_their_level, _test_play, _test_players_are_reused, _test_volume_saved_and_applied,
 				_test_volume_at_start_up, _test_snap_zone_hooks, _test_cable_plug_hook, _test_scene_setup_is_quiet,
 				_test_only_the_player_makes_noise, _test_a_saved_desk_opens_in_silence, _test_leaving_stops_the_room, _test_a_mistake_is_heard_once,
+				_test_a_part_is_heard_from_hand_to_slot, _test_parts_have_their_own_sounds, _test_static_without_the_strap,
+				_test_set_down_on_the_desk, _test_a_mistake_is_not_like_not_yet,
 				_test_real_drop_plays_snap, _test_buttons_click, _test_boot_and_fans, _test_done_after_boot,
 				_test_settings_volume_slider, _test_slider_lets_go_off_screen]:
 			heard.clear()
@@ -88,6 +92,8 @@ func _clean() -> void:
 func _settle() -> void:
 	for i in 3:
 		await process_frame
+	for i in 3:
+		await physics_frame
 
 
 func _names() -> Array:
@@ -174,8 +180,22 @@ func _test_play() -> void:
 	check("the spy hears both, with where", heard.size() == 2 and heard[0] == [&"click", null]
 		and heard[1] == [&"snap", Vector3(0.2, 0.9, -0.3)], heard)
 	check("the same sound twice in one frame is heard once", not sfx.play(&"click"))
+	check("unless it's another note", sfx.play(&"click", null, 1.5))
 	await process_frame
 	check("and again on the next frame", sfx.play(&"click"))
+	await process_frame
+	heard.clear()
+	sfx.recent.clear()
+	var there := _add(Node3D.new()) as Node3D
+	there.global_position = Vector3(1, 2, 3)
+	check("it can come from a node, at another pitch, and quieter", sfx.play("done", there, 1.5, -6.0) and heard == [[&"done", Vector3(1, 2, 3)]]
+		and sfx.get_children().any(func(p) -> bool: return p is AudioStreamPlayer3D and is_equal_approx(p.pitch_scale, 1.5) and is_equal_approx(p.volume_db, -6.0)), heard)
+	await process_frame
+	check("the design's names work too", sfx.play("snap_part") and sfx.play("miss") and Sfx.ALSO.values().all(func(s) -> bool: return Sfx.RECIPES.has(String(s))))
+	check("the last sounds can be asked for", sfx.recent == [&"done", &"snap", &"wrong"], sfx.recent)
+	for i in 40:
+		sfx.play(&"tile" if i % 2 else &"click", null, 1.0 + i * 0.01)
+	check("only the last few", sfx.recent.size() == Sfx.REMEMBERED, sfx.recent.size())
 
 
 func _test_players_are_reused() -> void:
@@ -184,12 +204,13 @@ func _test_players_are_reused() -> void:
 		sfx.play(&"snap", Vector3(i * 0.1, 1, 0))
 		sfx.play(&"done")
 		await process_frame
+	var players := sfx.get_children().filter(func(c) -> bool: return c is AudioStreamPlayer3D or c is AudioStreamPlayer)
 	check("many sounds make no new players (a fixed pool)", sfx.get_child_count() == before
-		and before == Sfx.WORLD_PLAYERS + Sfx.FLAT_PLAYERS, [before, sfx.get_child_count()])
+		and players.size() == Sfx.WORLD_PLAYERS + Sfx.FLAT_PLAYERS and players.size() <= 11, [before, sfx.get_child_count(), players.size()])
 	var world := sfx.get_children().filter(func(c) -> bool: return c is AudioStreamPlayer3D)
 	var flat := sfx.get_children().filter(func(c) -> bool: return c is AudioStreamPlayer)
 	check("world sounds are positional, menu sounds flat", world.size() == Sfx.WORLD_PLAYERS and flat.size() == Sfx.FLAT_PLAYERS)
-	check("every player is on the Sfx bus", sfx.get_children().all(func(c) -> bool: return c.bus == Sfx.BUS))
+	check("every player is on the Sfx bus", players.all(func(c) -> bool: return c.bus == Sfx.BUS))
 
 
 # ---------------------------------------------------------------- volume
@@ -274,6 +295,7 @@ func _test_cable_plug_hook() -> void:
 	var cable: Node3D = CableScene.instantiate()
 	_add(cable)
 	await _settle()
+	cable.get_node("EndA").part_type = &"hdmi"
 	cable.get_node("EndA").dropped.emit(cable.get_node("EndA"))
 	zone.snapped.emit(zone, cable.get_node("EndA"))
 	check("a cable's plug going into a port plays the plug sound, not the snap", _names() == [&"plug"], _names())
@@ -386,7 +408,126 @@ func _test_real_drop_plays_snap() -> void:
 	ram.drop()
 	for i in 3:
 		await physics_frame
-	check("dropping the RAM into its slot in the practice mission clicks it in", ram.is_installed and _names().has(&"snap"), _names())
+	check("dropping the RAM into its slot in the practice mission clicks it in", ram.is_installed and _names() == [&"snap_ram"], _names())
+
+
+## Picks a part up with the mouse and lets it go over a slot, as a player does.
+func _drag(mission: Node3D, part: GrabbablePart, to: Vector3) -> void:
+	var grabber = mission.get_node("Room/MouseGrabber")
+	var camera: Camera3D = mission.get_node("Room/Camera3D")
+	grabber.try_grab_at(camera.unproject_position((part.get_node("CollisionShape3D") as Node3D).global_position))
+	await _settle()
+	grabber.carry_to(camera.unproject_position(to))
+	await physics_frame
+	grabber.release()
+	await _settle()
+
+
+func _test_a_part_is_heard_from_hand_to_slot() -> void:
+	var bench: Node3D = Workbench.instantiate()
+	_add(bench)
+	await _settle()
+	sfx.recent.clear()
+	await _drag(bench, bench.get_node("RamStick"), bench.get_node("Motherboard/RamSlot").snap_transform().origin)
+	check("picking up the RAM and putting it in: a tick, then its two latches", sfx.recent.slice(0, 2) == [&"pickup", &"snap_ram"], sfx.recent)
+
+
+## Every kind of part and tool in the game has a sound that exists, and the ones
+## that teach something have their own.
+func _test_parts_have_their_own_sounds() -> void:
+	var types := {}
+	var registry = root.get_node("TrainingManager").registry
+	for id in registry.missions:
+		var mission: Dictionary = registry.mission(id)
+		for path in mission.get("parts", {}):
+			types[StringName(mission.parts[path].type)] = true
+		for path in mission.get("slots", {}):
+			types[StringName(mission.slots[path].get("tool", mission.slots[path].get("accepts", "ram")))] = true
+	var catalog = PartsCatalog.shared()
+	for id in catalog.items:
+		types[StringName(catalog.item(id).type)] = true
+		for end in catalog.item(id).get("cable", {}).get("ends", []):
+			types[StringName(end)] = true
+	types.erase(&"")
+	var part := _part()
+	var missing := []
+	var plain := []
+	for type in types:
+		part.part_type = type
+		var sound: StringName = Sfx.sound_of(part)
+		if not sfx.names().has(sound):
+			missing.append(type)
+		if sound == &"snap":
+			plain.append(type)
+	check("every kind of part and tool has a sound (%d kinds)" % types.size(), missing.is_empty() and types.size() > 40, [types.size(), missing])
+	# Drives really are a plain click. The last few never go into a slot.
+	var may := [&"storage", &"drive", &"old_ssd", &"device", &"tool", &"power_strip", &"cable", &"multimeter"]
+	check("only drives, and things no slot takes, use the plain click", plain.all(func(t) -> bool: return may.has(t)), plain)
+	part.part_type = &"screwdriver"
+	check("a tool step sounds like the tool", Sfx.sound_of(part, &"screwdriver") == &"screw")
+
+
+func _test_static_without_the_strap() -> void:
+	var mission: Node3D = SwapSsd.instantiate()
+	_add(mission)
+	await _settle()
+	var manager := root.get_node("TrainingManager")
+	var grabber = mission.get_node("Room").grabber
+	var drive: GrabbablePart = mission.get_node("NewSsd")
+	var touch := func() -> void:
+		heard.clear()
+		if drive.grab():
+			grabber.held = drive
+			grabber.part_grabbed.emit(drive)
+	touch.call()
+	check("touching a drive without the strap is static, with a spark", _names() == [&"zap"] and manager.mistakes == 1 and sfx._spark.visible, [_names(), manager.mistakes])
+	await process_frame
+	check("and nothing else: no wrong move, no pick up", _names() == [&"zap"], _names())
+	var until := Time.get_ticks_msec() + 1000
+	while sfx._spark.visible and Time.get_ticks_msec() < until:
+		await process_frame
+	check("the spark is gone at once", not sfx._spark.visible and not sfx.is_processing())
+	MenuTheme.reduce_motion = true
+	await process_frame
+	touch.call()
+	check("with Reduce motion there's the sound but no spark", _names() == [&"zap"] and not sfx._spark.visible, _names())
+	MenuTheme.reduce_motion = false
+	var strap: GrabbablePart = mission.get_node("ToolRack/WristStrap")
+	for zone in mission.zones:
+		if zone.accepts == &"wrist_strap":
+			zone.judge(strap)
+	await process_frame
+	touch.call()
+	await process_frame
+	check("with the strap on, it's just picked up", _names() == [&"pickup"] and mission.is_strap_on(), _names())
+	manager.leave()
+
+
+func _test_set_down_on_the_desk() -> void:
+	var world: Node3D = OpenWorld.instantiate()
+	_add(world)
+	await _settle()
+	world.clear_desk()
+	var ram: GrabbablePart = world.place("ram_mid", Transform3D(Basis(), Vector3(0.3, 0.95, 0)))
+	await _settle()
+	heard.clear()
+	ram.grab()
+	ram.global_position = Vector3(0.1, 1.0, 0.1)
+	ram.drop()
+	world.room.grabber.part_dropped.emit(ram)
+	await process_frame
+	check("a part set down on Open World's desk is heard on it", _names() == [&"place"], _names())
+	world.clear_desk()
+
+
+## Nobody can tell from the sound that a friend made a mistake if it's harsh,
+## and "not yet" isn't one.
+func _test_a_mistake_is_not_like_not_yet() -> void:
+	var notes := func(sound: String) -> Array: return Sfx.RECIPES[sound].filter(func(l) -> bool: return l.has("hz")).map(func(l) -> float: return l.at)
+	var wrong: Array = Sfx.RECIPES.wrong
+	check("a mistake is two notes going down", wrong.size() == 2 and wrong[1].hz[0] < wrong[0].hz[0] and wrong[1].at > wrong[0].at)
+	check("not yet is one note that stays where it is", notes.call("refuse").all(func(at) -> bool: return at == 0.0)
+		and Sfx.RECIPES.refuse.all(func(l) -> bool: return l.hz[0] == l.hz[1]))
 
 
 func _test_buttons_click() -> void:
@@ -399,7 +540,11 @@ func _test_buttons_click() -> void:
 	var back: Node3D = BackButton.new()
 	_add(back)
 	back.pressed.emit()
-	check("a mission's Back to menu plate clicks too", _names() == [&"click"], _names())
+	check("a mission's Back to menu plate has its own, lower one", _names() == [&"ui_back"], _names())
+	heard.clear()
+	var menu := await _menu_on_settings()
+	menu.find_button("BackButton").pressed.emit()
+	check("and so has a page's Back button", _names() == [&"ui_back"], _names())
 
 
 func _monitor() -> Node3D:

@@ -9,15 +9,22 @@ extends Node
 ## second on a laptop and longer in the headset, too long for one frame. One
 ## that isn't ready yet is skipped: nothing ever waits for a sound.
 ##
-## Nothing else calls this. It listens to signals that already exist, wiring
+## Missions don't call this. It listens to signals that already exist, wiring
 ## each node as it enters the tree:
-##   SnapZone   snapped -> "snap" ("plug" for a cable's plug), rejected and
+##   SnapZone   snapped -> the part's own sound (PART_SOUNDS), rejected and
 ##              blocked -> "wrong", refused -> "refuse", removed -> "unplug",
 ##              probed -> "probe"
+##   GrabbablePart   dropped -> "place", for one set down on Open World's desk
+##   the grabbers   part_grabbed -> "pickup"
 ##   MonitorScreen   boot_started -> "boot" and "fan"
 ##   TrainingManager module_completed -> "done" (after the boot, if one plays),
-##              mistake_noted -> "wrong"
-##   any Button, and a mission's Back to menu plate   pressed -> "click"
+##              mistake_noted -> "wrong", or "zap" for a part touched without
+##              the wrist strap, with a tiny spark
+##   any Button, and a mission's Back to menu plate   pressed -> "click", or
+##              "ui_back"
+## Anything else asks for one by name, if this autoload is there:
+##   var sfx := get_node_or_null("/root/Sfx")
+##   if sfx: sfx.play("power_switch", strip)
 ## Only the player makes noise. Cables that start plugged in, a saved desk and
 ## parts sent home use the same signals, so a slot is only heard about a part
 ## that was let go in the same frame, or that is pulled out by a hand.
@@ -38,6 +45,7 @@ const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const Cable := preload("res://scripts/parts/cable.gd")
 const MonitorScreen := preload("res://scripts/parts/monitor_screen.gd")
 const BackButton := preload("res://scripts/ui/back_button.gd")
+const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
 
 const BUS := &"Sfx"
 ## The save's settings key, and its value on a fresh save (percent).
@@ -62,6 +70,8 @@ const CEILING_DB := -3.0
 ##   noise        [from, to]: instead of a tone, soft noise with its top end
 ##                (low-pass cutoff, Hz) sliding between the two
 ##   gain         how loud (1 is full scale; every sound here stays quiet)
+##   above        noise only: cuts what's under this (Hz), for a thin, bright tick
+##   times, every the layer again, this often, this many seconds apart
 ##   attack       seconds to fade in (default 3 ms, so nothing clicks)
 ##   fade         how fast it dies away after the attack: 2 drops quickly,
 ##                1 evenly, under 1 holds then falls (default 2)
@@ -86,21 +96,114 @@ const RECIPES := {
 		{"at": 0.055, "len": 0.01, "noise": [7000.0, 4000.0], "gain": 0.26, "attack": 0.0005},
 		{"at": 0.055, "len": 0.03, "hz": [2600.0, 2200.0], "gain": 0.09, "attack": 0.001},
 	],
+	# Back to the menu, or a page back: the same tick, lower.
+	"ui_back": [
+		{"at": 0.0, "len": 0.04, "hz": [1150.0, 850.0], "gain": 0.12, "attack": 0.001},
+		{"at": 0.0, "len": 0.014, "noise": [3500.0, 1800.0], "gain": 0.07, "attack": 0.0005},
+	],
+	# Memory: its two latches close one after the other, the second firmer.
+	# One click on a real board means the stick isn't in yet.
+	"snap_ram": [
+		{"at": 0.0, "len": 0.012, "noise": [7000.0, 4000.0], "gain": 0.2, "attack": 0.0005},
+		{"at": 0.0, "len": 0.035, "hz": [520.0, 400.0], "gain": 0.12, "attack": 0.001},
+		{"at": 0.085, "len": 0.014, "noise": [6500.0, 3000.0], "gain": 0.32, "attack": 0.0005},
+		{"at": 0.085, "len": 0.05, "hz": [430.0, 330.0], "gain": 0.16, "attack": 0.001},
+		{"at": 0.087, "len": 0.06, "hz": [200.0, 145.0], "gain": 0.16, "attack": 0.002},
+	],
+	# A CPU drops in with no force at all; then its lever comes down.
+	"snap_cpu": [
+		{"at": 0.0, "len": 0.01, "noise": [6000.0, 3500.0], "gain": 0.09, "attack": 0.0005},
+		{"at": 0.0, "len": 0.025, "hz": [900.0, 700.0], "gain": 0.04, "attack": 0.001},
+		{"at": 0.12, "len": 0.09, "noise": [1400.0, 3000.0], "gain": 0.07, "attack": 0.05, "above": 500.0},
+		{"at": 0.21, "len": 0.014, "noise": [4500.0, 2200.0], "gain": 0.2, "attack": 0.0005},
+		{"at": 0.21, "len": 0.08, "hz": [250.0, 190.0], "gain": 0.14, "attack": 0.002},
+	],
+	# A graphics card, a power supply, a cooler: weight, then a latch.
+	"snap_heavy": [
+		{"at": 0.0, "len": 0.16, "hz": [150.0, 85.0], "gain": 0.32, "attack": 0.003},
+		{"at": 0.0, "len": 0.09, "hz": [310.0, 190.0], "gain": 0.14, "attack": 0.002},
+		{"at": 0.0, "len": 0.04, "noise": [2500.0, 900.0], "gain": 0.18},
+		{"at": 0.075, "len": 0.014, "noise": [6000.0, 3000.0], "gain": 0.18, "attack": 0.0005},
+		{"at": 0.075, "len": 0.03, "hz": [950.0, 750.0], "gain": 0.06, "attack": 0.001},
+	],
+	# An Ethernet plug: its little plastic clip, thin and bright.
+	"plug_small": [
+		{"at": 0.0, "len": 0.01, "noise": [8000.0, 5000.0], "gain": 0.34, "attack": 0.0005, "above": 1800.0},
+		{"at": 0.0, "len": 0.024, "hz": [1550.0, 1200.0], "gain": 0.1, "attack": 0.001},
+		{"at": 0.032, "len": 0.016, "noise": [6000.0, 3500.0], "gain": 0.2, "attack": 0.0005, "above": 1500.0},
+	],
+	# A power plug: a longer, deeper push, with no ring to it.
+	"plug_power": [
+		{"at": 0.0, "len": 0.045, "noise": [3000.0, 1000.0], "gain": 0.2},
+		{"at": 0.012, "len": 0.12, "hz": [190.0, 120.0], "gain": 0.3, "attack": 0.003},
+		{"at": 0.012, "len": 0.07, "hz": [390.0, 250.0], "gain": 0.12, "attack": 0.002},
+	],
+	# A thing set down on the desk: a soft tap on wood.
+	"place": [
+		{"at": 0.0, "len": 0.1, "hz": [140.0, 95.0], "gain": 0.22, "attack": 0.002},
+		{"at": 0.0, "len": 0.05, "hz": [300.0, 220.0], "gain": 0.1, "attack": 0.001},
+		{"at": 0.0, "len": 0.03, "noise": [1500.0, 600.0], "gain": 0.14, "attack": 0.001},
+	],
+	# A tile of work put on a machine.
+	"tile": [
+		{"at": 0.0, "len": 0.012, "noise": [5500.0, 3000.0], "gain": 0.18, "attack": 0.0005, "above": 1200.0},
+		{"at": 0.0, "len": 0.055, "hz": [620.0, 540.0], "gain": 0.16, "attack": 0.001},
+	],
+	# Something picked up: barely there.
+	"pickup": [
+		{"at": 0.0, "len": 0.022, "noise": [4000.0, 2500.0], "gain": 0.07, "attack": 0.001},
+		{"at": 0.0, "len": 0.05, "hz": [420.0, 540.0], "gain": 0.06, "attack": 0.002},
+	],
+	# The screwdriver's ratchet.
+	"screw": [
+		{"at": 0.0, "len": 0.012, "noise": [7000.0, 4000.0], "gain": 0.22, "attack": 0.0005, "above": 1200.0, "times": 5, "every": 0.048},
+		{"at": 0.0, "len": 0.024, "hz": [720.0, 640.0], "gain": 0.07, "attack": 0.001, "times": 5, "every": 0.048},
+	],
+	# Two strokes of a cloth.
+	"wipe": [
+		{"at": 0.0, "len": 0.145, "noise": [3800.0, 2200.0], "gain": 0.2, "attack": 0.05, "fade": 1.3, "above": 700.0},
+		{"at": 0.145, "len": 0.15, "noise": [4200.0, 2400.0], "gain": 0.18, "attack": 0.04, "fade": 1.3, "above": 900.0},
+	],
+	# Thermal paste out of its tube: a soft squeeze.
+	"paste": [
+		{"at": 0.0, "len": 0.25, "noise": [1100.0, 500.0], "gain": 0.2, "attack": 0.05, "fade": 1.2, "above": 200.0},
+		{"at": 0.0, "len": 0.2, "hz": [230.0, 160.0], "gain": 0.06, "attack": 0.03, "fade": 1.2},
+	],
+	# The wrist strap's snap fastener.
+	"strap": [
+		{"at": 0.0, "len": 0.01, "noise": [9000.0, 5000.0], "gain": 0.24, "attack": 0.0005, "above": 2000.0},
+		{"at": 0.055, "len": 0.015, "noise": [5200.0, 3000.0], "gain": 0.26, "attack": 0.0005, "above": 1000.0},
+		{"at": 0.055, "len": 0.04, "hz": [820.0, 620.0], "gain": 0.08, "attack": 0.001},
+	],
+	# Static: three tiny sparks.
+	"zap": [
+		{"at": 0.0, "len": 0.008, "noise": [10000.0, 8000.0], "gain": 0.34, "attack": 0.0003, "above": 2800.0},
+		{"at": 0.017, "len": 0.007, "noise": [10000.0, 8000.0], "gain": 0.24, "attack": 0.0003, "above": 2800.0},
+		{"at": 0.031, "len": 0.014, "noise": [10000.0, 6000.0], "gain": 0.18, "attack": 0.0003, "above": 2500.0},
+	],
+	# A switch with some weight: the PC's power button.
+	"power_switch": [
+		{"at": 0.0, "len": 0.014, "noise": [5000.0, 2500.0], "gain": 0.26, "attack": 0.0005},
+		{"at": 0.004, "len": 0.075, "hz": [220.0, 145.0], "gain": 0.26, "attack": 0.002},
+		{"at": 0.045, "len": 0.012, "noise": [7000.0, 4500.0], "gain": 0.12, "attack": 0.0005, "above": 1500.0},
+	],
 	# A plug or part pulled back out: a soft, rising pop.
 	"unplug": [
 		{"at": 0.0, "len": 0.025, "noise": [2500.0, 4500.0], "gain": 0.14},
 		{"at": 0.0, "len": 0.06, "hz": [700.0, 1100.0], "gain": 0.1, "attack": 0.004},
 	],
-	# A wrong move: a short, soft, low buzz. Not an alarm.
+	# A wrong move: two soft, low notes going down. A class of thirty shouldn't
+	# hear someone get it wrong. Its overtones are for small speakers, which
+	# hardly play the notes themselves.
 	"wrong": [
-		{"at": 0.0, "len": 0.22, "hz": [150.0, 128.0], "gain": 0.2, "attack": 0.015, "fade": 1.4, "buzz": true},
-		{"at": 0.0, "len": 0.22, "hz": [153.0, 131.0], "gain": 0.12, "attack": 0.015, "fade": 1.4},
+		{"at": 0.0, "len": 0.13, "hz": [196.0, 185.0], "gain": 0.17, "attack": 0.008, "fade": 1.6, "buzz": true},
+		{"at": 0.11, "len": 0.17, "hz": [156.0, 147.0], "gain": 0.15, "attack": 0.008, "fade": 1.6, "buzz": true},
 	],
-	# Turned away, but not a mistake (a machine that isn't ready yet): two soft
-	# low taps.
+	# Turned away, but not a mistake (a machine that isn't ready yet): one
+	# plain note, neither up nor down.
 	"refuse": [
-		{"at": 0.0, "len": 0.08, "hz": [330.0, 280.0], "gain": 0.16, "attack": 0.003},
-		{"at": 0.09, "len": 0.09, "hz": [262.0, 220.0], "gain": 0.16, "attack": 0.003},
+		{"at": 0.0, "len": 0.15, "hz": [294.0, 294.0], "gain": 0.16, "attack": 0.005},
+		{"at": 0.0, "len": 0.09, "hz": [588.0, 588.0], "gain": 0.05, "attack": 0.005},
 	],
 	# The multimeter's beep as it reads.
 	"probe": [
@@ -135,9 +238,46 @@ const RECIPES := {
 		{"at": 0.0, "len": 1.4, "noise": [250.0, 1400.0], "gain": 0.12, "attack": 0.8, "fade": 1.0},
 	],
 }
+## What going into a slot sounds like, by part type (or by the tool a step
+## needs). A part that isn't here gets "snap", a cable's plug "plug".
+const PART_SOUNDS := {
+	&"ram": &"snap_ram", &"cpu": &"snap_cpu",
+	&"gpu": &"snap_heavy", &"psu": &"snap_heavy", &"motherboard": &"snap_heavy", &"cooler": &"snap_heavy",
+	&"rack_unit": &"snap_heavy", &"side_panel": &"snap_heavy", &"case": &"snap_heavy",
+	&"ethernet": &"plug_small", &"wan": &"plug_small", &"link": &"plug_small", &"fan_plug": &"plug_small", &"sata": &"plug_small",
+	&"hdmi": &"plug", &"usb": &"plug",
+	&"power_plug": &"plug_power", &"wall_plug": &"plug_power", &"power_cable": &"plug_power",
+	&"atx24": &"plug_power", &"eps8": &"plug_power", &"pcie8": &"plug_power", &"12v2x6": &"plug_power",
+	&"sata_power": &"plug_power", &"ac": &"plug_power", &"mains": &"plug_power",
+	&"tower": &"place", &"monitor": &"place", &"keyboard": &"place", &"mouse": &"place", &"input": &"place",
+	&"message": &"place", &"packet": &"place",
+	&"job": &"tile", &"serial_job": &"tile", &"parallel_job": &"tile", &"data": &"tile",
+	&"finger": &"power_switch",
+	&"screwdriver": &"screw", &"cloth": &"wipe", &"thermal_paste": &"paste", &"wrist_strap": &"strap",
+}
+## A little higher or lower each time (up to this share of the pitch), so the
+## same part twice isn't the same sound twice.
+const SPREAD := {
+	&"snap": 0.05, &"snap_ram": 0.04, &"snap_cpu": 0.03, &"snap_heavy": 0.04, &"plug": 0.05, &"plug_small": 0.06,
+	&"plug_power": 0.04, &"unplug": 0.06, &"place": 0.06, &"pickup": 0.08, &"screw": 0.05, &"wipe": 0.06,
+	&"paste": 0.04, &"strap": 0.03, &"zap": 0.06, &"click": 0.02, &"ui_back": 0.02,
+}
+## Other names for some of them: the ones in the design's sound list.
+const ALSO := {
+	&"snap_part": &"snap", &"miss": &"wrong", &"wait": &"refuse", &"task_done": &"done", &"ui_press": &"click", &"fan_up": &"fan",
+}
+## How long the spark shows (seconds), and its size (meters).
+const SPARK_S := 0.06
+const SPARK_SIZE := 0.05
+## How many sounds `recent` remembers.
+const REMEMBERED := 32
+
 ## A sound started: its name, and where (a Vector3) or null when flat. For
 ## tests and debugging; nothing in the game needs it.
 signal played(sound: StringName, at)
+
+## The last sounds that started, oldest first. For tests and debugging.
+var recent: Array[StringName] = []
 
 ## The volume, 0 (silent) to 1, as on the Settings page.
 var volume := DEFAULT_VOLUME / 100.0
@@ -154,18 +294,25 @@ var _world: Array[AudioStreamPlayer3D] = []
 var _flat: Array[AudioStreamPlayer] = []
 var _next_world := 0
 var _next_flat := 0
-## The frame each sound last played on: the same sound twice in one frame
-## (three parts sent home at once) is heard once.
+## The frame and the pitch each sound last played on: the same sound twice in
+## one frame (both lights of a cable) is heard once.
 var _last_frame := {}
+var _last_pitch := {}
 ## A PC that starts in the frame its scene loads was left on (a saved Open
 ## World desk): not heard.
 var _quiet_until := -1
 ## The part the player let go of last (its instance id), and in which frame.
 var _dropped := 0
 var _dropped_frame := -1
+## Where the player last took hold of a part, and in which frame.
+var _grabbed_at := Vector3.ZERO
+var _grabbed_frame := -1
 ## The slot that last had a say about a part, for a mistake's place.
 var _last_slot := Vector3.ZERO
 var _manager: Node
+## The static spark: one small star, and how much longer it shows (seconds).
+var _spark: MeshInstance3D
+var _spark_left := 0.0
 ## "done" waits while the PC boots, and plays when the boot ends.
 var _done_waiting := false
 var _boot_frame := -1
@@ -198,6 +345,9 @@ func _ready() -> void:
 		p.bus = BUS
 		add_child(p)
 		_flat.append(p)
+	_spark = _make_spark()
+	add_child(_spark)
+	set_process(false)
 	var saves := get_node_or_null("/root/SaveService")
 	if saves:
 		saves.profile_changed.connect(apply_saved_volume)
@@ -239,34 +389,48 @@ func _finish_building() -> void:
 		_building = -1
 
 
-## Plays a sound by name. `at_position` (a Vector3) is where in the world it
-## comes from; leave it out for a flat sound. Returns false when nothing
-## plays: an unknown name (never an error), one that isn't built yet, the
-## volume at 0, or the same sound already started this frame.
-func play(sound: StringName, at_position = null) -> bool:
-	if volume <= 0.0:
+## Plays a sound by name. `at` (a Vector3 or a Node3D) is where in the world it
+## comes from; leave it out for a flat sound. `pitch` is a multiple of its own
+## pitch, `db` makes it quieter. Returns false when nothing plays: an unknown
+## name (never an error), one that isn't built yet, the volume at 0, or the
+## same sound at the same pitch already started this frame.
+func play(sound: StringName, at = null, pitch := 1.0, db := 0.0) -> bool:
+	if volume <= 0.0 or not is_inside_tree():
 		return false
+	sound = ALSO.get(sound, sound)
 	_lock.lock()
 	var stream: AudioStreamWAV = _streams.get(sound)
 	_lock.unlock()
 	if stream == null:
 		return false
 	var frame := Engine.get_process_frames()
-	if _last_frame.get(sound, -1) == frame:
+	if _last_frame.get(sound, -1) == frame and _last_pitch[sound] == pitch:
 		return false
 	_last_frame[sound] = frame
-	if at_position is Vector3 and is_inside_tree():
+	_last_pitch[sound] = pitch
+	if at is Node3D:
+		at = at.global_position
+	var spread: float = SPREAD.get(sound, 0.0)
+	var heard_at := pitch * randf_range(1.0 - spread, 1.0 + spread)
+	if at is Vector3:
 		var p := _pick_world()
 		p.stream = stream
-		p.global_position = at_position
+		p.global_position = at
+		p.pitch_scale = heard_at
+		p.volume_db = db
 		if not _silent:
 			p.play()
-	elif is_inside_tree():
+	else:
 		var p := _pick_flat()
 		p.stream = stream
+		p.pitch_scale = heard_at
+		p.volume_db = db
 		if not _silent:
 			p.play()
-	played.emit(sound, at_position)
+	if recent.size() >= REMEMBERED:
+		recent.pop_front()
+	recent.append(sound)
+	played.emit(sound, at)
 	return true
 
 
@@ -307,8 +471,9 @@ static func saved_volume(saves) -> float:
 func watch(node: Node) -> void:
 	if node is BaseButton:
 		var button := node as BaseButton
-		if not button.pressed.is_connected(_on_button_pressed):
-			button.pressed.connect(_on_button_pressed)
+		var press := _on_back_pressed if button.name == &"BackButton" else _on_button_pressed
+		if not button.pressed.is_connected(press):
+			button.pressed.connect(press)
 		return
 	if node.get_script() == null:
 		return
@@ -334,8 +499,11 @@ func watch(node: Node) -> void:
 			screen.boot_finished.connect(_on_boot_finished)
 	elif node is BackButton:
 		var back := node as BackButton
-		if not back.pressed.is_connected(_on_button_pressed):
-			back.pressed.connect(_on_button_pressed)
+		if not back.pressed.is_connected(_on_back_pressed):
+			back.pressed.connect(_on_back_pressed)
+	elif node.has_signal(&"part_grabbed"):
+		if not node.is_connected(&"part_grabbed", _on_part_grabbed):
+			node.connect(&"part_grabbed", _on_part_grabbed)
 
 
 ## True while the scene that just loaded is still setting itself up.
@@ -347,9 +515,36 @@ func _on_button_pressed() -> void:
 	play(&"click")
 
 
+func _on_back_pressed() -> void:
+	play(&"ui_back")
+
+
+func _on_part_grabbed(part: Node3D) -> void:
+	_grabbed_at = part.global_position
+	_grabbed_frame = Engine.get_process_frames()
+	# The mission hears of the grab after this and can call it off (no wrist
+	# strap yet), so wait for the frame's end to see.
+	_play_pickup.call_deferred(part)
+
+
+func _play_pickup(part) -> void:
+	# A plug pulled out of its port has already been heard.
+	if is_instance_valid(part) and part.is_held and _last_frame.get(&"unplug", -1) != Engine.get_process_frames():
+		play(&"pickup", part)
+
+
 func _on_dropped(part: Node3D) -> void:
 	_dropped = part.get_instance_id()
 	_dropped_frame = Engine.get_process_frames()
+	if part.get("free_placement"):
+		# Open World: a port takes it after this, or it's set down on the desk.
+		_last_slot = Vector3.INF
+		_play_place.call_deferred(part)
+
+
+func _play_place(part) -> void:
+	if is_instance_valid(part) and not part.is_installed and _last_slot == Vector3.INF:
+		play(&"place", part)
 
 
 ## True when the player let go of this part just now.
@@ -361,9 +556,17 @@ func _on_snapped(zone: Area3D, part: Node3D) -> void:
 	if not _is_dropped(part):
 		return
 	_last_slot = zone.global_position
+	play(sound_of(part, zone.required_tool), _last_slot)
+
+
+## What a part sounds like as it goes into a slot. A tool step (`tool`) sounds
+## like the work the tool does.
+static func sound_of(part: Node3D, tool := &"") -> StringName:
+	var type = part.get("part_type") if tool == &"" else tool
+	if PART_SOUNDS.has(type):
+		return PART_SOUNDS[type]
 	var parent := part.get_parent()
-	var is_plug := part.has_meta("cable") or (parent != null and parent is Cable)
-	play(&"plug" if is_plug else &"snap", zone.global_position)
+	return &"plug" if part.has_meta("cable") or (parent != null and parent is Cable) else &"snap"
 
 
 ## In a mission the manager counts the mistake and says so (_on_mistake). Open
@@ -376,13 +579,23 @@ func _on_wrong(zone: Area3D, part: Node3D) -> void:
 		play(&"wrong", _last_slot)
 
 
+## A mistake with a part just let go of is a wrong move. With one just touched,
+## the wrist strap was missing: static.
 func _on_mistake(_count: int) -> void:
-	play(&"wrong", _last_slot if _dropped_frame == Engine.get_process_frames() else null)
+	var frame := Engine.get_process_frames()
+	if _dropped_frame == frame:
+		play(&"wrong", _last_slot)
+	elif _grabbed_frame == frame:
+		play(&"zap", _grabbed_at)
+		_show_spark(_grabbed_at)
+	else:
+		play(&"wrong")
 
 
 func _on_refused(zone: Area3D, part: Node3D) -> void:
 	if _is_dropped(part):
-		play(&"refuse", zone.global_position)
+		_last_slot = zone.global_position
+		play(&"refuse", _last_slot)
 
 
 func _on_removed(zone: Area3D, part: Node3D) -> void:
@@ -429,9 +642,58 @@ func _forget_done() -> void:
 ## The player left the scene: what was going on in it stops with it.
 func _leave_the_room() -> void:
 	_forget_done()
+	_spark_left = 0.0
 	for p in _world:
 		p.stop()
 		p.stream = null
+
+
+## Static is normally invisible, which is why people skip the strap. Not with
+## Reduce motion on.
+func _show_spark(at: Vector3) -> void:
+	if MenuTheme.reduce_motion:
+		return
+	_spark.global_position = at + Vector3(0, 0.02, 0)
+	_spark.visible = true
+	_spark_left = SPARK_S
+	set_process(true)
+
+
+## Only runs while something is going on.
+func _process(delta: float) -> void:
+	_spark_left -= delta
+	if _spark_left <= 0.0:
+		_spark.visible = false
+		set_process(false)
+
+
+## A small star with long thin points, drawn as one flat shape that faces the
+## player.
+static func _make_spark() -> MeshInstance3D:
+	var points := PackedVector3Array()
+	for i in 16:
+		var out := 0.09 if i % 2 else (0.5 if i % 4 == 0 else 0.26)
+		points.append(Vector3(cos(TAU * i / 16.0), sin(TAU * i / 16.0), 0.0) * out * SPARK_SIZE)
+	var corners := PackedVector3Array()
+	for i in 16:
+		corners.append_array([Vector3.ZERO, points[(i + 1) % 16], points[i]])
+	var shape := []
+	shape.resize(Mesh.ARRAY_MAX)
+	shape[Mesh.ARRAY_VERTEX] = corners
+	var star := ArrayMesh.new()
+	star.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, shape)
+	var look := StandardMaterial3D.new()
+	look.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	look.albedo_color = MenuTheme.PRIMARY_HOVER
+	look.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	look.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var spark := MeshInstance3D.new()
+	spark.name = "Spark"
+	spark.mesh = star
+	spark.material_override = look
+	spark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	spark.visible = false
+	return spark
 
 
 func _pick_world() -> AudioStreamPlayer3D:
@@ -476,15 +738,20 @@ static func _make_bus() -> int:
 ## crackles, and every layer fades in and out so nothing clicks.
 static func build(layers: Array) -> AudioStreamWAV:
 	var seconds := 0.0
+	var each := []
 	for layer in layers:
-		seconds = maxf(seconds, float(layer.at) + float(layer.len))
+		for n in int(layer.get("times", 1)):
+			each.append([layer, float(layer.at) + n * float(layer.get("every", 0.0))])
+	for one in each:
+		seconds = maxf(seconds, one[1] + float(one[0].len))
 	var count := int(ceil(seconds * MIX_RATE))
 	var samples := PackedFloat32Array()
 	samples.resize(count)
 	# Noise from a fixed seed, so a sound is the same every time.
 	var rng := 22222
-	for layer in layers:
-		var first := int(float(layer.at) * MIX_RATE)
+	for one in each:
+		var layer: Dictionary = one[0]
+		var first := int(one[1] * MIX_RATE)
 		var length := mini(int(float(layer.len) * MIX_RATE), count - first)
 		var gain := float(layer.gain)
 		var attack := maxf(float(layer.get("attack", 0.003)) * MIX_RATE, 1.0)
@@ -495,6 +762,9 @@ static func build(layers: Array) -> AudioStreamWAV:
 		var buzz: bool = layer.get("buzz", false)
 		var phase := 0.0
 		var low := 0.0
+		# "above": what's under it is followed with another low-pass, and taken off.
+		var cut := 1.0 - exp(-TAU * float(layer.get("above", 0.0)) / MIX_RATE)
+		var under := 0.0
 		for i in length:
 			var along := float(i) / float(length)
 			var shape := minf(float(i) / attack, 1.0)
@@ -510,7 +780,8 @@ static func build(layers: Array) -> AudioStreamWAV:
 				# and the noise is scaled back up so a dull one isn't fainter.
 				var a := 1.0 - exp(-TAU * hz / MIX_RATE)
 				low += a * (white - low)
-				value = low * sqrt((2.0 - a) / a) * 0.5
+				under += cut * (low - under)
+				value = (low - under) * sqrt((2.0 - a) / a) * 0.5
 			else:
 				phase = fmod(phase + TAU * hz / MIX_RATE, TAU)
 				value = sin(phase)
