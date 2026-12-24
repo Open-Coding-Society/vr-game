@@ -636,6 +636,13 @@ func _test_too_early_names_the_next_step() -> void:
 	mission.get_node("Case/CloseCase").judge(mission.get_node("SidePanel"))
 	check("the side panel, still screwed on: take its screws out first",
 		"First finish: side panel screws out. " + mission.config.slots["PanelSpot"].hint in mission.panel.text(), mission.panel.text())
+	mission.get_node("PanelSpot").installed_parts.append(mission.get_node("SidePanel"))
+	mission.get_node("Case/PanelScrews").installed_parts.append(mission.get_node("ToolRack/Screwdriver"))
+	mission.get_node("Case/CloseCase").judge(mission.get_node("SidePanel"))
+	check("the side panel back on with the old drive still in: the drive's screw comes out first, it isn't out yet",
+		"First finish: drive screw out" in mission.panel.text(), mission.panel.text())
+	mission.get_node("PanelSpot").installed_parts.clear()
+	mission.get_node("Case/PanelScrews").installed_parts.clear()
 	mission.get_node("Case/ScrewDown").judge(mission.get_node("ToolRack/Screwdriver"))
 	check("the screwdriver, on a later screw: the side panel's come first",
 		"First finish: side panel screws out. " + mission.config.slots["Case/PanelScrews"].hint in mission.panel.text(), mission.panel.text())

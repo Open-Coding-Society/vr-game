@@ -291,8 +291,23 @@ func _on_blocked(zone: SnapZone, part: GrabbablePart) -> void:
 	if step == null or zone.missing_prerequisites().has(step):
 		step = zone
 	var first := [step.display_name] if step != zone and step.is_unlocked() else \
-		step.missing_prerequisites().map(func(z) -> String: return z.display_name)
+		_to_do_first(step).map(func(z) -> String: return z.display_name)
 	_show_checklist(say("too_early", {"first": name_list(first), "hint": step.hint}), true)
+
+
+## The steps `zone` still waits for. When none of them can be done yet either,
+## the ones before those: not "drive screw back in" to a player who hasn't taken
+## it out.
+func _to_do_first(zone: SnapZone) -> Array:
+	var missing: Array = zone.missing_prerequisites()
+	if missing.any(func(z) -> bool: return z.is_unlocked()):
+		return missing
+	var out := []
+	for need in missing:
+		for step in _to_do_first(need):
+			if not out.has(step):
+				out.append(step)
+	return out
 
 
 ## The first slot still to fill that takes this kind of part, or null.
