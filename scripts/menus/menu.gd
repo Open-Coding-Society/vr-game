@@ -673,6 +673,7 @@ func _settings_page() -> Control:
 			b.disabled = asleep
 			row.add_child(b)
 		rows.add_child(row)
+	rows.add_child(VolumeRow.make(saves, get_node_or_null("/root/Sfx")))
 	rows.add_child(_lineup_row())
 	rows.add_child(_reset_row())
 	_just_saved = ""
