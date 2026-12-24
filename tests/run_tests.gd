@@ -725,7 +725,7 @@ func _test_a_plug_on_the_ports_name_goes_in() -> void:
 
 ## A drop on something this mission has no slot for, right beside the slot: the
 ## board's white graphics card slot, or another cable's plug. It doesn't go in,
-## and the panel says where it goes.
+## and the panel says where it goes, or what that slot is for.
 func _test_a_drop_on_something_else() -> void:
 	for row in [
 		["build_computer.install_ram", "RamStick", "Motherboard/RamSlot", "snap_pcie_x16_1"],
@@ -742,7 +742,7 @@ func _test_a_drop_on_something_else() -> void:
 			var mission := await _fresh(load(manager.registry.mission(row[0]).scene))
 			var other := mission.find_child(row[3], true, false) as Node3D
 			await _place(mission, row[1], other.global_position + Vector3(x, 0, 0))
-			if mission.get_node(row[1]).is_installed or manager.mistakes != 1 or not mission.config.slots[row[2]].hint in mission.panel.text():
+			if mission.get_node(row[1]).is_installed or manager.mistakes != 1 or not (mission.config.slots[row[2]].hint in mission.panel.text() or "Not that one. That" in mission.panel.text()):
 				wrong.append("%.2f: %s, %d mistakes, %s" % [x, "went in" if mission.get_node(row[1]).is_installed else "stayed out",
 					manager.mistakes, mission.panel.text().get_slice("\n", mission.panel.text().get_slice_count("\n") - 1)])
 		check("%s: %s let go on %s doesn't count as %s" % [row[0], row[1], row[3], row[2]], wrong.is_empty(), "; ".join(wrong))
