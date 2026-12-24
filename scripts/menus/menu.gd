@@ -15,6 +15,7 @@ const Room := preload("res://scripts/room.gd")
 const Passthrough := preload("res://scripts/passthrough.gd")
 const Progress := preload("res://scripts/progress/progress.gd")
 const MenuBench := preload("res://scripts/menus/menu_bench.gd")
+const VolumeRow := preload("res://scripts/ui/volume_row.gd")
 
 ## The page on screen ("home", "login", "modes", "coming_soon", ...).
 var page := ""
@@ -535,7 +536,8 @@ func next_story_step() -> Dictionary:
 
 ## The settings (Phase 5), each with its choices. Only settings that really
 ## change something are here: no hand tracking until it's built. The ones that
-## work everywhere come first, so a laptop's page doesn't open greyed out.
+## work everywhere come first, so a laptop's page doesn't open greyed out. Sound
+## volume is over them: a slider, with its own row (scripts/ui/volume_row.gd).
 const SETTINGS := [
 	{"key": "rewards", "title": "Stars and streak", "default": "show",
 		"help": "Stars, act badges and the days you've played.",
@@ -621,6 +623,7 @@ func _settings_page() -> Control:
 	scroll.add_child(rows)
 	column.add_child(scroll)
 	var saves := get_node_or_null("/root/SaveService")
+	rows.add_child(VolumeRow.make(saves, get_node_or_null("/root/Sfx")))
 	for s in SETTINGS:
 		# A headset-only setting can't do anything on a laptop (#44): it's
 		# greyed out there and says why, instead of looking like it's broken.

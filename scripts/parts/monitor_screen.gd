@@ -20,6 +20,9 @@ extends "res://scripts/ui/info_panel.gd"
 ## - a picture's path (res://...): the picture fills the screen, and the part
 ##   that brought it (the photo's file) isn't in front of it any more.
 
+## A boot has begun (the screen goes dark and the first line comes up). The
+## Sfx autoload plays the PC starting up and its fans on it.
+signal boot_started(screen)
 ## The boot lines have all been shown.
 signal boot_finished
 
@@ -168,6 +171,7 @@ func play_boot(boot_lines: PackedStringArray) -> void:
 	is_booting = true
 	visible = true
 	_style.bg_color = BOOT_COLOR
+	boot_started.emit(self)
 	var shown := PackedStringArray()
 	for i in boot_lines.size() - 1:
 		shown.append(boot_lines[i])

@@ -2897,6 +2897,7 @@ func _test_extras_in_settings() -> void:
 	check("Stars and streak, Room extras and Vibration start on", ["Setting_rewards_show", "Setting_room_extras_show",
 		"Setting_vibration_on"].all(chosen))
 	var list := (_find(menu, "SettingsList") as Control).get_global_rect()
+	check("Sound volume is the first row", _find(menu, "SettingsList").get_child(0).get_child(0).name == "SettingRow_volume")
 	check("a laptop's Settings opens on rows it can use", ["Setting_rewards_show", "Setting_room_extras_show"].all(func(n) -> bool:
 		return not menu.find_button(n).disabled and list.encloses(menu.find_button(n).get_global_rect())))
 	await _click(menu, "Setting_rewards_hide")
