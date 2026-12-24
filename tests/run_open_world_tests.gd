@@ -69,7 +69,8 @@ func _run() -> void:
 			_test_labels_say_where_a_drive_goes, _test_check_network_leads_with_the_failures,
 			_test_a_big_desk_changes_once_a_frame, _test_a_category_loads_ahead, _test_the_label_goes_with_its_part,
 			_test_a_damaged_desk_still_loads, _test_a_part_its_slot_refuses_comes_out, _test_the_spawn_panel_fits_its_text,
-			_test_small_parts_come_out_of_a_board]:
+			_test_small_parts_come_out_of_a_board,
+			_test_undo_plugs_it_back_in]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -1660,3 +1661,45 @@ func _test_small_parts_come_out_of_a_board() -> void:
 		check("the mouse names each small part in the %s and pulls it out" % b.board.display_name, stuck.is_empty(), stuck)
 		_mouse_move(_seen(world, b.board.global_transform * Vector3(0.0, 0.004, -0.06)))
 		check("and still finds the board itself", world.hovered == b.board, world.hovered)
+
+
+## Put away a wired switch and take it back: every cable was left lying there.
+func _test_undo_plugs_it_back_in() -> void:
+	var world := await _world()
+	var pc = world.place("net_pc", _spot(-0.4, -0.1))
+	var sw = world.place("net_switch", _spot(0.0, 0.0))
+	var mac = world.place("net_mac_mini", _spot(0.35, 0.0))
+	await _settle()
+	await _wire(world, pc, "Eth0", sw, "Port1")
+	var second := await _wire(world, mac, "Eth0", sw, "Port2")
+	await _settle()
+	var before: Array = world.layout()
+	await _mouse_drag(_seen(world, _middle(sw)), _seen(world, Vector3(0.02, 0.9, 0.15)))
+	await _click(world, "PutAway")
+	await _settle()
+	check("the panel says what went", world.menus.status.text == "Put away Switch 1. Undo brings it back.", world.menus.status.text)
+	check("the cables stay when the switch goes", world.items().size() == 4 and world.graph.links.is_empty(), world.graph.links)
+	await _click(world, "UndoSpawn")
+	await _settle()
+	var wired := func(layout: Array) -> Array: return layout.filter(func(e) -> bool: return e.has("ends")).map(func(e) -> Array:
+		return e.ends.map(func(end) -> String: return str(end.get("in"))))
+	check("Undo brings it back with its cables in the same ports", wired.call(world.layout()) == wired.call(before), wired.call(world.layout()))
+	var here = world.item("i2")
+	world._last_held = here
+	await _click(world, "PutAway")
+	world.remove_item(second)
+	await _settle()
+	await _click(world, "UndoSpawn")
+	await _settle()
+	check("a cable that's gone by then doesn't matter", world.graph.links.size() == 1, world.graph.links)
+
+
+func _wire(world: Node3D, a: Node3D, a_port: String, b: Node3D, b_port: String) -> Node3D:
+	var cable = world.place("cable_ethernet", _spot(0.0, 0.3))
+	await _settle(1)
+	world.try_install(cable.get_meta("ends")[0], _port(a, a_port))
+	world.try_install(cable.get_meta("ends")[1], _port(b, b_port))
+	return cable
+
+
+## A reading or a reason is about the moment: it goes when the player moves on.

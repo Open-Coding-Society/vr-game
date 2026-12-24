@@ -436,12 +436,12 @@ func undo() -> void:
 	while not _undo.is_empty():
 		var last: Dictionary = _undo.pop_back()
 		if last.has("entries"):
-			_restore(last.entries)
+			_restore(last.entries, last.get("plugs", []))
 			_say("Put back %s." % last.what)
 			return
 		var newest := item(last.spawned)
 		if newest:
-			_say("Took away the %s." % _name_of(newest))
+			_say("Took away %s." % _the(newest))
 			remove_item(newest)
 			return
 	_say("Nothing to undo.")
@@ -462,8 +462,15 @@ func put_away() -> void:
 		if at == _last_held and n != _last_held:
 			going.append(n)
 	var uids := going.map(func(n) -> String: return n.get_meta("uid"))
-	var its_name := "the " + _name_of(_last_held)
-	_undo.append({"entries": layout().filter(func(e) -> bool: return e.uid in uids), "what": its_name})
+	var its_name := _the(_last_held)
+	var before := layout()
+	# The cables that stay, and where in it they were plugged.
+	var plugs := []
+	for e in before:
+		for i in e.get("ends", []).size():
+			if not e.uid in uids and e.ends[i].has("in") and e.ends[i]["in"].uid in uids:
+				plugs.append([e.uid, i, e.ends[i]["in"]])
+	_undo.append({"entries": before.filter(func(e) -> bool: return e.uid in uids), "what": its_name, "plugs": plugs})
 	# Inside first, so nothing is let go onto the desk on the way.
 	going.reverse()
 	for n in going:
@@ -1180,9 +1187,17 @@ func load_layout() -> void:
 
 
 ## Puts back what Put away or Clear the desk took. A thing whose place is
-## taken by now goes beside it.
-func _restore(entries: Array) -> void:
-	for n in _put_back(entries):
+## taken by now goes beside it. `plugs` were in it, [cable's uid, which end,
+## where it was]: they go back in too, if they're still lying there.
+func _restore(entries: Array, plugs: Array = []) -> void:
+	var back := _put_back(entries)
+	for plug in plugs:
+		var cable := item(plug[0])
+		var host := item(plug[2].uid)
+		var end = cable.get_meta("ends")[plug[1]] if cable else null
+		if end and host and not end.is_installed and not end.is_held:
+			try_install(end, _port(host, plug[2].port))
+	for n in back:
 		for part in _loose_parts(n):
 			_set_down(part)
 	_touch()
@@ -1386,6 +1401,11 @@ func _goes_into(part) -> Array:
 	if part.part_type == &"ethernet" and out.is_empty():
 		out.append("network port")
 	return out
+
+
+## "the RTX 5090", but "Switch 1": a numbered device's name is its own.
+func _the(n: Node) -> String:
+	return ("" if n is GrabbablePart and n.part_type == &"device" else "the ") + _name_of(n)
 
 
 func _name_of(n: Node) -> String:
