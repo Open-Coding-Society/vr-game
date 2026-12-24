@@ -21,8 +21,9 @@ const ModuleRegistry := preload("res://scripts/module_registry.gd")
 const TrainingManagerScript := preload("res://scripts/training_manager.gd")
 
 ## Nodes under the root that stay between tests.
-const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService", &"PlayerSession"]
+const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService", &"PlayerSession", &"Sfx"]
 
+const Vibration := preload("res://scripts/input/vibration.gd")
 const ScriptErrors := preload("res://tests/script_errors.gd")
 
 var _errors := ScriptErrors.watch()
@@ -919,6 +920,10 @@ func _test_vr_hands_feel_it() -> void:
 	rig.xr.pulses.clear()
 	var offset: Vector3 = ram.global_position - hands.hand_holding().global_position
 	await _reach(rig.right, _over(mission, "Motherboard/RamSlot") - offset)
+	check("coming over a slot gives one tick, fainter than the grab", rig.xr.pulses.size() == 1 and strengths.call()[0] < light, rig.xr.pulses)
+	rig.xr.pulses.clear()
+	await _reach(rig.right, _over(mission, "Motherboard/RamSlot") - offset + Vector3(0.002, 0, 0))
+	check("and no more while it stays there", rig.xr.pulses.is_empty(), rig.xr.pulses)
 	await _let_go(rig.right)
 	check("a part going in gives one firmer buzz", ram.is_installed and rig.xr.pulses.size() == 1 and strengths.call()[0] > light, rig.xr.pulses)
 	mission = await _in_headset(SwapSsd)
@@ -926,14 +931,32 @@ func _test_vr_hands_feel_it() -> void:
 	var screwdriver: GrabbablePart = mission.get_node("ToolRack/Screwdriver")
 	await _reach(rig.right, screwdriver.grab_position())
 	await _press(rig.right)
+	# A tick over the right slot only would give the answer away.
+	var ticks := []
+	for slot in ["Case/PanelScrews", "OldTray"]:
+		await _reach(rig.right, Vector3(0.45, 1.3, 0.3))
+		rig.xr.pulses.clear()
+		await _reach(rig.right, _over(mission, slot))
+		ticks.append(rig.xr.pulses.map(func(p) -> Array: return p.slice(1, 3)))
+	check("the tick is the same over a slot that wants it and one that doesn't", ticks[0].size() >= 1 and ticks[0][0] == ticks[1][0], ticks)
 	rig.xr.pulses.clear()
-	await _reach(rig.right, _over(mission, "OldTray"))
 	await _let_go(rig.right)
+	await create_timer(0.25).timeout
 	check("a wrong drop gives two", manager.mistakes == 1 and rig.xr.pulses.size() == 2, [manager.mistakes, rig.xr.pulses])
+	check("one after the other, not at once", rig.xr.pulses.size() == 2 and rig.xr.pulses[1][3] - rig.xr.pulses[0][3] >= 60, rig.xr.pulses)
+	var saves := root.get_node("SaveService")
 	await _reach(rig.right, mission.get_node("NewSsd").global_position)
 	rig.xr.pulses.clear()
 	await _press(rig.right)
+	await create_timer(0.25).timeout
 	check("so does touching a drive before the strap is on", hands.held == null and rig.xr.pulses.size() == 2, rig.xr.pulses)
+	await _let_go(rig.right)
+	rig.xr.pulses.clear()
+	saves.set_setting("vibration", "off")
+	await _press(rig.right)
+	await create_timer(0.25).timeout
+	check("with Vibration off there's nothing to feel", rig.xr.pulses.is_empty() and manager.mistakes == 3, [rig.xr.pulses, manager.mistakes])
+	saves.set_setting("vibration", "on")
 	await _headset_off()
 
 
@@ -959,9 +982,12 @@ func _test_vr_a_missed_challenge_feels_wrong() -> void:
 	var off: Vector3 = finger.global_position - (hands.hand_holding().global_position if hands.held else Vector3.ZERO)
 	rig.xr.pulses.clear()
 	await _reach(rig.right, mission.get_node("Case/PowerButton").snap_transform().origin - off)
+	# The tick over the button isn't what this is about.
+	rig.xr.pulses.clear()
 	await _let_go(rig.right)
-	var strengths: Array = rig.xr.pulses.map(func(p) -> float: return snappedf(p[1], 0.1))
-	check("a build that misses its challenge buzzes twice, as a mistake does", manager.mistakes == 1 and strengths == [0.5, 0.5], [manager.mistakes, strengths])
+	await create_timer(Vibration.TWICE_S + 0.1).timeout  # the second buzz comes after the first
+	var strengths: Array = rig.xr.pulses.map(func(p) -> float: return p[1])
+	check("a build that misses its challenge buzzes twice, as a mistake does", manager.mistakes == 1 and strengths == [Vibration.MISTAKE[0], Vibration.MISTAKE[0]], [manager.mistakes, strengths])
 
 
 func _test_vr_physics_keeps_up_with_the_headset() -> void:

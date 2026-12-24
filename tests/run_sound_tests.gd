@@ -10,19 +10,35 @@ const Sfx := preload("res://scripts/audio/sfx.gd")
 const SnapZone := preload("res://scripts/snap_zone.gd")
 const MonitorScreen := preload("res://scripts/parts/monitor_screen.gd")
 const BackButton := preload("res://scripts/ui/back_button.gd")
+const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
+const PartsCatalog := preload("res://scripts/parts/parts_catalog.gd")
 const VolumeRow := preload("res://scripts/ui/volume_row.gd")
 const LocalSaveBackend := preload("res://scripts/save/local_save_backend.gd")
 const CableScene := preload("res://scenes/parts/cable.tscn")
 const Workbench := preload("res://scenes/workbench.tscn")
+const SwapSsd := preload("res://scenes/build_computer/swap_ssd.tscn")
+const SendPackets := preload("res://scenes/network/send_packets.tscn")
+const Diagnose := preload("res://scenes/build_computer/diagnose_failure.tscn")
+const CoolerPaste := preload("res://scenes/build_computer/cooler_paste.tscn")
+const Distribute := preload("res://scenes/network/distribute.tscn")
+const OpenWorld := preload("res://scenes/open_world/open_world.tscn")
+const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const MenuScene := preload("res://scenes/menus/menu.tscn")
 
+const ScriptErrors := preload("res://tests/script_errors.gd")
 const TEST_SAVE := "user://test_ocsvr_sound_save.json"
 
 var _failures: Array[String] = []
+## A crashed check fails the run.
+var _errors := ScriptErrors.watch()
 var sfx: Node
 var saves: Node
 ## What the autoload played, as [name, where] pairs (the spy).
 var heard: Array = []
+## And at what pitch, as [name, pitch].
+var notes: Array = []
+## And on which frame.
+var frames: Array = []
 var _made: Array[Node] = []
 
 
@@ -42,17 +58,26 @@ func _run() -> void:
 	else:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 		saves.use_backend(LocalSaveBackend.new(TEST_SAVE))
-		sfx.played.connect(func(sound: StringName, at) -> void: heard.append([sound, at]))
+		sfx.played.connect(func(sound: StringName, at) -> void:
+			heard.append([sound, at])
+			frames.append(Engine.get_process_frames())
+			notes.append([sound, sfx._last_pitch[sound]]))
 		for test in [_test_every_sound_exists, _test_sounds_are_short_and_quiet, _test_built_at_start_up,
-				_test_play, _test_players_are_reused, _test_volume_saved_and_applied,
+				_test_never_waits, _test_world_sounds_keep_their_level, _test_play, _test_players_are_reused, _test_volume_saved_and_applied,
 				_test_volume_at_start_up, _test_snap_zone_hooks, _test_cable_plug_hook, _test_scene_setup_is_quiet,
-				_test_real_drop_plays_snap, _test_buttons_click, _test_boot_and_fans, _test_done_after_boot,
+				_test_only_the_player_makes_noise, _test_a_saved_desk_opens_in_silence, _test_leaving_stops_the_room, _test_a_mistake_is_heard_once,
+				_test_a_part_is_heard_from_hand_to_slot, _test_parts_have_their_own_sounds, _test_static_without_the_strap,
+				_test_set_down_on_the_desk, _test_a_mistake_is_not_like_not_yet,
+				_test_packets_are_notes, _test_link_lights_follow_the_hand, _test_endings_take_turns,
+				_test_a_faulty_pc_beeps, _test_results_are_heard_once, _test_parallel_by_ear,
+				_test_real_drop_plays_snap, _test_buttons_click, _test_boot_and_fans, _test_the_fans_settle, _test_done_after_boot,
 				_test_settings_volume_slider, _test_slider_lets_go_off_screen]:
 			heard.clear()
 			await test.call()
 			await _clean()
 		saves.set_setting(Sfx.SETTING, str(Sfx.DEFAULT_VOLUME))
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
+	_errors.add_to(_failures)
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
 	quit(0 if _failures.is_empty() else 1)
 
@@ -83,6 +108,8 @@ func _clean() -> void:
 func _settle() -> void:
 	for i in 3:
 		await process_frame
+	for i in 3:
+		await physics_frame
 
 
 func _names() -> Array:
@@ -108,10 +135,24 @@ func _test_sounds_are_short_and_quiet() -> void:
 	for sound in sfx.names():
 		var stream: AudioStreamWAV = sfx.stream_for(sound)
 		var peak := 0
+		var sum := 0
 		for i in range(0, stream.data.size(), 2):
-			peak = maxi(peak, absi(stream.data.decode_s16(i)))
+			var value := stream.data.decode_s16(i)
+			peak = maxi(peak, absi(value))
+			sum += value
+		# Off centre, or not starting from silence: a thud of its own.
+		if absf(sum * 2.0 / stream.data.size()) > 200.0:
+			problems.append("%s is off centre (%d)" % [sound, sum * 2 / stream.data.size()])
+		if absi(stream.data.decode_s16(0)) > 300 and sound != &"hum":
+			problems.append("%s starts with a click (%d)" % [sound, stream.data.decode_s16(0)])
 		var last := absi(stream.data.decode_s16(stream.data.size() - 2))
-		var longest := 1.5 if sound in [&"boot", &"fan"] else (0.9 if sound == &"done" else 0.3)
+		if sound == &"hum":
+			# It goes on, so its end has to run into its start.
+			last = absi(last - absi(stream.data.decode_s16(0)))
+			if stream.loop_mode != AudioStreamWAV.LOOP_FORWARD or stream.loop_end * 2 != stream.data.size():
+				problems.append("the hum doesn't loop")
+			peak *= 4  # it's meant to be hardly there
+		var longest: float = {&"boot": 1.5, &"fan": 1.5, &"done": 0.9, &"act_done": 1.7, &"post_beep": 0.5, &"post_beep_long": 2.1, &"hum": 2.0, &"finale_pad": 6.0}.get(sound, 0.3)
 		if stream.get_length() > longest:
 			problems.append("%s is %.2f s (at most %.1f)" % [sound, stream.get_length(), longest])
 		# Quiet: well under full scale (about -6 dB at most), but audible.
@@ -124,7 +165,8 @@ func _test_sounds_are_short_and_quiet() -> void:
 	check("sounds are short (boot and fans under 1.5 s, the rest mostly under 0.3 s), quiet and end cleanly",
 		problems.is_empty(), problems)
 	var wrong: Array = Sfx.RECIPES.wrong
-	check("a wrong move is a low buzz, not an alarm (under 200 Hz)", wrong.all(func(l) -> bool: return l.hz[0] < 200.0))
+	check("a wrong move is low, not an alarm: its notes are under 200 Hz, what's over them is faint, and it doesn't buzz",
+		wrong.all(func(l) -> bool: return (l.hz[0] < 200.0 or l.gain <= 0.08) and not l.has("buzz")))
 
 
 func _test_built_at_start_up() -> void:
@@ -133,6 +175,31 @@ func _test_built_at_start_up() -> void:
 		before != null and sfx.names().size() == Sfx.RECIPES.size(), sfx.names().size())
 	sfx.play(&"boot")
 	check("playing reuses the built sound instead of making it again", sfx.stream_for(&"boot") == before)
+
+
+## The sounds take a while to make in the headset. A click before they're ready
+## is silent; it never stops the picture.
+func _test_never_waits() -> void:
+	var quickest := INF
+	for i in 3:
+		var fresh: Node = Sfx.new()
+		_add(fresh)
+		var from := Time.get_ticks_usec()
+		fresh.play(&"done")
+		quickest = minf(quickest, (Time.get_ticks_usec() - from) / 1000.0)
+	check("a sound asked for while they are still being made doesn't hold up the game", quickest < 10.0, "%.0f ms" % quickest)
+
+
+## The recipes set how loud each sound is. On the way out nothing may make it
+## louder than that, or dull it, and all of them together may not crackle.
+func _test_world_sounds_keep_their_level() -> void:
+	var world := sfx.get_children().filter(func(c) -> bool: return c is AudioStreamPlayer3D)
+	check("a sound at arm's length is no louder than its recipe", world.all(func(p) -> bool: return p.max_db <= 0.0), world[0].max_db)
+	check("and not dulled by the distance filter", world.all(func(p) -> bool: return p.attenuation_filter_cutoff_hz >= 20500.0), world[0].attenuation_filter_cutoff_hz)
+	var bus := AudioServer.get_bus_index(Sfx.BUS)
+	var limiters := range(AudioServer.get_bus_effect_count(bus)).filter(func(i) -> bool: return AudioServer.get_bus_effect(bus, i) is AudioEffectHardLimiter)
+	check("one limiter keeps many sounds at once from crackling", limiters.size() == 1
+		and AudioServer.get_bus_effect(bus, limiters[0]).ceiling_db <= -1.0, limiters)
 
 
 # ---------------------------------------------------------------- playing
@@ -144,8 +211,22 @@ func _test_play() -> void:
 	check("the spy hears both, with where", heard.size() == 2 and heard[0] == [&"click", null]
 		and heard[1] == [&"snap", Vector3(0.2, 0.9, -0.3)], heard)
 	check("the same sound twice in one frame is heard once", not sfx.play(&"click"))
+	check("unless it's another note", sfx.play(&"click", null, 1.5))
 	await process_frame
 	check("and again on the next frame", sfx.play(&"click"))
+	await process_frame
+	heard.clear()
+	sfx.recent.clear()
+	var there := _add(Node3D.new()) as Node3D
+	there.global_position = Vector3(1, 2, 3)
+	check("it can come from a node, at another pitch, and quieter", sfx.play("done", there, 1.5, -6.0) and heard == [[&"done", Vector3(1, 2, 3)]]
+		and sfx.get_children().any(func(p) -> bool: return p is AudioStreamPlayer3D and is_equal_approx(p.pitch_scale, 1.5) and is_equal_approx(p.volume_db, -6.0)), heard)
+	await process_frame
+	check("the design's names work too", sfx.play("snap_part") and sfx.play("miss") and Sfx.ALSO.values().all(func(s) -> bool: return Sfx.RECIPES.has(String(s))))
+	check("the last sounds can be asked for", sfx.recent == [&"done", &"snap", &"wrong"], sfx.recent)
+	for i in 40:
+		sfx.play(&"tile" if i % 2 else &"click", null, 1.0 + i * 0.01)
+	check("only the last few", sfx.recent.size() == Sfx.REMEMBERED, sfx.recent.size())
 
 
 func _test_players_are_reused() -> void:
@@ -154,12 +235,13 @@ func _test_players_are_reused() -> void:
 		sfx.play(&"snap", Vector3(i * 0.1, 1, 0))
 		sfx.play(&"done")
 		await process_frame
+	var players := sfx.get_children().filter(func(c) -> bool: return c is AudioStreamPlayer3D or c is AudioStreamPlayer)
 	check("many sounds make no new players (a fixed pool)", sfx.get_child_count() == before
-		and before == Sfx.WORLD_PLAYERS + Sfx.FLAT_PLAYERS, [before, sfx.get_child_count()])
+		and players.size() == Sfx.WORLD_PLAYERS + 1 + Sfx.FLAT_PLAYERS and players.size() <= 11, [before, sfx.get_child_count(), players.size()])
 	var world := sfx.get_children().filter(func(c) -> bool: return c is AudioStreamPlayer3D)
 	var flat := sfx.get_children().filter(func(c) -> bool: return c is AudioStreamPlayer)
-	check("world sounds are positional, menu sounds flat", world.size() == Sfx.WORLD_PLAYERS and flat.size() == Sfx.FLAT_PLAYERS)
-	check("every player is on the Sfx bus", sfx.get_children().all(func(c) -> bool: return c.bus == Sfx.BUS))
+	check("world sounds are positional, menu sounds flat", world.size() == Sfx.WORLD_PLAYERS + 1 and flat.size() == Sfx.FLAT_PLAYERS)
+	check("every player is on the Sfx bus", players.all(func(c) -> bool: return c.bus == Sfx.BUS))
 
 
 # ---------------------------------------------------------------- volume
@@ -208,16 +290,29 @@ func _zone() -> SnapZone:
 	return zone
 
 
+## A part the player has just let go of: only then does a slot make a sound.
+func _part(type := &"") -> GrabbablePart:
+	var part := GrabbablePart.new()
+	part.part_type = type
+	_add(part)
+	return part
+
+
 func _test_snap_zone_hooks() -> void:
 	var zone := _zone()
-	var part := _add(Node3D.new())
+	var part := _part()
 	await _settle()
+	part.dropped.emit(part)
 	zone.snapped.emit(zone, part)
 	check("a zone's snapped plays the snap sound, from the zone", heard.size() == 1 and heard[0][0] == &"snap"
 		and heard[0][1].is_equal_approx(zone.global_position), heard)
 	for pair in [["rejected", &"wrong"], ["blocked", &"wrong"], ["refused", &"refuse"], ["removed", &"unplug"], ["probed", &"probe"]]:
 		heard.clear()
 		await process_frame
+		if pair[0] == "removed":
+			part.is_held = true  # pulled out by hand
+		else:
+			part.dropped.emit(part)
 		zone.emit_signal(pair[0], zone, part)
 		check("a zone's %s plays %s" % pair, _names() == [pair[1]], _names())
 	heard.clear()
@@ -231,19 +326,103 @@ func _test_cable_plug_hook() -> void:
 	var cable: Node3D = CableScene.instantiate()
 	_add(cable)
 	await _settle()
+	cable.get_node("EndA").part_type = &"hdmi"
+	cable.get_node("EndA").dropped.emit(cable.get_node("EndA"))
 	zone.snapped.emit(zone, cable.get_node("EndA"))
 	check("a cable's plug going into a port plays the plug sound, not the snap", _names() == [&"plug"], _names())
 
 
 func _test_scene_setup_is_quiet() -> void:
 	var zone := _zone()
-	var part := _add(Node3D.new())
+	var part := _part()
 	# The same frame the zone arrived in: a scene putting its parts in place.
 	zone.snapped.emit(zone, part)
 	check("snaps while a scene is loading are not heard", heard.is_empty(), heard)
 	await _settle()
+	part.dropped.emit(part)
 	zone.snapped.emit(zone, part)
 	check("but the player's are", _names() == [&"snap"], _names())
+
+
+## Parts also move without the player: a cable that starts plugged in, a saved
+## desk, the parts that go home when what they were in is swapped.
+func _test_only_the_player_makes_noise() -> void:
+	var zone := _zone()
+	zone.accepts = &"ram"
+	zone.capacity = 2
+	var parts := [_part(&"ram"), _part(&"ram")]
+	await _settle()
+	for part in parts:
+		zone.judge(part)
+	check("a part put in by the game is silent", zone.is_filled() and heard.is_empty(), _names())
+	await process_frame
+	zone.eject_all()
+	check("so are parts sent home", heard.is_empty(), _names())
+	heard.clear()
+	_add(SendPackets.instantiate())
+	await _settle()
+	await _settle()
+	check("a mission that starts cabled opens in silence", heard.is_empty(), _names())
+
+
+func _test_a_saved_desk_opens_in_silence() -> void:
+	var world: Node3D = OpenWorld.instantiate()
+	_add(world)
+	await _settle()
+	world.clear_desk()
+	var board = world.place("board_mid", Transform3D(Basis(), Vector3(0, 0.9, 0)))
+	var ram = world.place("ram_mid", Transform3D(Basis(), Vector3(0.3, 0.9, 0)))
+	var slot = board.find_children("ram_*", "Area3D", true, false)[0]
+	await _settle()
+	check("a part goes into a board on the desk", world.try_install(ram, slot))
+	world.save_layout()
+	await _clean()
+	heard.clear()
+	world = OpenWorld.instantiate()
+	_add(world)
+	# A PC that was left on starts as the desk opens.
+	world.monitor.boot_started.emit(world.monitor)
+	await _settle()
+	await _settle()
+	check("a saved desk opens in silence, with its PC on", world.items().size() == 2 and heard.is_empty(), [world.items().size(), _names()])
+	world.clear_desk()
+
+
+## The sounds outlive the scene, so one that's still going has to be stopped.
+func _test_leaving_stops_the_room() -> void:
+	var manager := root.get_node("TrainingManager")
+	manager.begin("build_computer.install_ram")
+	manager.note_grab()
+	sfx.play(&"boot", Vector3(0, 1, 0))
+	await process_frame
+	sfx.play(&"click")
+	manager.leave()
+	var going := sfx.get_children().filter(func(c) -> bool: return c is AudioStreamPlayer3D and c.stream != null)
+	check("leaving a mission stops what was playing in the room", going.is_empty(), going.map(func(p) -> float: return p.stream.get_length()))
+
+
+## In a mission the manager says what's a mistake, so it's heard once, however
+## it came about.
+func _test_a_mistake_is_heard_once() -> void:
+	var mission: Node3D = SwapSsd.instantiate()
+	_add(mission)
+	await _settle()
+	var manager := root.get_node("TrainingManager")
+	manager.note_grab()
+	var driver: GrabbablePart = mission.get_node("ToolRack/Screwdriver")
+	var tray: Node3D = mission.get_node("OldTray")
+	driver.grab()
+	driver.move_middle(tray.snap_transform().origin)
+	await _settle()
+	driver.drop()
+	check("one wrong drop is one mistake and one sound", manager.mistakes == 1 and _names() == [&"wrong"], [manager.mistakes, _names()])
+	check("from the slot it was dropped on", heard.size() == 1 and heard[0][1] is Vector3 and heard[0][1].is_equal_approx(tray.global_position), heard)
+	heard.clear()
+	for i in 2:
+		await process_frame
+	manager.note_mistake()
+	check("a mistake no slot tells about is heard too", _names() == [&"wrong"], _names())
+	manager.leave()
 
 
 func _test_real_drop_plays_snap() -> void:
@@ -261,7 +440,127 @@ func _test_real_drop_plays_snap() -> void:
 	ram.drop()
 	for i in 3:
 		await physics_frame
-	check("dropping the RAM into its slot in the practice mission clicks it in", ram.is_installed and _names().has(&"snap"), _names())
+	check("dropping the RAM into its slot in the practice mission clicks it in", ram.is_installed and _names() == [&"snap_ram"], _names())
+
+
+## Picks a part up with the mouse and lets it go over a slot, as a player does.
+func _drag(mission: Node3D, part: GrabbablePart, to: Vector3) -> void:
+	var grabber = mission.get_node("Room/MouseGrabber")
+	var camera: Camera3D = mission.get_node("Room/Camera3D")
+	grabber.try_grab_at(camera.unproject_position((part.get_node("CollisionShape3D") as Node3D).global_position))
+	await _settle()
+	grabber.carry_to(camera.unproject_position(to))
+	await physics_frame
+	grabber.release()
+	await _settle()
+
+
+func _test_a_part_is_heard_from_hand_to_slot() -> void:
+	var bench: Node3D = Workbench.instantiate()
+	_add(bench)
+	await _settle()
+	sfx.recent.clear()
+	await _drag(bench, bench.get_node("RamStick"), bench.get_node("Motherboard/RamSlot").snap_transform().origin)
+	check("picking up the RAM and putting it in: a tick, then its two latches", sfx.recent.slice(0, 2) == [&"pickup", &"snap_ram"], sfx.recent)
+
+
+## Every kind of part and tool in the game has a sound that exists, and the ones
+## that teach something have their own.
+func _test_parts_have_their_own_sounds() -> void:
+	var types := {}
+	var registry = root.get_node("TrainingManager").registry
+	for id in registry.missions:
+		var mission: Dictionary = registry.mission(id)
+		for path in mission.get("parts", {}):
+			types[StringName(mission.parts[path].type)] = true
+		for path in mission.get("slots", {}):
+			types[StringName(mission.slots[path].get("tool", mission.slots[path].get("accepts", "ram")))] = true
+	var catalog = PartsCatalog.shared()
+	for id in catalog.items:
+		types[StringName(catalog.item(id).type)] = true
+		for end in catalog.item(id).get("cable", {}).get("ends", []):
+			types[StringName(end)] = true
+	types.erase(&"")
+	var part := _part()
+	var missing := []
+	var plain := []
+	for type in types:
+		part.part_type = type
+		var sound: StringName = Sfx.sound_of(part)
+		if not sfx.names().has(sound):
+			missing.append(type)
+		if sound == &"snap":
+			plain.append(type)
+	check("every kind of part and tool has a sound (%d kinds)" % types.size(), missing.is_empty() and types.size() > 40, [types.size(), missing])
+	# Drives really are a plain click. The last few never go into a slot.
+	var may := [&"storage", &"drive", &"old_ssd", &"device", &"tool", &"power_strip", &"cable", &"multimeter"]
+	check("only drives, and things no slot takes, use the plain click", plain.all(func(t) -> bool: return may.has(t)), plain)
+	part.part_type = &"screwdriver"
+	check("a tool step sounds like the tool", Sfx.sound_of(part, &"screwdriver") == &"screw")
+
+
+func _test_static_without_the_strap() -> void:
+	var mission: Node3D = SwapSsd.instantiate()
+	_add(mission)
+	await _settle()
+	var manager := root.get_node("TrainingManager")
+	var grabber = mission.get_node("Room").grabber
+	var drive: GrabbablePart = mission.get_node("NewSsd")
+	var touch := func() -> void:
+		heard.clear()
+		if drive.grab():
+			grabber.held = drive
+			grabber.part_grabbed.emit(drive)
+	touch.call()
+	check("touching a drive without the strap is static, with a spark", _names() == [&"zap"] and manager.mistakes == 1 and sfx._spark.visible, [_names(), manager.mistakes])
+	await process_frame
+	check("and nothing else: no wrong move, no pick up", _names() == [&"zap"], _names())
+	var until := Time.get_ticks_msec() + 1000
+	while sfx._spark.visible and Time.get_ticks_msec() < until:
+		await process_frame
+	check("the spark is gone at once", not sfx._spark.visible and not sfx.is_processing())
+	MenuTheme.reduce_motion = true
+	await process_frame
+	touch.call()
+	check("with Reduce motion there's the sound but no spark", _names() == [&"zap"] and not sfx._spark.visible, _names())
+	MenuTheme.reduce_motion = false
+	var strap: GrabbablePart = mission.get_node("ToolRack/WristStrap")
+	for zone in mission.zones:
+		if zone.accepts == &"wrist_strap":
+			zone.judge(strap)
+	await process_frame
+	touch.call()
+	await process_frame
+	check("with the strap on, it's just picked up", _names() == [&"pickup"] and mission.is_strap_on(), _names())
+	manager.leave()
+
+
+func _test_set_down_on_the_desk() -> void:
+	var world: Node3D = OpenWorld.instantiate()
+	_add(world)
+	await _settle()
+	world.clear_desk()
+	var ram: GrabbablePart = world.place("ram_mid", Transform3D(Basis(), Vector3(0.3, 0.95, 0)))
+	await _settle()
+	heard.clear()
+	ram.grab()
+	ram.global_position = Vector3(0.1, 1.0, 0.1)
+	ram.drop()
+	world.room.grabber.part_dropped.emit(ram)
+	await process_frame
+	check("a part set down on Open World's desk is heard on it", _names() == [&"place"], _names())
+	world.clear_desk()
+
+
+## Nobody can tell from the sound that a friend made a mistake if it's harsh,
+## and "not yet" isn't one.
+func _test_a_mistake_is_not_like_not_yet() -> void:
+	var notes := func(sound: String) -> Array: return Sfx.RECIPES[sound].filter(func(l) -> bool: return l.has("hz")).map(func(l) -> float: return l.at)
+	var wrong: Array = Sfx.RECIPES.wrong
+	var low := wrong.filter(func(l) -> bool: return l.hz[0] < 200.0)
+	check("a mistake is two notes going down", low.size() == 2 and low[1].hz[0] < low[0].hz[0] and low[1].at > low[0].at)
+	check("not yet is one note that stays where it is", notes.call("refuse").all(func(at) -> bool: return at == 0.0)
+		and Sfx.RECIPES.refuse.all(func(l) -> bool: return l.hz[0] == l.hz[1]))
 
 
 func _test_buttons_click() -> void:
@@ -274,7 +573,11 @@ func _test_buttons_click() -> void:
 	var back: Node3D = BackButton.new()
 	_add(back)
 	back.pressed.emit()
-	check("a mission's Back to menu plate clicks too", _names() == [&"click"], _names())
+	check("a mission's Back to menu plate has its own, lower one", _names() == [&"ui_back"], _names())
+	heard.clear()
+	var menu := await _menu_on_settings()
+	menu.find_button("BackButton").pressed.emit()
+	check("and so has a page's Back button", _names() == [&"ui_back"], _names())
 
 
 func _monitor() -> Node3D:
@@ -295,12 +598,38 @@ func _test_boot_and_fans() -> void:
 		and heard.all(func(h) -> bool: return h[1] is Vector3 and h[1].is_equal_approx(screen.global_position)), heard)
 
 
+func _test_the_fans_settle() -> void:
+	var screen := _monitor()
+	await _settle()
+	screen.visible = true
+	screen.boot_started.emit(screen)
+	check("the fans go on after they've spun up, at the monitor", sfx._hum.stream == sfx.stream_for(&"hum") and sfx._hum.global_position.is_equal_approx(screen.global_position))
+	check("fading in under the spin up", sfx._hum.volume_db < -30.0, sfx._hum.volume_db)
+	sfx._hum_fade.custom_step(2.0)
+	check("until they're at their own level", is_equal_approx(sfx._hum.volume_db, 0.0), sfx._hum.volume_db)
+	sfx._hum_fade.custom_step(12.0)
+	check("and nearly gone after a while", is_equal_approx(sfx._hum.volume_db, Sfx.HUM_SETTLED_DB), sfx._hum.volume_db)
+	screen.visible = false
+	check("they stop when the monitor goes off", sfx._hum.stream == null)
+	await process_frame
+	screen.visible = true
+	screen.boot_started.emit(screen)
+	sfx._leave_the_room()
+	check("and when the player leaves", sfx._hum.stream == null)
+	sfx.set_volume(0.0)
+	await process_frame
+	screen.boot_started.emit(screen)
+	check("with the volume at 0 there are none", sfx._hum.stream == null)
+	sfx.apply_saved_volume()
+
+
 func _test_done_after_boot() -> void:
 	var manager := root.get_node("TrainingManager")
 	check("the Sfx listens to the TrainingManager's module_completed", manager.module_completed.is_connected(sfx._on_module_completed))
 	sfx._on_module_completed("build_computer.identify_components", 100, 30)
 	await process_frame
 	check("a task finished with no boot plays done", _names() == [&"done"], _names())
+	await _play_out()
 	heard.clear()
 	var screen := _monitor()
 	await _settle()
@@ -312,7 +641,165 @@ func _test_done_after_boot() -> void:
 	await process_frame
 	check("in a boot mission, done waits while the PC boots", _names().has(&"boot") and not _names().has(&"done"), _names())
 	await screen.boot_finished
+	await process_frame
 	check("and plays when the boot is over", _names().back() == &"done", _names())
+
+
+## Plays the line out: everything that was waiting its turn.
+func _play_out() -> void:
+	var until := Time.get_ticks_msec() + 8000
+	while sfx.is_processing() and Time.get_ticks_msec() < until:
+		await process_frame
+
+
+## Send packets, with its flow stepped by hand.
+func _packets() -> Node3D:
+	var mission: Node3D = SendPackets.instantiate()
+	_add(mission)
+	await _settle()
+	heard.clear()
+	notes.clear()
+	return mission
+
+
+func _test_packets_are_notes() -> void:
+	var mission := await _packets()
+	mission.flow.set_process(false)
+	mission.flow.next_delays = [0.6, 0.0, 0.9, 0.3]
+	var ids: Array = mission.devices.keys().filter(func(id) -> bool: return mission.graph.devices[id] == "pc" or mission.devices[id].screen() != null)
+	mission.flow.send(ids[0], ids[-1], 4, "Hi!")
+	for i in 400:
+		mission.flow.step(0.05)
+		if i % 2:
+			await process_frame
+	await _play_out()
+	var tune := notes.filter(func(n) -> bool: return n[0] == &"packet").map(func(n) -> int: return roundi(n[1] * 523.25))
+	check("packets are heard in the order they come: 2, 4, 1, 3 is D G C E", tune.slice(0, 4) == [587, 784, 523, 659], tune)
+	check("then again in the right order: C D E G", tune.slice(4) == [523, 587, 659, 784], tune)
+	var pc: Vector3 = mission.devices[ids[-1]].global_position
+	check("from the PC they're sent to", heard.has([&"packet", pc]), heard)
+	notes.clear()
+	mission.flow.messages.clear()
+	mission.flow.stream(ids[0], ids[-1])
+	for i in 200:
+		mission.flow.step(0.05)
+	await _play_out()
+	check("a stream of packets is silent", mission.flow.arrived_count(ids[0], ids[-1]) > 4 and notes.is_empty(), [mission.flow.arrived_count(ids[0], ids[-1]), notes])
+
+
+func _test_link_lights_follow_the_hand() -> void:
+	var mission := await _packets()
+	var cable = mission.cables[0]
+	var end: GrabbablePart = cable.get_node("EndA")
+	var port: Area3D = end.installed_zone
+	end.grab()
+	check("a plug pulled out is heard", _names() == [&"unplug"], _names())
+	await _play_out()
+	check("then its link going dark, once for both lights", _names() == [&"unplug", &"link_down"], _names())
+	heard.clear()
+	end.move_middle(port.snap_transform() * end.middle_offset())
+	await _settle()
+	end.drop()
+	check("back in: the clip", end.is_installed and _names() == [&"plug_small"], _names())
+	await _play_out()
+	check("and the link coming up", _names() == [&"plug_small", &"link_up"], _names())
+	heard.clear()
+	sfx._hand_ms = -100000
+	port.eject_all()
+	await _play_out()
+	check("a link nobody touched changes in silence", heard.is_empty(), _names())
+
+
+## What the sounds of an ending would be a heap of, one after another.
+func _test_endings_take_turns() -> void:
+	sfx._line_up([[0.0, &"packet", null, 1.0, 0.0], [0.1, &"packet", null, 1.2, 0.0]], 0.2)
+	sfx._finish(3, false)
+	check("the first is heard at once, the finish waits its turn", _names() == [&"packet"], _names())
+	await _play_out()
+	check("then done, and a ping for each star", _names() == [&"packet", &"packet", &"done", &"star", &"star", &"star"], _names())
+	heard.clear()
+	sfx._finish(0, true)
+	sfx._finish(1, false)
+	sfx._leave_the_room()
+	await _play_out()
+	check("leaving stops what was still to come", _names() == [&"act_done"] and sfx._line.is_empty(), _names())
+
+
+func _test_a_faulty_pc_beeps() -> void:
+	var mission: Node3D = Diagnose.instantiate()
+	_add(mission)
+	await _settle()
+	check("Diagnose a failure opens in silence", heard.is_empty(), _names())
+	await create_timer(1.2).timeout
+	check("then the PC gives its three long beeps, from the monitor", _names() == [&"post_beep_long"]
+		and heard[0][1].is_equal_approx(mission.find_child("MonitorScreen", true, false).global_position), heard)
+	heard.clear()
+	root.get_node("TrainingManager").note_grab()
+	var ram: GrabbablePart = mission.get_node("Ram")
+	var slot: Node3D = mission.get_node("RamProblem")
+	ram.grab()
+	ram.move_middle(slot.snap_transform() * ram.middle_offset())
+	await _settle()
+	ram.drop()
+	check("new memory: its latches, then one short beep", ram.is_installed and _names() == [&"snap_ram", &"post_beep"], _names())
+	root.get_node("TrainingManager").leave()
+
+
+## A boot mission's own ending: the boot, then the results, each heard once.
+func _test_results_are_heard_once() -> void:
+	var manager := root.get_node("TrainingManager")
+	var mission: Node3D = CoolerPaste.instantiate()
+	_add(mission)
+	await _settle()
+	mission.find_child("MonitorScreen", true, false).line_seconds = 0.02
+	manager.note_grab()
+	manager.complete()
+	await mission.result_shown
+	await _play_out()
+	check("the boot, then done, then three stars", _names() == [&"boot", &"fan", &"done", &"star", &"star", &"star"], _names())
+	check("the stars go up", notes.slice(-3).map(func(n) -> float: return n[1]) == Sfx.STAR_PITCH, notes)
+	heard.clear()
+	mission.result_shown.emit(2, true)
+	await _play_out()
+	check("the task that ends an act has its own ending", _names() == [&"act_done", &"star", &"star"], _names())
+	await _clean()
+	heard.clear()
+	manager.mission_left.emit("")
+	sfx._on_module_completed("", 100, 1)
+	await process_frame
+	check("a mission that is gone doesn't hold the next one's back", _names() == [&"done"], _names())
+
+
+func _test_parallel_by_ear() -> void:
+	var mission: Node3D = Distribute.instantiate()
+	_add(mission)
+	await _settle()
+	var minis: Array = mission.job_zones.keys()
+	for counts in [[4, 4, 4], [3, 3, 3, 3], [6, 3, 3]]:
+		heard.clear()
+		notes.clear()
+		frames.clear()
+		mission.job_counts.clear()
+		for i in counts.size():
+			mission.job_counts[minis[i]] = counts[i]
+		mission.jobs_finished.emit(counts)
+		var lasts: float = sfx._line_end
+		await _play_out()
+		var together := []
+		for i in range(12, frames.size()):
+			if i > 12 and frames[i] == frames[i - 1]:
+				together[-1] += 1
+			else:
+				together.append(1)
+		var want := range(counts.max()).map(func(n) -> int: return counts.filter(func(c) -> bool: return c > n).size())
+		check("%s jobs: twelve one by one, then side by side %s" % [counts, want], notes.size() == 24
+			and notes.slice(0, 12).all(func(n) -> bool: return n[0] == &"tile" and n[1] == 1.0) and together == want, [notes.size(), together])
+		check("in under two and a half seconds", lasts < 2.5, lasts)
+	heard.clear()
+	mission.jobs_finished.emit([4, 4, 4])
+	sfx._leave_the_room()
+	await _play_out()
+	check("leaving early stops it", heard.size() == 1, heard.size())
 
 
 # ---------------------------------------------------------------- settings

@@ -2109,6 +2109,23 @@ func _test_vr_ray_shows_on_the_menu() -> void:
 	var color: Color = (ray.mesh as CylinderMesh).material.albedo_color
 	check("the pointer's ray is on in the headset, and stands out on the menu's panel", ray.visible
 		and _contrast(color, MenuTheme.PANEL) >= 4.5, "contrast %.2f" % _contrast(color, MenuTheme.PANEL))
+	# A faint tick as the ray lands on a button: once for each, none between.
+	menu.show_page("settings")
+	await create_timer(0.5).timeout
+	XRServer.primary_interface = rig.xr
+	var ticks := []
+	for button_name in ["", "BackButton", "BackButton", "", "Setting_reduce_motion_on", "Setting_reduce_motion_off"]:
+		var button: Button = menu.find_button(button_name) if button_name != "" else null
+		if button and button_name != "BackButton":
+			(menu.screen.ui_root.find_child("SettingsList", true, false) as ScrollContainer).ensure_control_visible(button)
+			await process_frame
+		var at: Vector3 = menu.screen.control_to_world(button) if button else menu.screen.pixel_to_world(Vector2(4, 4))
+		rig.xr.pulses.clear()
+		rig.put(rig.right, rig.aimed(at + menu.screen.global_basis.z * 0.5 + Vector3(0.001 * ticks.size(), 0, 0), -menu.screen.global_basis.z))
+		for i in 4:
+			await physics_frame
+		ticks.append(rig.xr.pulses.size())
+	check("the menu ray ticks once as it lands on a button", ticks == [0, 1, 0, 0, 1, 1], ticks)
 	menu.queue_free()
 	await process_frame
 	rig.stop()

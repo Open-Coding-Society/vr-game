@@ -15,7 +15,7 @@ const PartsCatalog := preload("res://scripts/parts/parts_catalog.gd")
 const WorldPower := preload("res://scripts/open_world/world_power.gd")
 const WorldItem := preload("res://scripts/open_world/world_item.gd")
 
-const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService", &"PlayerSession"]
+const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService", &"PlayerSession", &"Sfx"]
 
 const ScriptErrors := preload("res://tests/script_errors.gd")
 

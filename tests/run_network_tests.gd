@@ -21,7 +21,7 @@ const NetworkMission := preload("res://scripts/missions/network_mission.gd")
 const GoOnline := preload("res://scenes/setup_pc/go_online.tscn")
 
 ## Nodes under the root that stay between tests.
-const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService"]
+const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService", &"Sfx"]
 
 const ScriptErrors := preload("res://tests/script_errors.gd")
 
