@@ -64,7 +64,7 @@ func _tests() -> Array:
 		_test_connect_perfect_run, _test_connect_wrong_ports, _test_long_title_fits_the_panel,
 		_test_cable_fixed_at_both_ends, _test_registry_checks_on_complete, _test_monitor_screen_boot,
 		_test_power_wall_goes_last, _test_power_on_boots, _test_boot_needs_a_monitor_screen,
-		_test_go_online, _test_go_online_other_way_round, _test_no_plain_box_stands_in_for_a_model,
+		_test_go_online, _test_go_online_other_way_round, _test_pads_are_drawn_under_the_names, _test_no_plain_box_stands_in_for_a_model,
 		_test_parts_catalog_loads, _test_parts_catalog_catches_mistakes, _test_rule_cpu_socket,
 		_test_rule_ram_type, _test_rule_storage_slot, _test_rule_gpu_plug, _test_rule_enough_power,
 		_test_rules_by_name, _test_matching_builds_pass, _test_every_build_matches_the_facts, _test_balanced_builds,
@@ -712,6 +712,23 @@ func _test_no_plain_box_stands_in_for_a_model() -> void:
 				if sides[1] > 0.1:
 					boxes.append("%s: %s" % [id, path])
 	check("no plain box stands in for a model we have", boxes.is_empty(), "; ".join(boxes))
+
+
+## The pads and the tool mat are see-through. Drawn after a name that hangs over
+## them, they dimmed it ("Screwdriver" was grey on the mat).
+func _test_pads_are_drawn_under_the_names() -> void:
+	var over := []
+	var seen := 0
+	for module in manager.registry.modules:
+		for id in module.mission_ids:
+			var mission := await _fresh(load(manager.registry.mission(id).scene).instantiate())
+			for look: MeshInstance3D in mission.find_children("*", "MeshInstance3D", true, false):
+				var paint := look.get_active_material(0) as ShaderMaterial if look.mesh and look.mesh.get_surface_count() > 0 else null
+				if paint and paint.shader and paint.shader.resource_path == "res://scenes/parts/pad.gdshader":
+					seen += 1
+					if paint.render_priority >= 0:
+						over.append("%s: %s" % [id, mission.get_path_to(look)])
+	check("every pad is drawn before the names on it", over.is_empty() and seen > 10, "%d of %d: %s" % [over.size(), seen, "; ".join(over)])
 
 
 func _test_go_online_other_way_round() -> void:

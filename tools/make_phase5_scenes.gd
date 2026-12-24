@@ -139,7 +139,7 @@ func _tool_rack() -> Array:
 	var rack := Node3D.new()
 	rack.name = "ToolRack"
 	_pad(rack, "Tray", Vector2(0.4, 0.15), Color(0.13, 0.15, 0.19), 0.92)
-	var sign := _label(rack, "Sign", "Tool rack", Vector3(0, 0.012, -0.071), 40)
+	var sign := _label(rack, "Sign", "Tool rack", Vector3(0, 0.014, -0.084), 40)
 	sign.rotation_degrees = Vector3(-35, 0, 0)
 	_place_tool(rack, "screwdriver", Vector3(-0.135, 0.002, 0))
 	_place_tool(rack, "wrist_strap", Vector3(-0.045, 0.002, 0))
@@ -399,6 +399,7 @@ func _server_rack() -> Array:
 ## ports up (the OCS model's own, `look.ports` maps ours to its snap nodes).
 func _rack_unit(root: Node3D, node_name: String, kind: String, device_id: String, title: String, look: Dictionary, at: Vector3) -> RigidBody3D:
 	var unit := _part(root, node_name, at, UNIT, Vector3(0, UNIT.y / 2.0, 0))
+	unit.keeps_its_name = true  # in the rack, that's what tells the servers apart
 	var mesh := unit.get_node("Mesh")
 	var model: Node3D = load("res://models/ocs/%s/%s.glb" % [look.model, look.model]).instantiate()
 	model.name = "OcsModel"
@@ -408,7 +409,7 @@ func _rack_unit(root: Node3D, node_name: String, kind: String, device_id: String
 		# The switch isn't as deep as a server: it's on a thin shelf of the
 		# same width, so its ports are level with theirs.
 		_box(mesh, "Bracket", look.bracket, Vector3(0, look.bracket.y / 2.0, 0.0136), Color(0.36, 0.36, 0.35))
-	var tag := _label(unit, "Name", title, Vector3(0.0, 0.125, look.face), 48)
+	var tag := _label(unit, "Name", title, Vector3(0.026 if kind == "server" else 0.0, 0.166 if kind == "server" else 0.125, look.face), 48)
 	var device := StaticBody3D.new()
 	device.set_script(NetworkDevice)
 	device.name = "Device"
@@ -515,6 +516,7 @@ func _zone(parent: Node3D, node_name: String, at: Vector3, area: Vector3, pad :=
 func _pad(parent: Node, node_name: String, size: Vector2, color := Color(0.62, 0.8, 1.0), fill := 0.22) -> void:
 	var look := ShaderMaterial.new()
 	look.shader = load("res://scenes/parts/pad.gdshader")
+	look.render_priority = -1  # see-through things sort by distance: the names go on top
 	look.set_shader_parameter("size", size)
 	look.set_shader_parameter("color", color)
 	look.set_shader_parameter("fill", fill)

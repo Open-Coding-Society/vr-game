@@ -21,6 +21,7 @@ size = Vector3(0.2, 0.12, 0.05)
 size = Vector3(0.106, 0.034, 0.17)
 
 [sub_resource type="ShaderMaterial" id="Pad_cpu"]
+render_priority = -1
 shader = ExtResource("pad_shader")
 shader_parameter/size = Vector2(0.19, 0.115)
 
@@ -29,6 +30,7 @@ material = SubResource("Pad_cpu")
 size = Vector2(0.19, 0.115)
 
 [sub_resource type="ShaderMaterial" id="Pad_gpu"]
+render_priority = -1
 shader = ExtResource("pad_shader")
 shader_parameter/size = Vector2(0.19, 0.115)
 shader_parameter/color = Color(1, 0.72, 0.45, 1)

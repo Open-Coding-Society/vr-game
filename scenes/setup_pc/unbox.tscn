@@ -31,6 +31,7 @@ size = Vector3(0.006, 0.04, 0.31)
 size = Vector3(0.18, 0.12, 0.32)
 
 [sub_resource type="ShaderMaterial" id="Pad_Desk_TowerSpot_Mesh"]
+render_priority = -1
 shader = ExtResource("pad_shader")
 shader_parameter/size = Vector2(0.18, 0.32)
 
@@ -42,6 +43,7 @@ size = Vector2(0.18, 0.32)
 size = Vector3(0.22, 0.12, 0.16)
 
 [sub_resource type="ShaderMaterial" id="Pad_Desk_MonitorSpot_Mesh"]
+render_priority = -1
 shader = ExtResource("pad_shader")
 shader_parameter/size = Vector2(0.22, 0.16)
 
@@ -53,6 +55,7 @@ size = Vector2(0.22, 0.16)
 size = Vector3(0.38, 0.12, 0.14)
 
 [sub_resource type="ShaderMaterial" id="Pad_Desk_KeyboardSpot_Mesh"]
+render_priority = -1
 shader = ExtResource("pad_shader")
 shader_parameter/size = Vector2(0.38, 0.14)
 
@@ -64,6 +67,7 @@ size = Vector2(0.38, 0.14)
 size = Vector3(0.08, 0.12, 0.12)
 
 [sub_resource type="ShaderMaterial" id="Pad_Desk_MouseSpot_Mesh"]
+render_priority = -1
 shader = ExtResource("pad_shader")
 shader_parameter/size = Vector2(0.08, 0.12)
 
