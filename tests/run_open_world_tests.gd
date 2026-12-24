@@ -69,9 +69,11 @@ func _run() -> void:
 			_test_labels_say_where_a_drive_goes, _test_check_network_leads_with_the_failures,
 			_test_a_big_desk_changes_once_a_frame, _test_a_category_loads_ahead, _test_the_label_goes_with_its_part,
 			_test_a_damaged_desk_still_loads, _test_a_part_its_slot_refuses_comes_out, _test_the_spawn_panel_fits_its_text,
-			_test_small_parts_come_out_of_a_board,
-			_test_undo_plugs_it_back_in,
-			_test_a_pc_lists_a_big_network]:
+			_test_small_parts_come_out_of_a_board, _test_undo_plugs_it_back_in, _test_a_pc_lists_a_big_network,
+			# Small surprises: the multimeter, the PC's sounds, fans and lights, lab notes
+			_test_the_meter_reads_a_build, _test_the_meter_never_reads_wall_power, _test_the_meter_on_nothing,
+			_test_both_multimeters_work, _test_the_meter_beeps, _test_no_memory_beeps, _test_fans_and_lights_follow_the_power,
+			_test_an_old_reading_goes, _test_labels_stay_in_the_window]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -1240,7 +1242,7 @@ func _test_a_full_desk_says_so() -> void:
 		boards += 1
 		await _settle(1)
 	check("when there's no room left, nothing more is put down", boards > 2 and boards < 20 and _tangled(world).is_empty(), [boards, _tangled(world)])
-	check("and the panel says the desk is full", "full" in world.menus.status.text, world.menus.status.text)
+	check("and the panel says there's no room, and for what", "no room for the B650" in world.menus.status.text, world.menus.status.text)
 	var many := await _world()
 	var made := 0
 	for i in 60:
@@ -1695,17 +1697,6 @@ func _test_undo_plugs_it_back_in() -> void:
 	check("a cable that's gone by then doesn't matter", world.graph.links.size() == 1, world.graph.links)
 
 
-func _wire(world: Node3D, a: Node3D, a_port: String, b: Node3D, b_port: String) -> Node3D:
-	var cable = world.place("cable_ethernet", _spot(0.0, 0.3))
-	await _settle(1)
-	world.try_install(cable.get_meta("ends")[0], _port(a, a_port))
-	world.try_install(cable.get_meta("ends")[1], _port(b, b_port))
-	return cable
-
-
-## A reading or a reason is about the moment: it goes when the player moves on.
-
-
 ## A PC's own little screen has room for about five names.
 func _test_a_pc_lists_a_big_network() -> void:
 	var world := await _world()
@@ -1721,3 +1712,301 @@ func _test_a_pc_lists_a_big_network() -> void:
 	var shown = world.device_of(pc).screen()
 	await process_frame
 	check("a PC on a big network says how many more it reaches", not shown.overflows() and "and 4 more" in "\n".join(shown.lines), [shown.lines, shown.overflows()])
+
+
+# ---------------------------------------------------------------- small surprises
+
+## Drops the multimeter on a part with the mouse, aimed at `point` (the part's
+## middle when left out). Returns the note that came up ("" for none).
+func _test_with(world: Node3D, meter: Node3D, on: Node3D, point = null) -> String:
+	world.note_label.visible = false
+	await _mouse_drag(_seen(world, _middle(meter)), _seen(world, _middle(on) if point == null else point))
+	return world.note_label.text if world.note_label.visible else ""
+
+
+func _test_the_meter_reads_a_build() -> void:
+	var world := await _world()
+	var b := await _build(world, {}, ["mains"])
+	var meter = world.place("tool_multimeter", _spot(-0.45, 0.27))
+	await _settle()
+	var off := {}
+	for kind in ["psu", "cpu", "ram", "gpu", "storage", "board"]:
+		off[kind] = await _test_with(world, meter, b[kind], _port(b.board, "cpu_1").global_position if kind == "cpu" else null)
+	check("with no wall power, every part reads 0.0 V", off.values().all(func(t) -> bool: return "0.0 V" in t), off)
+	check("and it says why", "power strip" in off.cpu and "power strip" in off.gpu, off.cpu)
+	check("an unplugged power supply says never to open it", "open" in off.psu, off.psu)
+	check("the reading names the part it's about", "Ryzen 5 7600" in off.cpu and "850 P2" in off.psu, off)
+	check("the multimeter is back where it was picked up", meter.global_position.distance_to(Vector3(-0.45, 0.9, 0.27)) < 0.01, meter.global_position)
+	var cord = world.place("cable_power", _spot(0.0, 0.28))
+	await _plug(world, cord, _port(b.strip, "outlet_1"), _port(b.psu, "ac_1"))
+	await _settle()
+	var want := {"psu": "12.1 V", "cpu": "1.2 V", "ram": "1.1 V", "gpu": "12.1 V", "storage": "3.3 V", "board": "12.1 V"}
+	for kind in want:
+		var says := await _test_with(world, meter, b[kind], _port(b.board, "cpu_1").global_position if kind == "cpu" else null)
+		check("running, the %s reads %s" % [kind, want[kind]], (": " + want[kind]) in says, says)
+	check("the meter's own display shows the last reading", meter.get_node_or_null("Display") != null and meter.get_node("Display").text == "12.1 V")
+	var bare := await _world()
+	var c := await _build(bare, {}, ["eps8", "gpu_power"])
+	await _settle()
+	check("without its own cable a part reads 0.0 V and says so", bare.read_part(c.cpu).reads == "0.0 V" and "cable" in bare.read_part(c.cpu).means
+		and bare.read_part(c.gpu).reads == "0.0 V" and "cable" in bare.read_part(c.gpu).means, [bare.read_part(c.cpu), bare.read_part(c.gpu)])
+	check("and the memory beside it has power", bare.read_part(c.ram).reads == "1.1 V", bare.read_part(c.ram))
+	var old := await _world()
+	var d := await _build(old, {"board": "board_starter", "cpu": "cpu_starter", "ram": "ram_starter", "gpu": "gpu_starter", "psu": "psu_starter"}, ["storage"])
+	var drive = old.place("storage_starter", _spot(0.0, 0.3))
+	var power = old.place("cable_sata_power", _spot(0.0, 0.25))
+	await _settle()
+	check("DDR4 memory reads 1.2 V", old.read_part(d.ram).reads == "1.2 V", old.read_part(d.ram))
+	check("a loose drive reads 0.0 V", old.read_part(drive).reads == "0.0 V", old.read_part(drive))
+	await _plug(old, power, _port(d.psu, "sata_power_1"), _port(drive, "sata_power_1"))
+	check("a SATA drive with its power cable reads 5.0 V", old.read_part(drive).reads == "5.0 V", old.read_part(drive))
+	check("so does the cable", old.read_part(power.get_meta("ends")[0]).reads == "5.0 V", old.read_part(power.get_meta("ends")[0]))
+	old.remove_item(d.atx24)
+	await _settle()
+	var alone: Dictionary = old.read_part(d.psu)
+	check("a supply with no motherboard to switch it on reads 0.0 V", alone.reads == "0.0 V" and "motherboard" in alone.means, alone)
+
+
+func _test_the_meter_never_reads_wall_power() -> void:
+	var world := await _world()
+	var b := await _build(world)
+	var meter = world.place("tool_multimeter", _spot(-0.45, 0.27))
+	await _settle()
+	for on in [[b.strip, "the power strip"], [b.cord.get_meta("ends")[0], "the cord's wall plug"], [b.cord.get_meta("ends")[1], "the cord's other end"]]:
+		var says: String = world.read_part(on[0]).means
+		check("%s gives no reading, only the warning" % on[1], world.read_part(on[0]).reads == "" and "wall power" in says and "adult" in says, says)
+	var strip := await _test_with(world, meter, b.strip, _port(b.strip, "outlet_4").global_position)
+	check("with the mouse too", "wall power" in strip and not " V" in strip, strip)
+	# A cable's plug close by has a grab box that reaches over the outlets.
+	var plug = world.place("cable_24pin", _spot(0.0, 0.3)).get_meta("ends")[0]
+	await _settle(1)
+	var bare := []
+	for i in range(2, 7):
+		var outlet := _port(b.strip, "outlet_%d" % i)
+		if outlet == null:
+			continue
+		plug.global_position = outlet.global_position + Vector3(0.0, -0.01, 0.045)
+		await _settle(2)
+		var note := await _test_with(world, meter, b.strip, outlet.global_position)
+		if not "wall power" in note:
+			bare.append([i, note])
+	check("and beside another plug's big grab box", bare.is_empty(), bare)
+	world.room.in_vr = true
+	meter.let_go_at = plug.global_position + Vector3(0.0, 0.02, -0.04)
+	world._test_with(meter)
+	check("and by hand", "wall power" in world.note_label.text, world.note_label.text)
+	world.room.in_vr = false
+	check("and the display shows no number", meter.get_node("Display").text == "--.- V", meter.get_node("Display").text)
+
+
+func _test_the_meter_on_nothing() -> void:
+	var world := await _world()
+	var meter = world.place("tool_multimeter", _spot(-0.3, 0.0))
+	await _settle()
+	check("on an empty desk the multimeter is just put down, with no reading", await _test_with(world, meter, meter, Vector3(0.2, 0.9, 0.2)) == ""
+		and Vector2(_middle(meter).x - 0.2, _middle(meter).z - 0.2).length() < 0.03, _middle(meter))
+	check("its label says what it's for", "test" in world.describe(meter), world.describe(meter))
+	var silent := []
+	for id in world.item_ids():
+		var n = world.place(id, _spot(0.0, 0.0))
+		for part in (n.get_meta("ends") if n.has_meta("ends") else [n]):
+			if part.part_type != &"tool" and str(world.read_part(part).get("means", "")) == "":
+				silent.append(id)
+		world.remove_item(n)
+	check("it has something to say about every part, cable and device", silent.is_empty(), silent)
+
+
+func _test_both_multimeters_work() -> void:
+	var world := await _world()
+	var b := await _build(world)
+	await _settle()
+	var rack = world.get_node("ToolRack/Multimeter")
+	rack.return_delay_s = 0.0
+	rack.return_time_s = 0.0
+	var home: Vector3 = rack.global_position
+	var says := await _test_with(world, rack, b.gpu)
+	check("the tool rack's multimeter reads parts too", "12.1 V" in says, says)
+	check("and shows it on its display", rack.get_node("Display").text == "12.1 V", rack.get_node("Display").text)
+	check("and goes back to the rack", rack.global_position.distance_to(home) < 0.001, rack.global_position)
+	var turned_away := []
+	for zone in WorldPower.ports(b.board):
+		zone.rejected.connect(func(z, _part) -> void: turned_away.append(z.name))
+	var driver = world.get_node("ToolRack/Screwdriver")
+	driver.return_delay_s = 0.0
+	driver.return_time_s = 0.0
+	home = driver.global_position
+	await _mouse_drag(_seen(world, _middle(driver)), _seen(world, _port(b.board, "ram_4").global_position))
+	check("a screwdriver on the board is no mistake, it just goes back", turned_away.is_empty() and driver.global_position.distance_to(home) < 0.001,
+		[turned_away, driver.global_position, home])
+	_mouse_move(_seen(world, _middle(driver)))
+	_mouse_button(_seen(world, _middle(driver)), true)
+	_mouse_button(_seen(world, _middle(driver)), false)
+	check("and a click leaves it there", driver.global_position.distance_to(home) < 0.001 and driver.can_grab(), driver.global_position)
+
+
+## A stand-in for the sound player (another package): it writes down what it's asked for.
+class FakeSfx extends Node:
+	var played := []
+	func play(id, at = null, _pitch = 1.0, _db = 0.0) -> void:
+		played.append([str(id), at])
+
+
+func _test_no_memory_beeps() -> void:
+	var sfx := root.get_node_or_null("Sfx")
+	if sfx:
+		sfx.name = "RealSfx"
+	var fake := FakeSfx.new()
+	var world := await _world()
+	fake.name = "Sfx"
+	root.add_child(fake)
+	# The missions' monitor can play the beeps itself.
+	var at_monitor: bool = world.monitor.has_method("beep")
+	if at_monitor:
+		world.monitor.beeped.connect(func(kind) -> void: fake.play("post_beep_long" if kind == &"long" else str(kind)))
+	var b := await _build(world, {}, ["ram"])
+	await _settle()
+	var beeps := func() -> int: return fake.played.filter(func(p) -> bool: return p[0] == "post_beep_long").size()
+	check("a PC with no memory beeps as its power comes on", beeps.call() > 0, fake.played)
+	check("from the board", at_monitor or fake.played.all(func(p) -> bool: return p[1] == b.board.global_position), fake.played)
+	fake.played.clear()
+	var ram = world.place("ram_mid", _spot(0.2, 0.25))
+	await _settle()
+	await _drop_on(world, ram, _port(b.board, "ram_1"))
+	check("with memory it doesn't", world.last_power.ok and beeps.call() == 0, fake.played)
+	world.remove_item(ram)
+	await _settle()
+	world.save_layout()
+	fake.played.clear()
+	var again := await _world_beside(fake)
+	if at_monitor:
+		again.monitor.beeped.connect(func(kind) -> void: fake.play(kind))
+	await _settle()
+	check("coming back to that desk is quiet: only the player makes noise", again.last_power.failed == "ram" and beeps.call() == 0, fake.played)
+	fake.free()
+	if sfx:
+		sfx.name = "Sfx"
+
+
+## A new Open World, with a stand-in kept beside it.
+func _world_beside(keep: Node) -> Node3D:
+	root.remove_child(keep)
+	var world := await _world()
+	world.queue_free()
+	await process_frame
+	root.add_child(keep)
+	world = OpenWorld.instantiate()
+	root.add_child(world)
+	world.monitor.line_seconds = 0.0
+	return world
+
+
+func _test_fans_and_lights_follow_the_power() -> void:
+	var world := await _world()
+	var b := await _build(world)
+	await _settle()
+	var on := func() -> Array: return ["psu", "board", "cpu", "ram", "gpu", "storage"].filter(func(k) -> bool: return b[k].get_meta("has_power", false))
+	check("a running PC's parts have power", on.call().size() == 6, on.call())
+	var spare = world.place("gpu_mid", _spot(0.4, 0.28))
+	await _settle()
+	check("a spare on the desk doesn't", not spare.get_meta("has_power", false))
+	world.remove_item(b.gpu_power)
+	await _settle()
+	check("take the graphics card's cable out and only it stops", on.call() == ["psu", "board", "cpu", "ram", "storage"], on.call())
+	world.remove_item(b.cord)
+	await _settle()
+	check("pull the cord and all of it stops", on.call().is_empty(), on.call())
+	if world._fans:
+		await _test_the_fans_turn()
+
+
+## With fan_spin.gd and part_lights.gd in the game.
+func _test_the_fans_turn() -> void:
+	var world := await _world()
+	var b := await _build(world, {"gpu": "gpu_starter", "ram": "ram_high", "psu": "psu_high"}, ["mains"])
+	var fan: MeshInstance3D = b.gpu.find_child("gpu_starter_fan", true, false)
+	var bar: MeshInstance3D = b.ram.find_child("*_lightbar", true, false)
+	var still := fan.transform
+	var middle := func(piece: MeshInstance3D) -> Vector3: return piece.global_transform * piece.get_aabb().get_center()
+	await create_timer(0.1).timeout
+	check("nothing turns or shines before there's power", fan.transform.is_equal_approx(still) and not world._leds.is_lit(bar))
+	var hub: Vector3 = middle.call(fan)
+	var cord = world.place("cable_power", _spot(0.0, 0.28))
+	await _plug(world, cord, _port(b.strip, "outlet_1"), _port(b.psu, "ac_1"))
+	await create_timer(0.4).timeout
+	check("with power the fan turns on the spot, and the memory's light bar shines", not fan.transform.is_equal_approx(still)
+		and world._leds.is_lit(bar) and middle.call(fan).distance_to(hub) < 0.002, middle.call(fan).distance_to(hub))
+	world.remove_item(cord)
+	await create_timer(2.2).timeout
+	still = fan.transform
+	await create_timer(0.1).timeout
+	check("with the cord out it runs down and stops", fan.transform.is_equal_approx(still) and not world._leds.is_lit(bar))
+	var server = world.place("net_server", _spot(0.4, 0.25))
+	check("a network device's lights are on from the start", world._leds.lights_in(server).any(func(l) -> bool: return world._leds.is_lit(l)))
+
+
+## What plays when: the multimeter beeps on a reading, and not on wall power.
+func _test_the_meter_beeps() -> void:
+	var real := root.get_node_or_null("Sfx")
+	if real:
+		real.name = "RealSfx"
+	var world := await _world()
+	var fake := FakeSfx.new()
+	fake.name = "Sfx"
+	root.add_child(fake)
+	var psu = world.place("psu_mid", _spot(-0.2, 0.0))
+	var strip = world.place("power_strip", _spot(0.25, 0.0))
+	var meter = world.place("tool_multimeter", _spot(-0.45, 0.27))
+	await _settle()
+	await _test_with(world, meter, psu)
+	check("a reading beeps", fake.played.map(func(p) -> String: return p[0]) == ["probe"], fake.played)
+	fake.played.clear()
+	await _test_with(world, meter, strip)
+	check("wall power gets the wrong move's sound", fake.played.map(func(p) -> String: return p[0]) == ["wrong"], fake.played)
+	fake.free()
+	if real:
+		real.name = "Sfx"
+
+
+func _wire(world: Node3D, a: Node3D, a_port: String, b: Node3D, b_port: String) -> Node3D:
+	var cable = world.place("cable_ethernet", _spot(0.0, 0.3))
+	await _settle(1)
+	world.try_install(cable.get_meta("ends")[0], _port(a, a_port))
+	world.try_install(cable.get_meta("ends")[1], _port(b, b_port))
+	return cable
+
+
+## A reading or a reason is about the moment: it goes when the player moves on.
+func _test_an_old_reading_goes() -> void:
+	var world := await _world()
+	var psu = world.place("psu_mid", _spot(0.0, 0.0))
+	var meter = world.place("tool_multimeter", _spot(-0.45, 0.27))
+	await _settle()
+	await _test_with(world, meter, psu)
+	check("a reading is up", world.note_label.visible)
+	await _mouse_drag(_seen(world, _middle(psu)), _seen(world, Vector3(0.3, 0.9, 0.1)))
+	check("it goes when the part it was about is moved", not world.note_label.visible, world.note_label.text)
+
+
+## The laptop's camera can't turn: a label at the desk's edge was cut off by the
+## window.
+func _test_labels_stay_in_the_window() -> void:
+	var world := await _world()
+	var out := []
+	for at in [Vector2(-0.55, 0.3), Vector2(0.55, 0.3), Vector2(0.55, -0.1), Vector2(-0.55, -0.3), Vector2(0.4, -0.2)]:
+		for id in ["board_starter", "case", "psu_mid"]:
+			var n = world.place(id, _spot(at.x, at.y))
+			world.hover(n)
+			await process_frame
+			world._note(world.read_part(n).means, world._label_spot(n))
+			for label in [world.hover_label, world.note_label]:
+				var half: Vector2 = world.DeskLabel.size_of(label) * 0.5
+				var right: Vector3 = world.room.camera.global_basis.x
+				var up: Vector3 = world.room.camera.global_basis.y
+				for corner in [right * half.x + up * half.y, -right * half.x - up * half.y]:
+					if not root.get_visible_rect().has_point(_seen(world, label.global_position + corner)):
+						out.append("%s of %s at %s" % [label.name, id, at])
+			world.remove_item(n)
+			await _settle(1)
+	check("names and notes stay inside the window", out.is_empty(), out)
+
+

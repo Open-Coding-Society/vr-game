@@ -15,6 +15,8 @@ extends Node3D
 ##   part missing says which (scripts/open_world/world_power.gd).
 ## - Networks: devices joined by Ethernet light their ports, and Check
 ##   network pings between them (Phase 3's NetworkGraph).
+## - The multimeter: dropped on a part, a plug or the power strip, it reads it
+##   (scripts/open_world/meter.gd).
 ## - Saving: the layout, through SaveService, as the design plan's
 ##   {item, transform} entries. Phase 8 adds optional fields (uid, in, ends)
 ##   for what's snapped into what and where each cable is plugged in, so a
@@ -31,6 +33,8 @@ const WorldMenus := preload("res://scripts/open_world/world_menus.gd")
 const Compatibility := preload("res://scripts/parts/compatibility.gd")
 const Radiator := preload("res://scripts/open_world/radiator.gd")
 const DeskSpace := preload("res://scripts/open_world/desk_space.gd")
+const DeskLabel := preload("res://scripts/open_world/desk_label.gd")
+const Meter := preload("res://scripts/open_world/meter.gd")
 const NetworkGraph := preload("res://scripts/network/network_graph.gd")
 const NetworkDevice := preload("res://scripts/network/network_device.gd")
 
@@ -79,8 +83,14 @@ const SCREEN_NAMES := 5
 const COOLER_FIRST := "Take the cooler off first."
 ## How long Clear the desk waits for the second press (seconds).
 const CLEAR_SECONDS := 6.0
-## How long a note about a part that didn't fit stays up (seconds).
+## How long a note over a part stays up (seconds): this, or longer for one that
+## takes longer to read.
 const NOTE_SECONDS := 4.0
+const WORDS_PER_SECOND := 3.0
+## What turns a running PC's fans and lights its LEDs. Loaded only if they're
+## there: without them a PC runs as it always did.
+const FAN_SPIN := "res://scripts/parts/fan_spin.gd"
+const PART_LIGHTS := "res://scripts/parts/part_lights.gd"
 ## The wrist menu on the off hand: its size (meters) and pose on the hand.
 const WRIST_SIZE := Vector2(0.22, 0.15)
 const WRIST_PIXELS := 2400
@@ -159,6 +169,12 @@ var _last_saved := []
 var _came_out := ""
 ## The layout is being put back: nothing is saved or worked out until it's done.
 var _loading := false
+## A loaded desk's PCs were left on: they don't start again, and make no sound.
+var _quiet := false
+## The board of a PC that has just failed its memory test: it beeps.
+var _beeps: Node3D = null
+var _fans = load(FAN_SPIN) if ResourceLoader.exists(FAN_SPIN) else null
+var _leds = load(PART_LIGHTS) if ResourceLoader.exists(PART_LIGHTS) else null
 
 
 func _ready() -> void:
@@ -190,11 +206,16 @@ func _ready() -> void:
 	hover_label.name = "HoverLabel"
 	hover_label.visible = false
 	add_child(hover_label)
-	note_label = MenuTheme.room_label(true)
+	note_label = DeskLabel.note()
 	note_label.name = "NoteLabel"
 	note_label.visible = false
 	add_child(note_label)
 	_note_fixtures()
+	# The rack's tools have no slots here: over a CPU socket the screwdriver is
+	# no mistake, it just goes back (_on_part_dropped).
+	for tool in $ToolRack.find_children("*", "RigidBody3D", true, false):
+		tool.free_placement = true
+		tool.set_meta("rack_home", tool.home_transform)
 	load_layout()
 	if saves:
 		saves.profile_changed.connect(_on_profile_changed)
@@ -250,7 +271,7 @@ func spawn(item_id: String) -> Node3D:
 	var at = _free_place(made, _spawn_spot(made), 2.0)
 	if at == null:
 		remove_item(made)
-		_say("Your desk is full. Put something away first.")
+		_say("There's no room for the %s. Push things together, or put something away." % catalog.item(item_id).name)
 		return null
 	_put(made, at)
 	_undo.append({"spawned": made.get_meta("uid")})
@@ -374,6 +395,10 @@ func place(item_id: String, at: Transform3D, uid := "") -> Node3D:
 	if made is GrabbablePart:
 		_measure(made)
 		_number_device(made)
+		_add_display(made)
+		if _leds:
+			# A network device is always on: it answers pings.
+			_leds.call("on" if made.part_type == &"device" else "off", made.get_node("Mesh"))
 		made.removed.connect(_on_part_removed)
 	else:
 		for end in made.get_meta("ends"):
@@ -520,7 +545,7 @@ func _empty_desk() -> void:
 	powered.clear()
 	_said.clear()
 	last_power = {}
-	note_label.visible = false
+	_hide_note()
 	monitor.turn_off()
 
 
@@ -530,11 +555,25 @@ func _empty_desk() -> void:
 ## that item from then on); over one that doesn't, it's turned away with the
 ## reason. Either way, anything not snapped in is set down on the desk.
 func _on_part_dropped(part) -> void:
+	if part.has_meta("rack_home"):
+		if part.part_type == &"multimeter" and not part.let_go_at.is_equal_approx(part.picked_from * part.middle_offset()):
+			_test_with(part)
+		part.home_transform = part.get_meta("rack_home")
+		part.return_home()
+		return
 	if not items_node.is_ancestor_of(part):
 		return
 	var picked = part.get_meta("picked_from") if part.has_meta("picked_from") else null
 	if picked != null and part.global_position.distance_to(picked.origin) < CLICKED:
 		part.move_home(picked)
+		return
+	# The player has moved on from an older reading or reason.
+	_hide_note()
+	if part.get_meta("item", "") == "tool_multimeter" and _test_with(part):
+		if picked != null:
+			part.move_home(picked)
+		else:
+			_set_down(part)
 		return
 	_touch()
 	var aim := _aim_of(part)
@@ -575,6 +614,12 @@ func _aim_of(part) -> Dictionary:
 ## it's on several: the memory stick, not the board under it. On a plug that's
 ## in a port, that's the port's item. Null over the bare desk.
 func _item_at(point: Vector3, but: Node3D) -> Node3D:
+	var best := _part_at(point, but)
+	return WorldPower.owner_of(best.installed_zone) if best and best.has_meta("cable") else best
+
+
+## The item or the plugged-in plug at a point.
+func _part_at(point: Vector3, but: Node3D) -> Node3D:
 	var best: Node3D = null
 	var best_gap := ON_ITEM_HAND if room.in_vr else ON_ITEM_MOUSE
 	var best_size := INF
@@ -593,7 +638,7 @@ func _item_at(point: Vector3, but: Node3D) -> Node3D:
 				best = p
 				best_gap = gap
 				best_size = size
-	return WorldPower.owner_of(best.installed_zone) if best and best.has_meta("cable") else best
+	return best
 
 
 ## The port that decides about a drop, or null when it was on none.
@@ -805,6 +850,75 @@ func _on_desk(part, at: Vector3) -> Transform3D:
 	return Transform3D(Basis(), Vector3(clampf(at.x, -DESK_HALF.x, DESK_HALF.x), TABLE_TOP + DeskSpace.stand(part), clampf(at.z, -DESK_HALF.y, DESK_HALF.y)))
 
 
+# ---------------------------------------------------------------- the multimeter
+
+## What the multimeter reads on a part or a plug: {reads, means}, or {} when it
+## has nothing to say.
+func read_part(part: Node) -> Dictionary:
+	return Meter.read(part, catalog.readings)
+
+
+## The multimeter was let go: if that was on something it can test, the reading
+## goes on its display, over the part and on the desk panel.
+func _test_with(meter) -> bool:
+	var aim := _aim_of(meter)
+	var part: Node3D
+	if aim.from != null:
+		part = _seen_at(aim.from, (aim.point - aim.from).normalized(), meter)
+	else:
+		part = _part_at(aim.point, meter)
+		# A hand on the strip is on the strip, whatever plug is next to it.
+		for n in items():
+			if n is GrabbablePart and n.part_type == &"power_strip" and DeskSpace.own_boxes(n).any(func(box: AABB) -> bool:
+					return (n.global_transform * box).grow(ON_ITEM_MOUSE).has_point(aim.point)):
+				part = n
+	var reading := read_part(part) if part else {}
+	if reading.is_empty():
+		return false
+	var display := meter.get_node_or_null("Display") as Label3D
+	if display:
+		display.text = reading.reads if reading.reads != "" else Meter.BLANK
+	_sound(&"probe" if reading.reads != "" else &"wrong", part.global_position)
+	_note("%s: %s\n%s" % [part.display_name, reading.reads if reading.reads != "" else "no reading", reading.means], _label_spot(part))
+	return true
+
+
+## What the player sees where the mouse points. A plug's grab box is much bigger
+## than the plug, so it's easy to pick up; but the multimeter on an outlet must
+## warn about the outlet, not read a plug that's near it on the screen.
+func _seen_at(from: Vector3, direction: Vector3, meter) -> Node3D:
+	var skip: Array[RID] = [meter.get_rid()]
+	var near: Node3D = null
+	while true:
+		var part := _item_hit(from, direction, skip)
+		if part == null:
+			return near
+		if not part.has_meta("cable") or DeskSpace.own_boxes(part).any(func(box: AABB) -> bool:
+				return (part.global_transform * box).grow(DeskSpace.TOUCH).intersects_ray(from, direction) != null):
+			return part
+		if near == null:
+			near = part
+		skip.append(part.get_rid())
+	return near
+
+
+## The multimeter's screen, to show a reading on: its model's is blank glass.
+func _add_display(part: Node3D) -> void:
+	var glass := part.find_child("*_lcd", true, false) as MeshInstance3D
+	if glass == null:
+		return
+	var box: AABB = WorldItem.relative(glass, part) * glass.get_aabb()
+	var text := Label3D.new()
+	text.name = "Display"
+	text.text = Meter.BLANK
+	text.font_size = 64
+	text.outline_size = 0
+	text.pixel_size = box.size.x * 0.0052
+	text.modulate = MenuTheme.GLASS_TINT
+	text.transform = Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), box.get_center() + Vector3(0, box.size.y * 0.5 + 0.0005, 0))
+	part.add_child(text)
+
+
 # ---------------------------------------------------------------- power
 
 ## The power supplies with their cord in the power strip.
@@ -826,6 +940,8 @@ func _try(psu) -> void:
 	last_power.psu = psu
 	powered[psu] = last_power.ok
 	_said[psu] = last_power.says
+	if last_power.failed == "ram":
+		_beeps = last_power.board
 
 
 ## Power on: tries every build whose power supply has its cord in the strip.
@@ -844,9 +960,13 @@ func power_on_all() -> void:
 ## many start, and what's wrong with each that doesn't. `started` is the one
 ## that has just been switched on, or null when one was switched off.
 func _show_power(started) -> void:
+	var beeps := _beeps
+	_beeps = null
 	if powered.is_empty():
 		monitor.turn_off()
 		return
+	if beeps and not _quiet:
+		_beep(beeps)
 	var psus := powered.keys()
 	var dead := psus.filter(func(p) -> bool: return not powered[p])
 	var lines := PackedStringArray()
@@ -859,11 +979,45 @@ func _show_power(started) -> void:
 		_say("\n".join(lines))
 		return
 	var boot := PackedStringArray(catalog.power_on.get("boot_lines", []))
-	if started != null:
+	if started != null and not _quiet:
 		monitor.play_boot(boot)
 		_say("It boots!" if psus.size() == 1 else "All %d PCs start." % psus.size())
 	elif not monitor.is_booting:
 		monitor.show_desktop(boot[-1] if not boot.is_empty() else "", PackedStringArray())
+
+
+## A PC that fails its memory test beeps, three long ones. The monitor plays
+## them where it can; the text says it either way.
+func _beep(board: Node3D) -> void:
+	if monitor.has_method("beep"):
+		monitor.beep(&"long")
+		return
+	_sound(&"post_beep_long", board.global_position)
+
+
+## A sound nothing else would play, if the game has sound (the Sfx autoload).
+func _sound(sound: StringName, at: Vector3) -> void:
+	var sfx := get_node_or_null("/root/Sfx")
+	if sfx:
+		sfx.play(sound, at)
+
+
+## Turns the fans and lights the lights of the parts that have power now, and
+## stops the ones that lost it. Each part's own model only: what's snapped into
+## it has its own say (a graphics card can be missing its cable).
+func _wake_parts() -> void:
+	for n in items():
+		if not n is GrabbablePart or n.part_type in [&"device", &"tool", &"power_strip"]:
+			continue
+		var on := Meter.has_power(n)
+		if on == n.get_meta("has_power", false):
+			continue
+		n.set_meta("has_power", on)
+		var look: Node = n.get_node("Mesh")
+		if _fans:
+			_fans.call("start" if on else "stop", look)
+		if _leds:
+			_leds.call("on" if on else "off", look)
 
 
 ## Which PC a line is about: the motherboard is what tells them apart.
@@ -1043,6 +1197,7 @@ func _changed() -> void:
 	else:
 		hover_label.text = describe(hovered)
 	_update_power()
+	_wake_parts()
 
 
 ## Starts each PC that was plugged in just now, or whose build changed (it
@@ -1185,7 +1340,9 @@ func load_layout() -> void:
 	_last_saved = loaded if typeof(loaded) == TYPE_ARRAY else []
 	_undo.clear()
 	_put_back(loaded)
+	_quiet = true
 	_changed()
+	_quiet = false
 	if _came_out != "":
 		_say(_came_out)
 
@@ -1321,14 +1478,18 @@ func _process(delta: float) -> void:
 	if _note_left > 0.0:
 		_note_left -= delta
 		if _note_left <= 0.0:
-			note_label.visible = false
-	if hovered and is_instance_valid(hovered) and hover_label.visible:
-		hover_label.global_position = _label_spot(hovered)
+			_hide_note()
+	if is_instance_valid(hovered):
+		DeskLabel.place(hover_label, _label_spot(hovered), _laptop_camera())
+		# A note and a name on top of each other can't be read: the note stays.
+		var eye := get_viewport().get_camera_3d()
+		hover_label.visible = not (note_label.visible and eye and DeskLabel.overlap(hover_label, note_label, eye))
 
 
 ## The item a ray points at, or null.
-func _item_hit(from: Vector3, direction: Vector3) -> Node3D:
+func _item_hit(from: Vector3, direction: Vector3, but: Array[RID] = []) -> Node3D:
 	var query := PhysicsRayQueryParameters3D.create(from, from + direction * pointer.reach)
+	query.exclude = but
 	var hit := get_world_3d().direct_space_state.intersect_ray(query)
 	var part = hit.collider if hit else null
 	return part if part is GrabbablePart and items_node.is_ancestor_of(part) else null
@@ -1343,7 +1504,7 @@ func hover(target: Node3D) -> void:
 	hover_label.visible = target != null
 	if target:
 		hover_label.text = describe(target)
-		hover_label.global_position = _label_spot(target)
+		DeskLabel.place(hover_label, _label_spot(target), _laptop_camera())
 
 
 ## A part's name and what it connects to, for its label: the ports it has,
@@ -1356,6 +1517,8 @@ func describe(part: Node3D) -> String:
 	var takes := _port_names(part)
 	if not takes.is_empty():
 		lines.append("Connects: " + ", ".join(takes))
+	if part.has_meta("item") and catalog.item(part.get_meta("item")).has("use"):
+		lines.append(catalog.item(part.get_meta("item")).use)
 	var goes := _goes_into(part)
 	if not goes.is_empty():
 		lines.append("Goes into: " + ", ".join(goes))
@@ -1428,13 +1591,24 @@ func _label_spot(part: Node3D) -> Vector3:
 	return part.global_position + Vector3(0, 0.08, 0)
 
 
+## The camera a label has to stay in view of: the laptop's, which can't turn.
+func _laptop_camera() -> Camera3D:
+	return null if room.in_vr else room.camera
+
+
 ## Why a part didn't fit, over where it was let go, and on the tools panel.
+## Also a reading.
 func _note(text: String, at: Vector3) -> void:
 	note_label.text = text
-	note_label.global_position = at + Vector3(0, 0.1, 0)
+	DeskLabel.place(note_label, at + Vector3(0, 0.1, 0), _laptop_camera())
 	note_label.visible = true
-	_note_left = NOTE_SECONDS
+	_note_left = maxf(NOTE_SECONDS, 2.0 + text.split(" ", false).size() / WORDS_PER_SECOND)
 	_say(text)
+
+
+func _hide_note() -> void:
+	note_label.visible = false
+	_note_left = 0.0
 
 
 func _say(text: String) -> void:
