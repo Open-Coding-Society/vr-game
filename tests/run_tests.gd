@@ -59,7 +59,7 @@ func _run() -> void:
 		_test_mission_mistake_gives_hint_and_costs_points, _test_every_mission_scene_is_clean, _test_drop_on_what_you_see,
 		_test_a_click_changes_nothing, _test_put_back_where_it_was, _test_too_early_names_the_next_step, _test_quick_flick,
 		_test_the_wrong_socket_is_wrong, _test_the_meter_reads_what_it_is_on, _test_a_held_tool_stays_in_sight,
-		_test_old_text_goes_with_the_next_drop, _test_the_clock_stops_while_the_laptop_sleeps,
+		_test_a_drop_on_something_else, _test_a_taken_port_says_so, _test_old_text_goes_with_the_next_drop, _test_the_clock_stops_while_the_laptop_sleeps,
 		_test_plugs_come_out_of_their_ports, _test_the_drag_ends_when_the_mouse_is_lost,
 		_test_scoring_is_data, _test_scene_registry_mismatch_is_reported,
 		_test_registry_checks_requires, _test_next_mission_order,
@@ -549,11 +549,14 @@ func _drop_on_every_slot(full_id: String) -> Array:
 	return missed
 
 
-## What the player can aim at for a slot: {what it is: where}.
+## What the player can aim at for a slot: {what it is: where}. Its own word
+## counts wherever it is: "USB" beside the port is the port.
 func _marks_of(_mission: Node3D, zone: Node3D) -> Dictionary:
 	var out := {}
 	for node in zone.find_children("*", "GeometryInstance3D", true, false):
-		if node.is_visible_in_tree() and (node.name in [&"Label", &"Mesh", &"Socket", &"Pins"] or node.get_parent().name == &"Fasteners") \
+		if node is Label3D and node.get_parent() == zone and node.is_visible_in_tree() and node.text != "":
+			out[str(node.name)] = node.global_transform * node.get_aabb().get_center()
+		elif node.is_visible_in_tree() and (node.name in [&"Label", &"Mesh", &"Socket", &"Pins"] or node.get_parent().name == &"Fasteners") \
 				and zone.gap_to(node.global_transform * node.get_aabb().get_center()) == 0.0:
 			out[str(node.name)] = node.global_transform * node.get_aabb().get_center()
 	out["place"] = zone.snap_transform().origin
@@ -681,6 +684,55 @@ func _test_the_wrong_socket_is_wrong() -> void:
 		check("%s on %s is one mistake, and that slot explains" % [row[1], row[2]],
 			manager.mistakes == 1 and not mission.get_node(row[1]).is_installed and hint in mission.panel.text(),
 			"%d mistakes: %s" % [manager.mistakes, mission.panel.text()])
+
+
+## A drop on something this mission has no slot for, right beside the slot: the
+## board's white graphics card slot, or another cable's plug. It doesn't go in,
+## and the panel says where it goes.
+func _test_a_drop_on_something_else() -> void:
+	for row in [
+		["build_computer.install_ram", "RamStick", "Motherboard/RamSlot", "snap_pcie_x16_1"],
+		["build_computer.install_ram", "RamStick", "Motherboard/RamSlot", "snap_cpu"],
+		["build_computer.identify_components", "Ram", "Motherboard/RamSlot", "snap_pcie_x16_1"],
+		["build_computer.identify_components", "Cpu", "Motherboard/CpuSocket", "snap_pcie_x16_1"],
+		["build_computer.identify_components", "Ssd", "Motherboard/M2Slot", "snap_pcie_x16_1"],
+		["setup_pc.go_online", "EthernetCable/EndA", "Tower/Ethernet", "Usb1Plug"],
+		["setup_pc.go_online", "EthernetCable/EndA", "Tower/Ethernet", "Usb2Plug"],
+	]:
+		var wrong := []
+		var along := [-0.03, 0.0, 0.03] if "pcie" in row[3] else [0.0]
+		for x in along:
+			var mission := await _fresh(load(manager.registry.mission(row[0]).scene))
+			var other := mission.find_child(row[3], true, false) as Node3D
+			await _place(mission, row[1], other.global_position + Vector3(x, 0, 0))
+			if mission.get_node(row[1]).is_installed or manager.mistakes != 1 or not mission.config.slots[row[2]].hint in mission.panel.text():
+				wrong.append("%.2f: %s, %d mistakes, %s" % [x, "went in" if mission.get_node(row[1]).is_installed else "stayed out",
+					manager.mistakes, mission.panel.text().get_slice("\n", mission.panel.text().get_slice_count("\n") - 1)])
+		check("%s: %s let go on %s doesn't count as %s" % [row[0], row[1], row[3], row[2]], wrong.is_empty(), "; ".join(wrong))
+
+
+## The other end of the HDMI cable, on the port its first end is in.
+func _test_a_taken_port_says_so() -> void:
+	var mission := await _fresh(load("res://scenes/setup_pc/connect_peripherals.tscn"))
+	await _place(mission, "HdmiCable/EndA", _on(mission, "Tower/GpuHdmi"))
+	await _place(mission, "KeyboardCable/EndB", _on(mission, "Monitor/HdmiIn"))
+	check("the keyboard plug on the monitor is a mistake", manager.mistakes == 1 and "doesn't go there" in mission.panel.text(), mission.panel.text())
+	var there := _px(mission, _on(mission, "Tower/GpuHdmi"))
+	var quiet := []
+	for off in [Vector2.ZERO, Vector2(0, -6), Vector2(0, 6), Vector2(-6, 0), Vector2(6, 0), Vector2(0, 12), Vector2(0, 18), Vector2(0, 24)]:
+		mission._show_checklist("old text doesn't go there", true)
+		await _drag_px(_seen_at(mission, mission.get_node("HdmiCable/EndB")), there + off)
+		await _settle()
+		if manager.mistakes != 1 or not "No room left" in mission.panel.text():
+			quiet.append("%s: %d mistakes, %s" % [off, manager.mistakes, mission.panel.text().get_slice("\n", mission.panel.text().get_slice_count("\n") - 1)])
+	check("a plug on a taken port, or on the plug that's in it: the panel says it's taken, and it's no mistake", quiet.is_empty(), "; ".join(quiet))
+	mission._show_checklist("old text doesn't go there", true)
+	await _place(mission, "HdmiCable/EndB", mission.get_node("Tower/GpuHdmi/Label").global_position)
+	check("and so does the taken port's word", manager.mistakes == 1 and "No room left" in mission.panel.text(), mission.panel.text())
+	var word: Vector3 = mission.get_node("Tower/Usb1/Label").global_position
+	await _place(mission, "KeyboardCable/EndB", word)
+	await _place(mission, "MouseCable/EndB", word)
+	check("the word USB is for both USB ports", mission.get_node("Tower/Usb1").is_filled() and mission.get_node("Tower/Usb2").is_filled(), mission.panel.text())
 
 
 func _test_old_text_goes_with_the_next_drop() -> void:

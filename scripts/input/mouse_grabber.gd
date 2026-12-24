@@ -38,6 +38,13 @@ const INTO_BODY := 0.2
 ## The cursor is on a slot when it's this close to where the part would go
 ## (meters), even if it points past the slot's box at that height.
 const ON_PLACE := 0.015
+## A slot whose box the ray only passes through counts when the ray comes this
+## close to the slot itself (meters).
+const BY_PLACE := 0.035
+## This near a slot's place (meters), nothing beside it has a say.
+const RIGHT_ON := 0.004
+## Two ports this close together share a word ("USB").
+const SHARED_WORD := 0.05
 
 ## The camera the mouse looks through.
 @export var camera: Camera3D
@@ -158,15 +165,21 @@ func part_at(screen_pos: Vector2) -> GrabbablePart:
 ## often passes through the boxes of slots in front of the one it points at.
 ## Those only count when it points at no slot's own place, and only if they take
 ## the part: passing over the wrong slot is no mistake.
+##
+## A slot's own word (its label) is the slot too, unless the cursor is right on
+## another one.
 func aim_at(screen_pos: Vector2, part: GrabbablePart) -> Dictionary:
 	var origin := camera.project_ray_origin(screen_pos)
 	var direction := camera.project_ray_normal(screen_pos)
 	var solid := _first_body(origin, direction, part)
 	var on := []
 	var through := []
+	var named: SnapZone = null
 	for zone: SnapZone in get_tree().get_nodes_in_group(SnapZone.GROUP):
 		if not zone.is_listening() or part.is_ancestor_of(zone):
 			continue
+		if named == null and zone.is_named_at(origin, direction):
+			named = zone
 		var span := zone.ray_span(origin, direction)
 		if span == Vector2.ZERO:
 			continue
@@ -183,12 +196,36 @@ func aim_at(screen_pos: Vector2, part: GrabbablePart) -> Dictionary:
 				best = {"zone": zone, "miss": miss, "depth": depth, "on": is_on or miss <= ON_PLACE}
 		if solid == 0.0 or best.depth <= solid + INTO_BODY:
 			(on if best.on else through).append(best)
-	var aimed: Array = on if not on.is_empty() else through.filter(func(a) -> bool: return a.zone.can_take(part))
+	var nearest_place := INF
+	for aim in on:
+		nearest_place = minf(nearest_place, aim.miss)
+	for place in part.other_places():
+		var to_place: Transform3D = place[0].affine_inverse()
+		var at = place[1].intersects_ray(to_place * origin, to_place.basis * direction)
+		if at != null and nearest_place > RIGHT_ON:
+			return {"point": place[0] * at, "zones": []}
+	var aimed: Array = on if not on.is_empty() else through.filter(func(a) -> bool: return a.miss <= BY_PLACE and a.zone.can_take(part))
+	if named and not on.any(func(a) -> bool: return a.miss <= ON_PLACE):
+		named = _sharing_the_word(named, part)
+		return {"point": named.places_for(part)[0], "zones": [named]}
 	if aimed.is_empty():
 		var floor_depth := solid if solid > 0.0 else _plane_depth(origin, direction)
 		return {"point": origin + direction * minf(floor_depth, FURTHEST), "zones": []}
 	aimed.sort_custom(func(a, b) -> bool: return a.miss < b.miss)
 	return {"point": origin + direction * aimed[0].depth, "zones": aimed.map(func(a): return a.zone)}
+
+
+## The slot a word stands for, for this part: `zone`, whose word it is, or when
+## that one is taken, a free one just like it right beside it.
+func _sharing_the_word(zone: SnapZone, part: GrabbablePart) -> SnapZone:
+	if zone.can_take(part) or zone.accepts != part.part_type:
+		return zone
+	var at := zone.snap_transform().origin
+	for other: SnapZone in get_tree().get_nodes_in_group(SnapZone.GROUP):
+		if other.accepts == zone.accepts and other.can_take(part) and other.is_listening() \
+				and other.snap_transform().origin.distance_to(at) <= SHARED_WORD:
+			return other
+	return zone
 
 
 func _let_go() -> GrabbablePart:

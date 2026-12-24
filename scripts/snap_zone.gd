@@ -200,6 +200,25 @@ func is_step_over() -> bool:
 	return required_tool != &"" and is_filled()
 
 
+## True when a ray crosses one of the zone's own words (its label or its port's
+## tag). A label that turns to the player is crossed as the player sees it.
+func is_named_at(origin: Vector3, direction: Vector3) -> bool:
+	for word in get_children():
+		if not (word is Label3D and word.is_visible_in_tree() and word.text != ""):
+			continue
+		var at: Transform3D = word.global_transform
+		if word.billboard != BaseMaterial3D.BILLBOARD_DISABLED:
+			at.basis = Basis.looking_at(direction) * Basis.from_scale(at.basis.get_scale())
+		var hit = Plane(at.basis.z.normalized(), at.origin).intersects_ray(origin, direction)
+		if hit == null:
+			continue
+		var on: Vector3 = at.affine_inverse() * hit
+		var box: AABB = word.get_aabb()
+		if on.x >= box.position.x and on.x <= box.end.x and on.y >= box.position.y and on.y <= box.end.y:
+			return true
+	return false
+
+
 ## How far a point is from the zone's box (meters): 0 inside it.
 func gap_to(point: Vector3) -> float:
 	var best := INF
@@ -316,6 +335,14 @@ func judge(part: GrabbablePart) -> void:
 		# Full: not a mistake, but say so (last_problem is ""), or the part just
 		# jumps home and nobody knows why.
 		refused.emit(self, part)
+
+
+## Turns away a part that's for this zone but was let go on something else (a
+## board's other socket): the player hears where it does go.
+func turn_away(part: GrabbablePart) -> void:
+	if not locked:
+		last_problem = ""
+		rejected.emit(self, part)
 
 
 ## What the `compat` rule says about a part going in here, given the parts in
