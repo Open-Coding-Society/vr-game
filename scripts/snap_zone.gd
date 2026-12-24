@@ -130,8 +130,6 @@ var installed_part: GrabbablePart = null
 
 func _ready() -> void:
 	add_to_group(GROUP)
-	body_entered.connect(_on_body_entered)
-	body_exited.connect(_on_body_exited)
 
 
 func is_filled() -> bool:
@@ -198,6 +196,25 @@ func is_about(part: GrabbablePart) -> bool:
 ## has no say in what's dropped on it.
 func is_step_over() -> bool:
 	return required_tool != &"" and is_filled()
+
+
+## True when a ray crosses one of the zone's own words (its label or its port's
+## tag). A label that turns to the player is crossed as the player sees it.
+func is_named_at(origin: Vector3, direction: Vector3) -> bool:
+	for word in get_children():
+		if not (word is Label3D and word.is_visible_in_tree() and word.text != ""):
+			continue
+		var at: Transform3D = word.global_transform
+		if word.billboard != BaseMaterial3D.BILLBOARD_DISABLED:
+			at.basis = Basis.looking_at(direction) * Basis.from_scale(at.basis.get_scale())
+		var hit = Plane(at.basis.z.normalized(), at.origin).intersects_ray(origin, direction)
+		if hit == null:
+			continue
+		var on: Vector3 = at.affine_inverse() * hit
+		var box: AABB = word.get_aabb()
+		if on.x >= box.position.x and on.x <= box.end.x and on.y >= box.position.y and on.y <= box.end.y:
+			return true
+	return false
 
 
 ## How far a point is from the zone's box (meters): 0 inside it.
@@ -318,6 +335,14 @@ func judge(part: GrabbablePart) -> void:
 		refused.emit(self, part)
 
 
+## Turns away a part that's for this zone but was let go on something else (a
+## board's other socket): the player hears where it does go.
+func turn_away(part: GrabbablePart) -> void:
+	if not locked:
+		last_problem = ""
+		rejected.emit(self, part)
+
+
 ## What the `compat` rule says about a part going in here, given the parts in
 ## the zones this one requires ("" when there's no rule or it passes).
 func compat_problem(part: GrabbablePart) -> String:
@@ -420,17 +445,3 @@ func _undo_work() -> void:
 		if group:
 			for thing in group.get_children():
 				thing.visible = row[1]
-
-
-func _on_body_entered(body: Node) -> void:
-	var part := body as GrabbablePart
-	# A part's own slots (a rack server's network port) move with it, so they
-	# are always "under" it: they never judge the part itself.
-	if part and not part.zones_under.has(self) and not part.is_ancestor_of(self):
-		part.zones_under.append(self)
-
-
-func _on_body_exited(body: Node) -> void:
-	var part := body as GrabbablePart
-	if part:
-		part.zones_under.erase(self)

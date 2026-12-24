@@ -18,8 +18,8 @@ extends Node3D
 ## - show_steps(): the checklist as steps. Done ones are ticked, the one you're
 ##   on is highlighted, and the rest are dimmed. The hint is in a quiet box under
 ##   the current step, and a miss shows for a moment with its icon, then fades.
-## - show_result(): the success screen. The score, time and mistakes are
-##   numbers, then what the mission taught and any bonus, then a small quiet
+## - show_result(): the success screen. The run's stars are at the right of the
+##   title, where the steps' count was. The score, time and mistakes are numbers, then what the mission taught and any bonus, then a small quiet
 ##   footer: where the game goes next, and saving.
 ## Long text is drawn smaller to fit, and a full success screen draws its
 ## numbers on one line each. If a checklist still doesn't fit, its done steps
@@ -68,6 +68,10 @@ const TITLE_SIZE_MIN := 36
 ## The smallest a long checklist's steps are drawn, still readable at arm's
 ## length (about 1.3 cm tall on a mission panel).
 const BODY_SIZE_MIN := 26
+## How big a star is beside the title (pixels in the text texture), and what
+## show_result() takes when it shows none.
+const STAR_SIZE := 56
+const NO_STARS := -1
 ## Space between the panel's edge and its text, and the border's width.
 const MARGIN := 48
 const BORDER := 6
@@ -103,6 +107,8 @@ var _title_label: Label
 var _progress_box: VBoxContainer
 var _progress_label: Label
 var _progress_bar: ProgressBar
+## The success screen's stars, in the title row (hidden without any).
+var _stars_box: CenterContainer
 var _stats_row: HBoxContainer
 var _steps_box: VBoxContainer
 var _body_label: Label
@@ -122,6 +128,8 @@ var _steps: Array = []
 var _body: PackedStringArray = []
 ## The success screen's last lines, drawn small and quiet under the rest.
 var _footer: PackedStringArray = []
+## How many of the success screen's three stars are lit, or NO_STARS.
+var _stars := NO_STARS
 ## The success screen's numbers: [[name, value], ...].
 var _stats: Array = []
 ## True when the numbers and the gaps are drawn small, to leave room for words.
@@ -198,6 +206,10 @@ func _ready() -> void:
 	_progress_box.add_child(_progress_label)
 	_progress_bar = MenuTheme.progress(0.0)
 	_progress_box.add_child(_progress_bar)
+	_stars_box = CenterContainer.new()
+	_stars_box.name = "StarsBox"
+	_stars_box.visible = false
+	_header.add_child(_stars_box)
 
 	_stats_row = HBoxContainer.new()
 	_stats_row.name = "Stats"
@@ -333,13 +345,15 @@ func show_steps(new_title: String, steps: PackedStringArray, note := "", note_is
 ## Shows the success screen: `new_lines` start with the numbers in words
 ## (the score line), which `new_stats` ([[name, value], ...]) draws as
 ## numbers; the other lines follow in order, and `new_footer` (where next,
-## saving) comes last in small quiet text.
-func show_result(new_title: String, new_lines: PackedStringArray, new_stats: Array, new_footer := PackedStringArray()) -> void:
+## saving) comes last in small quiet text. `new_stars` lights that many of three
+## stars beside the title.
+func show_result(new_title: String, new_lines: PackedStringArray, new_stats: Array, new_footer := PackedStringArray(), new_stars := NO_STARS) -> void:
 	_mode = Mode.RESULT
 	title = new_title
 	lines = new_lines + new_footer
 	_footer = new_footer
 	_stats = new_stats
+	_stars = new_stars
 	hint = ""
 	_end_miss()
 	_refresh()
@@ -370,6 +384,11 @@ func step_notes() -> Array:
 ## The title row's count, e.g. "2 of 4" ("" with no steps).
 func progress_text() -> String:
 	return _progress_label.text if _progress_box.visible else ""
+
+
+## How many of the success screen's stars are lit, or NO_STARS.
+func stars_showing() -> int:
+	return _stars_box.get_child(0).get_meta("stars") if _stars_box.visible else NO_STARS
 
 
 func act_label_text() -> String:
@@ -422,9 +441,10 @@ func content_room() -> float:
 	return _viewport.size.y - 2.0 * (MARGIN + BORDER)
 
 
-## True when the content is taller than the panel (it would be cut off).
+## True when the content is taller than the panel (it would be cut off), or
+## wider (the numbers' names don't wrap).
 func overflows() -> bool:
-	return content_height() > content_room() + 1.0
+	return content_height() > content_room() + 1.0 or _column.get_combined_minimum_size().x > content_width() + 1.0
 
 
 # ---------------------------------------------------------------- drawing
@@ -465,6 +485,7 @@ func _refresh() -> void:
 	_progress_box.visible = _mode == Mode.STEPS and not _steps.is_empty()
 	_progress_label.text = PROGRESS_FORMAT % [done, _steps.size()]
 	_progress_bar.value = float(done) / maxf(1.0, _steps.size())
+	_draw_stars()
 	# The count's room changes the title's room, so size the title again.
 	_title_label.add_theme_font_size_override("font_size", title_size())
 	_body_label.text = "\n".join(_body)
@@ -474,6 +495,16 @@ func _refresh() -> void:
 	_miss_label.text = miss
 	_fit()
 	_redraw()
+
+
+func _draw_stars() -> void:
+	_stars_box.visible = _mode == Mode.RESULT and _stars != NO_STARS
+	if not _stars_box.visible or (_stars_box.get_child_count() > 0 and stars_showing() == _stars):
+		return
+	for old in _stars_box.get_children():
+		_stars_box.remove_child(old)
+		old.queue_free()
+	_stars_box.add_child(MenuTheme.star_row(_stars, STAR_SIZE))
 
 
 ## Splits the lines into steps, the note and the rest, by the mode.
@@ -850,13 +881,15 @@ func title_width(text_size := 0) -> float:
 
 
 ## How wide a title can be (pixels in the text texture): the panel less the
-## picture and the count when they're showing.
+## picture and the count or the stars when they're showing.
 func title_room() -> float:
 	var room := content_width()
 	if icon != "":
 		room -= MenuTheme.INFO_ICON + MenuTheme.INFO_GAP
 	if _progress_box != null and _progress_box.visible:
 		room -= MenuTheme.INFO_PROGRESS_WIDTH + MenuTheme.INFO_GAP
+	if _stars_box != null and _stars_box.visible:
+		room -= _stars_box.get_child(0).custom_minimum_size.x + MenuTheme.INFO_GAP
 	return room
 
 

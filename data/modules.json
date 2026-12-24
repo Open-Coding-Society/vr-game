@@ -56,10 +56,13 @@
     "result_score": "Score: {score}   Time: {time}   Mistakes: {mistakes}",
     "stat_score": "Score",
     "stat_time": "Time",
+    "stat_time_best": "Time (best {time})",
+    "stat_time_new_best": "Time, your best yet",
     "stat_mistakes": "Mistakes",
     "bonus": "{why}: +{points}",
     "bonus_missed": "{how} for {points} more points.",
     "back_to": "Back to {label} in {seconds} seconds, or press Back to menu to go now.",
+    "back_to_act": "Act {number} complete. Back to {label} in {seconds} seconds, or press Back to menu to go now.",
     "next_mission": "Next: {title} in {seconds} seconds",
     "saving": "Saving your score..."
   },
@@ -376,16 +379,23 @@
           "difficulty": "Advanced",
           "scene": "res://scenes/build_computer/diagnose_failure.tscn",
           "intro": [
-            "This computer won't start properly: when it turns on, it beeps and shows no picture.",
+            "This computer won't start: when it turns on, it gives three long beeps and shows no picture.",
             "Find each broken part and swap in the right spare from the table. Drop the spare on the part you think is broken.",
             "Not sure? Test a part with the multimeter: drop it on the part to see a reading."
           ],
           "success": [
-            "Fixed! Bad memory failed the start-up test, and a dead drive hid the operating system. Each part fails in its own way, which is how you can tell them apart."
+            "Fixed! Bad memory failed the start-up test, and a dead drive hid the operating system. Each part fails in its own way, which is how you can tell them apart.",
+            "Beep codes differ by maker, so check the board's manual."
           ],
           "scoring": {
             "full": 100,
             "per_mistake": 10
+          },
+          "monitor": {
+            "fault": [
+              "No signal"
+            ],
+            "beeps": "long"
           },
           "on_complete": "boot",
           "boot_lines": [
@@ -417,15 +427,17 @@
               "accepts": "ram",
               "name": "Problem 1: beeps, no picture",
               "hint": "Swap in the spare RAM stick: beeps with no picture mean the start-up memory test is failing.",
-              "role": "The new RAM passes the memory test. The computer starts... but now the screen says \"No boot device found\".",
+              "role": "The new RAM passes the memory test: one short beep. The computer starts... but now the screen says \"No boot device found\".",
               "screen": [
                 "No boot device found",
                 "Connect a drive with an operating system, then restart."
               ],
+              "beeps": "short",
               "probe": {
                 "name": "memory slot",
                 "reads": "0.0 V",
-                "means": "This RAM stick's own power circuit has failed, so its chips are dead. That's why the memory test fails and the PC beeps."
+                "means": "This RAM stick's own power circuit has failed, so its chips are dead. That's why the memory test fails and the PC beeps.",
+                "beeps": "long"
               },
               "probe_fixed": {
                 "name": "memory slot",
@@ -934,13 +946,13 @@
         {
           "id": "power_on",
           "title": "Plug in power and watch it boot",
-          "description": "Give the tower and the monitor power, plug into the power strip last, and watch the PC start up.",
+          "description": "Give the tower and the monitor power, plug into the power strip last, then press the power button and watch the PC start up.",
           "topic": "Power and booting",
           "difficulty": "Intermediate",
           "scene": "res://scenes/setup_pc/power_on.tscn",
           "intro": [
-            "Everything is connected except power. This PC is set to start as soon as it gets power; most wait for you to press the power button.",
-            "Plug a power cable into the tower and one into the monitor, which then turns to face you. Then plug both into the power strip: wall power always comes last."
+            "Everything is connected except power. Plug a power cable into the tower and one into the monitor, which then turns to face you.",
+            "Then plug both into the power strip: wall power always comes last. When all of it is in, press the power button on top of the tower with the finger."
           ],
           "success": [
             "It boots! First the PC tests its own hardware (POST), then the BIOS finds the drive, then the operating system loads from storage into memory."
@@ -972,6 +984,10 @@
             "MonitorPower/EndB": {
               "type": "wall_plug",
               "name": "monitor wall plug"
+            },
+            "Finger": {
+              "type": "finger",
+              "name": "finger"
             }
           },
           "slots": {
@@ -997,6 +1013,15 @@
               "name": "power strip",
               "hint": "Always plug into wall power last, after everything else is connected.",
               "role": "Power now flows from the wall, through the power strip, to that device."
+            },
+            "Tower/PowerButton": {
+              "accepts": "finger",
+              "requires": [
+                "Wall/Socket"
+              ],
+              "name": "power button",
+              "hint": "Press the power button on top of the tower with the finger, once the power is in. With no power, nothing happens.",
+              "role": "The button tells the motherboard to start."
             }
           }
         },

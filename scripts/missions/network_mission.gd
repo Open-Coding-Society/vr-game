@@ -22,6 +22,9 @@ const PacketFlow := preload("res://scripts/network/packet_flow.gd")
 signal network_changed
 ## The redundancy check has cut every link in turn and shown the results.
 signal cuts_tested(passed: bool)
+## The shared work is done: how many jobs each machine did, in scene order.
+## Lets the sounds play the job one by one and then side by side.
+signal jobs_finished(counts: Array)
 
 ## How long the redundancy check shows each cut (seconds): long enough to see
 ## a packet turn and take the other way. Tests set 0.
@@ -303,6 +306,8 @@ func _finish() -> void:
 	for z in zones:
 		z.locked = true
 	manager.complete()
+	if not job_counts.is_empty():
+		jobs_finished.emit(job_counts.values())
 
 
 # --- Distributed work ---------------------------------------------------------

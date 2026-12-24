@@ -9,6 +9,9 @@ const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 ## The part of the worktop things are put on (x and z, meters): in front of
 ## the panels, and inside what the laptop's camera sees.
 const AREA := Rect2(-0.57, -0.31, 1.14, 0.63)
+## A tall thing may stand this much further over the mat's right edge (meters),
+## still on the desk: a case anywhere else hides the tiles to spawn from.
+const TALL_FURTHER := 0.17
 ## How finely it's searched, and how far apart things are left (meters).
 const STEP := 0.02
 const GAP := 0.008
@@ -18,10 +21,13 @@ const TOUCH := 0.003
 ## the least; and one this high can hide what's behind it on the desk.
 const TALL := 0.15
 const SEEN_OVER := 0.08
-## How much further (meters) a new thing may go to be seen, and to not hide
-## something else.
+## How much further (meters) a new thing may go to be seen, to not hide another
+## thing on the desk, to not hide a point on a panel or the monitor, and to not
+## hide one of the category tabs: without those there's no way to the rest.
 const HIDDEN_COST := 2.0
+const HIDES_THING_COST := 1.0
 const HIDES_COST := 0.15
+const HIDES_TAB_COST := 0.6
 
 
 ## The boxes around a part's look, in its own space: one, or two for a part
@@ -97,10 +103,11 @@ static func fits(thing: Array, at: Vector3, taken: Array) -> bool:
 
 ## The best free place for a thing of this shape (its origin), as near `want`
 ## as it can be, or null when there's no room left on the desk. `eye` is where
-## the player looks from: a place they can't see is a last choice, and so,
-## for something tall, is one that hides any of `keep_seen` (points in the
-## world). `along` favours places to the side over ones in front or behind.
-static func find(thing: Array, want: Vector3, taken: Array, eye: Vector3, keep_seen: Array = [], along := 1.0) -> Variant:
+## the player looks from: a place they can't see is a last choice, and so is
+## one that hides another thing (the middles of `things`) or, for something
+## tall, any of `keep_seen` ([point, cost], on the panels). `along` favours places to
+## the side over ones in front or behind.
+static func find(thing: Array, want: Vector3, taken: Array, eye: Vector3, keep_seen: Array = [], things: Array = [], along := 1.0) -> Variant:
 	var least := Vector2(-INF, -INF)
 	var most := Vector2(INF, INF)
 	var top := 0.0
@@ -113,7 +120,13 @@ static func find(thing: Array, want: Vector3, taken: Array, eye: Vector3, keep_s
 			if b.position.y + want.y < t.end.y - 0.0005 and b.end.y + want.y > t.position.y + 0.0005:
 				blocked.append(Rect2(t.position.x - b.end.x, t.position.z - b.end.z, t.size.x + b.size.x, t.size.z + b.size.z).grow(GAP))
 	var in_front := taken.filter(func(t) -> bool: return t.size.y > SEEN_OVER)
-	var hides: Array = keep_seen if top > TALL else []
+	if top > TALL:
+		most.x += TALL_FURTHER
+	var hides := []
+	if top > SEEN_OVER:
+		hides = things.map(func(point) -> Array: return [point, HIDES_THING_COST])
+	if top > TALL:
+		hides.append_array(keep_seen)
 	var best = null
 	var best_cost := INF
 	var x := least.x
@@ -131,8 +144,10 @@ static func find(thing: Array, want: Vector3, taken: Array, eye: Vector3, keep_s
 					cost += HIDDEN_COST
 					break
 			for point in hides:
-				if thing.any(func(b) -> bool: return AABB(b.position + at, b.size).intersects_segment(eye, point) != null):
-					cost += HIDES_COST
+				if cost >= best_cost:
+					break
+				if thing.any(func(b) -> bool: return AABB(b.position + at, b.size).intersects_segment(eye, point[0]) != null):
+					cost += point[1]
 			if cost < best_cost:
 				best_cost = cost
 				best = at

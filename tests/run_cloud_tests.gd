@@ -27,8 +27,11 @@ const TASKS := {
 }
 
 ## Nodes under the root that stay between tests.
-const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService"]
+const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService", &"Sfx"]
 
+const ScriptErrors := preload("res://tests/script_errors.gd")
+
+var _errors := ScriptErrors.watch()
 var _failures: Array[String] = []
 var manager: Node
 
@@ -52,6 +55,7 @@ func _run() -> void:
 		manager.now_ms = Time.get_ticks_msec
 		manager.auto_advance = false
 		await test.call()
+	_errors.add_to(_failures)
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
 	quit(0 if _failures.is_empty() else 1)
 
@@ -59,7 +63,7 @@ func _run() -> void:
 func _tests() -> Array:
 	return [_test_registry_has_the_cloud,
 		_test_lesson_words_are_right, _test_registry_checks_cloud_fields, _test_story_wires_the_tasks,
-		_test_scenes_load, _test_cloud_space,
+		_test_scenes_load, _test_cloud_space, _test_the_skyline_lights_up,
 		_test_follow_a_packet,
 		_test_follow_says_the_packet_is_stuck,
 		_test_follow_says_watch,
@@ -260,6 +264,35 @@ func _test_cloud_space() -> void:
 	var server: Node3D = mission.get_node("Server")
 	var tops: Array = [server.get_node("Label").global_position.y]
 	check("space: a tower is under 30 cm tall, in reach on the platform", tops[0] < 0.9 + 0.3, tops)
+
+
+## Two towers for each Cloud task finished, in either mode; Room extras on Hide
+## leaves the skyline as it was.
+func _test_the_skyline_lights_up() -> void:
+	var saves := root.get_node("SaveService")
+	saves.reset_story()
+	saves.reset_free_play()
+	var ids := TASKS.keys()
+	for row in [[0, 0], [2, 4], [5, 10]]:
+		for id in ids.slice(0, row[0]):
+			saves.record_task_result(id, 100, 60, 1, saves.MODE_STORY, "cloud")
+		if row[0] == 2:
+			saves.record_task_result(ids[0], 90, 60, 1)  # again in Free Play: still one task
+		var space: Node3D = (await _mission(FOLLOW)).get_node("CloudSpace")
+		var glowing := space.get_node("Scenery").get_children().filter(func(tower: Node) -> bool:
+			return tower.find_children("*", "MeshInstance3D", true, false).all(
+				func(m: MeshInstance3D) -> bool: return m.material_override != null and m.material_override.emission_enabled))
+		check("skyline: %d Cloud tasks light %d of 10 towers" % row, glowing.size() == row[1] and space.towers_lit == row[1], [glowing.size(), space.towers_lit])
+	var space: Node3D = root.find_child("CloudSpace", true, false)
+	space.light_towers(3)
+	check("skyline: an ending can light them one by one", space.towers_lit == 3)
+	saves.set_setting("room_extras", "hide")
+	space = (await _mission(FOLLOW)).get_node("CloudSpace")
+	check("skyline: Room extras on Hide leaves every tower as the artist made it",
+		space.get_node("Scenery").find_children("*", "MeshInstance3D", true, false).all(func(m: MeshInstance3D) -> bool: return m.material_override == null))
+	saves.set_setting("room_extras", "show")
+	saves.reset_story()
+	saves.reset_free_play()
 
 
 # --- Act 1, task 1: Follow a packet --------------------------------------------

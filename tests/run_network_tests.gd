@@ -21,8 +21,11 @@ const NetworkMission := preload("res://scripts/missions/network_mission.gd")
 const GoOnline := preload("res://scenes/setup_pc/go_online.tscn")
 
 ## Nodes under the root that stay between tests.
-const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService"]
+const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService", &"Sfx"]
 
+const ScriptErrors := preload("res://tests/script_errors.gd")
+
+var _errors := ScriptErrors.watch()
 var _failures: Array[String] = []
 var manager: Node
 
@@ -47,6 +50,7 @@ func _run() -> void:
 		manager.now_ms = Time.get_ticks_msec
 		manager.auto_advance = false
 		await test.call()
+	_errors.add_to(_failures)
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
 	quit(0 if _failures.is_empty() else 1)
 
@@ -99,7 +103,7 @@ func _tests() -> Array:
 		_test_marked_cable_is_marked, _test_second_path_can_be_seen, _test_no_cable_crosses_a_tile,
 		_test_router_is_a_sane_size, _test_speedup_is_never_more_than_the_machines,
 		_test_unplugged_mini_says_its_work_waits, _test_no_wire_goes_through_a_device,
-		_test_labels_can_be_read]
+		_test_labels_can_be_read, _test_a_lost_path_is_announced, _test_finished_jobs_are_announced]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1283,6 +1287,24 @@ func _test_interrupt_cut_and_restore() -> void:
 	check("interrupt: the flow stops when the mission is done", flow.streams.is_empty())
 
 
+## What the sounds listen to: the path going and coming back, once each.
+func _test_a_lost_path_is_announced() -> void:
+	var mission := await _interrupt_mission()
+	var flow: Node = mission.flow
+	var heard := []
+	for what in ["path_lost", "path_back"]:
+		if flow.has_signal(what):
+			flow.connect(what, func(from_id: String) -> void: heard.append([what, from_id]))
+	await _run_flow(flow, func() -> bool: return flow.arrived_count("pc_a", "server") >= 1)
+	check("interrupt: nothing is announced while packets get through", heard.is_empty(), heard)
+	await _drag(mission, "MarkedCable/EndB", Vector3(0.3, 0.9, 0.3))
+	await _run_flow(flow, func() -> bool: return false, 8.0)
+	check("interrupt: with the cable out, PC A's lost path is announced once", heard == [["path_lost", "pc_a"]], heard)
+	await _plug(mission, "MarkedCable/EndB", "Server/Eth0")
+	await _run_flow(flow, func() -> bool: return manager.state == manager.State.SUCCESS)
+	check("interrupt: back in, so is the way back", heard == [["path_lost", "pc_a"], ["path_back", "pc_a"]], heard)
+
+
 func _test_stuck_packets_wait_in_line() -> void:
 	var mission := await _interrupt_mission()
 	var flow: Node = mission.flow
@@ -1605,6 +1627,23 @@ func _test_distribute_even_run() -> void:
 	var bar: Node3D = mission.job_board.get_node("ParallelBar")
 	check("distribute: the parallel bar is shorter than the sequential one", bar.visible and bar.scale.x < mission.job_board.get_node("SequentialBar").scale.x)
 	check("distribute: the results card has the times and the bonus", "\n".join(mission.panel.lines).contains("Speedup 3.4×") and "\n".join(mission.panel.lines).contains("+10"), mission.panel.lines)
+
+
+## What the "parallel, by ear" sound listens to: how the work was shared.
+func _test_finished_jobs_are_announced() -> void:
+	for t in [[["MiniA", "MiniB", "MiniC", "MiniD"], [3, 3, 3, 3]], [["MiniA", "MiniB", "MiniC"], [4, 4, 4]]]:
+		var mission := await _distribute()
+		var heard := []
+		if mission.has_signal("jobs_finished"):
+			mission.connect("jobs_finished", func(counts: Array) -> void: heard.append([counts, mission.panel.title]))
+		if t[0].size() == 4:
+			await _plug(mission, "CableD/EndB", "Switch/Port5")
+		for n in range(1, 13):
+			await _tile(mission, n, t[0][(n - 1) % t[0].size()])
+			if n == 11:
+				check("distribute: 11 of 12 jobs announce nothing", heard.is_empty(), heard)
+		check("distribute: the last job announces %s, with the success panel up" % [t[1]],
+			heard == [[t[1], "Mission complete!"]], heard)
 
 
 ## The speedup the time bar claims (0 when it claims none).

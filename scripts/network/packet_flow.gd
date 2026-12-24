@@ -31,6 +31,10 @@ signal message_delivered(from_id: String, to_id: String, packets: int, text: Str
 ## A packet reached a device on its way (a router it passes through, or the
 ## device it was sent to). The Cloud's "Follow a packet" ticks these off.
 signal packet_hopped(from_id: String, to_id: String, index: int, at_id: String)
+## A sender's packets have no way through any more ("Connection lost" on its
+## screen), and then they have one again. For the sounds; each comes once.
+signal path_lost(from_id: String)
+signal path_back(from_id: String)
 
 ## What a packet looks like: scenes/network/packet.tscn unless a mission sets
 ## its own (the Cloud's packet token). A "Label" child shows its number.
@@ -161,8 +165,13 @@ func step(delta: float) -> void:
 	for id in lost_before:
 		senders[id] = true
 	for id in senders:
-		if lost_before.get(id, false) != is_lost(id):
+		var lost := is_lost(id)
+		if lost_before.get(id, false) != lost:
 			_show_sender(id)
+			if lost:
+				path_lost.emit(id)
+			else:
+				path_back.emit(id)
 
 
 func _queue(packet: Dictionary) -> void:

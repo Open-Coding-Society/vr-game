@@ -21,8 +21,11 @@ const TrainingManagerScript := preload("res://scripts/training_manager.gd")
 const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
 
 ## Nodes under the root that stay between tests.
-const AUTOLOADS := [&"TrainingManager", &"ScoreReporter"]
+const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"PlayerSession", &"Sfx"]
 
+const ScriptErrors := preload("res://tests/script_errors.gd")
+
+var _errors := ScriptErrors.watch()
 var _failures: Array[String] = []
 var manager: Node
 
@@ -59,7 +62,10 @@ func _run() -> void:
 		_test_mission_mistake_gives_hint_and_costs_points, _test_every_mission_scene_is_clean, _test_drop_on_what_you_see,
 		_test_a_click_changes_nothing, _test_put_back_where_it_was, _test_too_early_names_the_next_step, _test_quick_flick,
 		_test_the_wrong_socket_is_wrong, _test_the_boards_other_slots_turn_parts_away,
-		_test_a_plug_on_the_ports_name_goes_in, _test_the_meter_reads_what_it_is_on, _test_a_held_tool_stays_in_sight,
+		_test_a_plug_on_the_ports_name_goes_in, _test_the_meter_reads_what_it_is_on,
+		_test_a_held_tool_stays_in_sight, _test_a_drop_on_something_else, _test_a_taken_port_says_so,
+		_test_old_text_goes_with_the_next_drop, _test_a_wire_pulls_its_plug,
+		_test_the_clock_stops_while_the_laptop_sleeps,
 		_test_plugs_come_out_of_their_ports, _test_the_drag_ends_when_the_mouse_is_lost,
 		_test_scoring_is_data, _test_scene_registry_mismatch_is_reported,
 		_test_registry_checks_requires, _test_next_mission_order,
@@ -68,12 +74,13 @@ func _run() -> void:
 		_test_add_capacity_routes_jobs, _test_diagnose_failure, _test_diagnose_with_the_multimeter,
 		_test_registry_checks_probes, _test_registry_messages, _test_success_panel_order, _test_feedback_reads_the_same,
 		_test_board_slots_match_the_board_model,
-		_test_a_mistake_is_announced, _test_a_row_of_stars,
+		_test_a_mistake_is_announced, _test_a_row_of_stars, _test_a_narrow_window_shows_the_whole_desk,
 	]:
 		manager.use_registry(ModuleRegistry.load_from())
 		manager.now_ms = Time.get_ticks_msec
 		manager.auto_advance = false
 		await test.call()
+	_errors.add_to(_failures)
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
 	quit(0 if _failures.is_empty() else 1)
 
@@ -549,11 +556,14 @@ func _drop_on_every_slot(full_id: String) -> Array:
 	return missed
 
 
-## What the player can aim at for a slot: {what it is: where}.
+## What the player can aim at for a slot: {what it is: where}. Its own word
+## counts wherever it is: "USB" beside the port is the port.
 func _marks_of(_mission: Node3D, zone: Node3D) -> Dictionary:
 	var out := {}
 	for node in zone.find_children("*", "GeometryInstance3D", true, false):
-		if node.is_visible_in_tree() and (node.name in [&"Label", &"Mesh", &"Socket", &"Pins"] or node.get_parent().name == &"Fasteners") \
+		if node is Label3D and node.get_parent() == zone and node.is_visible_in_tree() and node.text != "":
+			out[str(node.name)] = node.global_transform * node.get_aabb().get_center()
+		elif node.is_visible_in_tree() and (node.name in [&"Label", &"Mesh", &"Socket", &"Pins"] or node.get_parent().name == &"Fasteners") \
 				and zone.gap_to(node.global_transform * node.get_aabb().get_center()) == 0.0:
 			out[str(node.name)] = node.global_transform * node.get_aabb().get_center()
 	out["place"] = zone.snap_transform().origin
@@ -636,6 +646,13 @@ func _test_too_early_names_the_next_step() -> void:
 	mission.get_node("Case/CloseCase").judge(mission.get_node("SidePanel"))
 	check("the side panel, still screwed on: take its screws out first",
 		"First finish: side panel screws out. " + mission.config.slots["PanelSpot"].hint in mission.panel.text(), mission.panel.text())
+	mission.get_node("PanelSpot").installed_parts.append(mission.get_node("SidePanel"))
+	mission.get_node("Case/PanelScrews").installed_parts.append(mission.get_node("ToolRack/Screwdriver"))
+	mission.get_node("Case/CloseCase").judge(mission.get_node("SidePanel"))
+	check("the side panel back on with the old drive still in: the drive's screw comes out first, it isn't out yet",
+		"First finish: drive screw out" in mission.panel.text(), mission.panel.text())
+	mission.get_node("PanelSpot").installed_parts.clear()
+	mission.get_node("Case/PanelScrews").installed_parts.clear()
 	mission.get_node("Case/ScrewDown").judge(mission.get_node("ToolRack/Screwdriver"))
 	check("the screwdriver, on a later screw: the side panel's come first",
 		"First finish: side panel screws out. " + mission.config.slots["Case/PanelScrews"].hint in mission.panel.text(), mission.panel.text())
@@ -704,6 +721,107 @@ func _test_a_plug_on_the_ports_name_goes_in() -> void:
 			if not mission.get_node(pair[0]).is_installed:
 				out.append("%s on \"%s\"" % [pair[0], mission.get_node(pair[1] + "/Label").text])
 		check("%s: a plug let go on a port's name goes in" % row[0], out.is_empty() and manager.mistakes == 0, "%s %d" % [out, manager.mistakes])
+
+
+## A drop on something this mission has no slot for, right beside the slot: the
+## board's white graphics card slot, or another cable's plug. It doesn't go in,
+## and the panel says where it goes.
+func _test_a_drop_on_something_else() -> void:
+	for row in [
+		["build_computer.install_ram", "RamStick", "Motherboard/RamSlot", "snap_pcie_x16_1"],
+		["build_computer.install_ram", "RamStick", "Motherboard/RamSlot", "snap_cpu"],
+		["build_computer.identify_components", "Ram", "Motherboard/RamSlot", "snap_pcie_x16_1"],
+		["build_computer.identify_components", "Cpu", "Motherboard/CpuSocket", "snap_pcie_x16_1"],
+		["build_computer.identify_components", "Ssd", "Motherboard/M2Slot", "snap_pcie_x16_1"],
+		["setup_pc.go_online", "EthernetCable/EndA", "Tower/Ethernet", "Usb1Plug"],
+		["setup_pc.go_online", "EthernetCable/EndA", "Tower/Ethernet", "Usb2Plug"],
+	]:
+		var wrong := []
+		var along := [-0.03, 0.0, 0.03] if "pcie" in row[3] else [0.0]
+		for x in along:
+			var mission := await _fresh(load(manager.registry.mission(row[0]).scene))
+			var other := mission.find_child(row[3], true, false) as Node3D
+			await _place(mission, row[1], other.global_position + Vector3(x, 0, 0))
+			if mission.get_node(row[1]).is_installed or manager.mistakes != 1 or not mission.config.slots[row[2]].hint in mission.panel.text():
+				wrong.append("%.2f: %s, %d mistakes, %s" % [x, "went in" if mission.get_node(row[1]).is_installed else "stayed out",
+					manager.mistakes, mission.panel.text().get_slice("\n", mission.panel.text().get_slice_count("\n") - 1)])
+		check("%s: %s let go on %s doesn't count as %s" % [row[0], row[1], row[3], row[2]], wrong.is_empty(), "; ".join(wrong))
+
+
+## The other end of the HDMI cable, on the port its first end is in.
+func _test_a_taken_port_says_so() -> void:
+	var mission := await _fresh(load("res://scenes/setup_pc/connect_peripherals.tscn"))
+	await _place(mission, "HdmiCable/EndA", _on(mission, "Tower/GpuHdmi"))
+	await _place(mission, "KeyboardCable/EndB", _on(mission, "Monitor/HdmiIn"))
+	check("the keyboard plug on the monitor is a mistake", manager.mistakes == 1 and "doesn't go there" in mission.panel.text(), mission.panel.text())
+	var there := _px(mission, _on(mission, "Tower/GpuHdmi"))
+	var quiet := []
+	for off in [Vector2.ZERO, Vector2(0, -6), Vector2(0, 6), Vector2(-6, 0), Vector2(6, 0), Vector2(0, 12), Vector2(0, 18), Vector2(0, 24)]:
+		mission._show_checklist("old text doesn't go there", true)
+		await _drag_px(_seen_at(mission, mission.get_node("HdmiCable/EndB")), there + off)
+		await _settle()
+		if manager.mistakes != 1 or not "No room left" in mission.panel.text():
+			quiet.append("%s: %d mistakes, %s" % [off, manager.mistakes, mission.panel.text().get_slice("\n", mission.panel.text().get_slice_count("\n") - 1)])
+	check("a plug on a taken port, or on the plug that's in it: the panel says it's taken, and it's no mistake", quiet.is_empty(), "; ".join(quiet))
+	mission._show_checklist("old text doesn't go there", true)
+	await _place(mission, "HdmiCable/EndB", mission.get_node("Tower/GpuHdmi/Label").global_position)
+	check("and so does the taken port's word", manager.mistakes == 1 and "No room left" in mission.panel.text(), mission.panel.text())
+	var word: Vector3 = mission.get_node("Tower/Usb1/Label").global_position
+	await _place(mission, "KeyboardCable/EndB", word)
+	await _place(mission, "MouseCable/EndB", word)
+	check("the word USB is for both USB ports", mission.get_node("Tower/Usb1").is_filled() and mission.get_node("Tower/Usb2").is_filled(), mission.panel.text())
+
+
+func _test_old_text_goes_with_the_next_drop() -> void:
+	var mission := await _fresh(load("res://scenes/setup_pc/connect_peripherals.tscn"))
+	await _place(mission, "KeyboardCable/EndB", _on(mission, "Monitor/HdmiIn"))
+	var said: bool = "doesn't go there" in mission.panel.text()
+	await _place(mission, "HdmiCable/EndA", Vector3(0.0, 0.9, 0.3))
+	check("a part let go on the bare desk: what the panel said about the last one goes",
+		said and manager.mistakes == 1 and not "doesn't go there" in mission.panel.text(), mission.panel.text())
+
+
+## A cable is pulled by its wire too: the plug nearer to where it's pressed.
+func _test_a_wire_pulls_its_plug() -> void:
+	var mission := await _fresh(load("res://scenes/network/interrupt.tscn"))
+	manager.note_grab()
+	var cable = mission.get_node("MarkedCable")
+	for row in [["EndA", 0.3], ["EndB", 0.7]]:
+		var end: GrabbablePart = cable.get_node(row[0])
+		var press := _px(mission, cable.wire_point(row[1]))
+		_mouse(press, true)
+		_mouse(press, false)
+		await _settle()
+		check("a click on the wire leaves %s in" % row[0], end.is_installed and manager.mistakes == 0)
+		await _drag_px(press, press + Vector2(0, 150))
+		await _settle()
+		check("the marked cable pulled by its wire near %s: that plug comes out" % row[0], not end.is_installed, str(end.is_installed))
+		await _drag_px(_seen_at(mission, end), _px(mission, cable.get_node(cable.start_ports[0 if row[0] == "EndA" else 1]).snap_transform().origin))
+		await _settle()
+
+
+## The laptop closed in the middle of a mission: the computer's clock goes on,
+## but no frames are drawn. That isn't play time.
+func _test_the_clock_stops_while_the_laptop_sleeps() -> void:
+	var mission := await _fresh()
+	var now := [1000]
+	manager.now_ms = manager.play_ms if "ticks_ms" in manager else func() -> int: return now[0]
+	if "ticks_ms" in manager:
+		manager.ticks_ms = func() -> int: return now[0]
+		manager._last_tick_ms = -1
+	await process_frame
+	manager.note_grab()
+	for step in [2000, 2000, 91394000, 3000, 2000]:
+		now[0] += step
+		await process_frame
+		await process_frame
+	await _place(mission, "RamStick", _on(mission, "Motherboard/RamSlot"))
+	check("a night with the laptop closed isn't in the mission's time", manager.state == manager.State.SUCCESS and manager.duration_s == 9,
+		"%d s" % manager.duration_s)
+	manager.now_ms = Time.get_ticks_msec
+	if "ticks_ms" in manager:
+		manager.ticks_ms = Time.get_ticks_msec
+		manager._last_tick_ms = -1
 
 
 ## The meter reads the part under the cursor, all along it.
@@ -949,6 +1067,7 @@ func _test_diagnose_with_the_multimeter() -> void:
 	check("testing is never a mistake, and the meter goes back to its place",
 		manager.mistakes == 0 and meter.global_position.is_equal_approx(meter.home_transform.origin), str(manager.mistakes))
 	await _place(mission, "Multimeter", _on(mission, "RamProblem"))
+	check("the panel names the part it's on, not the problem", "Multimeter on the memory slot: 0.0 V" in mission.panel.text(), mission.panel.text())
 	check("the dead RAM reads wrong: 0.0 V", meter.get_node("Display").text == "0.0 V" and "its chips are dead" in mission.panel.text(),
 		mission.panel.text())
 	check("and testing fills nothing", not mission.get_node("RamProblem").is_filled())
@@ -1115,3 +1234,41 @@ func _off_socket(scene: Node3D, model: Transform3D, socket: String) -> String:
 	var gap := model.origin.distance_to(want.origin)
 	var turn := rad_to_deg(model.basis.get_rotation_quaternion().angle_to(want.basis.get_rotation_quaternion()))
 	return "" if gap < 0.002 and turn < 2.0 else "%.0f mm and %.0f degrees off" % [gap * 1000.0, turn]
+
+
+## The laptop's window can be any shape. Narrower than 16:9 (half a screen, an
+## old projector) it must still show every part and slot the usual one shows.
+func _test_a_narrow_window_shows_the_whole_desk() -> void:
+	var usual := root.size
+	var off := []
+	var seen := {}
+	for id in manager.registry.missions:
+		var path: String = manager.registry.mission(id).scene
+		if seen.has(path):
+			continue
+		seen[path] = true
+		var mission: Node3D = load(path).instantiate()
+		root.add_child(mission)
+		await process_frame
+		await process_frame
+		var camera: Camera3D = mission.get_node("Room").camera
+		var things := mission.find_children("*", "Node3D", true, false).filter(func(n: Node3D) -> bool:
+			return (n is GrabbablePart or n.is_in_group("snap_zones")) and n.is_visible_in_tree() and _in_window(camera, n.global_position))
+		if not is_equal_approx(camera.fov, 60.0):
+			off.append("%s: %s degrees at 16:9" % [id, camera.fov])
+		for size in [Vector2i(1024, 768), Vector2i(800, 900)]:
+			root.size = size
+			await process_frame
+			await process_frame
+			for n in things:
+				if not _in_window(camera, n.global_position):
+					off.append("%s: %s at %s" % [id, n.name, size])
+		root.size = usual
+		manager.leave()
+		mission.queue_free()
+		await process_frame
+	check("a narrow window still shows every part and slot", seen.size() > 20 and off.is_empty(), "%d off, %s" % [off.size(), off.slice(0, 4)])
+
+
+func _in_window(camera: Camera3D, at: Vector3) -> bool:
+	return Rect2(Vector2.ZERO, root.get_visible_rect().size).has_point(camera.unproject_position(at))
