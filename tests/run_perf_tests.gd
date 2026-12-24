@@ -9,6 +9,7 @@ extends SceneTree
 ## tools/measure_scenes.gd measures the real times, in a window.
 
 const MODEL_IMPORT := "res://tools/model_import.gd"
+const FanSpin := preload("res://scripts/parts/fan_spin.gd")
 const OPEN_WORLD := "res://scenes/open_world/open_world.tscn"
 
 ## The most each scene may ask the Quest to draw: visible mesh surfaces, plus
@@ -38,7 +39,7 @@ func _run() -> void:
 	manager.scene_opener = func(_path: String) -> void: pass
 	for test in [
 		_test_pieces_the_game_names_are_there, _test_model_textures_are_compressed, _test_flat_normal_maps_are_gone, _test_ui_pictures_stay_sharp,
-		_test_models_are_few_pieces, _test_joined_pieces_keep_their_shading, _test_every_scene_is_light, _test_the_cloud_loads_no_workshop,
+		_test_models_are_few_pieces, _test_joined_pieces_keep_their_shading, _test_fans_turn_round_their_hubs, _test_every_scene_is_light, _test_the_cloud_loads_no_workshop,
 		_test_shared_scenes_stay_loaded,
 		_test_render_settings, _test_the_app_ships_only_what_it_uses,
 	]:
@@ -193,13 +194,47 @@ func _test_pieces_the_game_names_are_there() -> void:
 				gone.append("%s: %s" % [id, piece])
 		look.free()
 	check("every piece the game hides or moves by name is its own mesh", gone.is_empty(), gone)
-	for row in [["case", ["case_chassis", "case_panel_left", "case_panel_right", "case_panel_screws"]],
+	for row in [["case", ["case_chassis", "case_panel_left", "case_panel_right", "case_panel_screws", "case_fan_rear"]],
+			["pc_tower", ["pc_tower_fan_rear"]], ["ocs_monitor", ["ocs_monitor_led"]], ["ocs_keyboard", ["ocs_keyboard_leds"]],
+			["ram_high", ["ram_high_lightbar"]],
 			["cooler_starter", ["cooler_starter_fan_plug", "cooler_starter_fan"]], ["cooler_high", ["cooler_high_radiator"]],
 			["tool_multimeter", ["tool_multimeter_lcd"]]]:
 		var model: Node = load("res://models/ocs/%s/%s.glb" % [row[0], row[0]]).instantiate()
 		check("%s: the pieces the game uses on their own are separate" % row[0],
 			row[1].all(func(n: String) -> bool: return model.find_child(n, true, false) is MeshInstance3D))
 		model.free()
+
+
+## A fan turns round its own hub (scripts/parts/fan_spin.gd), and only what
+## turns is in its mesh: a turn of one blade puts a blade where the next one was.
+func _test_fans_turn_round_their_hubs() -> void:
+	var bad := []
+	var found := 0
+	for path in _files("res://models/ocs", ".glb"):
+		var model: Node3D = load(path).instantiate()
+		root.add_child(model)
+		for fan: MeshInstance3D in FanSpin.fans_in(model):
+			found += 1
+			if not fan.has_meta("hub"):
+				bad.append("%s: %s has no hub written down" % [path.get_file(), fan.name])
+				continue
+			var points: PackedVector3Array = fan.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			var size := fan.get_aabb().size
+			var axis := size.min_axis_index()
+			var hub: Vector3 = fan.get_meta("hub")
+			# Off its middle, or with its square frame in the mesh, a fan sweeps a
+			# circle much wider than it is.
+			var reach := 0.0
+			for point in points:
+				var out := point - hub
+				out[axis] = 0.0
+				reach = maxf(reach, out.length())
+			var wide := maxf(size[(axis + 1) % 3], size[(axis + 2) % 3])
+			if reach * 2.0 > wide * 1.06:
+				bad.append("%s: %s sweeps %.1f mm, but is %.1f mm wide" % [path.get_file(), fan.name, reach * 2000.0, wide * 1000.0])
+		model.queue_free()
+	check("every fan that turns is one rotor, turning round its own middle (if this fails, see \"Models look wrong or load slowly\" in SETUP.md)",
+		bad.is_empty() and found >= 12, "%d: %s" % [found, bad])
 
 
 ## Joining turned a few corners' normals round (the multimeter's holster had

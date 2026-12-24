@@ -14,6 +14,15 @@ extends Node3D
 const SnapZone := preload("res://scripts/snap_zone.gd")
 const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const InfoPanel := preload("res://scripts/ui/info_panel.gd")
+const FanSpin := preload("res://scripts/parts/fan_spin.gd")
+const PartLights := preload("res://scripts/parts/part_lights.gd")
+const Progress := preload("res://scripts/progress/progress.gd")
+const StoryMap := preload("res://scripts/menus/story_map.gd")
+
+## The success panel is up, for the sounds: how many stars it shows (0 when the
+## player hides them), and whether this run finished an act of the story.
+signal result_shown(stars: int, act_done: bool)
+
 ## Where "Back to menu" goes when the mission wasn't started from the menu.
 const MENU_SCENE := "res://scenes/menus/menu.tscn"
 ## The registry's shared text (data/modules.json "messages"), filled in.
@@ -42,6 +51,8 @@ var _result_lines := PackedStringArray()
 var _next_line := ""
 ## The success panel's numbers: [[name, value], ...] (score, time, mistakes).
 var _result_stats: Array = []
+## How many stars this run earned, or -1 with "Stars and streak" on Hide.
+var _result_stars := InfoPanel.NO_STARS
 var _save_message := ""
 
 @onready var panel: InfoPanel = $InfoPanel
@@ -61,6 +72,7 @@ func _ready() -> void:
 			cable.dress_from_types()
 	if config.get("on_complete", "") == "boot" and _monitor_screen() == null:
 		_problem('on_complete is "boot" but the scene has no MonitorScreen (scripts/parts/monitor_screen.gd)')
+	PartLights.off(self)
 	_apply_monitor_text()
 	$Room.grabber.part_grabbed.connect(_on_part_grabbed)
 	$Room.back_button.pressed.connect(leave_early)
@@ -256,6 +268,8 @@ func _on_probed(zone: SnapZone, meter: GrabbablePart) -> void:
 	var reading: Dictionary = slot.get("probe_fixed", slot.probe) if zone.is_filled() else slot.probe
 	if meter.has_method("show_reading"):
 		meter.show_reading(reading.reads)
+	if reading.has("beeps") and _monitor_screen():
+		_monitor_screen().beep(StringName(reading.beeps))
 	_show_checklist(say("probe", {"slot": zone.display_name, "reads": reading.reads, "means": reading.means}))
 
 
@@ -290,9 +304,14 @@ func _next_step_for(part: GrabbablePart) -> SnapZone:
 
 
 func _on_module_completed(_module_id: String, score: int, duration_s: int) -> void:
+	# Read before the boot plays: a save from another device can come in while
+	# it does.
+	var act := _act_just_finished()
+	var time_name := _time_name(duration_s)
 	if config.get("on_complete", "") == "boot":
 		var screen := _monitor_screen()
 		if screen:
+			wake_up()
 			await screen.play_boot(PackedStringArray(config.boot_lines))
 		if not is_inside_tree() or manager.mission.get("full_id", "") != mission_id:
 			return
@@ -300,18 +319,53 @@ func _on_module_completed(_module_id: String, score: int, duration_s: int) -> vo
 	# mistakes, what the mission taught, anything the mission adds (a
 	# bonus), then where the game goes next, and last the saving status.
 	_result_lines = PackedStringArray([say("result_score", {"score": score, "time": _clock(duration_s), "mistakes": manager.mistakes})])
-	_result_stats = [[say("stat_score"), str(score)], [say("stat_time"), _clock(duration_s)], [say("stat_mistakes"), str(manager.mistakes)]]
+	_result_stats = [[say("stat_score"), str(score)], [time_name, _clock(duration_s)], [say("stat_mistakes"), str(manager.mistakes)]]
 	_result_lines.append_array(PackedStringArray(config.success))
 	_result_lines.append_array(_result_extras())
 	next_mission = manager.next_mission_id(mission_id)
 	var stay := reading_seconds(_result_lines, manager.advance_delay_s)
 	if manager.return_scene != "":
-		_next_line = say("back_to", {"label": manager.return_label, "seconds": roundi(stay)})
+		_next_line = say("back_to" if act.is_empty() else "back_to_act",
+			{"label": manager.return_label, "seconds": roundi(stay), "number": act.get("number", 0)})
 		get_tree().create_timer(stay).timeout.connect(_return_to_menu)
 	elif next_mission != "" and manager.auto_advance:
 		_next_line = say("next_mission", {"title": manager.registry.mission(next_mission).title, "seconds": roundi(stay)})
 		get_tree().create_timer(stay).timeout.connect(_open_next)
+	_result_stars = Progress.stars({"best_score": score}) if _rewards_shown() else InfoPanel.NO_STARS
 	_show_result()
+	result_shown.emit(maxi(0, _result_stars), not act.is_empty())
+
+
+## "Stars and streak" in Settings: the stars, the best time and an act's end
+## show unless the player hides them.
+func _rewards_shown() -> bool:
+	var saves := get_node_or_null("/root/SaveService")
+	return saves == null or saves.setting("rewards", "show") != "hide"
+
+
+## The name under the time: the player's own best to beat, from before this
+## run, or that this is it. Just "Time" on a first run.
+func _time_name(duration_s: int) -> String:
+	var saves := get_node_or_null("/root/SaveService")
+	var best := int(saves.last_before.get("best_time_s", 0)) if saves and _rewards_shown() else 0
+	if best <= 0:
+		return say("stat_time")
+	return say("stat_time_new_best") if duration_s < best else say("stat_time_best", {"time": _clock(best)})
+
+
+## The act of the story that this run finished: every task of it is done now, and
+## this one wasn't before. {} for any other run.
+func _act_just_finished() -> Dictionary:
+	var saves := get_node_or_null("/root/SaveService")
+	if saves == null or not _rewards_shown() or manager.play_mode != "story" or not saves.last_before.is_empty():
+		return {}
+	var map = StoryMap.load_from(manager.registry)
+	var in_chapter: Array = map.chapter(manager.story_chapter).get("acts", [])
+	for act in Progress.acts(map, saves.profile):
+		if act.done and act.chapter == manager.story_chapter \
+				and in_chapter[act.number - 1].tasks.any(func(task) -> bool: return task.id == mission_id):
+			return act
+	return {}
 
 
 ## How long the success panel stays up (seconds): 4, plus a third of a second
@@ -344,9 +398,39 @@ func _apply_monitor_text() -> void:
 		return
 	if text.has("start"):
 		screen.show_desktop(text.start[0], PackedStringArray(text.start.slice(1)))
+		if config.get("on_complete", "") != "boot":
+			PartLights.on(self)  # this PC is on from the start
+	elif text.has("fault"):
+		screen.show_message(PackedStringArray(text.fault))
+		if text.has("beeps"):
+			get_tree().create_timer(FIRST_BEEPS_S).timeout.connect(_first_beeps)
 	if text.has("linked"):
 		screen.linked_title = text.linked[0]
 		screen.linked_lines = PackedStringArray(text.linked.slice(1))
+
+
+## A PC that can't start says so a moment after the scene opens, once the player
+## has it in front of them.
+const FIRST_BEEPS_S := 0.8
+
+
+func _first_beeps() -> void:
+	if is_inside_tree() and not _leaving and manager.state in [manager.State.INTRO, manager.State.ACTIVE] and not zones.any(
+			func(z: SnapZone) -> bool: return z.is_filled()):
+		_monitor_screen().beep(StringName(config.monitor.beeps))
+
+
+## The PC in the scene comes on: its fans turn and its little lights are lit.
+## Parts that aren't in their slots have no power, so they stay as they are.
+func wake_up() -> void:
+	FanSpin.start(self)
+	PartLights.on(self)
+
+
+## And off again (a part of it is being changed).
+func go_to_sleep() -> void:
+	FanSpin.stop(self)
+	PartLights.off(self)
 
 
 ## The scene's monitor screen (a node named MonitorScreen with play_boot), for
@@ -409,7 +493,7 @@ func _show_result() -> void:
 	if not config.practice:
 		footer.append(_save_message if _save_message != "" else say("saving"))
 	panel.set_tone(panel.TONE_DONE)
-	panel.show_result(say("result_title"), _result_lines, _result_stats, footer)
+	panel.show_result(say("result_title"), _result_lines, _result_stats, footer, _result_stars)
 
 
 ## One line per slot, ticked once its part is in, then any feedback.
