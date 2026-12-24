@@ -664,6 +664,8 @@ func _on_back_pressed() -> void:
 
 
 func _on_part_grabbed(part: Node3D) -> void:
+	if part == null:
+		return
 	_hand_ms = Time.get_ticks_msec()
 	_grabbed_at = part.global_position
 	_grabbed_frame = Engine.get_process_frames()
