@@ -37,6 +37,11 @@ func _ready() -> void:
 	if config.is_empty():
 		return
 	_show_addresses()
+	# A server's front is ports from top to bottom: a block let go there is for
+	# the tray on top.
+	for id in job_zones:
+		for port in devices[id].ports():
+			port.passes_on = job_zones[id]
 	for pair in config.get("broken", []):
 		for port in pair:
 			_show_port(port, "cut")
