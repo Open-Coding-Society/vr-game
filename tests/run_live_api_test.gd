@@ -11,6 +11,9 @@ extends SceneTree
 
 const MISSION := "build_computer.identify_components"
 
+const ScriptErrors := preload("res://tests/script_errors.gd")
+
+var _errors := ScriptErrors.watch()
 var _failures: Array[String] = []
 
 
@@ -41,7 +44,7 @@ func _run() -> void:
 
 	manager.now_ms = func() -> int: return 0
 	manager.begin(MISSION)
-	await _wait(func() -> bool: return reporter.session_id != "" or not reporter._starting, 10.0)
+	await _wait(func() -> bool: return reporter.session_id != "" or not reporter._run.get("starting", false), 10.0)
 	check("starting the mission starts a session on the server", reporter.session_id.length() == 36, reporter.session_id)
 	manager.note_grab()
 	manager.note_mistake()
@@ -59,12 +62,13 @@ func _run() -> void:
 			and int(latest.get("duration_s", -1)) == 123 and int(latest.get("attempts", -1)) == 2
 			and latest.get("device") == "desktop" and latest.get("status") == "completed", latest)
 
+	_errors.add_to(_failures)
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
 	quit(0 if _failures.is_empty() else 1)
 
 
 func _progress(reporter: Node) -> Dictionary:
-	if await reporter._signed_in() != "":
+	if (await reporter._signed_in()).problem != "":
 		return {}
 	return await reporter.api.get_progress(reporter.uid)
 

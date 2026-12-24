@@ -1,0 +1,11 @@
+{
+  "_comment": "Lab notes: true things Open World says once, over the part, when the player's own build shows them (scripts/open_world/lab_notes.gd; kind is the check there). The desk panel only counts them: nothing says how to find the others. The save keeps them by id, so an id never changes.",
+  "notes": [
+    {"id": "same_switch", "kind": "loop", "text": "Both ends of this cable are in the same switch. On a simple switch, that loop can jam the whole network."},
+    {"id": "two_ways", "kind": "two_ways", "switches": 2, "text": "Two ways round: pull any one cable between the switches and the computers still reach each other. Real switches have to support it, or the loop jams them."},
+    {"id": "no_router", "kind": "no_router", "computers": 3, "text": "These computers can talk to each other, but not to the internet. That takes a router."},
+    {"id": "waiting", "kind": "cpu_holds_back", "text": "In a game, this graphics card would spend part of its time waiting for the CPU. That's a bottleneck."},
+    {"id": "our_card", "kind": "running_card", "item": "gpu_starter", "text": "Our classroom runs cards like this one, radiator and all, in an open metal frame."},
+    {"id": "pi_four", "kind": "on_one_switch", "item": "net_pi", "count": 4, "text": "Small computers on one network. Give them one big job to share and they're a cluster."}
+  ]
+}

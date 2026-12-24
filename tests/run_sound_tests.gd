@@ -28,6 +28,8 @@ const MenuScene := preload("res://scenes/menus/menu.tscn")
 const TEST_SAVE := "user://test_ocsvr_sound_save.json"
 
 var _failures: Array[String] = []
+## A crashed check fails the run.
+var _errors := preload("res://tests/script_errors.gd").watch()
 var sfx: Node
 var saves: Node
 ## What the autoload played, as [name, where] pairs (the spy).
@@ -74,6 +76,7 @@ func _run() -> void:
 			await _clean()
 		saves.set_setting(Sfx.SETTING, str(Sfx.DEFAULT_VOLUME))
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
+	_errors.add_to(_failures)
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
 	quit(0 if _failures.is_empty() else 1)
 

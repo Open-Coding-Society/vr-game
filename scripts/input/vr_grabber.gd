@@ -140,7 +140,7 @@ func release() -> void:
 	var part := _let_go()
 	# What the slot it's over says about it, to feel it in the hand.
 	var said := [""]
-	var right := func(_zone, _part) -> void: said[0] = "right"
+	var right := func(_zone, _part) -> void: said[0] = "right" if said[0] != "mistake" else said[0]
 	var wrong := func(_zone, _part) -> void: said[0] = "wrong"
 	var not_yet := func(_zone, _part) -> void: said[0] = "not yet"
 	var zone := part.zone_for_drop()
@@ -149,8 +149,16 @@ func release() -> void:
 		for turned_away in [zone.rejected, zone.blocked]:
 			turned_away.connect(wrong)
 		zone.refused.connect(not_yet)
+	# A mission can count a mistake after the slot took the part: the power
+	# button of a build that misses its challenge.
+	var manager := get_node_or_null("/root/TrainingManager")
+	var mistake := func(_count: int) -> void: said[0] = "mistake"
+	if manager:
+		manager.mistake_noted.connect(mistake)
 	part.drop()
 	part_dropped.emit(part)
+	if manager:
+		manager.mistake_noted.disconnect(mistake)
 	if zone and is_instance_valid(zone):
 		zone.snapped.disconnect(right)
 		for turned_away in [zone.rejected, zone.blocked]:
@@ -158,7 +166,7 @@ func release() -> void:
 		zone.refused.disconnect(not_yet)
 	if said[0] == "right":
 		Vibration.feel(hand, Vibration.SEATED_HEAVY if Sfx.sound_of(part) == &"snap_heavy" else Vibration.SEATED)
-	elif said[0] == "wrong":
+	elif said[0] in ["wrong", "mistake"]:
 		Vibration.feel(hand, Vibration.MISTAKE, true)
 	elif said[0] == "not yet":
 		Vibration.feel(hand, Vibration.MISTAKE)

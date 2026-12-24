@@ -130,8 +130,6 @@ var installed_part: GrabbablePart = null
 
 func _ready() -> void:
 	add_to_group(GROUP)
-	body_entered.connect(_on_body_entered)
-	body_exited.connect(_on_body_exited)
 
 
 func is_filled() -> bool:
@@ -420,17 +418,3 @@ func _undo_work() -> void:
 		if group:
 			for thing in group.get_children():
 				thing.visible = row[1]
-
-
-func _on_body_entered(body: Node) -> void:
-	var part := body as GrabbablePart
-	# A part's own slots (a rack server's network port) move with it, so they
-	# are always "under" it: they never judge the part itself.
-	if part and not part.zones_under.has(self) and not part.is_ancestor_of(self):
-		part.zones_under.append(self)
-
-
-func _on_body_exited(body: Node) -> void:
-	var part := body as GrabbablePart
-	if part:
-		part.zones_under.erase(self)

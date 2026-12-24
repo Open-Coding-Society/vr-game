@@ -52,7 +52,7 @@
     "net_router": {"type": "device", "model": "net_router", "name": "Router", "category": "network", "scene": "res://scenes/network/devices/router_glinet.tscn", "port_snaps": {"Wan": "snap_port_1", "Lan1": "snap_port_2", "Lan2": "snap_port_3"}},
     "net_server": {"type": "device", "model": "server", "name": "Server", "category": "network", "scene": "res://scenes/network/devices/server.tscn", "port_snaps": {"Eth0": "snap_lan_1"}},
     "net_wall_jack": {"type": "device", "model": "net_wall_jack", "name": "Internet wall jack", "category": "network", "scene": "res://scenes/network/devices/wall_jack.tscn", "port_snaps": {"Jack": "snap_port_1"}},
-    "tool_multimeter": {"type": "tool", "name": "Multimeter", "category": "tools"},
+    "tool_multimeter": {"type": "tool", "name": "Multimeter", "category": "tools", "use": "Drop it on a part to test its power."},
     "tool_cable_tester": {"type": "tool", "name": "Cable tester", "category": "tools"},
     "tool_crimper": {"type": "tool", "name": "Crimper", "category": "tools"},
     "tool_flashlight": {"type": "tool", "name": "Flashlight", "category": "tools"},
@@ -128,5 +128,42 @@
       {"id": "storage", "says": "\"No boot device found\": there's no drive with the operating system. Add an M.2 drive, or a SATA drive with its data and power cables."},
       {"id": "parts_work", "says": ""}
     ]
+  },
+  "readings": {
+    "_comment": "What the multimeter reads when it's dropped on something in Open World (scripts/open_world/meter.gd). on: the part has power, by its type (some by a spec too: ram:DDR5). plugs: a plug whose cable carries power, by its type. off: why a part has none; its reading is always 0.0 V. nothing: things a voltmeter has nothing to say about; there's no reading at all. Volts: a supply's 12 V line may be 5% off (ATX), DDR4 runs on 1.2 V and DDR5 on 1.1 V (JEDEC), an M.2 slot gives 3.3 V, a SATA SSD uses the 5 V line, and a CPU's voltage moves, mostly between 1 and 1.4 V.",
+    "on": {
+      "psu": {"reads": "12.1 V", "means": "Its 12 V line is steady. Anything from 11.4 to 12.6 V is fine."},
+      "motherboard": {"reads": "12.1 V", "means": "The board gets 12 V and turns it down to what each part needs."},
+      "cpu": {"reads": "1.2 V", "means": "The board turns 12 V down to about 1.2 V for the CPU."},
+      "ram:DDR4": {"reads": "1.2 V", "means": "DDR4 memory runs on 1.2 V, made by the motherboard."},
+      "ram:DDR5": {"reads": "1.1 V", "means": "DDR5 memory runs on 1.1 V, made on the memory stick itself."},
+      "storage:m2": {"reads": "3.3 V", "means": "An M.2 drive gets 3.3 V straight from its slot."},
+      "storage:sata": {"reads": "5.0 V", "means": "This drive runs on the 5 V line of its SATA power cable."},
+      "gpu": {"reads": "12.1 V", "means": "The card gets 12 V and makes the lower voltage its chip needs."},
+      "cooler": {"reads": "12.1 V", "means": "Cooling fans run on 12 V from the motherboard."},
+      "case": {"reads": "0.0 V", "means": "That's right: a PC's metal case is joined to ground, so it should read zero."}
+    },
+    "plugs": {
+      "atx24": {"reads": "12.1 V", "means": "This big cable brings the board 12 V, 5 V and 3.3 V, each on its own wires."},
+      "eps8": {"reads": "12.1 V", "means": "This cable brings 12 V to the board, for the CPU."},
+      "pcie8": {"reads": "12.1 V", "means": "This cable brings 12 V to the graphics card."},
+      "12v2x6": {"reads": "12.1 V", "means": "This cable brings 12 V to the graphics card."},
+      "sata_power": {"reads": "5.0 V", "means": "This cable brings a drive 5 V, and 12 V for the motor in a hard drive."}
+    },
+    "off": {
+      "psu": "It isn't plugged into the power strip. Never open one, even unplugged: it can still give you a bad shock.",
+      "alone": "It has wall power, but a power supply waits for a motherboard to switch it on.",
+      "unplugged": "Its power supply isn't plugged into the power strip.",
+      "asleep": "Its power supply has wall power, but waits for a motherboard to switch it on.",
+      "no_cable": "It needs its own power cable, plugged in at both ends.",
+      "loose": "It isn't connected to a power supply.",
+      "case": "It's a metal box. The power is in the parts inside it."
+    },
+    "nothing": {
+      "mains": "Stop: that's wall power, and it can kill. Leave it to a trained adult with the right meter.",
+      "sata": "This cable carries data, not power, so there's nothing to read.",
+      "ethernet": "This cable carries data, not power, so there's nothing to read.",
+      "device": "There's nothing to read from the outside. Try the parts and power cables of a PC you build."
+    }
   }
 }
