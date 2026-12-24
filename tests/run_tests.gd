@@ -59,6 +59,7 @@ func _run() -> void:
 		_test_mission_mistake_gives_hint_and_costs_points, _test_every_mission_scene_is_clean, _test_drop_on_what_you_see,
 		_test_a_click_changes_nothing, _test_put_back_where_it_was, _test_too_early_names_the_next_step, _test_quick_flick,
 		_test_the_wrong_socket_is_wrong, _test_the_meter_reads_what_it_is_on, _test_a_held_tool_stays_in_sight,
+		_test_the_clock_stops_while_the_laptop_sleeps,
 		_test_plugs_come_out_of_their_ports, _test_the_drag_ends_when_the_mouse_is_lost,
 		_test_scoring_is_data, _test_scene_registry_mismatch_is_reported,
 		_test_registry_checks_requires, _test_next_mission_order,
@@ -673,6 +674,30 @@ func _test_the_wrong_socket_is_wrong() -> void:
 		check("%s on %s is one mistake, and that slot explains" % [row[1], row[2]],
 			manager.mistakes == 1 and not mission.get_node(row[1]).is_installed and hint in mission.panel.text(),
 			"%d mistakes: %s" % [manager.mistakes, mission.panel.text()])
+
+
+## The laptop closed in the middle of a mission: the computer's clock goes on,
+## but no frames are drawn. That isn't play time.
+func _test_the_clock_stops_while_the_laptop_sleeps() -> void:
+	var mission := await _fresh()
+	var now := [1000]
+	manager.now_ms = manager.play_ms if "ticks_ms" in manager else func() -> int: return now[0]
+	if "ticks_ms" in manager:
+		manager.ticks_ms = func() -> int: return now[0]
+		manager._last_tick_ms = -1
+	await process_frame
+	manager.note_grab()
+	for step in [2000, 2000, 91394000, 3000, 2000]:
+		now[0] += step
+		await process_frame
+		await process_frame
+	await _place(mission, "RamStick", _on(mission, "Motherboard/RamSlot"))
+	check("a night with the laptop closed isn't in the mission's time", manager.state == manager.State.SUCCESS and manager.duration_s == 9,
+		"%d s" % manager.duration_s)
+	manager.now_ms = Time.get_ticks_msec
+	if "ticks_ms" in manager:
+		manager.ticks_ms = Time.get_ticks_msec
+		manager._last_tick_ms = -1
 
 
 ## The meter reads the part under the cursor, all along it.
