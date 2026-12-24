@@ -64,7 +64,7 @@ func _tests() -> Array:
 		_test_connect_perfect_run, _test_connect_wrong_ports, _test_long_title_fits_the_panel,
 		_test_cable_fixed_at_both_ends, _test_registry_checks_on_complete, _test_monitor_screen_boot,
 		_test_power_wall_goes_last, _test_power_on_boots, _test_boot_needs_a_monitor_screen,
-		_test_go_online, _test_go_online_other_way_round,
+		_test_go_online, _test_go_online_other_way_round, _test_no_plain_box_stands_in_for_a_model,
 		_test_parts_catalog_loads, _test_parts_catalog_catches_mistakes, _test_rule_cpu_socket,
 		_test_rule_ram_type, _test_rule_storage_slot, _test_rule_gpu_plug, _test_rule_enough_power,
 		_test_rules_by_name, _test_matching_builds_pass, _test_every_build_matches_the_facts, _test_balanced_builds,
@@ -689,6 +689,29 @@ func _test_go_online() -> void:
 	check("the monitor shows Connected", screen.text() == "Connected\nThis PC is on the network.", screen.text())
 	check("and the mission is complete at full score",
 		manager.state == manager.State.SUCCESS and manager.score == 100 and "You're online!" in mission.panel.text(), mission.panel.text())
+
+
+## A plain box more than 10 cm by 10 cm stood in for the case, the rack and the
+## monitors, next to detailed models. What's left on purpose is named here.
+func _test_no_plain_box_stands_in_for_a_model() -> void:
+	const FINE := ["Room/", "CloudSpace/Platform/", "Laptop/Mesh/",  # Cloud's floor and laptop, drawn in its own style
+		"Box/Floor",  # the open carton: models/ocs/shipping_box is a closed one
+		"SwitchUnit/Mesh/Bracket",  # the thin shelf the switch is on
+		"Case/", "Shelf/"]  # Build your own PC
+	var boxes := []
+	for module in manager.registry.modules:
+		for id in module.mission_ids:
+			var mission := await _fresh(load(manager.registry.mission(id).scene).instantiate())
+			for look: MeshInstance3D in mission.find_children("*", "MeshInstance3D", true, false):
+				var path := str(mission.get_path_to(look))
+				if not look.mesh is BoxMesh or not look.is_visible_in_tree() or FINE.any(func(start: String) -> bool: return path.begins_with(start)):
+					continue
+				var size: Vector3 = look.mesh.size * look.global_basis.get_scale()
+				var sides := [size.x, size.y, size.z]
+				sides.sort()
+				if sides[1] > 0.1:
+					boxes.append("%s: %s" % [id, path])
+	check("no plain box stands in for a model we have", boxes.is_empty(), "; ".join(boxes))
 
 
 func _test_go_online_other_way_round() -> void:
