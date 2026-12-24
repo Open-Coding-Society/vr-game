@@ -21,7 +21,7 @@ const TrainingManagerScript := preload("res://scripts/training_manager.gd")
 const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
 
 ## Nodes under the root that stay between tests.
-const AUTOLOADS := [&"TrainingManager", &"ScoreReporter"]
+const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"Sfx"]
 
 var _failures: Array[String] = []
 var manager: Node

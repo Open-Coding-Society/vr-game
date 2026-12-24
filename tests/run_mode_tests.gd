@@ -28,7 +28,7 @@ const PortChecks := preload("res://tests/port_checks.gd")
 const TrainingManagerScript := preload("res://scripts/training_manager.gd")
 
 ## Nodes under the root that stay between tests.
-const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService"]
+const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService", &"Sfx"]
 
 var _failures: Array[String] = []
 var manager: Node

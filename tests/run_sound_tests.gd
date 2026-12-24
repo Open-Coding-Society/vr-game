@@ -18,6 +18,9 @@ const CableScene := preload("res://scenes/parts/cable.tscn")
 const Workbench := preload("res://scenes/workbench.tscn")
 const SwapSsd := preload("res://scenes/build_computer/swap_ssd.tscn")
 const SendPackets := preload("res://scenes/network/send_packets.tscn")
+const Diagnose := preload("res://scenes/build_computer/diagnose_failure.tscn")
+const CoolerPaste := preload("res://scenes/build_computer/cooler_paste.tscn")
+const Distribute := preload("res://scenes/network/distribute.tscn")
 const OpenWorld := preload("res://scenes/open_world/open_world.tscn")
 const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const MenuScene := preload("res://scenes/menus/menu.tscn")
@@ -31,6 +34,8 @@ var saves: Node
 var heard: Array = []
 ## And at what pitch, as [name, pitch].
 var notes: Array = []
+## And on which frame.
+var frames: Array = []
 var _made: Array[Node] = []
 
 
@@ -52,6 +57,7 @@ func _run() -> void:
 		saves.use_backend(LocalSaveBackend.new(TEST_SAVE))
 		sfx.played.connect(func(sound: StringName, at) -> void:
 			heard.append([sound, at])
+			frames.append(Engine.get_process_frames())
 			notes.append([sound, sfx._last_pitch[sound]]))
 		for test in [_test_every_sound_exists, _test_sounds_are_short_and_quiet, _test_built_at_start_up,
 				_test_never_waits, _test_world_sounds_keep_their_level, _test_play, _test_players_are_reused, _test_volume_saved_and_applied,
@@ -60,6 +66,7 @@ func _run() -> void:
 				_test_a_part_is_heard_from_hand_to_slot, _test_parts_have_their_own_sounds, _test_static_without_the_strap,
 				_test_set_down_on_the_desk, _test_a_mistake_is_not_like_not_yet,
 				_test_packets_are_notes, _test_link_lights_follow_the_hand, _test_endings_take_turns,
+				_test_a_faulty_pc_beeps, _test_results_are_heard_once, _test_parallel_by_ear,
 				_test_real_drop_plays_snap, _test_buttons_click, _test_boot_and_fans, _test_the_fans_settle, _test_done_after_boot,
 				_test_settings_volume_slider, _test_slider_lets_go_off_screen]:
 			heard.clear()
@@ -702,6 +709,83 @@ func _test_endings_take_turns() -> void:
 	sfx._leave_the_room()
 	await _play_out()
 	check("leaving stops what was still to come", _names() == [&"act_done"] and sfx._line.is_empty(), _names())
+
+
+func _test_a_faulty_pc_beeps() -> void:
+	var mission: Node3D = Diagnose.instantiate()
+	_add(mission)
+	await _settle()
+	check("Diagnose a failure opens in silence", heard.is_empty(), _names())
+	await create_timer(1.2).timeout
+	check("then the PC gives its three long beeps, from the monitor", _names() == [&"post_beep_long"]
+		and heard[0][1].is_equal_approx(mission.find_child("MonitorScreen", true, false).global_position), heard)
+	heard.clear()
+	root.get_node("TrainingManager").note_grab()
+	var ram: GrabbablePart = mission.get_node("Ram")
+	var slot: Node3D = mission.get_node("RamProblem")
+	ram.grab()
+	ram.move_middle(slot.snap_transform() * ram.middle_offset())
+	await _settle()
+	ram.drop()
+	check("new memory: its latches, then one short beep", ram.is_installed and _names() == [&"snap_ram", &"post_beep"], _names())
+	root.get_node("TrainingManager").leave()
+
+
+## A boot mission's own ending: the boot, then the results, each heard once.
+func _test_results_are_heard_once() -> void:
+	var manager := root.get_node("TrainingManager")
+	var mission: Node3D = CoolerPaste.instantiate()
+	_add(mission)
+	await _settle()
+	mission.find_child("MonitorScreen", true, false).line_seconds = 0.02
+	manager.note_grab()
+	manager.complete()
+	await mission.result_shown
+	await _play_out()
+	check("the boot, then done, then three stars", _names() == [&"boot", &"fan", &"done", &"star", &"star", &"star"], _names())
+	check("the stars go up", notes.slice(-3).map(func(n) -> float: return n[1]) == Sfx.STAR_PITCH, notes)
+	heard.clear()
+	mission.result_shown.emit(2, true)
+	await _play_out()
+	check("the task that ends an act has its own ending", _names() == [&"act_done", &"star", &"star"], _names())
+	await _clean()
+	heard.clear()
+	manager.mission_left.emit("")
+	sfx._on_module_completed("", 100, 1)
+	await process_frame
+	check("a mission that is gone doesn't hold the next one's back", _names() == [&"done"], _names())
+
+
+func _test_parallel_by_ear() -> void:
+	var mission: Node3D = Distribute.instantiate()
+	_add(mission)
+	await _settle()
+	var minis: Array = mission.job_zones.keys()
+	for counts in [[4, 4, 4], [3, 3, 3, 3], [6, 3, 3]]:
+		heard.clear()
+		notes.clear()
+		frames.clear()
+		mission.job_counts.clear()
+		for i in counts.size():
+			mission.job_counts[minis[i]] = counts[i]
+		mission.jobs_finished.emit(counts)
+		var lasts: float = sfx._line_end
+		await _play_out()
+		var together := []
+		for i in range(12, frames.size()):
+			if i > 12 and frames[i] == frames[i - 1]:
+				together[-1] += 1
+			else:
+				together.append(1)
+		var want := range(counts.max()).map(func(n) -> int: return counts.filter(func(c) -> bool: return c > n).size())
+		check("%s jobs: twelve one by one, then side by side %s" % [counts, want], notes.size() == 24
+			and notes.slice(0, 12).all(func(n) -> bool: return n[0] == &"tile" and n[1] == 1.0) and together == want, [notes.size(), together])
+		check("in under two and a half seconds", lasts < 2.5, lasts)
+	heard.clear()
+	mission.jobs_finished.emit([4, 4, 4])
+	sfx._leave_the_room()
+	await _play_out()
+	check("leaving early stops it", heard.size() == 1, heard.size())
 
 
 # ---------------------------------------------------------------- settings
