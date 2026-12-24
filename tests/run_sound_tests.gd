@@ -131,8 +131,16 @@ func _test_sounds_are_short_and_quiet() -> void:
 	for sound in sfx.names():
 		var stream: AudioStreamWAV = sfx.stream_for(sound)
 		var peak := 0
+		var sum := 0
 		for i in range(0, stream.data.size(), 2):
-			peak = maxi(peak, absi(stream.data.decode_s16(i)))
+			var value := stream.data.decode_s16(i)
+			peak = maxi(peak, absi(value))
+			sum += value
+		# Off centre, or not starting from silence: a thud of its own.
+		if absf(sum * 2.0 / stream.data.size()) > 200.0:
+			problems.append("%s is off centre (%d)" % [sound, sum * 2 / stream.data.size()])
+		if absi(stream.data.decode_s16(0)) > 300 and sound != &"hum":
+			problems.append("%s starts with a click (%d)" % [sound, stream.data.decode_s16(0)])
 		var last := absi(stream.data.decode_s16(stream.data.size() - 2))
 		if sound == &"hum":
 			# It goes on, so its end has to run into its start.
@@ -153,7 +161,8 @@ func _test_sounds_are_short_and_quiet() -> void:
 	check("sounds are short (boot and fans under 1.5 s, the rest mostly under 0.3 s), quiet and end cleanly",
 		problems.is_empty(), problems)
 	var wrong: Array = Sfx.RECIPES.wrong
-	check("a wrong move is a low buzz, not an alarm (under 200 Hz)", wrong.all(func(l) -> bool: return l.hz[0] < 200.0))
+	check("a wrong move is low, not an alarm: its notes are under 200 Hz, what's over them is faint, and it doesn't buzz",
+		wrong.all(func(l) -> bool: return (l.hz[0] < 200.0 or l.gain <= 0.08) and not l.has("buzz")))
 
 
 func _test_built_at_start_up() -> void:
@@ -544,7 +553,8 @@ func _test_set_down_on_the_desk() -> void:
 func _test_a_mistake_is_not_like_not_yet() -> void:
 	var notes := func(sound: String) -> Array: return Sfx.RECIPES[sound].filter(func(l) -> bool: return l.has("hz")).map(func(l) -> float: return l.at)
 	var wrong: Array = Sfx.RECIPES.wrong
-	check("a mistake is two notes going down", wrong.size() == 2 and wrong[1].hz[0] < wrong[0].hz[0] and wrong[1].at > wrong[0].at)
+	var low := wrong.filter(func(l) -> bool: return l.hz[0] < 200.0)
+	check("a mistake is two notes going down", low.size() == 2 and low[1].hz[0] < low[0].hz[0] and low[1].at > low[0].at)
 	check("not yet is one note that stays where it is", notes.call("refuse").all(func(at) -> bool: return at == 0.0)
 		and Sfx.RECIPES.refuse.all(func(l) -> bool: return l.hz[0] == l.hz[1]))
 

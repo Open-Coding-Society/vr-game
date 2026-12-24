@@ -85,7 +85,7 @@ const CEILING_DB := -3.0
 ##   fade         how fast it dies away after the attack: 2 drops quickly,
 ##                1 evenly, under 1 holds then falls (default 2)
 ##   buzz         adds odd harmonics, for a soft reedy tone instead of a
-##                pure one (the wrong move)
+##                pure one (the endings' chord)
 const RECIPES := {
 	# A small, crisp tick for menu buttons.
 	"click": [
@@ -129,7 +129,7 @@ const RECIPES := {
 	],
 	# A graphics card, a power supply, a cooler: weight, then a latch.
 	"snap_heavy": [
-		{"at": 0.0, "len": 0.16, "hz": [150.0, 85.0], "gain": 0.32, "attack": 0.003},
+		{"at": 0.0, "len": 0.16, "hz": [150.0, 85.0], "gain": 0.27, "attack": 0.003},
 		{"at": 0.0, "len": 0.09, "hz": [310.0, 190.0], "gain": 0.14, "attack": 0.002},
 		{"at": 0.0, "len": 0.04, "noise": [2500.0, 900.0], "gain": 0.18},
 		{"at": 0.075, "len": 0.014, "noise": [6000.0, 3000.0], "gain": 0.18, "attack": 0.0005},
@@ -150,7 +150,7 @@ const RECIPES := {
 	# A thing set down on the desk: a soft tap on wood.
 	"place": [
 		{"at": 0.0, "len": 0.1, "hz": [140.0, 95.0], "gain": 0.22, "attack": 0.002},
-		{"at": 0.0, "len": 0.05, "hz": [300.0, 220.0], "gain": 0.1, "attack": 0.001},
+		{"at": 0.0, "len": 0.05, "hz": [300.0, 220.0], "gain": 0.14, "attack": 0.001},
 		{"at": 0.0, "len": 0.03, "noise": [1500.0, 600.0], "gain": 0.14, "attack": 0.001},
 	],
 	# A tile of work put on a machine.
@@ -186,9 +186,9 @@ const RECIPES := {
 	],
 	# Static: three tiny sparks.
 	"zap": [
-		{"at": 0.0, "len": 0.008, "noise": [10000.0, 8000.0], "gain": 0.34, "attack": 0.0003, "above": 2800.0},
-		{"at": 0.017, "len": 0.007, "noise": [10000.0, 8000.0], "gain": 0.24, "attack": 0.0003, "above": 2800.0},
-		{"at": 0.031, "len": 0.014, "noise": [10000.0, 6000.0], "gain": 0.18, "attack": 0.0003, "above": 2500.0},
+		{"at": 0.0, "len": 0.008, "noise": [10000.0, 8000.0], "gain": 0.9, "attack": 0.0003, "above": 2800.0},
+		{"at": 0.017, "len": 0.007, "noise": [10000.0, 8000.0], "gain": 0.65, "attack": 0.0003, "above": 2800.0},
+		{"at": 0.031, "len": 0.014, "noise": [10000.0, 6000.0], "gain": 0.5, "attack": 0.0003, "above": 2500.0},
 	],
 	# A switch with some weight: the PC's power button.
 	"power_switch": [
@@ -231,10 +231,10 @@ const RECIPES := {
 	# A PC's little speaker: one short beep when all is well (a moment after
 	# the part that fixed it goes in), three long ones for bad memory.
 	"post_beep": [
-		{"at": 0.35, "len": 0.13, "hz": [1000.0, 1000.0], "gain": 0.09, "attack": 0.004, "fade": 0.3},
+		{"at": 0.35, "len": 0.13, "hz": [1000.0, 1000.0], "gain": 0.08, "attack": 0.004, "fade": 0.3},
 	],
 	"post_beep_long": [
-		{"at": 0.0, "len": 0.45, "hz": [1000.0, 1000.0], "gain": 0.09, "attack": 0.004, "fade": 0.15, "times": 3, "every": 0.8},
+		{"at": 0.0, "len": 0.45, "hz": [1000.0, 1000.0], "gain": 0.08, "attack": 0.004, "fade": 0.15, "times": 3, "every": 0.8},
 	],
 	# The fans once they have settled. Loops (LOOPS).
 	"hum": [
@@ -248,11 +248,15 @@ const RECIPES := {
 		{"at": 0.0, "len": 0.06, "hz": [700.0, 1100.0], "gain": 0.1, "attack": 0.004},
 	],
 	# A wrong move: two soft, low notes going down. A class of thirty shouldn't
-	# hear someone get it wrong. Its overtones are for small speakers, which
-	# hardly play the notes themselves.
+	# hear someone get it wrong. The soft overtones are for small speakers,
+	# which hardly play the notes themselves.
 	"wrong": [
-		{"at": 0.0, "len": 0.13, "hz": [196.0, 185.0], "gain": 0.17, "attack": 0.008, "fade": 1.6, "buzz": true},
-		{"at": 0.11, "len": 0.17, "hz": [156.0, 147.0], "gain": 0.15, "attack": 0.008, "fade": 1.6, "buzz": true},
+		{"at": 0.0, "len": 0.13, "hz": [196.0, 185.0], "gain": 0.17, "attack": 0.01, "fade": 1.6},
+		{"at": 0.0, "len": 0.12, "hz": [392.0, 370.0], "gain": 0.07, "attack": 0.01, "fade": 1.6},
+		{"at": 0.0, "len": 0.08, "hz": [588.0, 555.0], "gain": 0.02, "attack": 0.01, "fade": 1.6},
+		{"at": 0.11, "len": 0.17, "hz": [156.0, 147.0], "gain": 0.16, "attack": 0.01, "fade": 1.6},
+		{"at": 0.11, "len": 0.15, "hz": [312.0, 294.0], "gain": 0.08, "attack": 0.01, "fade": 1.6},
+		{"at": 0.11, "len": 0.1, "hz": [468.0, 441.0], "gain": 0.025, "attack": 0.01, "fade": 1.6},
 	],
 	# Turned away, but not a mistake (a machine that isn't ready yet): one
 	# plain note, neither up nor down.
@@ -262,7 +266,7 @@ const RECIPES := {
 	],
 	# The multimeter's beep as it reads.
 	"probe": [
-		{"at": 0.0, "len": 0.11, "hz": [1480.0, 1480.0], "gain": 0.11, "attack": 0.004, "fade": 0.35},
+		{"at": 0.0, "len": 0.11, "hz": [1480.0, 1480.0], "gain": 0.08, "attack": 0.004, "fade": 0.35},
 	],
 	# A task finished: four rising notes, like a small bell.
 	"done": [
@@ -301,8 +305,8 @@ const RECIPES := {
 		{"at": 0.0, "len": 6.0, "hz": [98.0, 98.0], "gain": 0.05, "attack": 1.8, "fade": 1.3, "buzz": true},
 		{"at": 0.0, "len": 6.0, "hz": [147.0, 147.0], "gain": 0.04, "attack": 2.1, "fade": 1.3, "buzz": true},
 		{"at": 0.0, "len": 6.0, "hz": [196.0, 196.0], "gain": 0.04, "attack": 2.4, "fade": 1.3},
-		{"at": 0.0, "len": 6.0, "hz": [246.94, 246.94], "gain": 0.03, "attack": 2.8, "fade": 1.3},
-		{"at": 0.0, "len": 6.0, "hz": [392.0, 392.0], "gain": 0.02, "attack": 3.2, "fade": 1.3},
+		{"at": 0.0, "len": 6.0, "hz": [246.94, 246.94], "gain": 0.04, "attack": 2.8, "fade": 1.3},
+		{"at": 0.0, "len": 6.0, "hz": [392.0, 392.0], "gain": 0.035, "attack": 3.2, "fade": 1.3},
 	],
 }
 ## The sounds that go on until they're stopped: their layers don't fade, and the
