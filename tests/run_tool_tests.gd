@@ -875,7 +875,9 @@ func _test_vr_hand_presses_the_power_button() -> void:
 		part.drop()
 		await _settle()
 	check("with every cable in, the PC waits for its button", mission.manager.state == mission.manager.State.ACTIVE, mission.panel.text())
+	rig.xr.pulses.clear()
 	await _reach(rig.right, at)
+	check("the hand feels the press", rig.xr.pulses.any(func(p) -> bool: return p[0] == &"right_hand"), str(rig.xr.pulses))
 	check("touching it starts the PC", mission.manager.state == mission.manager.State.SUCCESS and mission.manager.mistakes == 1, mission.panel.text())
 	await _headset_off()
 

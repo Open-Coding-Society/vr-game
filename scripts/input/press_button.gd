@@ -13,6 +13,7 @@ extends Node
 
 const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const SnapZone := preload("res://scripts/snap_zone.gd")
+const Vibration := preload("res://scripts/input/vibration.gd")
 
 signal pressed
 
@@ -78,12 +79,17 @@ func _physics_process(_delta: float) -> void:
 		elif far <= TOUCH and _ready_hands.get(hand, false) and hand.get_has_tracking_data():
 			_ready_hands[hand] = false
 			if _zone.is_unlocked():
-				pressed.emit()
+				_press_with(hand)
 
 
 func _on_hand_pressed(action: String, hand: XRController3D) -> void:
 	if action == "trigger_click" and hand.global_position.distance_to(_button_at()) <= TRIGGER_REACH and not _grabber.takes(hand, action):
-		pressed.emit()
+		_press_with(hand)
+
+
+func _press_with(hand: XRController3D) -> void:
+	Vibration.feel(hand, Vibration.GRAB)
+	pressed.emit()
 
 
 func _button_at() -> Vector3:
