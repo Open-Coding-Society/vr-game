@@ -52,6 +52,7 @@ The work follows the team build plan (`OCSVR_Training_Plan.md` section 5 in the 
 | `data/parts_catalog.json` | The three tiers of each PC part and their specs, read by `scripts/parts/parts_catalog.gd` |
 | `scripts/parts/compatibility.gd` | Whether parts work together: one pure function per rule, each returning the message a student reads when it fails |
 | `scripts/parts/monitor_screen.gd` | A monitor's picture: plays a mission's boot lines, shows the desktop or a message |
+| `scripts/parts/fan_spin.gd`, `part_lights.gd` | A PC that comes on: its fans turn and its LEDs light. Only pieces that are a mesh of their own can (`KEEP` in `tools/model_import.gd`) |
 | `scripts/parts/link_light.gd` | A status light that comes on when the slots it watches are filled |
 | `scripts/missions/build_pc_mission.gd` | What only Build your own PC does, on top of `mission.gd`: the reason on the monitor, the balanced bonus, the build on the results card |
 | `tests/run_tests.gd` | Headless checks (below) |
@@ -114,7 +115,7 @@ Never commit a password. With nobody signed in and no account set up, the game s
 
    A zone with a child node named `Replaced` (the old part's mesh) hides it once the zone is full.
 
-   A mission can also have `"on_complete": "boot"` with `"boot_lines"` (a list of text). When its last slot is filled, the scene's monitor screen (a node named `MonitorScreen` using `scripts/parts/monitor_screen.gd`) shows the lines one after another before the success panel comes up, and the last line stays on the screen. A mission can also give `"monitor"` text for that screen: `start` is shown from the beginning (a PC that is already on) and `linked` once the screen's `link_light` comes on. The first line of each is its heading.
+   A mission can also have `"on_complete": "boot"` with `"boot_lines"` (a list of text). When its last slot is filled, the scene's monitor screen (a node named `MonitorScreen` using `scripts/parts/monitor_screen.gd`) shows the lines one after another before the success panel comes up, and the last line stays on the screen. A mission can also give `"monitor"` text for that screen: `start` is shown from the beginning (a PC that is already on) and `linked` once the screen's `link_light` comes on. The first line of each is its heading. `fault` is instead of `start` for a PC that can't start: lines on a dark screen, and `"beeps": "long"` with it gives three long beeps. A slot's `beeps` (`short` or `long`) sounds when its part goes in, and a probe's when the multimeter tests it.
 
    A mission with `"catalog_parts": true` also uses parts from `data/parts_catalog.json`: a part whose `variant` is a catalog id (`cpu_mid`) takes its type, name, label and tier colour from there and needs no entry under `parts`. Its `parts` list still needs at least one entry of its own (the finger, in Build your own PC). `scoring` can have a `balanced_bonus` for missions that give one. The top score should stay at 100: the score API accepts 0 to 100.
 

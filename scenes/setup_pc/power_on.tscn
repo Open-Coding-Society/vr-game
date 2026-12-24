@@ -13,6 +13,7 @@
 [ext_resource type="PackedScene" path="res://models/ocs/power_strip/power_strip.glb" id="ocs_power_strip"]
 [ext_resource type="Script" path="res://scripts/parts/fixed_plug.gd" id="p_fixed_plug"]
 [ext_resource type="Script" path="res://scripts/parts/turning_monitor.gd" id="p_turning_monitor"]
+[ext_resource type="Script" path="res://scripts/grabbable_part.gd" id="p_grabbable_part"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_5"]
 albedo_color = Color(0.9, 0.9, 0.88, 1)
@@ -49,6 +50,24 @@ ring_segments = 4
 
 [sub_resource type="BoxShape3D" id="Area_Monitor_PowerIn"]
 size = Vector3(0.07, 0.05, 0.05)
+
+[sub_resource type="BoxShape3D" id="Area_Tower_PowerButton"]
+size = Vector3(0.16, 0.08, 0.06)
+
+[sub_resource type="BoxShape3D" id="Shape_Finger"]
+size = Vector3(0.04, 0.06, 0.04)
+
+[sub_resource type="StandardMaterial3D" id="Mat_Finger"]
+albedo_color = Color(0.93, 0.8, 0.68, 1)
+roughness = 0.8
+
+[sub_resource type="CylinderMesh" id="Mesh_Finger"]
+material = SubResource("Mat_Finger")
+top_radius = 0.012
+bottom_radius = 0.012
+height = 0.05
+radial_segments = 16
+rings = 1
 
 [node name="PowerOn" type="Node3D"]
 script = ExtResource("1_mission")
@@ -232,3 +251,44 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.045, 0.012, -0.075)
 [node name="PowerTail" parent="Monitor" instance=ExtResource("7_cable")]
 fixed_end = NodePath("../CableOut")
 fixed_end_b = NodePath("../PowerIn/SnapPoint")
+
+[node name="PowerButton" type="Area3D" parent="Tower"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.028766, 0.31626, -0.133987)
+script = ExtResource("8_snap_zone")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Tower/PowerButton"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.045, 0.035, 0)
+shape = SubResource("Area_Tower_PowerButton")
+
+[node name="SnapPoint" type="Marker3D" parent="Tower/PowerButton"]
+
+[node name="Rim" type="MeshInstance3D" parent="Tower/PowerButton"]
+transform = Transform3D(0.0127, 0, 0.0127, 0, 0.0016, 0, -0.0127, 0, 0.0127, 0, 0.0008, 0)
+mesh = SubResource("Rim_mesh_port")
+
+[node name="Label" type="Label3D" parent="Tower/PowerButton"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.075, 0.012, 0)
+billboard = 1
+pixel_size = 0.0004
+text = "Power button"
+font_size = 44
+outline_size = 10
+
+[node name="Finger" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.12, 0.9, 0.08)
+script = ExtResource("p_grabbable_part")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Finger"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0)
+shape = SubResource("Shape_Finger")
+
+[node name="Name" type="Label3D" parent="Finger"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.085, 0)
+billboard = 1
+pixel_size = 0.0004
+font_size = 48
+outline_size = 10
+
+[node name="Mesh" type="MeshInstance3D" parent="Finger"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.025, 0)
+mesh = SubResource("Mesh_Finger")

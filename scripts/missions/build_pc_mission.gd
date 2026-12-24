@@ -21,6 +21,7 @@ extends "res://scripts/missions/mission.gd"
 
 const Compatibility := preload("res://scripts/parts/compatibility.gd")
 const BuildStats := preload("res://scripts/parts/build_stats.gd")
+const MonitorScreen := preload("res://scripts/parts/monitor_screen.gd")
 
 ## The slots that sit on the board, and the board model's empty each goes to
 ## (the first that the board has).
@@ -121,6 +122,7 @@ func _screen_off() -> void:
 		screen.is_on = false
 		screen.visible = false
 		screen.body_size = _message_size
+		go_to_sleep()
 
 
 ## A challenge needs prices: each shelf part's tag says its price too, on a
@@ -343,6 +345,8 @@ func _on_snapped(zone: SnapZone, part: GrabbablePart) -> void:
 func _missed_challenge(button: SnapZone) -> void:
 	manager.note_mistake()
 	button.eject_all()
+	wake_up()
+	_monitor_screen().beep(MonitorScreen.SHORT_BEEP)
 	show_stats()
 	var lines := BuildStats.miss_lines(challenge_result, _booted)
 	lines.append(config.says.try_again)
