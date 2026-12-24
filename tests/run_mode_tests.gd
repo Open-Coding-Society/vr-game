@@ -2418,7 +2418,7 @@ func _test_missed_challenge_can_be_tried_again() -> void:
 	check("the monitor shows what the build can do", screen.is_on and "Game: 56 fps, set by the graphics card" in screen.text(), screen.text())
 	check("no slot is locked and the finger is free again", mission.zones.all(func(z) -> bool: return not z.locked)
 		and not mission.get_node("Case/PowerButton").is_filled() and not mission.get_node("Finger").is_installed)
-	check("it did start: its fans turn and it beeps once", _fans(mission) == ["psu_starter_fan", "gpu_starter_fan"] and heard == [["short"]], [_fans(mission), heard])
+	check("it did start: its fans turn and it beeps once", _fans(mission) == ["gpu_starter_fan", "psu_starter_fan"] and heard == [["short"]], [_fans(mission), heard])
 	await _fit(mission, "gpu", "high")
 	check("changing a part stops them", _fans(mission).is_empty(), _fans(mission))
 	check("a part can be swapped, and the monitor goes off until the next try", _build_part(mission, "gpu", "high").is_installed
