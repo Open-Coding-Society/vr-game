@@ -64,7 +64,9 @@ func _ready() -> void:
 		manager.return_label = ""
 		manager.play_mode = ""
 		manager.story_chapter = ""
+		_back_from_mission = true
 		show_page(bits[0], bits[1] if bits.size() > 1 else "")
+		_back_from_mission = false
 		if page == "free_play":
 			_back_to_task(_last_free_play)
 	else:
@@ -1138,9 +1140,13 @@ func _profile() -> Dictionary:
 	return saves.profile if saves else {}
 
 
+## True while the menu opens the page a mission was started from.
+var _back_from_mission := false
+
+
 ## A chapter's roadmap: one winding path of round steps, act by act
 ## (scripts/ui/story_path.gd). Done and next steps can be played; the page
-## opens scrolled to the next step.
+## opens scrolled to the next step, or where the player was (_step_to_show).
 func _roadmap_page(chapter_id: String) -> Control:
 	var c: Dictionary = story.chapter(chapter_id)
 	var column := _page_column("Story: " + str(c.get("title", chapter_id)), "story")
@@ -1148,14 +1154,18 @@ func _roadmap_page(chapter_id: String) -> Control:
 	about.add_theme_constant_override("separation", MenuTheme.SPACE_XS)
 	about.add_child(MenuTheme.label(str(c.get("subtitle", "")), MenuTheme.SIZE_BODY, MenuTheme.MUTED))
 	var stars := {}
+	var bests := {}
 	var acts := {}
+	var results: Dictionary = _profile().get("story", {}).get(chapter_id, {}).get("results", {})
+	for task in story.tasks_of(chapter_id):
+		if _story_done(chapter_id).call(task.id):
+			bests[task.id] = int(results.get(task.id, {}).get("best_score", 0))
 	if shows_rewards():
 		var rule := MenuTheme.label("One star for finishing, two for 80 points, three for 100.", MenuTheme.SIZE_SMALL, MenuTheme.MUTED)
 		rule.name = "StarRule"
 		about.add_child(rule)
-		for task in story.tasks_of(chapter_id):
-			if _story_done(chapter_id).call(task.id):
-				stars[task.id] = Progress.stars(_profile().story[chapter_id].results.get(task.id, {"best_score": 0}))
+		for id in bests:
+			stars[id] = Progress.stars(results.get(id, {"best_score": 0}))
 		for act in Progress.acts(story, _profile()):
 			if act.chapter == chapter_id:
 				acts[act.number] = act
@@ -1171,16 +1181,29 @@ func _roadmap_page(chapter_id: String) -> Control:
 		var seen: bool = saves != null and saves.activity("seen").has(Progress.FINALE + chapter_id)
 		ending.state = StoryMap.LOCKED if not story.chapter_complete(chapter_id, _story_done(chapter_id)) \
 			else StoryMap.DONE if seen else StoryMap.NEXT
-	path.build(c, story.states(chapter_id, _story_done(chapter_id)), stars, acts, ending)
+	path.build(c, story.states(chapter_id, _story_done(chapter_id)), stars, acts, ending, bests)
 	path.step_pressed.connect(func(task: Dictionary) -> void:
 		if task.has("scene"):
 			open_finale(task.scene, "roadmap:" + chapter_id)
 		else:
 			play_step(chapter_id, task))
-	path.laid_out.connect(func() -> void: _scroll_to_middle(scroll, path.next_step), CONNECT_ONE_SHOT)
+	var show_first := _step_to_show(chapter_id, path)
+	path.laid_out.connect(func() -> void: _scroll_to_middle(scroll, show_first), CONNECT_ONE_SHOT)
 	scroll.add_child(path)
 	column.add_child(scroll)
 	return column
+
+
+## The step the path opens at: the next one to play. Back from a replay it's the
+## step just replayed, and with nothing left to play the last one played.
+func _step_to_show(chapter_id: String, path: Control) -> Control:
+	var saves := get_node_or_null("/root/SaveService")
+	var last: String = saves.story_current(chapter_id) if saves else ""
+	if path.step(last) == null:
+		return path.next_step
+	if path.next_step == null or (_back_from_mission and not path.is_just_before_next(last)):
+		return path.step(last)
+	return path.next_step
 
 
 ## Starts a step of a chapter's path. Its mission comes back to the path.

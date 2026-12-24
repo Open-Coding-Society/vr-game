@@ -66,6 +66,7 @@ func _tests() -> Array:
 		_test_story_map_bad_mission,
 		_test_story_chapters, _test_roadmap_plays_next, _test_roadmap_cloud_planned,
 		_test_roadmap_is_a_winding_path, _test_roadmap_goal_lights_up, _test_roadmap_scrolls_to_the_next_step,
+		_test_roadmap_reopens_where_you_were, _test_roadmap_shows_best_scores,
 		_test_free_play_finish_leaves_story, _test_story_finish_leaves_free_play, _test_menu_starts_tasks_in_their_mode,
 		_test_settings_resets_ask_first, _test_menu_images_are_linked, _test_image_tool_keeps_the_art,
 		_test_room_kit_closes, _test_room_fixtures_on_their_snaps, _test_room_lighting,
@@ -1349,6 +1350,69 @@ func _test_roadmap_scrolls_to_the_next_step() -> void:
 	manager.return_label = ""
 	_clear_progress(saves)
 	menu.queue_free()
+
+
+## After a mission the path opens at the step that matters: the next one after
+## a step forward, the same one after a replay, and the last one played once
+## there's nothing left to play. Never just at Act 1.
+func _test_roadmap_reopens_where_you_were() -> void:
+	_opened.clear()
+	var manager := root.get_node("TrainingManager")
+	var saves := root.get_node("SaveService")
+	saves.load_profile()
+	_clear_progress(saves)
+	var map = StoryMap.load_from(manager.registry)
+	var tasks: Array = map.tasks_of("irl").map(func(t) -> String: return t.mission)
+	# [how many are done before, the step played, the step in the middle after]
+	for spec in [[12, tasks[12], tasks[13], "a step forward"], [16, tasks[9], tasks[9], "a replay"],
+			[tasks.size(), tasks[13], tasks[13], "a replay once all is done"],
+			[tasks.size() - 1, tasks[-1], tasks[-1], "the chapter's last step"]]:
+		_clear_progress(saves)
+		for id in tasks.slice(0, spec[0]):
+			saves.record_task_result(id, 100, 30, 1, "story", "irl")
+		var before := await _menu()
+		before.play_step("irl", map.tasks_of("irl")[tasks.find(spec[1])])
+		before.queue_free()
+		saves.record_task_result(spec[1], 100, 30, 1, "story", "irl")
+		var menu := await _menu()
+		for i in 5:
+			await process_frame
+		var step := _find(menu, "Node_" + String(spec[2]).replace(".", "_")) as Control
+		var roadmap := _find(menu, "Roadmap") as ScrollContainer
+		var top := step.position.y - roadmap.scroll_vertical if step and roadmap else -1.0
+		check("after %s the path shows %s" % [spec[3], spec[2]], menu.page == "roadmap" and step != null
+			and top >= 0.0 and top + step.size.y <= roadmap.size.y, "%s at %d of %d" % [menu.page, top, roadmap.size.y if roadmap else -1.0])
+		menu.queue_free()
+	# Opened from the Story page, with nothing left to play, it's the same place.
+	var again := await _menu()
+	again.show_page("roadmap", "irl")
+	for i in 5:
+		await process_frame
+	check("a finished chapter opens at the last step played", (_find(again, "Roadmap") as ScrollContainer).scroll_vertical > 0)
+	again.queue_free()
+	_clear_progress(saves)
+
+
+## Each done step says its best score, so a 90 can be made a 100.
+func _test_roadmap_shows_best_scores() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	saves.record_task_result("setup_pc.unbox", 100, 30, 1, "story", "irl")
+	saves.record_task_result("setup_pc.connect_peripherals", 90, 30, 1, "story", "irl")
+	saves.record_task_result("setup_pc.connect_peripherals", 60, 30, 4, "story", "irl")
+	var menu := await _menu()
+	for shown in ["show", "hide"]:
+		saves.set_setting("rewards", shown)
+		menu.show_page("roadmap", "irl")
+		await process_frame
+		var said := ["unbox", "connect_peripherals", "power_on"].map(func(id: String) -> String:
+			var best := _find(menu, "Title_setup_pc_" + id).find_child("BestScore", true, false) as Label
+			return best.text if best else "")
+		check("the path says each done step's best score (Stars and streak: %s)" % shown, said == ["Best score 100", "Best score 90", ""], said)
+	saves.set_setting("rewards", "show")
+	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
 
 
 ## Finishing every task of an act lights its star.
