@@ -82,7 +82,8 @@ func _tests() -> Array:
 		_test_vr_lineup_takes_the_dot, _test_lineup_in_the_wrong_order, _test_vr_menu_is_in_front,
 		_test_vr_ray_shows_on_the_menu,
 		_test_sign_in_shows_it_is_waiting, _test_the_accounts_save_shows_at_once,
-		_test_a_run_out_login_is_said, _test_a_failed_save_is_said, _test_keyboard_has_every_symbol]
+		_test_a_run_out_login_is_said, _test_a_failed_save_is_said, _test_keyboard_has_every_symbol,
+		_test_extras_in_settings]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -586,6 +587,7 @@ func _test_settings_reduce_motion_and_transparency() -> void:
 	var names := ["Setting_reduce_motion_off", "Setting_reduce_motion_on", "Setting_reduce_transparency_off", "Setting_reduce_transparency_on"]
 	check("Settings has Reduce motion and Reduce transparency, each Off or On", names.all(func(n) -> bool: return menu.find_button(n) != null))
 	check("both start off", not MenuTheme.reduce_motion and not MenuTheme.solid)
+	await _scroll_to(menu, "Setting_reduce_motion_on")
 	await _click(menu, "Setting_reduce_motion_on")
 	check("Reduce motion on is saved and turns motion off", saves.setting("reduce_motion", "") == "on" and MenuTheme.reduce_motion
 		and MenuTheme.motion() == 0.0)
@@ -602,6 +604,7 @@ func _test_settings_reduce_motion_and_transparency() -> void:
 	check("a new start applies the saved choices", MenuTheme.reduce_motion and MenuTheme.solid)
 	again.show_page("settings")
 	await process_frame
+	await _scroll_to(again, "Setting_reduce_motion_off")
 	await _click(again, "Setting_reduce_motion_off")
 	await _scroll_to(again, "Setting_reduce_transparency_off")
 	await _click(again, "Setting_reduce_transparency_off")
@@ -675,8 +678,7 @@ func _test_settings_page() -> void:
 	var names := ["Setting_comfort_standing", "Setting_comfort_seated", "Setting_pointer_hand_right", "Setting_pointer_hand_left"]
 	check("it has Comfort (standing or seated) and the menu pointer's hand", names.all(func(n) -> bool: return menu.find_button(n) != null))
 	var labels: Array = menu.screen.ui_root.find_children("*", "Label", true, false).map(func(l) -> String: return l.text)
-	check("and no dead switches: no volume or hand tracking while they can't work",
-		not labels.any(func(t) -> bool: return "Volume" in t or "Hands" in t), labels)
+	check("and no dead switch for hand tracking, which isn't built", not labels.any(func(t) -> bool: return "Hands" in t), labels)
 	await _click(menu, "Setting_comfort_seated")
 	check("choosing Seated saves it", saves.setting("comfort") == "seated", saves.setting("comfort"))
 	saves.load_profile()
@@ -765,10 +767,10 @@ func _test_settings_on_a_laptop() -> void:
 	menu.show_page("settings")
 	await process_frame
 	var asleep := ["Setting_comfort_standing", "Setting_comfort_seated", "Setting_pointer_hand_right", "Setting_pointer_hand_left",
-		"Setting_background_real", "Setting_background_virtual", "Setting_desk_height_80", "Setting_desk_height_110"]
+		"Setting_background_real", "Setting_background_virtual", "Setting_desk_height_80", "Setting_desk_height_110", "Setting_vibration_on"]
 	check("on a laptop, Comfort, Desk height, Menu pointer and Background can't be pressed", asleep.all(func(n) -> bool: return menu.find_button(n).disabled))
 	var chips: Array = menu.screen.ui_root.find_children("HeadsetOnly", "", true, false)
-	check("and each says Headset only (with Line up my desk, five)", chips.size() == 5
+	check("and each says Headset only (with Line up my desk, six)", chips.size() == 6
 		and menu.screen.ui_root.find_child("SettingRow_comfort", true, false).find_child("HeadsetOnly", true, false) != null)
 	var live := ["Setting_reduce_motion_off", "Setting_reduce_motion_on", "Setting_reduce_transparency_off", "Setting_reduce_transparency_on"]
 	check("the settings that work on a laptop stay live", live.all(func(n) -> bool: return not menu.find_button(n).disabled))
@@ -847,6 +849,7 @@ func _test_settings_say_saved() -> void:
 	menu.show_page("settings")
 	await process_frame
 	check("no Saved note before anything is pressed", menu.screen.ui_root.find_child("SavedNote", true, false) == null)
+	await _scroll_to(menu, "Setting_reduce_motion_on")
 	await _click(menu, "Setting_reduce_motion_on")
 	var note: Node = menu.screen.ui_root.find_child("SavedNote", true, false)
 	var words: Array = note.find_children("*", "Label", true, false).map(func(l) -> String: return l.text) if note else []
@@ -854,6 +857,7 @@ func _test_settings_say_saved() -> void:
 	menu.show_page("settings")
 	await process_frame
 	check("and only once: coming back to the page doesn't repeat it", menu.screen.ui_root.find_child("SavedNote", true, false) == null)
+	await _scroll_to(menu, "Setting_reduce_motion_off")
 	await _click(menu, "Setting_reduce_motion_off")
 	menu.queue_free()
 
@@ -2839,5 +2843,41 @@ func _test_keyboard_has_every_symbol() -> void:
 	check("and a space, which it types like any other key", password.text == " `", password.text)
 	var keyboard := menu.screen.ui_root.find_child("Keyboard", true, false) as Control
 	check("and it still fits the panel", keyboard.get_global_rect().end.x <= 1600 - MenuTheme.SPACE_XL + 1, keyboard.get_global_rect())
+	menu.queue_free()
+	await process_frame
+
+
+# ---- Rewards, their settings ----
+
+
+func _find(menu: Node, node_name: String) -> Node:
+	return menu.screen.ui_root.find_child(node_name, true, false)
+
+
+func _test_extras_in_settings() -> void:
+	var saves := root.get_node("SaveService")
+	for key in ["vibration", "rewards", "room_extras"]:
+		saves.profile.settings.erase(key)
+	var menu := await _menu()
+	menu.show_page("settings")
+	for i in 3:
+		await process_frame
+	var chosen := func(button_name: String) -> bool:
+		return menu.find_button(button_name).get_theme_stylebox("normal").bg_color == MenuTheme.ACCENT_SOFT
+	check("Stars and streak, Room extras and Vibration start on", ["Setting_rewards_show", "Setting_room_extras_show",
+		"Setting_vibration_on"].all(chosen))
+	var list := (_find(menu, "SettingsList") as Control).get_global_rect()
+	check("a laptop's Settings opens on rows it can use", ["Setting_rewards_show", "Setting_room_extras_show"].all(func(n) -> bool:
+		return not menu.find_button(n).disabled and list.encloses(menu.find_button(n).get_global_rect())))
+	await _click(menu, "Setting_rewards_hide")
+	await _click(menu, "Setting_room_extras_hide")
+	check("each can be hidden, and that's saved", saves.setting("rewards") == "hide" and saves.setting("room_extras") == "hide")
+	menu.in_vr = true
+	menu.show_page("settings")
+	await process_frame
+	await _click(menu, "Setting_vibration_off")
+	check("Vibration can be turned off in the headset", saves.setting("vibration") == "off")
+	for key in ["vibration", "rewards", "room_extras"]:
+		saves.profile.settings.erase(key)
 	menu.queue_free()
 	await process_frame

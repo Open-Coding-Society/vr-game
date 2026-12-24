@@ -503,9 +503,18 @@ func _modes_page() -> Control:
 
 
 ## The settings (Phase 5), each with its choices. Only settings that really
-## change something are here: no volume while the game has no sound, and no
-## hand tracking until it's built.
+## change something are here: no hand tracking until it's built. The ones that
+## work everywhere come first, so a laptop's page doesn't open greyed out.
 const SETTINGS := [
+	{"key": "rewards", "title": "Stars and streak", "default": "show",
+		"help": "Stars, act badges and the days you've played.",
+		"options": [["show", "Show"], ["hide", "Hide"]]},
+	{"key": "room_extras", "title": "Room extras", "default": "show",
+		"help": "Things that appear around you as you finish tasks, like the PC beside this menu.",
+		"options": [["show", "Show"], ["hide", "Hide"]]},
+	{"key": "vibration", "title": "Vibration", "default": "on", "headset_only": true,
+		"help": "The controllers tick when a part is over a slot and when it goes in.",
+		"options": [["off", "Off"], ["on", "On"]]},
 	{"key": "comfort", "title": "Comfort", "default": "standing", "headset_only": true,
 		"help": "Seated lowers the desk by 20 cm in the headset, so everything is in reach sitting down.",
 		"options": [["standing", "Standing"], ["seated", "Seated"]]},
