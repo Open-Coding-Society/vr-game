@@ -84,6 +84,7 @@ func _tests() -> Array:
 		_test_a_memory_kit_fills_two_slots,
 		_test_panel_draws_real_steps, _test_panel_title_row, _test_panel_hint_box, _test_panel_miss_fades,
 		_test_panel_success_screen, _test_success_panel_fits_every_mission, _test_success_panel_can_be_left_at_once,
+		_test_success_panel_counts_down,
 		_test_panel_notes_keep_their_brackets, _test_no_title_is_cut, _test_panel_long_checklists_fit,
 		_test_panel_draws_only_when_it_changes, _test_panel_keeps_its_rows, _test_panel_corners_are_clear,
 		_test_parts_have_prices_and_numbers, _test_build_stats_come_from_the_parts, _test_challenges_judge_builds,
@@ -2133,6 +2134,38 @@ func _test_success_panel_can_be_left_at_once() -> void:
 	check("pressing Back to menu on the success screen goes back at once", opened == [Mission.MENU_SCENE], opened)
 	manager.return_scene = ""
 	manager.return_label = ""
+
+
+## "in 13 seconds" is the time that's really left, not where it started.
+func _test_success_panel_counts_down() -> void:
+	var usual: float = manager.advance_delay_s
+	for spec in [["the menu", Mission.MENU_SCENE], ["the next mission", ""]]:
+		manager.return_scene = spec[1]
+		manager.return_label = "Free Play"
+		manager.auto_advance = true
+		manager.advance_delay_s = 3.0
+		var opened := []
+		manager.scene_opener = func(path: String) -> void: opened.append(path)
+		var mission := await _fresh(Unbox.instantiate())
+		manager.note_grab()
+		manager.complete()
+		await _settle()
+		var first := _seconds_said(mission)
+		await create_timer(2.2).timeout
+		var later := _seconds_said(mission)
+		check("going on to %s, the seconds count down" % spec[0], first >= 3 and later in [first - 2, first - 3], "%d, then %d after 2 seconds" % [first, later])
+		check("and that's what the panel draws", mission.panel.footer_drawn().contains("in %d second" % later), mission.panel.footer_drawn())
+		await create_timer(maxf(0.1, later - 0.8)).timeout
+		check("down to 1 second, in good English", opened.is_empty() and "in 1 second" in mission.panel.text() and not "1 seconds" in mission.panel.text(), mission.panel.text())
+	manager.advance_delay_s = usual
+	manager.auto_advance = false
+	manager.return_scene = ""
+	manager.return_label = ""
+
+
+func _seconds_said(mission: Node) -> int:
+	var found := RegEx.create_from_string("in (\\d+) second").search(mission.panel.text())
+	return int(found.get_string(1)) if found else -1
 
 
 ## "after: memory (RAM)", not "after: memory RAM)".

@@ -325,15 +325,35 @@ func _on_module_completed(_module_id: String, score: int, duration_s: int) -> vo
 	next_mission = manager.next_mission_id(mission_id)
 	var stay := reading_seconds(_result_lines, manager.advance_delay_s)
 	if manager.return_scene != "":
-		_next_line = say("back_to" if act.is_empty() else "back_to_act",
-			{"label": manager.return_label, "seconds": roundi(stay), "number": act.get("number", 0)})
+		_say_next("back_to" if act.is_empty() else "back_to_act",
+			{"label": manager.return_label, "number": act.get("number", 0)}, stay)
 		get_tree().create_timer(stay).timeout.connect(_return_to_menu)
 	elif next_mission != "" and manager.auto_advance:
-		_next_line = say("next_mission", {"title": manager.registry.mission(next_mission).title, "seconds": roundi(stay)})
+		_say_next("next_mission", {"title": manager.registry.mission(next_mission).title}, stay)
 		get_tree().create_timer(stay).timeout.connect(_open_next)
 	_result_stars = Progress.stars({"best_score": score}) if _rewards_shown() else InfoPanel.NO_STARS
 	_show_result()
 	result_shown.emit(maxi(0, _result_stars), not act.is_empty())
+
+
+## The line that says where the game goes in `stay` seconds: the message `key`,
+## said again as the seconds pass with the time that's left.
+func _say_next(key: String, values: Dictionary, stay: float) -> void:
+	var goes_at := Time.get_ticks_msec() + roundi(stay * 1000.0)
+	var tick := Timer.new()
+	tick.name = "CountDown"
+	add_child(tick)
+	var say_it := func() -> void:
+		var left := maxi(1, roundi((goes_at - Time.get_ticks_msec()) / 1000.0))
+		_next_line = say(key, values.merged({"seconds": left}))
+		if left == 1:
+			_next_line = _next_line.replace(" 1 seconds", " 1 second")
+			tick.stop()
+	say_it.call()
+	tick.timeout.connect(func() -> void:
+		say_it.call()
+		panel.set_footer(_footer()))
+	tick.start(0.25)
 
 
 ## "Stars and streak" in Settings: the stars, the best time and an act's end
@@ -487,13 +507,18 @@ func _on_report_finished(_ok: bool, message: String, of_mission: String) -> void
 
 
 func _show_result() -> void:
+	panel.set_tone(panel.TONE_DONE)
+	panel.show_result(say("result_title"), _result_lines, _result_stats, _footer(), _result_stars)
+
+
+## The success screen's last lines: where the game goes next, and the saving.
+func _footer() -> PackedStringArray:
 	var footer := PackedStringArray()
 	if _next_line != "":
 		footer.append(_next_line)
 	if not config.practice:
 		footer.append(_save_message if _save_message != "" else say("saving"))
-	panel.set_tone(panel.TONE_DONE)
-	panel.show_result(say("result_title"), _result_lines, _result_stats, footer, _result_stars)
+	return footer
 
 
 ## One line per slot, ticked once its part is in, then any feedback.

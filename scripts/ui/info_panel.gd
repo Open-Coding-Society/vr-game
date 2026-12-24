@@ -359,6 +359,23 @@ func show_result(new_title: String, new_lines: PackedStringArray, new_stats: Arr
 	_refresh()
 
 
+## Changes only the success screen's last lines, e.g. the seconds left before the
+## game goes on. The rest stays as it's drawn.
+func set_footer(new_footer: PackedStringArray) -> void:
+	if _mode != Mode.RESULT or new_footer == _footer:
+		return
+	lines = lines.slice(0, lines.size() - _footer.size()) + new_footer
+	_footer = new_footer
+	if _footer_label:
+		_footer_label.text = "\n".join(_footer)
+		_redraw()
+
+
+## The words under the success screen as they're drawn.
+func footer_drawn() -> String:
+	return _footer_label.text
+
+
 ## Everything on the panel as plain text, for tests and logs.
 func text() -> String:
 	return "%s\n%s" % [title, "\n".join(lines)]
