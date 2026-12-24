@@ -81,7 +81,7 @@ func _run() -> void:
 			_test_odd_user_ids_save_on_this_device, _test_the_sync_tries_again_by_itself,
 			_test_a_run_out_login_keeps_playing, _test_bob_signs_in_after_adas_login_ran_out, _test_sign_in_pressed_twice,
 			_test_a_late_answer_about_the_old_login, _test_the_login_is_not_sent_on,
-			_test_a_web_page_is_not_an_answer,
+			_test_a_web_page_is_not_an_answer, _test_a_late_score_is_not_the_replays,
 			_test_unsent_scores_go_later, _test_a_score_is_never_sent_twice, _test_a_score_survives_quitting,
 			_test_scores_wait_for_the_learner]:
 		_reset()
@@ -1826,3 +1826,33 @@ func _test_a_web_page_is_not_an_answer() -> void:
 	await _account()
 
 
+## The same mission played again before the server has answered about the first
+## time: that answer isn't about this run.
+func _test_a_late_score_is_not_the_replays() -> void:
+	await _school()
+	await _school_in()
+	manager.auto_advance = false
+	var first: Node = IdentifyComponents.instantiate()
+	root.add_child(first)
+	await process_frame
+	await process_frame
+	manager.note_grab()
+	delay = 0.4
+	manager.complete()
+	first.queue_free()
+	await process_frame
+	var again: Node = IdentifyComponents.instantiate()
+	root.add_child(again)
+	await _until(func() -> bool: return not school_scores.is_empty() and not reports.is_empty())
+	await process_frame
+	check("the first run's score doesn't show on the second's panel", school_scores.size() == 1 and again._save_message == "", again._save_message)
+	school_says = "down"
+	manager.note_grab()
+	manager.complete()
+	await _until(func() -> bool: return again._save_message != "")
+	check("which says what happened to its own", again._save_message.contains("kept on this device"), again._save_message)
+	school_says = ""
+	delay = 0.0
+	again.queue_free()
+	await process_frame
+	await _account()
