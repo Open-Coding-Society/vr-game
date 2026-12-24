@@ -22,7 +22,7 @@ size = Vector3(0.044, 0.12, 0.042)
 size = Vector3(0.05, 0.12, 0.15)
 
 [sub_resource type="BoxShape3D" id="R4"]
-size = Vector3(0.09, 0.12, 0.052)
+size = Vector3(0.09, 0.12, 0.046)
 
 [sub_resource type="ShaderMaterial" id="Pad_UsbPad_Mesh"]
 shader = ExtResource("pad_shader")
@@ -46,6 +46,9 @@ size = Vector3(0.022, 0.01, 0.08)
 
 [sub_resource type="BoxShape3D" id="R11"]
 size = Vector3(0.36, 0.03, 0.12)
+
+[sub_resource type="BoxShape3D" id="Area_GpuSlot"]
+size = Vector3(0.1, 0.12, 0.024)
 
 [node name="IdentifyComponents" type="Node3D"]
 script = ExtResource("1_mission")
@@ -89,11 +92,21 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.027386, 0.000975, -0.008463
 script = ExtResource("4_zone")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Motherboard/M2Slot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0.011)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0.015)
 shape = SubResource("R4")
 
 [node name="SnapPoint" type="Marker3D" parent="Motherboard/M2Slot"]
 transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0, 0, 0)
+
+[node name="GpuSlot" type="Area3D" parent="Motherboard"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.024991, 0.002173, -0.02531)
+script = ExtResource("4_zone")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Motherboard/GpuSlot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, -0.002)
+shape = SubResource("Area_GpuSlot")
+
+[node name="SnapPoint" type="Marker3D" parent="Motherboard/GpuSlot"]
 
 [node name="UsbPad" type="Area3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4, 0.9, -0.05)

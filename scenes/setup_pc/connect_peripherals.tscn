@@ -11,7 +11,7 @@
 [ext_resource type="Script" path="res://scripts/ui/info_panel.gd" id="9_info_panel"]
 
 [sub_resource type="BoxShape3D" id="Area_Tower_GpuHdmi"]
-size = Vector3(0.07, 0.05, 0.06)
+size = Vector3(0.12, 0.05, 0.06)
 
 [sub_resource type="StandardMaterial3D" id="Rim_port"]
 shading_mode = 0
@@ -28,7 +28,7 @@ ring_segments = 4
 size = Vector3(0.07, 0.05, 0.03)
 
 [sub_resource type="BoxShape3D" id="Area_Tower_Usb1"]
-size = Vector3(0.032, 0.05, 0.046)
+size = Vector3(0.1, 0.05, 0.046)
 
 [sub_resource type="StandardMaterial3D" id="Rim_usb"]
 shading_mode = 0
@@ -42,7 +42,7 @@ rings = 4
 ring_segments = 4
 
 [sub_resource type="BoxShape3D" id="Area_Tower_Usb2"]
-size = Vector3(0.032, 0.05, 0.046)
+size = Vector3(0.1125, 0.05, 0.046)
 
 [sub_resource type="BoxShape3D" id="Area_Monitor_HdmiIn"]
 size = Vector3(0.07, 0.05, 0.05)
@@ -104,7 +104,7 @@ transform = Transform3D(-1, 0, 0, 0, 0, 1, 0, 1, 0, -0.037971, 0.142679, 0.14709
 script = ExtResource("7_snap_zone")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Tower/GpuHdmi"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.002, 0.022, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.025, 0.022, 0)
 shape = SubResource("Area_Tower_GpuHdmi")
 
 [node name="SnapPoint" type="Marker3D" parent="Tower/GpuHdmi"]
@@ -135,7 +135,7 @@ transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, -0.034157, 0.262016, 0.14709
 script = ExtResource("7_snap_zone")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Tower/Usb1"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0103, 0.022, 0.005)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0237, 0.022, 0.005)
 shape = SubResource("Area_Tower_Usb1")
 
 [node name="SnapPoint" type="Marker3D" parent="Tower/Usb1"]
@@ -156,7 +156,7 @@ transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, -0.04665, 0.252811, 0.147096
 script = ExtResource("7_snap_zone")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Tower/Usb2"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0092, 0.022, -0.0042)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0299, 0.022, -0.0042)
 shape = SubResource("Area_Tower_Usb2")
 
 [node name="SnapPoint" type="Marker3D" parent="Tower/Usb2"]
