@@ -70,7 +70,8 @@ func _run() -> void:
 			_test_a_big_desk_changes_once_a_frame, _test_a_category_loads_ahead, _test_the_label_goes_with_its_part,
 			_test_a_damaged_desk_still_loads, _test_a_part_its_slot_refuses_comes_out, _test_the_spawn_panel_fits_its_text,
 			_test_small_parts_come_out_of_a_board,
-			_test_undo_plugs_it_back_in]:
+			_test_undo_plugs_it_back_in,
+			_test_a_pc_lists_a_big_network]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -1703,3 +1704,20 @@ func _wire(world: Node3D, a: Node3D, a_port: String, b: Node3D, b_port: String) 
 
 
 ## A reading or a reason is about the moment: it goes when the player moves on.
+
+
+## A PC's own little screen has room for about five names.
+func _test_a_pc_lists_a_big_network() -> void:
+	var world := await _world()
+	var pc = world.place("net_pc", _spot(-0.4, -0.1))
+	var sw = world.place("net_switch", _spot(0.0, 0.1))
+	await _settle()
+	await _wire(world, pc, "Eth0", sw, "Port1")
+	for i in 7:
+		var pi = world.place("net_pi", _spot(-0.1 + 0.1 * i, -0.2))
+		await _settle(1)
+		await _wire(world, pi, "Eth0", sw, "Port%d" % (i + 2))
+	await _settle(3)
+	var shown = world.device_of(pc).screen()
+	await process_frame
+	check("a PC on a big network says how many more it reaches", not shown.overflows() and "and 4 more" in "\n".join(shown.lines), [shown.lines, shown.overflows()])

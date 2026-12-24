@@ -73,6 +73,8 @@ const SAVE_STEP := 0.0001
 ## tall as its heatsinks would cover the CPU and memory, and the pointer would
 ## only ever find the board.
 const BOARD_GRAB := 0.004
+## How many names of devices fit on a PC's own screen.
+const SCREEN_NAMES := 5
 ## Why a CPU under its cooler can't be pulled out.
 const COOLER_FIRST := "Take the cooler off first."
 ## How long Clear the desk waits for the second press (seconds).
@@ -922,6 +924,8 @@ func _update_network() -> void:
 		var shown = nd.screen()
 		if shown and shown.has_method("show_desktop"):
 			var reach := reachable_names(d)
+			if reach.size() > SCREEN_NAMES:
+				reach = reach.slice(0, SCREEN_NAMES - 1) + ["and %d more" % (reach.size() - SCREEN_NAMES + 1)]
 			shown.show_desktop(d.display_name, PackedStringArray(["Network: " + (", ".join(reach) if not reach.is_empty() else "not connected")]))
 
 
