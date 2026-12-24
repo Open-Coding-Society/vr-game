@@ -1,0 +1,70 @@
+{
+  "_comment": "What makes the lab look used (scripts/room/lab_extras.gd): what fills up as the player gets on, and every word on the walls. The words are printed into models/room/lab_prints.png, so after a change run tools/make_lab_extras.gd (it says how). shelf: one thing for each act that has something to play. tools: the board's tools, left column first; one with \"tasks\" hangs there once one of them is done, in Story or Free Play, the others are the lab's own. label_y: how high its label is on the board (meters). rack: the servers, once one of its tasks is done.",
+  "shelf": [
+    {"id": "act_irl_1", "chapter": "irl", "act": 1, "plate": "IRL Act 1"},
+    {"id": "act_irl_2", "chapter": "irl", "act": 2, "plate": "IRL Act 2"},
+    {"id": "act_irl_3", "chapter": "irl", "act": 3, "plate": "IRL Act 3"},
+    {"id": "act_irl_4", "chapter": "irl", "act": 4, "plate": "IRL Act 4"},
+    {"id": "act_cloud_1", "chapter": "cloud", "act": 1, "plate": "Cloud Act 1"},
+    {"id": "act_cloud_2", "chapter": "cloud", "act": 2, "plate": "Cloud Act 2"}
+  ],
+  "tools": [
+    {"id": "multimeter", "label_y": 0.63, "name": "Multimeter", "use": "Reads volts", "tasks": ["build_computer.diagnose_failure"]},
+    {"id": "screwdriver", "label_y": 0.5, "name": "Screwdriver", "use": "Turns case screws", "tasks": ["build_computer.swap_ssd", "build_computer.cooler_paste"]},
+    {"id": "flashlight", "label_y": 0.385, "name": "Flashlight", "use": "Finds small labels"},
+    {"id": "paste_syringe", "label_y": 0.285, "name": "Thermal paste", "use": "Moves heat to the cooler", "tasks": ["build_computer.cooler_paste"]},
+    {"id": "snips", "label_y": 0.185, "name": "Snips", "use": "Cut ties and wire"},
+    {"id": "label_maker", "label_y": 0.73, "name": "Label maker", "use": "Names both cable ends"},
+    {"id": "cable_tester", "label_y": 0.6, "name": "Cable tester", "use": "Checks all 8 wires"},
+    {"id": "crimper", "label_y": 0.455, "name": "Crimper", "use": "Puts plugs on cable"},
+    {"id": "wrist_strap", "label_y": 0.31, "name": "Wrist strap", "use": "Stops static", "tasks": ["build_computer.swap_ssd"]},
+    {"id": "cable_ties", "label_y": 0.195, "name": "Cable ties", "use": "Keep cables tidy"}
+  ],
+  "board": {"title": "Tools", "line": "Put it back when you're done, so the next person finds it."},
+  "rack": {"id": "rack", "tasks": ["build_network.server_rack"]},
+  "bins": ["Ethernet", "HDMI", "USB", "Power"],
+  "tags": ["Router 192.168.1.1", "Switch"],
+  "exit": "EXIT",
+  "box": {"title": "Computer Lab", "line": "1 PC, open with care"},
+  "ewaste": {"title": "E-waste", "text": "Old parts go here, not in the trash. Their metals can be used again."},
+  "screens": [
+    {"name": "Lab PC 1", "address": "192.168.1.11", "line": "Free to use"},
+    {"name": "Lab PC 2", "address": "192.168.1.12", "line": "Free to use"}
+  ],
+  "cables": {
+    "title": "Know your cables",
+    "cells": [
+      {"id": "ethernet", "name": "Ethernet", "view": "The plug, clip at the back", "text": "8 wires in 4 twisted pairs. Joins devices in a network."},
+      {"id": "usb", "name": "USB-A", "view": "Looking into the port", "text": "2 pins for power, 2 for data. Keyboards, mice, drives."},
+      {"id": "hdmi", "name": "HDMI", "view": "Looking into the port", "text": "19 pins. Picture and sound in one cable."},
+      {"id": "power", "name": "Power", "view": "The end that goes in the PC", "text": "3 wires. The one on its own is ground, for safety."}
+    ]
+  },
+  "safety": {
+    "title": "Before you open a PC",
+    "steps": [
+      "Shut it down.",
+      "Pull out the power cord.",
+      "Hold the power button for 5 seconds. It uses up leftover charge.",
+      "Put on the wrist strap.",
+      "Hold parts by the edges."
+    ],
+    "never": "Never open a power supply. It can hold a charge after it's unplugged."
+  },
+  "bits": {
+    "title": "Each bit doubles it",
+    "footer": "8 bits make 1 byte: 256 values, from 0 to 255."
+  },
+  "whiteboard": {
+    "title": "THIS LAB'S NETWORK",
+    "pcs": [["LAB PC 1", ".11"], ["LAB PC 2", ".12"], ["YOUR DESK", ".13"]],
+    "pcs_note": "ALL START 192.168.1",
+    "switch": "SWITCH",
+    "switch_note": ["JOINS DEVICES", "IN ONE NETWORK"],
+    "router": "ROUTER .1",
+    "router_note": "JOINS NETWORKS",
+    "internet": "INTERNET",
+    "question": "WHICH ONE PART CUTS OFF ALL 3 PCS?",
+    "code": "OCS"
+  }
+}

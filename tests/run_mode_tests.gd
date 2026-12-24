@@ -17,6 +17,7 @@ const GoOnline := preload("res://scenes/setup_pc/go_online.tscn")
 const PartsShelf := preload("res://scenes/build_pc/parts_shelf.tscn")
 const BuildYourOwn := preload("res://scenes/build_pc/build_your_own.tscn")
 const MonitorScreen := preload("res://scripts/parts/monitor_screen.gd")
+const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
 const Mission := preload("res://scripts/missions/mission.gd")
 const PartsCatalog := preload("res://scripts/parts/parts_catalog.gd")
 const Compatibility := preload("res://scripts/parts/compatibility.gd")
@@ -99,7 +100,9 @@ func _tests() -> Array:
 		_test_power_cable_ends_in_the_power_supply, _test_parts_in_the_wrong_socket,
 		_test_names_can_be_read_at_the_end, _test_hints_start_with_what_to_do,
 		_test_opening_a_pc_is_taught_safely, _test_missed_challenge_can_be_tried_again,
-		_test_build_results_fit_the_panel]
+		_test_build_results_fit_the_panel,
+		_test_the_pc_wakes_up, _test_reduce_motion_keeps_the_fans_still, _test_only_the_build_wakes_up, _test_the_word_power_is_the_button,
+		_test_success_panel_has_stars, _test_success_panel_has_your_best_time, _test_success_panel_says_an_act_is_complete]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -626,7 +629,8 @@ func _test_power_wall_goes_last() -> void:
 	check("once both devices have their cable, a wall plug goes in",
 		mission.get_node("MonitorPower/EndB").is_installed and "[  ] power strip (1 of 2)" in mission.panel.text(), mission.panel.text())
 	await _drag(mission, "TowerPower/EndB", _over(mission, "Wall/Socket"))
-	check("both wall plugs in finishes the mission, three mistakes down",
+	await _drag(mission, "Finger", _over(mission, "Tower/PowerButton"))
+	check("both wall plugs in and the button pressed finishes the mission, three mistakes down",
 		manager.state == manager.State.SUCCESS and manager.score == 70, "%s %s" % [manager.state, manager.score])
 	check("the two plugs sit side by side in the strip",
 		absf(wall_plug.global_position.x - mission.get_node("MonitorPower/EndB").global_position.x) > 0.05, wall_plug.global_position)
@@ -639,18 +643,31 @@ func _test_power_on_boots() -> void:
 	check("before power the monitor is off", not screen.visible and not screen.is_on)
 	await _drag_all(mission, [["TowerPower/EndA", "Tower/PowerIn"], ["MonitorPower/EndA", "Monitor/PowerIn"], ["TowerPower/EndB", "Wall/Socket"]])
 	check("with one wall plug still out, nothing boots", not screen.is_on and manager.state == manager.State.ACTIVE)
+	await _drag(mission, "Finger", _over(mission, "Tower/PowerButton"))
+	check("the power button does nothing without power: that comes first", not screen.is_on and manager.mistakes == 1
+		and "First finish: power strip." in mission.panel.text(), mission.panel.text())
 	await _drag(mission, "MonitorPower/EndB", _over(mission, "Wall/Socket"))
-	check("the last plug starts the boot: the monitor comes on with the registry's first boot line",
+	check("with the power in, the PC still waits for its button, and the panel says so", not screen.is_on
+		and manager.state == manager.State.ACTIVE and "Press the power button" in mission.panel.hint, mission.panel.hint)
+	await _drag(mission, "Finger", _over(mission, "Tower/PowerButton"))
+	check("pressing it starts the boot: the monitor comes on with the registry's first boot line",
 		manager.state == manager.State.SUCCESS and screen.is_booting and "POST: checking CPU, memory, storage" in screen.text(), screen.text())
 	check("the success panel waits while it plays, with the checklist all ticked",
-		not "Mission complete!" in mission.panel.text() and "[x] power strip (2 of 2)" in mission.panel.text(), mission.panel.text())
+		not "Mission complete!" in mission.panel.text() and "[x] power strip (2 of 2)" in mission.panel.text()
+			and "[x] power button" in mission.panel.text(), mission.panel.text())
 	if screen.is_booting:
 		await screen.boot_finished
 	await process_frame
 	check("the boot ends on the desktop", screen.text() == "Desktop ready\n" and not screen.is_booting, screen.text())
 	check("and then the success panel comes up, with the score",
-		"Mission complete!" in mission.panel.text() and "It boots!" in mission.panel.text() and "Score: 100" in mission.panel.text(),
+		"Mission complete!" in mission.panel.text() and "It boots!" in mission.panel.text() and "Score: 90" in mission.panel.text(),
 		mission.panel.text())
+
+
+## Every cable in, then the power button: the whole of Plug in power.
+func _boot_power_on(mission: Node3D) -> void:
+	await _drag_all(mission, [["TowerPower/EndA", "Tower/PowerIn"], ["MonitorPower/EndA", "Monitor/PowerIn"],
+		["TowerPower/EndB", "Wall/Socket"], ["MonitorPower/EndB", "Wall/Socket"], ["Finger", "Tower/PowerButton"]])
 
 
 func _test_boot_needs_a_monitor_screen() -> void:
@@ -1252,6 +1269,21 @@ func _press_power(mission: Node3D) -> void:
 	await _drag(mission, "Finger", _over(mission, "Case/PowerButton"))
 
 
+## The word Power beside the button is part of the button: a finger let go on it
+## presses it, in Build your own PC and in the challenges.
+func _test_the_word_power_is_the_button() -> void:
+	for id in ["build_computer.build_your_own", "build_challenges.gaming_800", "build_challenges.editing_1500", "build_challenges.cheapest"]:
+		var mission := await _fresh(load(manager.registry.mission(id).scene).instantiate())
+		var button: SnapZone = mission.get_node("Case/PowerButton")
+		var word := button.get_node("Label") as Label3D
+		var box := word.get_aabb()
+		for x in [0.05, 0.5, 0.95]:
+			var at: Vector3 = word.global_transform * (box.position + box.size * Vector3(x, 0.5, 0.5))
+			var on: Array = mission.zones.filter(func(z: SnapZone) -> bool: return z.gap_to(at) == 0.0)
+			check("%s: %d%% along the word Power is the button's, and only the button's" % [id, x * 100], on == [button],
+				[button.gap_to(at), on.map(func(z) -> String: return z.name)])
+
+
 func _test_build_scene() -> void:
 	var mission := await _build_mission()
 	check("Build your own PC loads with nothing out of place", mission.problems.is_empty(), "; ".join(mission.problems))
@@ -1568,6 +1600,10 @@ func _test_monitor_text_is_in_the_registry() -> void:
 	check("monitor text with no lines is caught", errors.size() == 1 and "setup_pc.power_on.monitor.start: must be a non-empty list of text" in errors[0], "; ".join(errors))
 	errors = _bad_power_on(func(m): m.monitor = {"online": ["Connected"]})
 	check("so is a kind of monitor text the game doesn't have", errors.size() == 1 and "setup_pc.power_on.monitor.online" in errors[0], "; ".join(errors))
+	errors = _bad_power_on(func(m): m.monitor = {"fault": ["No signal"], "beeps": "loud"})
+	check("and a beep the PC's speaker can't do", errors.size() == 1 and "setup_pc.power_on.monitor.beeps: must be one of short, long" in errors[0], "; ".join(errors))
+	errors = _bad_power_on(func(m): m.slots["Tower/PowerIn"].beeps = 3)
+	check("on a slot too", errors.size() == 1 and 'slot "Tower/PowerIn" beeps must be one of short, long' in errors[0], "; ".join(errors))
 	# Monitor text in a scene with no monitor screen is a scene/registry mismatch.
 	var data = JSON.parse_string(FileAccess.get_file_as_string("res://data/modules.json"))
 	for module in data.modules:
@@ -1896,13 +1932,20 @@ func _test_success_panel_fits_every_mission() -> void:
 	var short := []
 	var seen := 0
 	var size := func(panel) -> int: return panel._body_label.get_theme_font_size("font_size")
+	var saves := root.get_node("SaveService")
+	var had: Dictionary = saves.profile.duplicate(true)
+	_finish_the_story(saves)
 	for id in manager.registry.missions:
 		var shown := []
-		for mode in [["Free Play", "free_play", ""], ["Story Mode", "story", "irl"]]:
+		# In Free Play with a best time to show, or just beaten. In Story Mode as
+		# the task that finishes its act, which has the longest last line.
+		for mode in [["Free Play", "free_play", "", {"best_time_s": 700}], ["Free Play", "free_play", "", {"best_time_s": 800}],
+				["Story Mode", "story", "cloud" if id.begins_with("cloud_") else "irl", {}]]:
 			manager.return_scene = Mission.MENU_SCENE
 			manager.return_label = mode[0]
 			manager.play_mode = mode[1]
 			manager.story_chapter = mode[2]
+			saves.last_before = mode[3]
 			var mission := await _fresh(load(manager.registry.mission(id).scene).instantiate())
 			var panel = mission.panel
 			var screen: Node = mission._monitor_screen()
@@ -1927,7 +1970,11 @@ func _test_success_panel_fits_every_mission() -> void:
 					if size.call(panel) < panel.BODY_SIZE_MIN:
 						small.append(what)
 				shown = Array(panel.body_lines())
-				var back: Array = shown.filter(func(l) -> bool: return l.begins_with("Back to " + mode[0]))
+				if panel.stars_showing() != 3 or (mode[1] == "free_play") != (panel.stat_texts()[1][0] != "Time"):
+					cut.append("%s: no stars or best time %s" % [id, panel.stat_texts()])
+				var back: Array = shown.filter(func(l) -> bool: return "Back to " + mode[0] in l)
+				if (mode[1] == "story" and not id.begins_with("build_challenges.")) != back.any(func(l) -> bool: return l.begins_with("Act ")):
+					cut.append("%s in %s: the act's line %s" % [id, mode[0], back])
 				if back.is_empty() or not (mission.config.practice or shown.has(SAVE_LINES[-1])) or not shown.has(str(mission.config.success[-1])):
 					cut.append("%s: a line is missing %s" % [id, shown])
 					continue
@@ -1936,14 +1983,117 @@ func _test_success_panel_fits_every_mission() -> void:
 				var stays := int(back[0].get_slice(" in ", 1))
 				if stays < maxi(6, floori(4.0 + words / 3.0)):
 					short.append("%s: %d s for %d words" % [id, stays, words])
-	check("all 30 missions' success screens fit their panels, in both modes, with every bonus and saving line", cut.is_empty() and seen >= 30 * 2 * (1 + SAVE_LINES.size()),
+	check("all 30 missions' success screens fit their panels, in both modes, with every bonus and saving line", cut.is_empty() and seen >= 30 * 3 * (1 + SAVE_LINES.size()),
 		[seen, cut])
 	check("and no words are smaller than the smallest readable size", small.is_empty(), small)
 	check("and each stays up long enough to read, 6 seconds or more", short.is_empty(), short)
+	saves.profile = had
+	saves.last_before = {}
 	manager.return_scene = ""
 	manager.return_label = ""
 	manager.play_mode = ""
 	manager.story_chapter = ""
+
+
+## A save with every Story task done, for the panel's "Act 2 complete".
+func _finish_the_story(saves: Node) -> void:
+	for chapter in saves.chapter_tasks():
+		if not saves.profile.story.has(chapter):
+			saves.profile.story[chapter] = saves.new_chapter()
+		saves.profile.story[chapter].completed = saves.chapter_tasks()[chapter]
+
+
+## Plays Unbox the PC from the menu in this mode, with this many mistakes, in
+## `seconds`. Gives back the mission and what it told the sounds.
+func _play_unbox(mode: String, mistakes := 0, seconds := 41) -> Array:
+	manager.scene_opener = func(_path: String) -> void: pass
+	manager.return_scene = Mission.MENU_SCENE
+	manager.return_label = "Story Mode" if mode == "story" else "Free Play"
+	manager.play_mode = mode
+	manager.story_chapter = "irl" if mode == "story" else ""
+	var clock := [0]
+	manager.now_ms = func() -> int: return clock[0]
+	var mission := await _fresh(Unbox.instantiate())
+	var heard := []
+	if mission.has_signal("result_shown"):
+		mission.connect("result_shown", func(stars: int, act_done: bool) -> void: heard.append([stars, act_done]))
+	manager.note_grab()
+	for i in mistakes:
+		manager.note_mistake()
+	clock[0] = seconds * 1000
+	await _drag_all(mission, [["Tower", "Desk/TowerSpot"], ["Monitor", "Desk/MonitorSpot"],
+		["Keyboard", "Desk/KeyboardSpot"], ["Mouse", "Desk/MouseSpot"]])
+	return [mission, heard]
+
+
+func _back_from_play() -> void:
+	manager.return_scene = ""
+	manager.return_label = ""
+	manager.play_mode = ""
+	manager.story_chapter = ""
+	manager.now_ms = Time.get_ticks_msec
+
+
+## A save of its own for one test. Gives back the one there was.
+func _new_save(saves: Node) -> Dictionary:
+	var had: Dictionary = saves.profile
+	saves.profile = saves.new_profile()
+	return had
+
+
+func _test_success_panel_has_stars() -> void:
+	var saves := root.get_node("SaveService")
+	var had := _new_save(saves)
+	for t in [[0, 3], [1, 2], [2, 2], [3, 1], [12, 1]]:
+		var played := await _play_unbox("free_play", t[0])
+		var panel = played[0].panel
+		check("%d mistakes: %d of 3 stars beside the title" % t, panel.stars_showing() == t[1] and played[1] == [[t[1], false]],
+			[panel.stars_showing(), played[1]])
+		check("and the title still fits", panel.title_width() <= panel.title_room(), [panel.title_width(), panel.title_room()])
+	var mission: Node = (await _play_unbox("free_play"))[0]
+	mission._on_report_finished(true, "Score saved.", "setup_pc.unbox")
+	check("they stay when the saving line comes in", mission.panel.stars_showing() == 3, mission.panel.stars_showing())
+	mission.panel.show_steps("Unbox the PC", PackedStringArray(["[  ] tower spot"]))
+	check("and are gone from anything that isn't a result", mission.panel.stars_showing() == mission.panel.NO_STARS)
+	saves.set_setting("rewards", "hide")
+	var hidden := await _play_unbox("free_play", 0, 30)
+	check("with Stars and streak hidden: no stars, and just Time", hidden[0].panel.stars_showing() == hidden[0].panel.NO_STARS
+		and hidden[0].panel.stat_texts()[1] == ["Time", "0:30"] and hidden[1] == [[0, false]], [hidden[0].panel.stat_texts(), hidden[1]])
+	saves.profile = had
+	_back_from_play()
+
+
+func _test_success_panel_has_your_best_time() -> void:
+	var saves := root.get_node("SaveService")
+	var had := _new_save(saves)
+	# [mode, seconds, what's under the time]
+	for t in [["free_play", 41, "Time"], ["free_play", 55, "Time (best 0:41)"], ["free_play", 41, "Time (best 0:41)"],
+			["free_play", 30, "Time, your best yet"], ["story", 50, "Time"], ["story", 45, "Time, your best yet"], ["free_play", 31, "Time (best 0:30)"]]:
+		var played := await _play_unbox(t[0], 0, t[1])
+		check("%s in %d s says \"%s\"" % t, played[0].panel.stat_texts()[1] == [t[2], "0:%02d" % t[1]], played[0].panel.stat_texts())
+	saves.profile = had
+	_back_from_play()
+
+
+func _test_success_panel_says_an_act_is_complete() -> void:
+	var saves := root.get_node("SaveService")
+	var had := _new_save(saves)
+	var last_line := func(mission: Node) -> String: return mission.panel.footer_lines()[0]
+	var played := await _play_unbox("story")
+	check("the first of four tasks doesn't finish the act", last_line.call(played[0]).begins_with("Back to Story Mode in ") and played[1] == [[3, false]],
+		[last_line.call(played[0]), played[1]])
+	saves.profile = saves.new_profile()
+	for id in ["setup_pc.connect_peripherals", "setup_pc.power_on", "setup_pc.go_online"]:
+		saves.record_task_result(id, 100, 30, 1, "story", "irl")
+	played = await _play_unbox("free_play")
+	check("nor does the last one in Free Play", last_line.call(played[0]).begins_with("Back to Free Play in ") and played[1] == [[3, false]], last_line.call(played[0]))
+	played = await _play_unbox("story", 3)
+	check("the last one in Story Mode does, and the panel says so", last_line.call(played[0]).begins_with("Act 1 complete. Back to Story Mode in ")
+		and played[1] == [[1, true]], [last_line.call(played[0]), played[1]])
+	played = await _play_unbox("story")
+	check("playing it again doesn't say it again", last_line.call(played[0]).begins_with("Back to Story Mode in ") and played[1] == [[3, false]], last_line.call(played[0]))
+	saves.profile = had
+	_back_from_play()
 
 
 ## Fills in what a finished run would have for the missions that add lines of
@@ -2257,6 +2407,7 @@ func _test_missed_challenge_can_be_tried_again() -> void:
 	var mission := await _fresh(load("res://scenes/build_pc/challenge_gaming_800.tscn").instantiate())
 	var screen = mission.get_node("Monitor/MonitorScreen")
 	screen.line_seconds = 0.0
+	var heard := _listen(screen)
 	var finished := []
 	var on_finished := func(id: String, score: int, _s: int) -> void: finished.append([id, score])
 	manager.module_completed.connect(on_finished)
@@ -2271,7 +2422,9 @@ func _test_missed_challenge_can_be_tried_again() -> void:
 	check("the monitor shows what the build can do", screen.is_on and "Game: 56 fps, set by the graphics card" in screen.text(), screen.text())
 	check("no slot is locked and the finger is free again", mission.zones.all(func(z) -> bool: return not z.locked)
 		and not mission.get_node("Case/PowerButton").is_filled() and not mission.get_node("Finger").is_installed)
+	check("it did start: its fans turn and it beeps once", _fans(mission) == ["gpu_starter_fan", "psu_starter_fan"] and heard == [["short"]], [_fans(mission), heard])
 	await _fit(mission, "gpu", "high")
+	check("changing a part stops them", _fans(mission).is_empty(), _fans(mission))
 	check("a part can be swapped, and the monitor goes off until the next try", _build_part(mission, "gpu", "high").is_installed
 		and not screen.is_on and not screen.visible)
 	await _fit(mission, "psu", "high")
@@ -2404,7 +2557,6 @@ func _test_grabbing_never_reaches_the_back_button() -> void:
 ## The monitor's sockets are on its back. In Plug in power it stands with its
 ## back to the player until its cable is in, then turns so they see it boot.
 func _test_monitor_turns_to_face_the_player() -> void:
-	var MenuTheme = preload("res://scripts/ui/menu_theme.gd")
 	var moving: bool = MenuTheme.reduce_motion
 	MenuTheme.reduce_motion = true
 	var mission := await _fresh(PowerOn.instantiate())
@@ -2422,7 +2574,8 @@ func _test_monitor_turns_to_face_the_player() -> void:
 		plug.is_installed and plug.global_position.distance_to(mission.get_node("Monitor/PowerIn").snap_transform().origin) < 0.001, plug.global_position)
 	await _carry_and_drop(mission.get_node("TowerPower/EndB"), _over(mission, "Wall/Socket"))
 	await _carry_and_drop(mission.get_node("MonitorPower/EndB"), _over(mission, "Wall/Socket"))
-	check("with both in the wall it boots", manager.state == manager.State.SUCCESS and mission.get_node("Monitor/MonitorScreen").is_on)
+	await _carry_and_drop(mission.get_node("Finger"), _over(mission, "Tower/PowerButton"))
+	check("with both in the wall and the button pressed it boots", manager.state == manager.State.SUCCESS and mission.get_node("Monitor/MonitorScreen").is_on)
 	check("no wire runs through its screen", _wires_through_the_screen(mission).is_empty(), _wires_through_the_screen(mission))
 	MenuTheme.reduce_motion = moving
 	mission = await _fresh(GoOnline.instantiate())
@@ -2467,13 +2620,113 @@ func _drag_to_sight(mission: Node3D, part_path: String, seen: Vector3) -> void:
 
 ## Diagnose a failure said "no picture" beside a bright desktop. The screen is
 ## the clue: nothing, then the message, then the PC starts.
+## Everything a monitor announces from now on, for the sounds: [signal's
+## values], or ["started"] and ["finished"] for a boot.
+func _listen(screen: Node) -> Array:
+	var heard := []
+	if screen.has_signal("beeped"):
+		screen.connect("beeped", func(kind) -> void: heard.append([String(kind)]))
+	if screen.has_signal("boot_line_shown"):
+		screen.connect("boot_line_shown", func(index: int, total: int) -> void: heard.append([index, total]))
+	if screen.has_signal("boot_started"):
+		screen.connect("boot_started", func(_screen) -> void: heard.append(["started"]))
+	screen.boot_finished.connect(func() -> void: heard.append(["finished"]))
+	return heard
+
+
+## The fans turning in a mission, by name, and whether any is on.
+func _fans(mission: Node) -> Array:
+	var spin = mission.get_node_or_null("FanSpin")
+	return spin.fans.map(func(f) -> String: return String(f.mesh.name)) if spin and spin.is_on else []
+
+
+func _is_lit(mission: Node, piece: String) -> bool:
+	var light = mission.find_child(piece, true, false)
+	return light != null and light.material_override is StandardMaterial3D and light.material_override.albedo_color == MenuTheme.DONE
+
+
+## The PC wakes up: fans, then the start-up test, then the picture, and the
+## little lights with them.
+func _test_the_pc_wakes_up() -> void:
+	var mission := await _fresh(PowerOn.instantiate())
+	var screen = mission.get_node("Monitor/MonitorScreen")
+	screen.line_seconds = 0.0
+	var heard := _listen(screen)
+	check("before power the lights are dark and the fans still", not _is_lit(mission, "ocs_keyboard_leds")
+		and not _is_lit(mission, "ocs_monitor_led") and _fans(mission).is_empty())
+	var fan: MeshInstance3D = mission.find_child("pc_tower_fan_rear", true, false)
+	var rest: Transform3D = fan.transform if fan else Transform3D()
+	await _boot_power_on(mission)
+	check("the boot announces its start, each line and its end, in that order",
+		heard == [["started"], [0, 4], [1, 4], [2, 4], [3, 4], ["finished"]], heard)
+	check("the tower's rear fan turns", _fans(mission) == ["pc_tower_fan_rear"], _fans(mission))
+	check("the keyboard's and the monitor's lights are on", _is_lit(mission, "ocs_keyboard_leds") and _is_lit(mission, "ocs_monitor_led"))
+	if fan == null:
+		return
+	await create_timer(0.4).timeout
+	check("really turns", not fan.transform.is_equal_approx(rest), fan.transform)
+	var spin = mission.get_node("FanSpin")
+	var hub: Vector3 = rest * (fan.get_meta("hub") as Vector3)
+	var wobble := 0.0
+	for i in 24:
+		spin.turn_to(TAU * i / 24.0)
+		wobble = maxf(wobble, (fan.transform * (fan.get_meta("hub") as Vector3)).distance_to(hub))
+	check("round its own middle, not round the tower", wobble < 0.0005, wobble)
+
+
+func _test_reduce_motion_keeps_the_fans_still() -> void:
+	MenuTheme.reduce_motion = true
+	var mission := await _fresh(PowerOn.instantiate())
+	mission.get_node("Monitor/MonitorScreen").line_seconds = 0.0
+	await _boot_power_on(mission)
+	check("with Reduce motion the fans stay still and the lights still come on", manager.state == manager.State.SUCCESS
+		and _fans(mission).is_empty() and _is_lit(mission, "ocs_keyboard_leds"), _fans(mission))
+	MenuTheme.reduce_motion = false
+
+
+## Only what's in the PC has power: not the parts left on the shelf.
+func _test_only_the_build_wakes_up() -> void:
+	var mission := await _build_mission()
+	mission.get_node("Monitor/MonitorScreen").line_seconds = 0.0
+	var bar := mission.get_node("Shelf/High/Ram").find_child("ram_high_lightbar", true, false) as MeshInstance3D
+	await _fit_all(mission, "high")
+	check("before power the memory's light bar is dark", bar != null and not _is_lit(mission.get_node("Shelf/High/Ram"), "ram_high_lightbar"))
+	await _press_power(mission)
+	await _settle()
+	var on := _fans(mission)
+	on.sort()
+	check("the fans in the build turn: the graphics card's two and the power supply's", on == ["gpu_high_fan_1", "gpu_high_fan_2", "psu_high_fan"], on)
+	check("and the memory's light bar comes on", _is_lit(mission.get_node("Shelf/High/Ram"), "ram_high_lightbar"))
+	mission = await _build_mission()
+	await _fit_all(mission, "mid")
+	mission.get_node("Monitor/MonitorScreen").line_seconds = 0.0
+	await _press_power(mission)
+	check("a light bar on the shelf stays dark", manager.state == manager.State.SUCCESS and not _is_lit(mission.get_node("Shelf/High/Ram"), "ram_high_lightbar"))
+
+
 func _test_diagnose_screen_shows_the_fault() -> void:
 	var mission := await _act_2_3("diagnose_failure")
 	var screen = mission.get_node("Monitor/MonitorScreen")
 	screen.line_seconds = 0.0
-	check("a PC that beeps with no picture has a dark screen", not screen.is_on and not screen.visible)
+	check("a PC with no picture: the monitor is dark and says No signal", screen.text().strip_edges() == "No signal"
+		and screen._style.bg_color == screen.BOOT_COLOR, screen.text())
+	var heard := _listen(screen)
+	await create_timer(1.0).timeout
+	check("it beeps as the panel says: three long ones, once", heard == [["long"]] and "three long beeps" in mission.panel.text(), heard)
+	var meter = mission.get_node("Multimeter")
+	meter.return_delay_s = 0.0
+	meter.return_time_s = 0.0
+	heard.clear()
+	await _drag(mission, "Multimeter", _over(mission, "PsuCheck"))
+	check("testing a part that works makes no beep", heard.is_empty(), heard)
+	await _drag(mission, "Multimeter", _over(mission, "RamProblem"))
+	check("testing the dead RAM beeps again", heard == [["long"]], heard)
+	heard.clear()
 	await _drag(mission, "Ram", _over(mission, "RamProblem"))
 	check("with the RAM fixed the screen says what's still wrong", screen.is_on and "No boot device found" in screen.text(), screen.text())
+	check("and one short beep says the memory passed, as the panel does", heard == [["short"]] and "one short beep" in mission.panel.text(), heard)
+	await _drag(mission, "Multimeter", _over(mission, "RamProblem"))
+	check("the new RAM is quiet under the meter", heard.size() == 1, heard)
 	await _drag(mission, "Ssd", _over(mission, "DriveProblem"))
 	await _settle()
 	check("with the drive fixed the PC starts", manager.state == manager.State.SUCCESS and "Desktop" in screen.text(), screen.text())
@@ -2600,7 +2853,7 @@ func _label_rect(camera: Camera3D, tag: Label3D) -> Rect2:
 
 
 ## The words a hint can open with: what to do, not what the slot is.
-const HINT_VERBS := ["Put", "Plug", "Drop", "Lay", "Lift", "Use", "Wipe", "Swap", "Give", "Always"]
+const HINT_VERBS := ["Put", "Plug", "Drop", "Lay", "Lift", "Use", "Wipe", "Swap", "Give", "Always", "Press"]
 
 func _test_hints_start_with_what_to_do() -> void:
 	var registry = ModuleRegistry.load_from()

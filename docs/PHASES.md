@@ -343,7 +343,7 @@ From `OCSVR_Phase8_Plan.md` in the team Drive and issue #40: Open World made a r
 
 Where Phase 8 differs from its plan:
 - **Pictures:** the tiles use the OCS models' renders, scaled down into `ui/images/part_<id>.png`, not placeholders (Aryan asked for them). Phase 13 can replace the files with the same names.
-- **Power on** happens when a power supply's cord goes into the power strip, as in Act 1 (the wall comes last). The Power on button tries again. The build shows on the desk's monitor; no display cable is needed yet.
+- **Power on** happens when a power supply's cord goes into the power strip (the wall comes last, as in Act 1, but with no power button to press). The Power on button tries again. The build shows on the desk's monitor; no display cable is needed yet.
 - **A board doesn't have to be in a case** to boot (a bench build works, as in real life). Coolers snap onto the CPU but aren't needed to start.
 - **Built PCs aren't on the network:** the boards' models have no LAN snap point yet, so the network is the Phase 3 devices (PC, Mac mini, Pi, switch, router, server, wall jack).
 - **Tools** in the Tools category are props to place; the tool rack's tools are still the missions' tools.

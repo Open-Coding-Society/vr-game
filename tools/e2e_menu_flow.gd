@@ -140,6 +140,9 @@ func _act_leg(menu: Node, manager: Node, saves: Node, act_label: String, task: S
 	check("%s: it opens the mission" % act_label, mission != null and mission.scene_file_path == scene, mission.scene_file_path if mission else "none")
 	if mission == null or mission.scene_file_path != scene:
 		return
+	var screen := mission.get_node_or_null("Monitor/MonitorScreen")
+	if screen:
+		screen.line_seconds = 0.1
 	for step in steps:
 		await _put(mission, manager, step[0], step[1])
 	check("%s: playing it through finishes it" % act_label, manager.state == manager.State.SUCCESS, manager.state)
@@ -279,6 +282,9 @@ func _run() -> void:
 	# Phase 5: leaving early (before the acts below mark earlier tasks done),
 	# one task from each later act, Open World, Settings.
 	await _leave_early_leg(current_scene, manager, saves)
+	await _act_leg(current_scene, manager, saves, "Act 1", "setup_pc.power_on", "res://scenes/setup_pc/power_on.tscn", [
+		["TowerPower/EndA", "Tower/PowerIn"], ["MonitorPower/EndA", "Monitor/PowerIn"],
+		["TowerPower/EndB", "Wall/Socket"], ["MonitorPower/EndB", "Wall/Socket"], ["Finger", "Tower/PowerButton"]])
 	await _act_leg(current_scene, manager, saves, "Act 2", "build_computer.swap_ssd", "res://scenes/build_computer/swap_ssd.tscn", [
 		["ToolRack/WristStrap", "Wrist"],
 		["ToolRack/Screwdriver", "Case/PanelScrews"], ["ToolRack/Screwdriver", "Case/PanelScrews"],

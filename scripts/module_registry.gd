@@ -21,6 +21,9 @@ const CATEGORIES := ["computer", "cloud"]
 ## What a mission can ask for once its last slot is filled, before the success
 ## panel: "boot" plays its boot_lines on the scene's monitor.
 const ON_COMPLETE := ["boot"]
+## What the PC's speaker can do: one short beep (the start-up test passed) or
+## three long ones (it failed). Same names as in scripts/parts/monitor_screen.gd.
+const BEEPS := ["short", "long"]
 ## What a network mission's "goal" can ask for (scripts/missions/
 ## network_mission.gd has one small check for each). A mission with a goal
 ## finishes when the goal is met, not when its slots are full.
@@ -89,10 +92,13 @@ const MESSAGE_DEFAULTS := {
 	"result_score": "Score: {score}   Time: {time}   Mistakes: {mistakes}",
 	"stat_score": "Score",
 	"stat_time": "Time",
+	"stat_time_best": "Time (best {time})",
+	"stat_time_new_best": "Time, your best yet",
 	"stat_mistakes": "Mistakes",
 	"bonus": "{why}: +{points}",
 	"bonus_missed": "{how} for {points} more points.",
 	"back_to": "Back to {label} in {seconds} seconds",
+	"back_to_act": "Act {number} complete. Back to {label} in {seconds} seconds",
 	"next_mission": "Next: {title} in {seconds} seconds",
 	"saving": "Saving your score...",
 }
@@ -468,16 +474,21 @@ func _read_cloud(full_id: String, m: Dictionary) -> void:
 
 ## Optional mission field "monitor": text for the scene's monitor screen.
 ## "start" is shown from the beginning and "linked" once the screen's link
-## light comes on; in each, the first line is the heading.
+## light comes on; in each, the first line is the heading. "fault" is instead of
+## "start" for a PC that can't start: lines on a dark screen, and "beeps" with it
+## is what its speaker does.
 func _read_monitor(full_id: String, m: Dictionary) -> void:
 	if not m.has("monitor"):
 		return
 	if typeof(m.monitor) != TYPE_DICTIONARY or m.monitor.is_empty():
-		errors.append("%s.monitor: must have start or linked text" % full_id)
+		errors.append("%s.monitor: must have start, linked or fault text" % full_id)
 		return
 	for key in m.monitor:
-		if not key in ["start", "linked"]:
-			errors.append("%s.monitor.%s: only start and linked are known" % [full_id, key])
+		if key == "beeps":
+			if not m.monitor.beeps in BEEPS:
+				errors.append("%s.monitor.beeps: must be one of %s" % [full_id, ", ".join(BEEPS)])
+		elif not key in ["start", "linked", "fault"]:
+			errors.append("%s.monitor.%s: only start, linked, fault and beeps are known" % [full_id, key])
 		elif not _is_text_list(m.monitor[key]):
 			errors.append("%s.monitor.%s: must be a non-empty list of text" % [full_id, key])
 
@@ -558,6 +569,8 @@ func _read_slots(full_id: String, slots, part_types: Array) -> void:
 ## Optional slot fields: role (text), pass_through, working, swappable,
 ## removable and optional (true/false), compat (a rule in scripts/parts/compatibility.gd) and requires
 ## (other slots of this mission that must be filled first, with no loops).
+## "beeps" is what the PC's speaker does when the part goes in or, in a probe,
+## when the multimeter tests it.
 func _read_slot_options(full_id: String, slots: Dictionary) -> void:
 	for path in slots:
 		var slot = slots[path]
@@ -574,6 +587,9 @@ func _read_slot_options(full_id: String, slots: Dictionary) -> void:
 			if slot.has(key) and (typeof(slot[key]) != TYPE_DICTIONARY or not _is_text(slot[key].get("reads"))
 					or not _is_text(slot[key].get("means"))):
 				errors.append('%s: slot "%s" %s must be {reads, means}: what the multimeter shows and what it tells you' % [full_id, path, key])
+		for part_of in [slot, slot.get("probe"), slot.get("probe_fixed")]:
+			if typeof(part_of) == TYPE_DICTIONARY and part_of.has("beeps") and not part_of.beeps in BEEPS:
+				errors.append('%s: slot "%s" beeps must be one of %s' % [full_id, path, ", ".join(BEEPS)])
 		if slot.has("probe_fixed") and not slot.has("probe"):
 			errors.append('%s: slot "%s" has probe_fixed but no probe' % [full_id, path])
 		if slot.has("compat") and not slot.compat in Compatibility.RULES:
