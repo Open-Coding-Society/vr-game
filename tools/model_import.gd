@@ -13,6 +13,9 @@ extends EditorScenePostImport
 ##   so a PC tower is 2 draw calls and not 18. The joined mesh has the name of
 ##   its biggest piece. Pieces a script or scene moves, hides or lights stay
 ##   separate: add their name to KEEP.
+## - The rear fan of a PC case comes out of the piece that holds all its fans,
+##   so it can turn (ROTORS), and every fan gets its hub written down, so it
+##   turns round its own middle (scripts/parts/fan_spin.gd).
 ##
 ## Pictures in ui/ don't go through here: they stay lossless and sharp.
 ## A model imported before this script keeps its old settings until its
@@ -26,11 +29,15 @@ const KEEP := [
 	"case_panel_right", "case_panel_screws", "*_fan_plug",  # come off or hang loose
 	"tool_multimeter_lcd",  # the reading is placed on it
 	"desk_top", "desk_base", "desk_riser", "tool_rack_brackets",  # moved or hidden
-	"*_fan", "*_fan_1", "*_fan_2", "*_fan_rotor", "*_radiator", "*_tubes", "*_tube_fittings", "*_fans", "*_fan_rotors",  # can turn or move
+	"*_fan", "*_fan_1", "*_fan_2", "*_fan_rotor", "*_fan_rear", "*_radiator", "*_tubes", "*_tube_fittings", "*_fans", "*_fan_rotors",  # can turn or move
 	"*_led", "*_leds", "*_lightbar",  # can light up
 ]
 ## These have a "_fans" piece that is several fixed fans in one: nothing turns it.
 const KEEP_NOT := ["case_fans", "pc_tower_fans", "rig_frame_fans"]
+## The fan at the back of a case is the one a player sees: its blades and hub
+## become a piece of their own, with this name. Its frame stays, and so do the
+## front fans, which nobody sees turning behind the front panel.
+const ROTORS := {"case_fans": "case_fan_rear", "pc_tower_fans": "pc_tower_fan_rear"}
 ## Every channel of a flat normal map stays within this many levels of 255.
 const FLAT := 4
 ## A base colour is pale when this share of it is brighter than PALE_LIGHT.
@@ -57,7 +64,12 @@ func _post_import(scene: Node) -> Object:
 				materials[node.mesh.surface_get_material(i)] = true
 	for material: BaseMaterial3D in materials:
 		_light_textures(material)
+	for piece in ROTORS:
+		_take_out_rotor(scene.find_child(piece, true, false) as MeshInstance3D, ROTORS[piece])
 	_merge_pieces(scene)
+	for node: MeshInstance3D in scene.find_children("*_fan*", "MeshInstance3D", true, false):
+		if is_kept(node.name):
+			node.set_meta("hub", _hub(node.mesh))
 	return scene
 
 
@@ -200,18 +212,117 @@ func _merge(scene: Node, anchor: Node3D, material: Material, pieces: Array) -> v
 			piece_name = piece.name
 	if merged.size() < 2:
 		return
-	var mesh := ImporterMesh.new()
-	mesh.add_surface(Mesh.PRIMITIVE_TRIANGLES, _square_tangents(tool.commit_to_arrays()), [], {}, material, material.resource_name if material else "",
-		Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
-	mesh.generate_lods(LOD_MERGE, LOD_SPLIT, [])
 	var one := MeshInstance3D.new()
-	one.mesh = mesh.get_mesh()
+	one.mesh = _mesh_of(tool.commit_to_arrays(), material)
 	for piece in merged:
 		piece.get_parent().remove_child(piece)
 		piece.free()
 	anchor.add_child(one)
 	one.name = piece_name
 	one.owner = scene
+
+
+static func _mesh_of(arrays: Array, material: Material) -> ArrayMesh:
+	var mesh := ImporterMesh.new()
+	mesh.add_surface(Mesh.PRIMITIVE_TRIANGLES, _square_tangents(arrays), [], {}, material, material.resource_name if material else "",
+		Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+	mesh.generate_lods(LOD_MERGE, LOD_SPLIT, [])
+	return mesh.get_mesh()
+
+
+# --- Fans -----------------------------------------------------------------------
+## Takes the blades and the hub of the rear fan (the one at -Z) out of `fans`
+## into a mesh of their own. The frame round them is the biggest loose part there.
+func _take_out_rotor(fans: MeshInstance3D, rotor_name: String) -> void:
+	if fans == null:
+		return
+	var arrays := fans.mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var corners: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var part_of := _loose_parts(points, corners)
+	var boxes := {}
+	for i in corners.size():
+		var part: int = part_of[corners[i]]
+		boxes[part] = boxes.get(part, AABB(points[corners[i]], Vector3.ZERO)).expand(points[corners[i]])
+	var rear := boxes.keys().filter(func(part) -> bool: return boxes[part].end.z < 0.0)
+	if rear.size() < 3:
+		push_error("%s: %s has no loose blades to take out" % [get_source_file(), fans.name])
+		return
+	rear.sort_custom(func(a, b) -> bool: return boxes[a].size.length() > boxes[b].size.length())
+	var turning := rear.slice(1)
+	var moves := PackedInt32Array()
+	var stays := PackedInt32Array()
+	for corner in corners:
+		if turning.has(part_of[corner]):
+			moves.append(corner)
+		else:
+			stays.append(corner)
+	var material := fans.mesh.surface_get_material(0)
+	var rotor := MeshInstance3D.new()
+	rotor.name = rotor_name
+	rotor.transform = fans.transform
+	rotor.mesh = _mesh_of(_only(arrays, moves), material)
+	rotor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # the case round it does
+	fans.mesh = _mesh_of(_only(arrays, stays), material)
+	fans.get_parent().add_child(rotor)
+	rotor.owner = fans.owner
+
+
+## Which loose part each vertex belongs to: vertices at the same place, or on
+## the same triangle, are in one.
+static func _loose_parts(points: PackedVector3Array, corners: PackedInt32Array) -> PackedInt32Array:
+	var up := PackedInt32Array()
+	var at := {}
+	for i in points.size():
+		var spot := points[i].snappedf(0.00005)
+		up.append(at.get_or_add(spot, i))
+	var top := func(i: int) -> int:
+		while up[i] != i:
+			up[i] = up[up[i]]
+			i = up[i]
+		return i
+	for i in range(0, corners.size(), 3):
+		up[top.call(corners[i + 1])] = top.call(corners[i])
+		up[top.call(corners[i + 2])] = top.call(corners[i])
+	for i in points.size():
+		up[i] = top.call(i)
+	return up
+
+
+## A surface's arrays with only these triangles, and only the vertices they use.
+static func _only(arrays: Array, corners: PackedInt32Array) -> Array:
+	var count: int = arrays[Mesh.ARRAY_VERTEX].size()
+	var place := {}
+	var new_corners := PackedInt32Array()
+	for corner in corners:
+		new_corners.append(place.get_or_add(corner, place.size()))
+	var out := []
+	out.resize(Mesh.ARRAY_MAX)
+	for kind in Mesh.ARRAY_INDEX:
+		if arrays[kind] == null:
+			continue
+		var each: int = arrays[kind].size() / count
+		var kept = arrays[kind].duplicate()
+		kept.resize(place.size() * each)
+		for corner in place:
+			for k in each:
+				kept[place[corner] * each + k] = arrays[kind][corner * each + k]
+		out[kind] = kept
+	out[Mesh.ARRAY_INDEX] = new_corners
+	return out
+
+
+## The middle a fan turns round: the balance point of its surface. (The middle
+## of its box is up to 2 mm off: seven blades don't reach equally far each way.)
+static func _hub(mesh: Mesh) -> Vector3:
+	var sum := Vector3.ZERO
+	var area := 0.0
+	var faces := mesh.get_faces()
+	for i in range(0, faces.size(), 3):
+		var size := (faces[i + 1] - faces[i]).cross(faces[i + 2] - faces[i]).length()
+		sum += (faces[i] + faces[i + 1] + faces[i + 2]) / 3.0 * size
+		area += size
+	return sum / area if area > 0.0 else mesh.get_aabb().get_center()
 
 
 ## Turns every tangent square to its normal. A few of the models' aren't, and

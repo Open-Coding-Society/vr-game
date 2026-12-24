@@ -17,6 +17,7 @@ const GoOnline := preload("res://scenes/setup_pc/go_online.tscn")
 const PartsShelf := preload("res://scenes/build_pc/parts_shelf.tscn")
 const BuildYourOwn := preload("res://scenes/build_pc/build_your_own.tscn")
 const MonitorScreen := preload("res://scripts/parts/monitor_screen.gd")
+const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
 const Mission := preload("res://scripts/missions/mission.gd")
 const PartsCatalog := preload("res://scripts/parts/parts_catalog.gd")
 const Compatibility := preload("res://scripts/parts/compatibility.gd")
@@ -96,7 +97,7 @@ func _tests() -> Array:
 		_test_names_can_be_read_at_the_end, _test_hints_start_with_what_to_do,
 		_test_opening_a_pc_is_taught_safely, _test_missed_challenge_can_be_tried_again,
 		_test_build_results_fit_the_panel,
-		_test_the_word_power_is_the_button]
+		_test_the_pc_wakes_up, _test_reduce_motion_keeps_the_fans_still, _test_only_the_build_wakes_up, _test_the_word_power_is_the_button]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1594,6 +1595,10 @@ func _test_monitor_text_is_in_the_registry() -> void:
 	check("monitor text with no lines is caught", errors.size() == 1 and "setup_pc.power_on.monitor.start: must be a non-empty list of text" in errors[0], "; ".join(errors))
 	errors = _bad_power_on(func(m): m.monitor = {"online": ["Connected"]})
 	check("so is a kind of monitor text the game doesn't have", errors.size() == 1 and "setup_pc.power_on.monitor.online" in errors[0], "; ".join(errors))
+	errors = _bad_power_on(func(m): m.monitor = {"fault": ["No signal"], "beeps": "loud"})
+	check("and a beep the PC's speaker can't do", errors.size() == 1 and "setup_pc.power_on.monitor.beeps: must be one of short, long" in errors[0], "; ".join(errors))
+	errors = _bad_power_on(func(m): m.slots["Tower/PowerIn"].beeps = 3)
+	check("on a slot too", errors.size() == 1 and 'slot "Tower/PowerIn" beeps must be one of short, long' in errors[0], "; ".join(errors))
 	# Monitor text in a scene with no monitor screen is a scene/registry mismatch.
 	var data = JSON.parse_string(FileAccess.get_file_as_string("res://data/modules.json"))
 	for module in data.modules:
@@ -2283,6 +2288,7 @@ func _test_missed_challenge_can_be_tried_again() -> void:
 	var mission := await _fresh(load("res://scenes/build_pc/challenge_gaming_800.tscn").instantiate())
 	var screen = mission.get_node("Monitor/MonitorScreen")
 	screen.line_seconds = 0.0
+	var heard := _listen(screen)
 	var finished := []
 	var on_finished := func(id: String, score: int, _s: int) -> void: finished.append([id, score])
 	manager.module_completed.connect(on_finished)
@@ -2297,7 +2303,9 @@ func _test_missed_challenge_can_be_tried_again() -> void:
 	check("the monitor shows what the build can do", screen.is_on and "Game: 56 fps, set by the graphics card" in screen.text(), screen.text())
 	check("no slot is locked and the finger is free again", mission.zones.all(func(z) -> bool: return not z.locked)
 		and not mission.get_node("Case/PowerButton").is_filled() and not mission.get_node("Finger").is_installed)
+	check("it did start: its fans turn and it beeps once", _fans(mission) == ["psu_starter_fan", "gpu_starter_fan"] and heard == [["short"]], [_fans(mission), heard])
 	await _fit(mission, "gpu", "high")
+	check("changing a part stops them", _fans(mission).is_empty(), _fans(mission))
 	check("a part can be swapped, and the monitor goes off until the next try", _build_part(mission, "gpu", "high").is_installed
 		and not screen.is_on and not screen.visible)
 	await _fit(mission, "psu", "high")
@@ -2430,7 +2438,6 @@ func _test_grabbing_never_reaches_the_back_button() -> void:
 ## The monitor's sockets are on its back. In Plug in power it stands with its
 ## back to the player until its cable is in, then turns so they see it boot.
 func _test_monitor_turns_to_face_the_player() -> void:
-	var MenuTheme = preload("res://scripts/ui/menu_theme.gd")
 	var moving: bool = MenuTheme.reduce_motion
 	MenuTheme.reduce_motion = true
 	var mission := await _fresh(PowerOn.instantiate())
@@ -2494,13 +2501,113 @@ func _drag_to_sight(mission: Node3D, part_path: String, seen: Vector3) -> void:
 
 ## Diagnose a failure said "no picture" beside a bright desktop. The screen is
 ## the clue: nothing, then the message, then the PC starts.
+## Everything a monitor announces from now on, for the sounds: [signal's
+## values], or ["started"] and ["finished"] for a boot.
+func _listen(screen: Node) -> Array:
+	var heard := []
+	if screen.has_signal("beeped"):
+		screen.connect("beeped", func(kind) -> void: heard.append([String(kind)]))
+	if screen.has_signal("boot_line_shown"):
+		screen.connect("boot_line_shown", func(index: int, total: int) -> void: heard.append([index, total]))
+	if screen.has_signal("boot_started"):
+		screen.connect("boot_started", func(_screen) -> void: heard.append(["started"]))
+	screen.boot_finished.connect(func() -> void: heard.append(["finished"]))
+	return heard
+
+
+## The fans turning in a mission, by name, and whether any is on.
+func _fans(mission: Node) -> Array:
+	var spin = mission.get_node_or_null("FanSpin")
+	return spin.fans.map(func(f) -> String: return String(f.mesh.name)) if spin and spin.is_on else []
+
+
+func _is_lit(mission: Node, piece: String) -> bool:
+	var light = mission.find_child(piece, true, false)
+	return light != null and light.material_override is StandardMaterial3D and light.material_override.albedo_color == MenuTheme.DONE
+
+
+## The PC wakes up: fans, then the start-up test, then the picture, and the
+## little lights with them.
+func _test_the_pc_wakes_up() -> void:
+	var mission := await _fresh(PowerOn.instantiate())
+	var screen = mission.get_node("Monitor/MonitorScreen")
+	screen.line_seconds = 0.0
+	var heard := _listen(screen)
+	check("before power the lights are dark and the fans still", not _is_lit(mission, "ocs_keyboard_leds")
+		and not _is_lit(mission, "ocs_monitor_led") and _fans(mission).is_empty())
+	var fan: MeshInstance3D = mission.find_child("pc_tower_fan_rear", true, false)
+	var rest: Transform3D = fan.transform if fan else Transform3D()
+	await _boot_power_on(mission)
+	check("the boot announces its start, each line and its end, in that order",
+		heard == [["started"], [0, 4], [1, 4], [2, 4], [3, 4], ["finished"]], heard)
+	check("the tower's rear fan turns", _fans(mission) == ["pc_tower_fan_rear"], _fans(mission))
+	check("the keyboard's and the monitor's lights are on", _is_lit(mission, "ocs_keyboard_leds") and _is_lit(mission, "ocs_monitor_led"))
+	if fan == null:
+		return
+	await create_timer(0.4).timeout
+	check("really turns", not fan.transform.is_equal_approx(rest), fan.transform)
+	var spin = mission.get_node("FanSpin")
+	var hub: Vector3 = rest * (fan.get_meta("hub") as Vector3)
+	var wobble := 0.0
+	for i in 24:
+		spin.turn_to(TAU * i / 24.0)
+		wobble = maxf(wobble, (fan.transform * (fan.get_meta("hub") as Vector3)).distance_to(hub))
+	check("round its own middle, not round the tower", wobble < 0.0005, wobble)
+
+
+func _test_reduce_motion_keeps_the_fans_still() -> void:
+	MenuTheme.reduce_motion = true
+	var mission := await _fresh(PowerOn.instantiate())
+	mission.get_node("Monitor/MonitorScreen").line_seconds = 0.0
+	await _boot_power_on(mission)
+	check("with Reduce motion the fans stay still and the lights still come on", manager.state == manager.State.SUCCESS
+		and _fans(mission).is_empty() and _is_lit(mission, "ocs_keyboard_leds"), _fans(mission))
+	MenuTheme.reduce_motion = false
+
+
+## Only what's in the PC has power: not the parts left on the shelf.
+func _test_only_the_build_wakes_up() -> void:
+	var mission := await _build_mission()
+	mission.get_node("Monitor/MonitorScreen").line_seconds = 0.0
+	var bar := mission.get_node("Shelf/High/Ram").find_child("ram_high_lightbar", true, false) as MeshInstance3D
+	await _fit_all(mission, "high")
+	check("before power the memory's light bar is dark", bar != null and not _is_lit(mission.get_node("Shelf/High/Ram"), "ram_high_lightbar"))
+	await _press_power(mission)
+	await _settle()
+	var on := _fans(mission)
+	on.sort()
+	check("the fans in the build turn: the graphics card's two and the power supply's", on == ["gpu_high_fan_1", "gpu_high_fan_2", "psu_high_fan"], on)
+	check("and the memory's light bar comes on", _is_lit(mission.get_node("Shelf/High/Ram"), "ram_high_lightbar"))
+	mission = await _build_mission()
+	await _fit_all(mission, "mid")
+	mission.get_node("Monitor/MonitorScreen").line_seconds = 0.0
+	await _press_power(mission)
+	check("a light bar on the shelf stays dark", manager.state == manager.State.SUCCESS and not _is_lit(mission.get_node("Shelf/High/Ram"), "ram_high_lightbar"))
+
+
 func _test_diagnose_screen_shows_the_fault() -> void:
 	var mission := await _act_2_3("diagnose_failure")
 	var screen = mission.get_node("Monitor/MonitorScreen")
 	screen.line_seconds = 0.0
-	check("a PC that beeps with no picture has a dark screen", not screen.is_on and not screen.visible)
+	check("a PC with no picture: the monitor is dark and says No signal", screen.text().strip_edges() == "No signal"
+		and screen._style.bg_color == screen.BOOT_COLOR, screen.text())
+	var heard := _listen(screen)
+	await create_timer(1.0).timeout
+	check("it beeps as the panel says: three long ones, once", heard == [["long"]] and "three long beeps" in mission.panel.text(), heard)
+	var meter = mission.get_node("Multimeter")
+	meter.return_delay_s = 0.0
+	meter.return_time_s = 0.0
+	heard.clear()
+	await _drag(mission, "Multimeter", _over(mission, "PsuCheck"))
+	check("testing a part that works makes no beep", heard.is_empty(), heard)
+	await _drag(mission, "Multimeter", _over(mission, "RamProblem"))
+	check("testing the dead RAM beeps again", heard == [["long"]], heard)
+	heard.clear()
 	await _drag(mission, "Ram", _over(mission, "RamProblem"))
 	check("with the RAM fixed the screen says what's still wrong", screen.is_on and "No boot device found" in screen.text(), screen.text())
+	check("and one short beep says the memory passed, as the panel does", heard == [["short"]] and "one short beep" in mission.panel.text(), heard)
+	await _drag(mission, "Multimeter", _over(mission, "RamProblem"))
+	check("the new RAM is quiet under the meter", heard.size() == 1, heard)
 	await _drag(mission, "Ssd", _over(mission, "DriveProblem"))
 	await _settle()
 	check("with the drive fixed the PC starts", manager.state == manager.State.SUCCESS and "Desktop" in screen.text(), screen.text())

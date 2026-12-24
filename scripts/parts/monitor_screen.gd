@@ -10,7 +10,7 @@ extends "res://scripts/ui/info_panel.gd"
 ## A mission's registry entry can also give "monitor" text: what the screen
 ## shows from the start (a PC that is already on), and what it shows once a
 ## status light comes on (link_light), e.g. "Connected" when the network link
-## is up. The mission script hands that text over; the light listens to its
+## is up, or "fault" lines for a PC that can't start. The mission script hands that text over; the light listens to its
 ## slots, so none of it needs code of its own.
 ##
 ## A slot can also change the screen when its part goes in, with a "screen"
@@ -20,8 +20,23 @@ extends "res://scripts/ui/info_panel.gd"
 ## - a picture's path (res://...): the picture fills the screen, and the part
 ##   that brought it (the photo's file) isn't in front of it any more.
 
+## The PC has just come on: its fans start. The Sfx autoload plays the start-up
+## from `screen`.
+signal boot_started(screen)
+## A boot line came up: which one (from 0) and how many there are, the desktop
+## last. The first is the start-up test, when a healthy PC gives one short beep.
+signal boot_line_shown(index: int, total: int)
 ## The boot lines have all been shown.
 signal boot_finished
+## The PC's little speaker, outside a boot: SHORT_BEEP (one: the start-up test
+## passed) or LONG_BEEPS (three: it failed). The panel always says it too.
+signal beeped(kind: StringName)
+
+const SHORT_BEEP := &"short"
+const LONG_BEEPS := &"long"
+const BEEPS := [SHORT_BEEP, LONG_BEEPS]
+
+const PartLights := preload("res://scripts/parts/part_lights.gd")
 
 const BOOT_COLOR := Color(0.02, 0.02, 0.03)
 const DESKTOP_COLOR := Color(0.09, 0.3, 0.52)
@@ -85,6 +100,8 @@ func _follow_slots() -> void:
 		var slot := owner.get_node_or_null(path)
 		if slot and slots[path].has("screen"):
 			slot.snapped.connect(func(_zone, part) -> void: _show_for_slot(slots[path].screen, part))
+		if slot and slots[path].has("beeps"):
+			slot.snapped.connect(func(_zone, _part) -> void: beep(StringName(slots[path].beeps)))
 
 
 func _show_for_slot(what, part: Node3D) -> void:
@@ -105,14 +122,24 @@ func _find_model_screen() -> MeshInstance3D:
 
 
 ## On: the model's screen shows this screen's picture. Off: its own dark glass.
+## The monitor's own little light goes with it.
 func _show_on_model() -> void:
 	if model_screen:
 		model_screen.material_override = _model_on if visible else null
+		if visible:
+			PartLights.on(get_parent())
+		else:
+			PartLights.off(get_parent())
 
 
 ## A screen has its own look (desktop blue, boot black), not the menus' glass.
 func uses_glass() -> bool:
 	return false
+
+
+## The PC beeps: `kind` is one of BEEPS.
+func beep(kind: StringName) -> void:
+	beeped.emit(kind)
 
 
 ## Turns the screen off: the monitor's own dark glass.
@@ -168,10 +195,12 @@ func play_boot(boot_lines: PackedStringArray) -> void:
 	is_booting = true
 	visible = true
 	_style.bg_color = BOOT_COLOR
+	boot_started.emit(self)
 	var shown := PackedStringArray()
 	for i in boot_lines.size() - 1:
 		shown.append(boot_lines[i])
 		show_text("", shown)
+		boot_line_shown.emit(i, boot_lines.size())
 		if line_seconds > 0.0:
 			await get_tree().create_timer(line_seconds).timeout
 			if not is_inside_tree():
@@ -180,5 +209,6 @@ func play_boot(boot_lines: PackedStringArray) -> void:
 				return
 	if not boot_lines.is_empty():
 		show_desktop(boot_lines[boot_lines.size() - 1], PackedStringArray())
+		boot_line_shown.emit(boot_lines.size() - 1, boot_lines.size())
 	is_booting = false
 	boot_finished.emit()

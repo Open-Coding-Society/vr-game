@@ -361,16 +361,23 @@
           "difficulty": "Advanced",
           "scene": "res://scenes/build_computer/diagnose_failure.tscn",
           "intro": [
-            "This computer won't start properly: when it turns on, it beeps and shows no picture.",
+            "This computer won't start: when it turns on, it gives three long beeps and shows no picture.",
             "Find each broken part and swap in the right spare from the table. Drop the spare on the part you think is broken.",
             "Not sure? Test a part with the multimeter: drop it on the part to see a reading."
           ],
           "success": [
-            "Fixed! Bad memory failed the start-up test, and a dead drive hid the operating system. Each part fails in its own way, which is how you can tell them apart."
+            "Fixed! Bad memory failed the start-up test, and a dead drive hid the operating system. Each part fails in its own way, which is how you can tell them apart.",
+            "Beep codes differ by maker, so check the board's manual."
           ],
           "scoring": {
             "full": 100,
             "per_mistake": 10
+          },
+          "monitor": {
+            "fault": [
+              "No signal"
+            ],
+            "beeps": "long"
           },
           "on_complete": "boot",
           "boot_lines": [
@@ -402,15 +409,17 @@
               "accepts": "ram",
               "name": "Problem 1: beeps, no picture",
               "hint": "Swap in the spare RAM stick: beeps with no picture mean the start-up memory test is failing.",
-              "role": "The new RAM passes the memory test. The computer starts... but now the screen says \"No boot device found\".",
+              "role": "The new RAM passes the memory test: one short beep. The computer starts... but now the screen says \"No boot device found\".",
               "screen": [
                 "No boot device found",
                 "Connect a drive with an operating system, then restart."
               ],
+              "beeps": "short",
               "probe": {
                 "name": "memory slot",
                 "reads": "0.0 V",
-                "means": "This RAM stick's own power circuit has failed, so its chips are dead. That's why the memory test fails and the PC beeps."
+                "means": "This RAM stick's own power circuit has failed, so its chips are dead. That's why the memory test fails and the PC beeps.",
+                "beeps": "long"
               },
               "probe_fixed": {
                 "name": "memory slot",

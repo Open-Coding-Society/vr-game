@@ -14,6 +14,15 @@ extends Node3D
 const SnapZone := preload("res://scripts/snap_zone.gd")
 const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const InfoPanel := preload("res://scripts/ui/info_panel.gd")
+const FanSpin := preload("res://scripts/parts/fan_spin.gd")
+const PartLights := preload("res://scripts/parts/part_lights.gd")
+const Progress := preload("res://scripts/progress/progress.gd")
+const StoryMap := preload("res://scripts/menus/story_map.gd")
+
+## The success panel is up, for the sounds: how many stars it shows (0 when the
+## player hides them), and whether this run finished an act of the story.
+signal result_shown(stars: int, act_done: bool)
+
 ## Where "Back to menu" goes when the mission wasn't started from the menu.
 const MENU_SCENE := "res://scenes/menus/menu.tscn"
 ## The registry's shared text (data/modules.json "messages"), filled in.
@@ -61,6 +70,7 @@ func _ready() -> void:
 			cable.dress_from_types()
 	if config.get("on_complete", "") == "boot" and _monitor_screen() == null:
 		_problem('on_complete is "boot" but the scene has no MonitorScreen (scripts/parts/monitor_screen.gd)')
+	PartLights.off(self)
 	_apply_monitor_text()
 	$Room.grabber.part_grabbed.connect(_on_part_grabbed)
 	$Room.back_button.pressed.connect(leave_early)
@@ -256,6 +266,8 @@ func _on_probed(zone: SnapZone, meter: GrabbablePart) -> void:
 	var reading: Dictionary = slot.get("probe_fixed", slot.probe) if zone.is_filled() else slot.probe
 	if meter.has_method("show_reading"):
 		meter.show_reading(reading.reads)
+	if reading.has("beeps") and _monitor_screen():
+		_monitor_screen().beep(StringName(reading.beeps))
 	_show_checklist(say("probe", {"slot": zone.display_name, "reads": reading.reads, "means": reading.means}))
 
 
@@ -293,6 +305,7 @@ func _on_module_completed(_module_id: String, score: int, duration_s: int) -> vo
 	if config.get("on_complete", "") == "boot":
 		var screen := _monitor_screen()
 		if screen:
+			wake_up()
 			await screen.play_boot(PackedStringArray(config.boot_lines))
 		if not is_inside_tree() or manager.mission.get("full_id", "") != mission_id:
 			return
@@ -344,9 +357,39 @@ func _apply_monitor_text() -> void:
 		return
 	if text.has("start"):
 		screen.show_desktop(text.start[0], PackedStringArray(text.start.slice(1)))
+		if config.get("on_complete", "") != "boot":
+			PartLights.on(self)  # this PC is on from the start
+	elif text.has("fault"):
+		screen.show_message(PackedStringArray(text.fault))
+		if text.has("beeps"):
+			get_tree().create_timer(FIRST_BEEPS_S).timeout.connect(_first_beeps)
 	if text.has("linked"):
 		screen.linked_title = text.linked[0]
 		screen.linked_lines = PackedStringArray(text.linked.slice(1))
+
+
+## A PC that can't start says so a moment after the scene opens, once the player
+## has it in front of them.
+const FIRST_BEEPS_S := 0.8
+
+
+func _first_beeps() -> void:
+	if is_inside_tree() and not _leaving and manager.state in [manager.State.INTRO, manager.State.ACTIVE] and not zones.any(
+			func(z: SnapZone) -> bool: return z.is_filled()):
+		_monitor_screen().beep(StringName(config.monitor.beeps))
+
+
+## The PC in the scene comes on: its fans turn and its little lights are lit.
+## Parts that aren't in their slots have no power, so they stay as they are.
+func wake_up() -> void:
+	FanSpin.start(self)
+	PartLights.on(self)
+
+
+## And off again (a part of it is being changed).
+func go_to_sleep() -> void:
+	FanSpin.stop(self)
+	PartLights.off(self)
 
 
 ## The scene's monitor screen (a node named MonitorScreen with play_boot), for
