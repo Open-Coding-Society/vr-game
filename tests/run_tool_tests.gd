@@ -587,7 +587,7 @@ func _headset_tests() -> Array:
 	return [_test_vr_only_the_button_that_grabbed_lets_go, _test_vr_hand_to_hand, _test_vr_letting_go_near_a_wrist_is_free,
 		_test_vr_big_parts_by_their_edges, _test_vr_every_part_can_be_taken, _test_vr_not_through_a_closed_panel,
 		_test_vr_parts_on_a_board_dont_block_it, _test_vr_trigger_grabs_or_leaves_not_both, _test_vr_back_button_in_every_mission,
-		_test_vr_hands_feel_it, _test_vr_physics_keeps_up_with_the_headset, _test_vr_player_is_put_at_the_desk,
+		_test_vr_hands_feel_it, _test_vr_a_missed_challenge_feels_wrong, _test_vr_physics_keeps_up_with_the_headset, _test_vr_player_is_put_at_the_desk,
 		_test_vr_real_desk_stays_on_the_desk, _test_vr_open_world_trigger_does_one_thing, _test_vr_open_world_by_the_shell,
 		_test_clock_stops_while_paused, _test_vr_headset_off_stops_the_clock, _test_open_world_saves_on_the_way_out,
 		_test_headset_picture_settings]
@@ -896,6 +896,33 @@ func _test_vr_hands_feel_it() -> void:
 	await _press(rig.right)
 	check("so does touching a drive before the strap is on", hands.held == null and rig.xr.pulses.size() == 2, rig.xr.pulses)
 	await _headset_off()
+
+
+## The power button takes the press, and then the build misses the challenge: a
+## mistake, so the hand must feel one.
+func _test_vr_a_missed_challenge_feels_wrong() -> void:
+	var mission := await _in_headset(load("res://scenes/build_pc/challenge_gaming_800.tscn"))
+	XRServer.primary_interface = rig.xr
+	mission.get_node("Monitor/MonitorScreen").line_seconds = 0.0
+	manager.note_grab()
+	for slot in ["Case/BoardTray", "Case/CpuSocket", "Case/RamSlots", "Case/StorageBay", "Case/GpuSlot", "Case/PsuBay"]:
+		var zone: SnapZone = mission.get_node(slot)
+		for p in mission.parts:
+			if p.part_type == zone.accepts and p.spec.get("tier", "") == "starter" and not p.is_installed:
+				p.dropped.emit(p)
+				zone.judge(p)
+				break
+	await _settle()
+	var hands = mission.get_node("Room").grabber
+	var finger: GrabbablePart = mission.get_node("Finger")
+	await _reach(rig.right, finger.grab_position())
+	await _press(rig.right)
+	var off: Vector3 = finger.global_position - (hands.hand_holding().global_position if hands.held else Vector3.ZERO)
+	rig.xr.pulses.clear()
+	await _reach(rig.right, mission.get_node("Case/PowerButton").snap_transform().origin - off)
+	await _let_go(rig.right)
+	var strengths: Array = rig.xr.pulses.map(func(p) -> float: return snappedf(p[1], 0.1))
+	check("a build that misses its challenge buzzes twice, as a mistake does", manager.mistakes == 1 and strengths == [0.5, 0.5], [manager.mistakes, strengths])
 
 
 func _test_vr_physics_keeps_up_with_the_headset() -> void:
