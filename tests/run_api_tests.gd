@@ -81,7 +81,7 @@ func _run() -> void:
 			_test_odd_user_ids_save_on_this_device, _test_the_sync_tries_again_by_itself,
 			_test_a_run_out_login_keeps_playing, _test_bob_signs_in_after_adas_login_ran_out, _test_sign_in_pressed_twice,
 			_test_a_late_answer_about_the_old_login, _test_the_login_is_not_sent_on,
-			_test_a_web_page_is_not_an_answer, _test_a_late_score_is_not_the_replays,
+			_test_a_web_page_is_not_an_answer, _test_a_wrong_clock_does_not_win, _test_a_late_score_is_not_the_replays,
 			_test_unsent_scores_go_later, _test_a_score_is_never_sent_twice, _test_a_score_survives_quitting,
 			_test_scores_wait_for_the_learner]:
 		_reset()
@@ -1823,6 +1823,58 @@ func _test_a_web_page_is_not_an_answer() -> void:
 	var why: String = await account.sign_in("ada", "pw")
 	check("signing in through one says what's in the way", why.contains("Wi-Fi") and not account.is_signed_in(), why)
 	_web_page = ""
+	await _account()
+
+
+## Headset A's clock was a year ahead for one save. What's changed after that,
+## on any headset that has seen it, is still newer.
+func _test_a_wrong_clock_does_not_win() -> void:
+	await _school()
+	var saves := root.get_node("SaveService")
+	await _school_in()
+	saves.save_world_layout(_desk(1))
+	saves.profile.open_world.saved_at = "2099-01-01T10:00:00.000Z"
+	saves.profile.reset_at.free_play = "2099-01-01T10:00:00.000Z"
+	saves.save_profile()
+	await _settled()
+	school_t += 5
+	var there := await _second_headset()
+	await _school_in("ada", there)
+	school_t += 5
+	there[0].save_world_layout(_desk(5))
+	await _settled(there)
+	school_t += 5
+	saves.set_setting("comfort", "seated")
+	saves.record_task_result(MISSION, 95, 50, 1)
+	await _settled()
+	check("a newer desk wins over one saved with the clock a year ahead", _on_server("ada").open_world.layout.size() == 5
+		and saves.load_world_layout().size() == 5, _on_server("ada").open_world.layout.size())
+	# The same for a reset: the second one, with the clock right again, counts.
+	school_t += 5
+	await there[0].cloud.sync_now()
+	await _settled(there)
+	school_t += 5
+	there[0].reset_free_play()
+	await _settled(there)
+	school_t += 5
+	saves.set_setting("comfort", "standing")
+	await _settled()
+	check("and so does a reset", _on_server("ada").free_play.is_empty() and saves.profile.free_play.is_empty(), saves.profile.free_play.keys())
+	await _put_away(there)
+	# The clock goes back (a flat battery) while offline.
+	saves.profile.updated_at = "2099-01-02T00:00:00.000Z"
+	saves.profile.open_world.saved_at = "2099-01-02T00:00:00.000Z"
+	saves.write()
+	school.ada = {"version": 2, "data": JSON.stringify(saves.profile), "t": school_t}
+	saves.cloud._remember("ada", _school_time(school_t), saves.profile.updated_at)
+	school_says = "down"
+	saves.save_world_layout(_desk(7))
+	await _settled()
+	school_says = ""
+	school_t += 5
+	await _start_again()
+	check("a desk built offline with the clock set back isn't replaced", saves.load_world_layout().size() == 7
+		and _on_server("ada").open_world.layout.size() == 7, [saves.load_world_layout().size(), _on_server("ada").open_world.layout.size()])
 	await _account()
 
 

@@ -48,8 +48,6 @@ const Progress := preload("res://scripts/progress/progress.gd")
 ## The two modes a task can be played in.
 const MODE_STORY := "story"
 const MODE_FREE_PLAY := "free_play"
-## The chapters a fresh save has.
-const CHAPTERS := ["irl", "cloud", "bridge"]
 
 ## The profile changed (a task was recorded, a setting changed, a save loaded).
 signal profile_changed
@@ -235,17 +233,36 @@ static func chapter_tasks() -> Dictionary:
 
 
 ## Now, as the save's updated_at: UTC to the millisecond, so the cloud sync
-## tells two saves in the same second apart.
-static func stamp() -> String:
-	var now := Time.get_unix_time_from_system()
-	return "%s.%03dZ" % [Time.get_datetime_string_from_unix_time(int(now)), int(fmod(now, 1.0) * 1000)]
+## tells two saves in the same second apart. Never earlier than `after`: that
+## one was made first, whatever the clock said then.
+static func stamp(after := "") -> String:
+	var now := _stamp_of(Time.get_unix_time_from_system())
+	if now > after:
+		return now
+	var ms := int(after.get_slice(".", 1).left(3)) if after.contains(".") else 0
+	var next := _stamp_of(Time.get_unix_time_from_datetime_string(after.left(19)) + (ms + 1.5) / 1000.0)
+	return next if next > after else now
+
+
+static func _stamp_of(time: float) -> String:
+	return "%s.%03dZ" % [Time.get_datetime_string_from_unix_time(int(time)), int(fmod(time, 1.0) * 1000)]
+
+
+## The stamp for a change made now: later than every stamp in the save. One
+## headset's clock can be wrong (a flat battery), and its stamps would win over
+## everything done after them.
+func _next_stamp() -> String:
+	var last := str(profile.updated_at)
+	for made in [profile.open_world.saved_at, profile.reset_at.get("story", ""), profile.reset_at.get("free_play", "")]:
+		last = str(made) if str(made) > last else last
+	return stamp(last)
 
 
 ## Writes the save on this device, then (signed in) sends it to the account,
 ## which can still take it when this device can't. `send` false only writes it
 ## (the cloud sync's own merges).
 func save_profile(send := true) -> bool:
-	profile.updated_at = stamp()
+	profile.updated_at = _next_stamp()
 	var ok := write()
 	if send and cloud:
 		cloud.pushed_save()
@@ -282,7 +299,7 @@ func record_task_result(task_id: String, score: int, duration_s: int, attempts: 
 	entry.attempts = int(entry.attempts) + attempts
 	entry.completions = int(entry.completions) + 1
 	entry.best_time_s = duration_s if int(entry.best_time_s) == 0 else mini(int(entry.best_time_s), duration_s)
-	entry.completed_at = stamp()
+	entry.completed_at = _next_stamp()
 	tasks[task_id] = entry
 	_add_activity("days", today.call())
 	save_profile()
@@ -342,7 +359,7 @@ func reset_story() -> void:
 	for chapter in profile.story:
 		profile.story[chapter] = new_chapter()
 	profile.activity.seen = profile.activity.seen.filter(func(id: String) -> bool: return not id.begins_with(Progress.FINALE))
-	profile.reset_at.story = stamp()
+	profile.reset_at.story = _next_stamp()
 	save_profile()
 	profile_changed.emit()
 
@@ -350,7 +367,7 @@ func reset_story() -> void:
 ## Clears every Free Play result. Story progress stays.
 func reset_free_play() -> void:
 	profile.free_play = {}
-	profile.reset_at.free_play = stamp()
+	profile.reset_at.free_play = _next_stamp()
 	save_profile()
 	profile_changed.emit()
 
@@ -392,7 +409,7 @@ func save_world_layout(layout: Array) -> void:
 		return
 	_desk_seen = desk
 	profile.open_world.layout = desk.duplicate(true)
-	profile.open_world.saved_at = stamp()
+	profile.open_world.saved_at = _next_stamp()
 	save_profile()
 
 
