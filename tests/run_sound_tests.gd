@@ -14,6 +14,10 @@ const VolumeRow := preload("res://scripts/ui/volume_row.gd")
 const LocalSaveBackend := preload("res://scripts/save/local_save_backend.gd")
 const CableScene := preload("res://scenes/parts/cable.tscn")
 const Workbench := preload("res://scenes/workbench.tscn")
+const SwapSsd := preload("res://scenes/build_computer/swap_ssd.tscn")
+const SendPackets := preload("res://scenes/network/send_packets.tscn")
+const OpenWorld := preload("res://scenes/open_world/open_world.tscn")
+const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const MenuScene := preload("res://scenes/menus/menu.tscn")
 
 const TEST_SAVE := "user://test_ocsvr_sound_save.json"
@@ -46,6 +50,7 @@ func _run() -> void:
 		for test in [_test_every_sound_exists, _test_sounds_are_short_and_quiet, _test_built_at_start_up,
 				_test_never_waits, _test_world_sounds_keep_their_level, _test_play, _test_players_are_reused, _test_volume_saved_and_applied,
 				_test_volume_at_start_up, _test_snap_zone_hooks, _test_cable_plug_hook, _test_scene_setup_is_quiet,
+				_test_only_the_player_makes_noise, _test_a_saved_desk_opens_in_silence, _test_leaving_stops_the_room, _test_a_mistake_is_heard_once,
 				_test_real_drop_plays_snap, _test_buttons_click, _test_boot_and_fans, _test_done_after_boot,
 				_test_settings_volume_slider, _test_slider_lets_go_off_screen]:
 			heard.clear()
@@ -233,16 +238,29 @@ func _zone() -> SnapZone:
 	return zone
 
 
+## A part the player has just let go of: only then does a slot make a sound.
+func _part(type := &"") -> GrabbablePart:
+	var part := GrabbablePart.new()
+	part.part_type = type
+	_add(part)
+	return part
+
+
 func _test_snap_zone_hooks() -> void:
 	var zone := _zone()
-	var part := _add(Node3D.new())
+	var part := _part()
 	await _settle()
+	part.dropped.emit(part)
 	zone.snapped.emit(zone, part)
 	check("a zone's snapped plays the snap sound, from the zone", heard.size() == 1 and heard[0][0] == &"snap"
 		and heard[0][1].is_equal_approx(zone.global_position), heard)
 	for pair in [["rejected", &"wrong"], ["blocked", &"wrong"], ["refused", &"refuse"], ["removed", &"unplug"], ["probed", &"probe"]]:
 		heard.clear()
 		await process_frame
+		if pair[0] == "removed":
+			part.is_held = true  # pulled out by hand
+		else:
+			part.dropped.emit(part)
 		zone.emit_signal(pair[0], zone, part)
 		check("a zone's %s plays %s" % pair, _names() == [pair[1]], _names())
 	heard.clear()
@@ -256,19 +274,101 @@ func _test_cable_plug_hook() -> void:
 	var cable: Node3D = CableScene.instantiate()
 	_add(cable)
 	await _settle()
+	cable.get_node("EndA").dropped.emit(cable.get_node("EndA"))
 	zone.snapped.emit(zone, cable.get_node("EndA"))
 	check("a cable's plug going into a port plays the plug sound, not the snap", _names() == [&"plug"], _names())
 
 
 func _test_scene_setup_is_quiet() -> void:
 	var zone := _zone()
-	var part := _add(Node3D.new())
+	var part := _part()
 	# The same frame the zone arrived in: a scene putting its parts in place.
 	zone.snapped.emit(zone, part)
 	check("snaps while a scene is loading are not heard", heard.is_empty(), heard)
 	await _settle()
+	part.dropped.emit(part)
 	zone.snapped.emit(zone, part)
 	check("but the player's are", _names() == [&"snap"], _names())
+
+
+## Parts also move without the player: a cable that starts plugged in, a saved
+## desk, the parts that go home when what they were in is swapped.
+func _test_only_the_player_makes_noise() -> void:
+	var zone := _zone()
+	zone.accepts = &"ram"
+	zone.capacity = 2
+	var parts := [_part(&"ram"), _part(&"ram")]
+	await _settle()
+	for part in parts:
+		zone.judge(part)
+	check("a part put in by the game is silent", zone.is_filled() and heard.is_empty(), _names())
+	await process_frame
+	zone.eject_all()
+	check("so are parts sent home", heard.is_empty(), _names())
+	heard.clear()
+	_add(SendPackets.instantiate())
+	await _settle()
+	await _settle()
+	check("a mission that starts cabled opens in silence", heard.is_empty(), _names())
+
+
+func _test_a_saved_desk_opens_in_silence() -> void:
+	var world: Node3D = OpenWorld.instantiate()
+	_add(world)
+	await _settle()
+	world.clear_desk()
+	var board = world.place("board_mid", Transform3D(Basis(), Vector3(0, 0.9, 0)))
+	var ram = world.place("ram_mid", Transform3D(Basis(), Vector3(0.3, 0.9, 0)))
+	var slot = board.find_children("ram_*", "Area3D", true, false)[0]
+	await _settle()
+	check("a part goes into a board on the desk", world.try_install(ram, slot))
+	world.save_layout()
+	await _clean()
+	heard.clear()
+	world = OpenWorld.instantiate()
+	_add(world)
+	# A PC that was left on starts as the desk opens.
+	world.monitor.boot_started.emit(world.monitor)
+	await _settle()
+	await _settle()
+	check("a saved desk opens in silence, with its PC on", world.items().size() == 2 and heard.is_empty(), [world.items().size(), _names()])
+	world.clear_desk()
+
+
+## The sounds outlive the scene, so one that's still going has to be stopped.
+func _test_leaving_stops_the_room() -> void:
+	var manager := root.get_node("TrainingManager")
+	manager.begin("build_computer.install_ram")
+	manager.note_grab()
+	sfx.play(&"boot", Vector3(0, 1, 0))
+	await process_frame
+	sfx.play(&"click")
+	manager.leave()
+	var going := sfx.get_children().filter(func(c) -> bool: return c is AudioStreamPlayer3D and c.stream != null)
+	check("leaving a mission stops what was playing in the room", going.is_empty(), going.map(func(p) -> float: return p.stream.get_length()))
+
+
+## In a mission the manager says what's a mistake, so it's heard once, however
+## it came about.
+func _test_a_mistake_is_heard_once() -> void:
+	var mission: Node3D = SwapSsd.instantiate()
+	_add(mission)
+	await _settle()
+	var manager := root.get_node("TrainingManager")
+	manager.note_grab()
+	var driver: GrabbablePart = mission.get_node("ToolRack/Screwdriver")
+	var tray: Node3D = mission.get_node("OldTray")
+	driver.grab()
+	driver.move_middle(tray.snap_transform().origin)
+	await _settle()
+	driver.drop()
+	check("one wrong drop is one mistake and one sound", manager.mistakes == 1 and _names() == [&"wrong"], [manager.mistakes, _names()])
+	check("from the slot it was dropped on", heard.size() == 1 and heard[0][1] is Vector3 and heard[0][1].is_equal_approx(tray.global_position), heard)
+	heard.clear()
+	await process_frame
+	manager.note_mistake()
+	check("a mistake no slot tells about is heard too", _names() == [&"wrong"], _names())
+	manager.leave()
 
 
 func _test_real_drop_plays_snap() -> void:

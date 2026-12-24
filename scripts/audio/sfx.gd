@@ -15,8 +15,12 @@ extends Node
 ##              blocked -> "wrong", refused -> "refuse", removed -> "unplug",
 ##              probed -> "probe"
 ##   MonitorScreen   boot_started -> "boot" and "fan"
-##   TrainingManager module_completed -> "done" (after the boot, if one plays)
+##   TrainingManager module_completed -> "done" (after the boot, if one plays),
+##              mistake_noted -> "wrong"
 ##   any Button, and a mission's Back to menu plate   pressed -> "click"
+## Only the player makes noise. Cables that start plugged in, a saved desk and
+## parts sent home use the same signals, so a slot is only heard about a part
+## that was let go in the same frame, or that is pulled out by a hand.
 ## A cable's own `plugged` only fires once both ends are in, so each plug's
 ## click comes from the port (SnapZone) it goes into instead.
 ##
@@ -30,6 +34,7 @@ extends Node
 ## "desk_height"). It is applied at start-up and whenever the save changes.
 
 const SnapZone := preload("res://scripts/snap_zone.gd")
+const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const Cable := preload("res://scripts/parts/cable.gd")
 const MonitorScreen := preload("res://scripts/parts/monitor_screen.gd")
 const BackButton := preload("res://scripts/ui/back_button.gd")
@@ -152,9 +157,15 @@ var _next_flat := 0
 ## The frame each sound last played on: the same sound twice in one frame
 ## (three parts sent home at once) is heard once.
 var _last_frame := {}
-## Snaps and plugs during the frame a scene loads are the scene setting
-## itself up (a network that starts cabled), not the player: not heard.
+## A PC that starts in the frame its scene loads was left on (a saved Open
+## World desk): not heard.
 var _quiet_until := -1
+## The part the player let go of last (its instance id), and in which frame.
+var _dropped := 0
+var _dropped_frame := -1
+## The slot that last had a say about a part, for a mistake's place.
+var _last_slot := Vector3.ZERO
+var _manager: Node
 ## "done" waits while the PC boots, and plays when the boot ends.
 var _done_waiting := false
 var _boot_frame := -1
@@ -191,11 +202,13 @@ func _ready() -> void:
 	if saves:
 		saves.profile_changed.connect(apply_saved_volume)
 	apply_saved_volume()
-	var manager := get_node_or_null("/root/TrainingManager")
-	if manager:
-		manager.module_completed.connect(_on_module_completed)
-		manager.mission_started.connect(_forget_done.unbind(1))
-		manager.mission_left.connect(_forget_done.unbind(1))
+	_manager = get_node_or_null("/root/TrainingManager")
+	if _manager:
+		_manager.module_completed.connect(_on_module_completed)
+		_manager.mistake_noted.connect(_on_mistake)
+		_manager.mission_started.connect(_forget_done.unbind(1))
+		_manager.mission_left.connect(_leave_the_room.unbind(1))
+	get_tree().scene_changed.connect(_leave_the_room)
 	get_tree().node_added.connect(watch)
 	# Anything already in the tree (the first scene loads with the autoloads).
 	for node in get_tree().root.find_children("*", "", true, false):
@@ -310,6 +323,10 @@ func watch(node: Node) -> void:
 		zone.removed.connect(_on_removed)
 		zone.probed.connect(_on_probed)
 		_quiet_until = Engine.get_process_frames()
+	elif node is GrabbablePart:
+		var part := node as GrabbablePart
+		if not part.dropped.is_connected(_on_dropped):
+			part.dropped.connect(_on_dropped)
 	elif node is MonitorScreen:
 		var screen := node as MonitorScreen
 		if not screen.boot_started.is_connected(_on_boot_started):
@@ -330,24 +347,46 @@ func _on_button_pressed() -> void:
 	play(&"click")
 
 
+func _on_dropped(part: Node3D) -> void:
+	_dropped = part.get_instance_id()
+	_dropped_frame = Engine.get_process_frames()
+
+
+## True when the player let go of this part just now.
+func _is_dropped(part: Node3D) -> bool:
+	return _dropped_frame == Engine.get_process_frames() and _dropped == part.get_instance_id()
+
+
 func _on_snapped(zone: Area3D, part: Node3D) -> void:
-	if _settling():
+	if not _is_dropped(part):
 		return
+	_last_slot = zone.global_position
 	var parent := part.get_parent()
 	var is_plug := part.has_meta("cable") or (parent != null and parent is Cable)
 	play(&"plug" if is_plug else &"snap", zone.global_position)
 
 
-func _on_wrong(zone: Area3D, _part: Node3D) -> void:
-	play(&"wrong", zone.global_position)
+## In a mission the manager counts the mistake and says so (_on_mistake). Open
+## World counts none, so there it's the slot.
+func _on_wrong(zone: Area3D, part: Node3D) -> void:
+	if not _is_dropped(part):
+		return
+	_last_slot = zone.global_position
+	if _manager == null or _manager.state != _manager.State.ACTIVE:
+		play(&"wrong", _last_slot)
 
 
-func _on_refused(zone: Area3D, _part: Node3D) -> void:
-	play(&"refuse", zone.global_position)
+func _on_mistake(_count: int) -> void:
+	play(&"wrong", _last_slot if _dropped_frame == Engine.get_process_frames() else null)
 
 
-func _on_removed(zone: Area3D, _part: Node3D) -> void:
-	if not _settling():
+func _on_refused(zone: Area3D, part: Node3D) -> void:
+	if _is_dropped(part):
+		play(&"refuse", zone.global_position)
+
+
+func _on_removed(zone: Area3D, part: Node3D) -> void:
+	if part.get("is_held"):
 		play(&"unplug", zone.global_position)
 
 
@@ -356,6 +395,8 @@ func _on_probed(zone: Area3D, _part: Node3D) -> void:
 
 
 func _on_boot_started(screen: Node3D) -> void:
+	if _settling():
+		return
 	_boot_frame = Engine.get_process_frames()
 	play(&"boot", screen.global_position)
 	play(&"fan", screen.global_position)
@@ -383,6 +424,14 @@ func _play_done_unless_booting(frame: int) -> void:
 
 func _forget_done() -> void:
 	_done_waiting = false
+
+
+## The player left the scene: what was going on in it stops with it.
+func _leave_the_room() -> void:
+	_forget_done()
+	for p in _world:
+		p.stop()
+		p.stream = null
 
 
 func _pick_world() -> AudioStreamPlayer3D:
