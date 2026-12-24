@@ -95,7 +95,8 @@ func _tests() -> Array:
 		_test_power_cable_ends_in_the_power_supply, _test_parts_in_the_wrong_socket,
 		_test_names_can_be_read_at_the_end, _test_hints_start_with_what_to_do,
 		_test_opening_a_pc_is_taught_safely, _test_missed_challenge_can_be_tried_again,
-		_test_build_results_fit_the_panel]
+		_test_build_results_fit_the_panel,
+		_test_the_word_power_is_the_button]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1246,6 +1247,21 @@ func _fit_all(mission: Node3D, tier: String, tiers := {}) -> void:
 
 func _press_power(mission: Node3D) -> void:
 	await _drag(mission, "Finger", _over(mission, "Case/PowerButton"))
+
+
+## The word Power beside the button is part of the button: a finger let go on it
+## presses it, in Build your own PC and in the challenges.
+func _test_the_word_power_is_the_button() -> void:
+	for id in ["build_computer.build_your_own", "build_challenges.gaming_800", "build_challenges.editing_1500", "build_challenges.cheapest"]:
+		var mission := await _fresh(load(manager.registry.mission(id).scene).instantiate())
+		var button: SnapZone = mission.get_node("Case/PowerButton")
+		var word := button.get_node("Label") as Label3D
+		var box := word.get_aabb()
+		for x in [0.05, 0.5, 0.95]:
+			var at: Vector3 = word.global_transform * (box.position + box.size * Vector3(x, 0.5, 0.5))
+			var on: Array = mission.zones.filter(func(z: SnapZone) -> bool: return z.gap_to(at) == 0.0)
+			check("%s: %d%% along the word Power is the button's, and only the button's" % [id, x * 100], on == [button],
+				[button.gap_to(at), on.map(func(z) -> String: return z.name)])
 
 
 func _test_build_scene() -> void:
