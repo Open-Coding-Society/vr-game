@@ -96,7 +96,7 @@ func _tests() -> Array:
 		_test_names_can_be_read_at_the_end, _test_hints_start_with_what_to_do,
 		_test_opening_a_pc_is_taught_safely, _test_missed_challenge_can_be_tried_again,
 		_test_build_results_fit_the_panel,
-		_test_wires_hang_by_their_length, _test_desk_wires_go_round_things]
+		_test_wires_hang_by_their_length, _test_desk_wires_go_round_things, _test_wires_stay_off_the_keyboard]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -2680,3 +2680,28 @@ func _test_desk_wires_go_round_things() -> void:
 		await create_timer(1.0).timeout
 		var through := PortChecks.wires_through_things(mission)
 		check("%s: no wire goes through anything" % mission.name, through.is_empty() and row[1].all(func(pair) -> bool: return mission.get_node(pair[0]).is_installed), "; ".join(through))
+
+
+## The screen's, the mouse's and the tower's wires hung across the keys, as the
+## player sees them.
+func _test_wires_stay_off_the_keyboard() -> void:
+	for row in [[ConnectPeripherals, [["HdmiCable/EndA", "Tower/GpuHdmi"], ["HdmiCable/EndB", "Monitor/HdmiIn"], ["MouseCable/EndB", "Tower/Usb2"]]], [GoOnline, []]]:
+		var mission := await _fresh(row[0].instantiate())
+		await _drag_all(mission, row[1])
+		await create_timer(0.6).timeout
+		var eye: Vector3 = mission.get_node("Room/Camera3D").global_position
+		var over := {}
+		var looked := 0
+		for mesh: MeshInstance3D in mission.get_node("Keyboard").find_children("*", "MeshInstance3D", true, false):
+			if not mesh.is_visible_in_tree():
+				continue
+			looked += 1
+			var into := mesh.global_transform.affine_inverse()
+			for cable in mission.find_children("*Cable", "Node3D", true, false) + mission.find_children("*Power", "Node3D", true, false):
+				if not cable.has_method("wire_point") or cable.name == &"KeyboardCable" or not cable.get_node("Wire").visible:
+					continue
+				for i in 101:
+					var at: Vector3 = cable.wire_point(i / 100.0)
+					if mesh.get_aabb().intersects_segment(into * at, into * (at + (at - eye).normalized())) != null:
+						over[cable.name] = true
+		check("%s: no wire hangs across the keyboard" % mission.name, over.is_empty() and looked > 0, "%s %d" % [over.keys(), looked])
