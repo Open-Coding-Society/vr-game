@@ -323,7 +323,7 @@ func _split_job() -> Array:
 		# Jobs stack on the tower's top; the drop area reaches down to the
 		# platform, so a job carried low over the tower still lands.
 		var top := 1.83 * S
-		var job := _zone(device, "Job", Vector3(0, top, 0), Vector3(0.1, top + 0.16, 0.1), Vector3(0, 0.002, 0))
+		var job := _zone(device, "Job", Vector3(0, top, 0), Vector3(0.1, top + 0.16, 0.1), Vector3(0.014, 0.015, 0))
 		job.get_node("CollisionShape3D").position = Vector3(0, (0.16 - top) / 2.0, 0)
 		job.get_node("SnapPoint").rotation_degrees = Vector3(0, 0, 90)
 		job.stack_spacing = 0.034
@@ -338,8 +338,8 @@ func _split_job() -> Array:
 		var at := Vector3(-0.02 + (i % 6) * 0.05, TOP, 0.18 + (i / 6) * 0.06)
 		var job_block := _part(jobs, "Job%d" % (i + 1), at, Vector3(0.03, 0.03, 0.03), Vector3(0, 0.015, 0))
 		_box(job_block.get_node("Mesh"), "Block", Vector3(0.028, 0.028, 0.028), Vector3(0, 0.014, 0), CloudStyle.AMBER)
-		var n := _label(job_block, "Number", str(i + 1), Vector3(0, 0.0295, 0), 44)
-		n.rotation_degrees = Vector3(-90, 0, 0)
+		var n := _label(job_block, "Number", str(i + 1), Vector3(0, 0.021, 0.0215), 44)
+		n.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		n.pixel_size = 0.0003
 	var board := Node3D.new()
 	board.set_script(JobBoard)

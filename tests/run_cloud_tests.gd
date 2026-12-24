@@ -67,7 +67,7 @@ func _tests() -> Array:
 		_test_dns_send_too_early, _test_dns_perfect_run,
 		_test_routing_broken_ports_take_nothing, _test_routing_perfect_run,
 		_test_rebuild_one_link_is_not_enough, _test_rebuild_perfect_run, _test_split_job_needs_a_link,
-		_test_split_job_even_run, _test_cloud_ports_are_the_models_own, _test_cloud_labels_can_be_read, _test_plugged_links_can_be_pulled_out,
+		_test_split_job_even_run, _test_cloud_ports_are_the_models_own, _test_cloud_labels_can_be_read, _test_job_blocks_stand_on_the_server, _test_plugged_links_can_be_pulled_out,
 		_test_pulled_link_looks_pulled, _test_split_job_bars_and_piles, _test_trays_are_in_reach,
 		_test_dns_says_the_packet_is_stuck, _test_link_text_waits_for_both_ends,
 		_test_failed_cut_test_does_not_hide_the_next_step, _test_routing_packets_get_through_one_by_one,
@@ -678,6 +678,33 @@ func _test_cloud_labels_can_be_read() -> void:
 		check("%s: every word is 7 pixels high or more" % id, small.is_empty(), "; ".join(small))
 		var piled := PortChecks.labels_on_each_other(mission, camera)
 		check("%s: no word lies on another" % id, piled.is_empty(), "; ".join(piled))
+
+
+## Job blocks stood in the server's crystal, on their side: their numbers faced
+## the wall.
+func _test_job_blocks_stand_on_the_server() -> void:
+	root.size = Vector2i(1280, 720)
+	var mission := await _mission(SPLIT)
+	for n in [1, 2, 3]:
+		await _put(mission, "Jobs/Job%d" % n, "Server1/Job")
+	var top := -INF
+	for m: MeshInstance3D in mission.get_node("Server1/Mesh").find_children("*", "MeshInstance3D", true, false):
+		top = maxf(top, (m.global_transform * m.get_aabb()).end.y)
+	var middle: Vector3 = mission.get_node("Server1").global_position
+	var wrong := []
+	for n in [1, 2, 3]:
+		var block: MeshInstance3D = mission.get_node("Jobs/Job%d/Mesh/Block" % n)
+		var box := block.global_transform * block.get_aabb()
+		if box.position.y < top - 0.002:
+			wrong.append("%d: %.0f mm in the server" % [n, (top - box.position.y) * 1000.0])
+		var off := Vector2(box.get_center().x - middle.x, box.get_center().z - middle.z).length()
+		if off > 0.003:
+			wrong.append("%d: %.0f mm off its middle" % [n, off * 1000.0])
+		if mission.get_node("Jobs/Job%d/Number" % n).billboard == BaseMaterial3D.BILLBOARD_DISABLED:
+			wrong.append("%d: its number lies on its side" % n)
+	check("the job blocks stand on the server, in the middle", wrong.is_empty(), "; ".join(wrong))
+	var out := Array(PortChecks.labels_out_of_sight(mission, mission.get_node("Room/Camera3D").global_position)).filter(func(l) -> bool: return "Job" in l)
+	check("and the player can read every number", out.is_empty(), "; ".join(out))
 
 
 ## One wrong link must not end the level: whatever port of a tower the player
