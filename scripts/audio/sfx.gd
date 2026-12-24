@@ -6,7 +6,8 @@ extends Node
 ## Every sound is made here from a few layers of tones and noise, so the game
 ## carries no audio files (nothing to license). They are all built once, on
 ## another thread as the game starts: sample by sample takes a tenth of a
-## second on a laptop and longer in the headset, too long for one frame.
+## second on a laptop and longer in the headset, too long for one frame. One
+## that isn't ready yet is skipped: nothing ever waits for a sound.
 ##
 ## Nothing else calls this. It listens to signals that already exist, wiring
 ## each node as it enters the tree:
@@ -44,6 +45,11 @@ const FLAT_PLAYERS := 3
 ## How far world sounds carry: full level within UNIT_SIZE meters.
 const UNIT_SIZE := 1.5
 const MAX_DISTANCE := 10.0
+## How far a sound at the side goes to one ear (1 is all the way): a laptop's
+## two speakers would throw it hard left or right.
+const PANNING := 0.6
+## The bus never gets louder than this (dB), however many sounds play at once.
+const CEILING_DB := -3.0
 
 ## The sounds. Each is a list of layers that are added together:
 ##   at, len      when it starts and how long it lasts (seconds)
@@ -131,9 +137,14 @@ signal played(sound: StringName, at)
 ## The volume, 0 (silent) to 1, as on the Settings page.
 var volume := DEFAULT_VOLUME / 100.0
 
+## The sounds that are ready. Two threads use this while they are being built,
+## so only with _lock.
 var _streams := {}
+var _lock := Mutex.new()
 ## The thread's task building the sounds (-1 once they're all there).
 var _building := -1
+## The game is closing: the thread stops after the sound it's on.
+var _closing := false
 var _world: Array[AudioStreamPlayer3D] = []
 var _flat: Array[AudioStreamPlayer] = []
 var _next_world := 0
@@ -163,6 +174,11 @@ func _ready() -> void:
 		p.bus = BUS
 		p.unit_size = UNIT_SIZE
 		p.max_distance = MAX_DISTANCE
+		p.panning_strength = PANNING
+		# The recipe says how loud it is: nearer isn't louder than that. And no
+		# filter for the distance: everything is within a few steps.
+		p.max_db = 0.0
+		p.attenuation_filter_cutoff_hz = 20500.0
 		add_child(p)
 		_world.append(p)
 	for i in FLAT_PLAYERS:
@@ -187,17 +203,23 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_closing = true
 	_finish_building()
 
 
-## Runs on another thread; nothing reads _streams until _finish_building().
+## Runs on another thread, the menus' click first.
 func _build_all() -> void:
 	for sound in RECIPES:
-		_streams[StringName(sound)] = build(RECIPES[sound])
+		if _closing:
+			return
+		var stream := build(RECIPES[sound])
+		_lock.lock()
+		_streams[StringName(sound)] = stream
+		_lock.unlock()
 
 
-## Waits for the sounds if they're still being built (a click in the game's
-## first moments). After that it does nothing.
+## Waits for the sounds if they're still being built. Only for the tests, the
+## tools and the way out: playing never waits.
 func _finish_building() -> void:
 	if _building != -1:
 		WorkerThreadPool.wait_for_task_completion(_building)
@@ -206,12 +228,14 @@ func _finish_building() -> void:
 
 ## Plays a sound by name. `at_position` (a Vector3) is where in the world it
 ## comes from; leave it out for a flat sound. Returns false when nothing
-## plays: an unknown name (never an error), the volume at 0, or the same
-## sound already started this frame.
+## plays: an unknown name (never an error), one that isn't built yet, the
+## volume at 0, or the same sound already started this frame.
 func play(sound: StringName, at_position = null) -> bool:
 	if volume <= 0.0:
 		return false
-	var stream := stream_for(sound)
+	_lock.lock()
+	var stream: AudioStreamWAV = _streams.get(sound)
+	_lock.unlock()
 	if stream == null:
 		return false
 	var frame := Engine.get_process_frames()
@@ -238,7 +262,8 @@ func names() -> Array:
 	return RECIPES.keys().map(func(sound) -> StringName: return StringName(sound))
 
 
-## A sound's audio (built at start-up), or null when there is no such sound.
+## A sound's audio, or null when there is no such sound. Waits until they're
+## all built: for tests and tools.
 func stream_for(sound: StringName) -> AudioStreamWAV:
 	_finish_building()
 	return _streams.get(sound)
@@ -382,7 +407,8 @@ func _pick_flat() -> AudioStreamPlayer:
 	return oldest
 
 
-## The Sfx bus, made on first use and sent to Master. Returns its index.
+## The Sfx bus with its limiter, made on first use and sent to Master. Returns
+## its index.
 static func _make_bus() -> int:
 	var at := AudioServer.get_bus_index(BUS)
 	if at == -1:
@@ -390,6 +416,9 @@ static func _make_bus() -> int:
 		AudioServer.add_bus(at)
 		AudioServer.set_bus_name(at, BUS)
 		AudioServer.set_bus_send(at, &"Master")
+		var limiter := AudioEffectHardLimiter.new()
+		limiter.ceiling_db = CEILING_DB
+		AudioServer.add_bus_effect(at, limiter)
 	return at
 
 

@@ -44,7 +44,7 @@ func _run() -> void:
 		saves.use_backend(LocalSaveBackend.new(TEST_SAVE))
 		sfx.played.connect(func(sound: StringName, at) -> void: heard.append([sound, at]))
 		for test in [_test_every_sound_exists, _test_sounds_are_short_and_quiet, _test_built_at_start_up,
-				_test_play, _test_players_are_reused, _test_volume_saved_and_applied,
+				_test_never_waits, _test_world_sounds_keep_their_level, _test_play, _test_players_are_reused, _test_volume_saved_and_applied,
 				_test_volume_at_start_up, _test_snap_zone_hooks, _test_cable_plug_hook, _test_scene_setup_is_quiet,
 				_test_real_drop_plays_snap, _test_buttons_click, _test_boot_and_fans, _test_done_after_boot,
 				_test_settings_volume_slider, _test_slider_lets_go_off_screen]:
@@ -133,6 +133,31 @@ func _test_built_at_start_up() -> void:
 		before != null and sfx.names().size() == Sfx.RECIPES.size(), sfx.names().size())
 	sfx.play(&"boot")
 	check("playing reuses the built sound instead of making it again", sfx.stream_for(&"boot") == before)
+
+
+## The sounds take a while to make in the headset. A click before they're ready
+## is silent; it never stops the picture.
+func _test_never_waits() -> void:
+	var quickest := INF
+	for i in 3:
+		var fresh: Node = Sfx.new()
+		_add(fresh)
+		var from := Time.get_ticks_usec()
+		fresh.play(&"done")
+		quickest = minf(quickest, (Time.get_ticks_usec() - from) / 1000.0)
+	check("a sound asked for while they are still being made doesn't hold up the game", quickest < 10.0, "%.0f ms" % quickest)
+
+
+## The recipes set how loud each sound is. On the way out nothing may make it
+## louder than that, or dull it, and all of them together may not crackle.
+func _test_world_sounds_keep_their_level() -> void:
+	var world := sfx.get_children().filter(func(c) -> bool: return c is AudioStreamPlayer3D)
+	check("a sound at arm's length is no louder than its recipe", world.all(func(p) -> bool: return p.max_db <= 0.0), world[0].max_db)
+	check("and not dulled by the distance filter", world.all(func(p) -> bool: return p.attenuation_filter_cutoff_hz >= 20500.0), world[0].attenuation_filter_cutoff_hz)
+	var bus := AudioServer.get_bus_index(Sfx.BUS)
+	var limiters := range(AudioServer.get_bus_effect_count(bus)).filter(func(i) -> bool: return AudioServer.get_bus_effect(bus, i) is AudioEffectHardLimiter)
+	check("one limiter keeps many sounds at once from crackling", limiters.size() == 1
+		and AudioServer.get_bus_effect(bus, limiters[0]).ceiling_db <= -1.0, limiters)
 
 
 # ---------------------------------------------------------------- playing
