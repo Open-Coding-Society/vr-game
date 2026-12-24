@@ -575,9 +575,18 @@ func _footer() -> PackedStringArray:
 	var footer := PackedStringArray()
 	if _next_line != "":
 		footer.append(_next_line)
-	if not config.practice:
-		footer.append(_save_message if _save_message != "" else say("saving"))
+	if _save_message != "":
+		footer.append(_save_message)
+	elif not config.practice or _is_sent():
+		footer.append(say("saving"))
 	return footer
+
+
+## True when somebody is signed in for the score to go to. Without anybody, the
+## practice mission says nothing about it.
+func _is_sent() -> bool:
+	var reporter := get_node_or_null("/root/ScoreReporter")
+	return reporter != null and reporter.is_configured()
 
 
 ## One line per slot, ticked once its part is in, then any feedback.
