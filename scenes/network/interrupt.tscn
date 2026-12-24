@@ -58,7 +58,7 @@ start_ports = Array[NodePath]([NodePath("../Switch/Port3"), NodePath("../Server/
 material_override = SubResource("Mat_marked")
 
 [node name="Marker" type="Label3D" parent="MarkedCable/EndB"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0.012)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
 billboard = 1
 modulate = Color(0.95, 0.72, 0.1, 1)
 pixel_size = 0.0004
@@ -70,5 +70,5 @@ outline_size = 10
 script = ExtResource("6_flow")
 
 [node name="InfoPanel" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.9063, 0.4226, 0, -0.4226, 0.9063, -0.02, 1.12, -0.32)
+transform = Transform3D(1, 0, 0, 0, 0.9063, 0.4226, 0, -0.4226, 0.9063, -0.02, 1.16, -0.32)
 script = ExtResource("3_panel")

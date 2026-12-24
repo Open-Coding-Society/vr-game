@@ -112,7 +112,7 @@ func _tower(node_name: String, model: PackedScene, height: float, kind: String, 
 	_shape(device, Vector3(BODY, height, BODY), Vector3(0, height / 2.0, 0))
 	var tag := _label(device, "Label", title, Vector3(0, height + 0.055, 0), 44)
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	var address := _label(device, "Address", "", Vector3(0, height + 0.025, 0), 36)
+	var address := _label(device, "Address", "", Vector3(0, height + 0.025, 0), 44)
 	address.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	address.modulate = CloudStyle.CYAN
 	for port_name in PORTS:
@@ -200,7 +200,7 @@ func _flow_packet() -> Node3D:
 	m.scale = Vector3.ONE * CloudStyle.PACKET_SCALE
 	m.position = Vector3(0, -0.02, 0)
 	look.add_child(m)
-	var tag := _label(packet, "Label", "1", Vector3(0, 0.05, 0), 40)
+	var tag := _label(packet, "Label", "1", Vector3(0, 0.05, 0), 50)
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.pixel_size = 0.0003
 	return packet
@@ -249,8 +249,8 @@ func _addresses_dns() -> Array:
 	_outbox(laptop)
 	var lookup := _zone(dns, "Lookup", Vector3(0, 0, 0.11), Vector3(0.12, 0.08, 0.07), Vector3(0, 0.003, 0))
 	_box(lookup, "Tray", Vector3(0.1, 0.004, 0.06), Vector3(0, 0.002, 0), CloudStyle.SLATE)
-	var tag := _label(lookup, "Tag", "Look up", Vector3(0, 0.005, 0.038), 36)
-	tag.rotation_degrees = Vector3(-90, 0, 0)
+	var tag := _label(lookup, "Tag", "Look up", Vector3(0, 0.013, 0.042), 48)
+	tag.rotation_degrees = Vector3(-50, 0, 0)
 	_packet_part(root, "Packet", Vector3(-0.3, TOP, 0.21))
 	var flow := _flow(root)
 	flow.speed = 0.18
@@ -472,8 +472,8 @@ func _outbox(laptop: Node3D) -> Area3D:
 	var outbox := _zone(laptop, "Outbox", Vector3(0, 0, 0.11), Vector3(0.12, 0.08, 0.07), Vector3(0, 0.003, 0))
 	outbox.accepts = &"packet"
 	_box(outbox, "Tray", Vector3(0.1, 0.004, 0.06), Vector3(0, 0.002, 0), CloudStyle.SLATE)
-	var tag := _label(outbox, "Tag", "Outbox", Vector3(0, 0.005, 0.038), 36)
-	tag.rotation_degrees = Vector3(-90, 0, 0)
+	var tag := _label(outbox, "Tag", "Outbox", Vector3(0, 0.013, 0.042), 48)
+	tag.rotation_degrees = Vector3(-50, 0, 0)
 	return outbox
 
 
@@ -484,9 +484,9 @@ func _packet_part(root: Node3D, node_name: String, at: Vector3) -> RigidBody3D:
 	m.name = "Model"
 	m.scale = Vector3.ONE * CloudStyle.PACKET_SCALE
 	packet.get_node("Mesh").add_child(m)
-	var tag := _label(packet, "Name", "", Vector3(0, 0.1, 0), 40)
+	var tag := _label(packet, "Name", "", Vector3(0, 0.115, 0), 40)
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	var address := _label(packet, "Address", "", Vector3(0, 0.068, 0), 36)
+	var address := _label(packet, "Address", "", Vector3(0, 0.072, 0), 36)
 	address.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	address.modulate = CloudStyle.CYAN
 	return packet

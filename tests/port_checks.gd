@@ -278,6 +278,52 @@ static func _behind_is_panel(panel: Node3D, eye: Vector3, point: Vector3) -> boo
 	return absf(on.x) < panel.size.x / 2.0 and absf(on.y) < panel.size.y / 2.0
 
 
+## Pairs of words that print over each other from the player's camera: more
+## than a quarter of the smaller one is covered.
+static func labels_on_each_other(scene: Node, camera: Camera3D) -> PackedStringArray:
+	var wrong := PackedStringArray()
+	var shown := []
+	for tag: Label3D in scene.find_children("*", "Label3D", true, false):
+		if tag.text.strip_edges() == "" or not tag.is_visible_in_tree() or not camera.is_position_in_frustum(tag.global_position):
+			continue
+		var at := tag.global_transform
+		if tag.billboard != BaseMaterial3D.BILLBOARD_DISABLED:
+			at.basis = camera.global_basis.orthonormalized()
+		# The words themselves: a label's own box is a cube when it turns to
+		# the camera. A line counts room above and below its letters.
+		var font: Font = tag.font if tag.font else ThemeDB.fallback_font
+		var text := font.get_multiline_string_size(tag.text, tag.horizontal_alignment, tag.width if tag.autowrap_mode else -1, tag.font_size) * tag.pixel_size
+		text.y -= 0.3 * tag.font_size * tag.pixel_size
+		var on_screen := Rect2(camera.unproject_position(at.origin), Vector2.ZERO)
+		for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			on_screen = on_screen.expand(camera.unproject_position(at * Vector3(corner.x * text.x / 2.0, corner.y * text.y / 2.0, 0)))
+		shown.append([tag, on_screen])
+	for i in shown.size():
+		for j in range(i + 1, shown.size()):
+			var both: float = shown[i][1].intersection(shown[j][1]).get_area()
+			if both > 0.25 * minf(shown[i][1].get_area(), shown[j][1].get_area()):
+				wrong.append("%s \"%s\" on %s \"%s\"" % [scene.get_path_to(shown[i][0]), shown[i][0].text.replace("\n", " "), scene.get_path_to(shown[j][0]), shown[j][0].text.replace("\n", " ")])
+	return wrong
+
+
+## Words too small to read from the player's camera: their capitals are under
+## `least` pixels high on a 1280 x 720 laptop screen.
+static func labels_too_small(scene: Node, camera: Camera3D, least: float) -> PackedStringArray:
+	var wrong := PackedStringArray()
+	for tag: Label3D in scene.find_children("*", "Label3D", true, false):
+		if tag.text.strip_edges() == "" or not tag.is_visible_in_tree() or not camera.is_position_in_frustum(tag.global_position):
+			continue
+		var up := tag.global_basis.y
+		if tag.billboard != BaseMaterial3D.BILLBOARD_DISABLED:
+			up = camera.global_basis.y
+		var capital := up * tag.font_size * tag.pixel_size * 0.72
+		var pixels := camera.unproject_position(tag.global_position + capital).distance_to(camera.unproject_position(tag.global_position))
+		pixels *= 720.0 / camera.get_viewport().get_visible_rect().size.y
+		if pixels < least:
+			wrong.append("%s \"%s\": %.1f px" % [scene.get_path_to(tag), tag.text.replace("\n", " "), pixels])
+	return wrong
+
+
 ## Where a cable's wire goes through something you can see: every wire in the
 ## scene against the triangles of every mesh, but for the first and last
 ## 1.5 cm, which are in the plugs and their ports. Also a wire under the desk.

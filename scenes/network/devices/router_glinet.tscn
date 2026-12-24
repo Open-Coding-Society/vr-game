@@ -86,7 +86,7 @@ mesh = SubResource("Mesh_light")
 script = ExtResource("3_light")
 
 [node name="Tag" type="Label3D" parent="Wan" unique_id=1753541801]
-transform = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, 0.017, 0.047125, -0.00825)
+transform = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, 0.021, 0.047125, -0.00825)
 pixel_size = 0.0004
 text = "WAN"
 font_size = 36
@@ -142,7 +142,7 @@ mesh = SubResource("Mesh_light")
 script = ExtResource("3_light")
 
 [node name="Tag" type="Label3D" parent="Lan2" unique_id=255544749]
-transform = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, -0.023, 0.047125, -0.00825)
+transform = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, -0.027, 0.047125, -0.00825)
 pixel_size = 0.0004
 text = "LAN 2"
 font_size = 36

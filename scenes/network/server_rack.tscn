@@ -289,7 +289,7 @@ transform = Transform3D(0.3, 0, 0, 0, -1.3113417e-08, -0.3, 0, 0.3, -1.3113417e-
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.125, 0.0082)
 pixel_size = 0.0004
 text = "Server 1"
-font_size = 40
+font_size = 48
 outline_size = 8
 
 [node name="Device" type="StaticBody3D" parent="Server1" unique_id=80178443]
@@ -318,7 +318,7 @@ script = ExtResource("9_dbxhw")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.006, -0.014, 0.008349991)
 pixel_size = 0.0004
 text = "LAN"
-font_size = 36
+font_size = 42
 outline_size = 10
 
 [node name="Server2" type="RigidBody3D" parent="." unique_id=162657007]
@@ -338,7 +338,7 @@ transform = Transform3D(0.3, 0, 0, 0, -1.3113417e-08, -0.3, 0, 0.3, -1.3113417e-
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.125, 0.0082)
 pixel_size = 0.0004
 text = "Server 2"
-font_size = 40
+font_size = 48
 outline_size = 8
 
 [node name="Device" type="StaticBody3D" parent="Server2" unique_id=125154441]
@@ -367,7 +367,7 @@ script = ExtResource("9_dbxhw")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.006, -0.014, 0.008349991)
 pixel_size = 0.0004
 text = "LAN"
-font_size = 36
+font_size = 42
 outline_size = 10
 
 [node name="Server3" type="RigidBody3D" parent="." unique_id=948570501]
@@ -387,7 +387,7 @@ transform = Transform3D(0.3, 0, 0, 0, -1.3113417e-08, -0.3, 0, 0.3, -1.3113417e-
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.125, 0.0082)
 pixel_size = 0.0004
 text = "Server 3"
-font_size = 40
+font_size = 48
 outline_size = 8
 
 [node name="Device" type="StaticBody3D" parent="Server3" unique_id=662287698]
@@ -416,7 +416,7 @@ script = ExtResource("9_dbxhw")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.006, -0.014, 0.008349991)
 pixel_size = 0.0004
 text = "LAN"
-font_size = 36
+font_size = 42
 outline_size = 10
 
 [node name="SwitchUnit" type="RigidBody3D" parent="." unique_id=1889348879]
@@ -440,7 +440,7 @@ mesh = SubResource("BoxMesh_s5654")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.125, 0.0142)
 pixel_size = 0.0004
 text = "Switch"
-font_size = 40
+font_size = 48
 outline_size = 8
 
 [node name="Device" type="StaticBody3D" parent="SwitchUnit" unique_id=308846073]
@@ -469,7 +469,7 @@ script = ExtResource("9_dbxhw")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.014, 0.011230002)
 pixel_size = 0.0004
 text = "1"
-font_size = 36
+font_size = 44
 outline_size = 10
 
 [node name="Port2" type="Area3D" parent="SwitchUnit/Device" unique_id=649117487]
@@ -492,7 +492,7 @@ script = ExtResource("9_dbxhw")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.014, 0.011230002)
 pixel_size = 0.0004
 text = "2"
-font_size = 36
+font_size = 44
 outline_size = 10
 
 [node name="Port3" type="Area3D" parent="SwitchUnit/Device" unique_id=1946894555]
@@ -515,7 +515,7 @@ script = ExtResource("9_dbxhw")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.014, 0.011230002)
 pixel_size = 0.0004
 text = "3"
-font_size = 36
+font_size = 44
 outline_size = 10
 
 [node name="Port4" type="Area3D" parent="SwitchUnit/Device" unique_id=1457710655]
@@ -538,7 +538,7 @@ script = ExtResource("9_dbxhw")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.014, 0.011230002)
 pixel_size = 0.0004
 text = "4"
-font_size = 36
+font_size = 44
 outline_size = 10
 
 [node name="CableA" type="Node3D" parent="." unique_id=1692168313 instance=ExtResource("11_l0rn3")]

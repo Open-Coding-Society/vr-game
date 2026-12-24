@@ -98,7 +98,8 @@ func _tests() -> Array:
 		_test_network_ports_are_the_models_own, _test_pulled_plugs_lie_in_the_open,
 		_test_marked_cable_is_marked, _test_second_path_can_be_seen, _test_no_cable_crosses_a_tile,
 		_test_router_is_a_sane_size, _test_speedup_is_never_more_than_the_machines,
-		_test_unplugged_mini_says_its_work_waits, _test_no_wire_goes_through_a_device]
+		_test_unplugged_mini_says_its_work_waits, _test_no_wire_goes_through_a_device,
+		_test_labels_can_be_read]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1871,6 +1872,21 @@ func _test_network_ports_are_the_models_own() -> void:
 			["the drop areas of different ports don't overlap", PortChecks.drop_areas_overlap(mission)],
 		]:
 			check("%s: %s" % [scene_name, row[0]], row[1].is_empty(), "; ".join(row[1]))
+
+
+## The words on the desk can be read from the laptop: none is a smear of a few
+## pixels, and none prints over another, also with a cable pulled out.
+func _test_labels_can_be_read() -> void:
+	root.size = Vector2i(1280, 720)
+	for scene_name in NETWORK_SCENES:
+		var mission := await _network_scene(scene_name)
+		var camera: Camera3D = mission.get_node("Room/Camera3D")
+		var small := PortChecks.labels_too_small(mission, camera, 7.0)
+		check("%s: every word is 7 pixels high or more" % scene_name, small.is_empty(), "; ".join(small))
+		if scene_name == "interrupt":
+			await _carry_and_drop(mission.get_node("MarkedCable/EndB"), Vector3(0.3, 0.95, 0.35))
+		var piled := PortChecks.labels_on_each_other(mission, camera)
+		check("%s: no word lies on another" % scene_name, piled.is_empty(), "; ".join(piled))
 
 
 ## A plug pulled out and let go of lies where the mouse can take it again.

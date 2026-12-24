@@ -67,7 +67,7 @@ func _tests() -> Array:
 		_test_dns_send_too_early, _test_dns_perfect_run,
 		_test_routing_broken_ports_take_nothing, _test_routing_perfect_run,
 		_test_rebuild_one_link_is_not_enough, _test_rebuild_perfect_run, _test_split_job_needs_a_link,
-		_test_split_job_even_run, _test_cloud_ports_are_the_models_own, _test_plugged_links_can_be_pulled_out,
+		_test_split_job_even_run, _test_cloud_ports_are_the_models_own, _test_cloud_labels_can_be_read, _test_plugged_links_can_be_pulled_out,
 		_test_pulled_link_looks_pulled, _test_split_job_bars_and_piles, _test_trays_are_in_reach,
 		_test_dns_says_the_packet_is_stuck, _test_link_text_waits_for_both_ends,
 		_test_failed_cut_test_does_not_hide_the_next_step, _test_routing_packets_get_through_one_by_one,
@@ -667,6 +667,17 @@ func _test_cloud_ports_are_the_models_own() -> void:
 		check("%s: the link lights sit on their models" % id, wrong.is_empty(), "; ".join(wrong))
 		wrong = PortChecks.labels_out_of_sight(mission, eye)
 		check("%s: no label is behind something or over a panel" % id, wrong.is_empty(), "; ".join(wrong))
+
+
+func _test_cloud_labels_can_be_read() -> void:
+	root.size = Vector2i(1280, 720)
+	for id in TASKS:
+		var mission := await _mission(TASKS[id])
+		var camera: Camera3D = mission.get_node("Room/Camera3D")
+		var small := PortChecks.labels_too_small(mission, camera, 7.0)
+		check("%s: every word is 7 pixels high or more" % id, small.is_empty(), "; ".join(small))
+		var piled := PortChecks.labels_on_each_other(mission, camera)
+		check("%s: no word lies on another" % id, piled.is_empty(), "; ".join(piled))
 
 
 ## One wrong link must not end the level: whatever port of a tower the player
