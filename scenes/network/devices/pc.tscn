@@ -5,6 +5,7 @@
 [ext_resource type="Script" path="res://scripts/parts/link_light.gd" id="3_light"]
 [ext_resource type="Script" path="res://scripts/parts/monitor_screen.gd" id="4_screen"]
 [ext_resource type="PackedScene" path="res://models/ocs/pc_tower/pc_tower.glb" id="5_luogc"]
+[ext_resource type="PackedScene" path="res://models/ocs/ocs_monitor/ocs_monitor.glb" id="6_monitor"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_1"]
 albedo_color = Color(0.604, 0.643, 0.698, 1)
@@ -17,24 +18,8 @@ size = Vector3(0.08, 0.2, 0.18)
 [sub_resource type="BoxShape3D" id="Shape_3"]
 size = Vector3(0.08, 0.2, 0.18)
 
-[sub_resource type="StandardMaterial3D" id="Mat_10"]
-albedo_color = Color(0.227, 0.247, 0.278, 1)
-roughness = 0.8
-
-[sub_resource type="BoxMesh" id="Mesh_11"]
-material = SubResource("Mat_10")
-size = Vector3(0.03, 0.062, 0.03)
-
-[sub_resource type="StandardMaterial3D" id="Mat_12"]
-albedo_color = Color(0.165, 0.18, 0.208, 1)
-roughness = 0.8
-
-[sub_resource type="BoxMesh" id="Mesh_13"]
-material = SubResource("Mat_12")
-size = Vector3(0.17, 0.11, 0.012)
-
 [sub_resource type="BoxShape3D" id="Shape_14"]
-size = Vector3(0.17, 0.12, 0.02)
+size = Vector3(0.178, 0.1, 0.02)
 
 [sub_resource type="BoxShape3D" id="Area_Eth0"]
 size = Vector3(0.05, 0.05, 0.05)
@@ -94,7 +79,7 @@ script = ExtResource("3_light")
 transform = Transform3D(-1, 0, 0, 0, 0, 1, 0, 1, 0, -0.034864, 0.006, 0)
 pixel_size = 0.0004
 text = "LAN"
-font_size = 40
+font_size = 46
 outline_size = 10
 
 [node name="Power" type="Area3D" parent="." unique_id=1394271457]
@@ -110,39 +95,33 @@ shape = SubResource("Area_Power")
 [node name="SnapPoint" type="Marker3D" parent="Power" unique_id=1323194286]
 
 [node name="Tag" type="Label3D" parent="Power" unique_id=1702499270]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0.033222, 0.006, 0)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0.04, 0.006, 0)
 pixel_size = 0.0004
 text = "Power"
-font_size = 36
+font_size = 56
 outline_size = 10
 
 [node name="Monitor" type="Node3D" parent="." unique_id=1703779287]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.08, 0, -0.03)
 
-[node name="Stand" type="MeshInstance3D" parent="Monitor" unique_id=1190740522]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.031, 0)
-mesh = SubResource("Mesh_11")
-
-[node name="Bezel" type="MeshInstance3D" parent="Monitor" unique_id=242522878]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.115, 0)
-mesh = SubResource("Mesh_13")
+[node name="OcsModel" type="Node3D" parent="Monitor" instance=ExtResource("6_monitor")]
+transform = Transform3D(0.33, 0, 0, 0, 0.33, 0, 0, 0, 0.33, 0, 0, 0)
 
 [node name="MonitorScreen" type="Node3D" parent="Monitor" unique_id=461007139]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.115, 0.0065)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.088, 0.003)
 script = ExtResource("4_screen")
 line_seconds = 0.0
-size = Vector2(0.16, 0.1)
+size = Vector2(0.174, 0.098)
 pixels_per_meter = 4000
 body_size = 48
 
 [node name="MonitorShape" type="CollisionShape3D" parent="." unique_id=1396674121]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.08, 0.1, -0.03)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.08, 0.09, -0.03)
 shape = SubResource("Shape_14")
 
 [node name="Label" type="Label3D" parent="." unique_id=948751692]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0605, 0.188, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.047, 0.15, 0.0805)
 pixel_size = 0.0004
-billboard = 1
 text = "PC"
 font_size = 48
 outline_size = 8
