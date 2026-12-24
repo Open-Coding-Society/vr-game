@@ -164,6 +164,7 @@ func _link() -> Node3D:
 	link.set_script(Cable)
 	link.name = "CloudLink"
 	link.wire_lift = 0.0
+	link.stiff = true
 	for end_name in ["EndA", "EndB"]:
 		var end := RigidBody3D.new()
 		end.set_script(GrabbablePart)

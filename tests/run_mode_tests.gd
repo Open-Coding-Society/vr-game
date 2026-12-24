@@ -95,7 +95,8 @@ func _tests() -> Array:
 		_test_power_cable_ends_in_the_power_supply, _test_parts_in_the_wrong_socket,
 		_test_names_can_be_read_at_the_end, _test_hints_start_with_what_to_do,
 		_test_opening_a_pc_is_taught_safely, _test_missed_challenge_can_be_tried_again,
-		_test_build_results_fit_the_panel]
+		_test_build_results_fit_the_panel,
+		_test_wires_hang_by_their_length, _test_desk_wires_go_round_things]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -2626,3 +2627,56 @@ func _test_opening_a_pc_is_taught_safely() -> void:
 		check("%s says the PC is off and unplugged" % id, "off and unplugged" in " ".join(registry.mission(id).intro), registry.mission(id).intro)
 	check("Swap in an SSD says the files were copied first", "copied" in " ".join(registry.mission("build_computer.swap_ssd").intro),
 		registry.mission("build_computer.swap_ssd").intro)
+
+
+## A long cable hangs, also between two ports at the same height, and lies on
+## the desk where it would hang below it. Points along it are evenly spaced, so
+## a packet keeps its speed round a bend.
+func _test_wires_hang_by_their_length() -> void:
+	for row in [["high up", 0.4, true], ["just over the desk", 0.03, false]]:
+		var bench := Node3D.new()
+		bench.name = "Bench"
+		var desk := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		shape.shape.size = Vector3(2, 0.1, 2)
+		desk.add_child(shape)
+		desk.position.y = -0.05
+		bench.add_child(desk)
+		var cable := Cable.instantiate()
+		bench.add_child(cable)
+		await _fresh(bench)
+		var ports := [_port(bench, "A", "hdmi", Vector3(-0.25, row[1], 0)), _port(bench, "B", "hdmi", Vector3(0.25, row[1], 0))]
+		for port in ports:  # facing the player, as a device's jacks do
+			port.rotation_degrees.x = 90
+		await _settle()
+		for i in 2:
+			var end: GrabbablePart = cable.get_node(["EndA", "EndB"][i])
+			end.part_type = &"hdmi"
+			ports[i].judge(end)
+		await create_timer(0.6).timeout
+		var ends: Array = cable.wire_ends()
+		var lowest := INF
+		var steps := []
+		for i in 100:
+			lowest = minf(lowest, cable.wire_point(i / 100.0).y)
+			steps.append(cable.wire_point(i / 100.0).distance_to(cable.wire_point((i + 1) / 100.0)))
+		check("%s: the wire never goes under the desk" % row[0], lowest > 0.0, lowest)
+		if row[2]:
+			check("%s: 50 cm of cable hangs at least 2 cm" % row[0], ends[0].y - lowest >= 0.02, "%.0f mm" % ((ends[0].y - lowest) * 1000.0))
+		check("%s: points along the wire are evenly spaced" % row[0], steps.max() < steps.min() * 1.25, [steps.min(), steps.max()])
+
+
+## The desk's own cables: round the router and the keyboard, not through them.
+func _test_desk_wires_go_round_things() -> void:
+	for row in [
+		[ConnectPeripherals, [["HdmiCable/EndA", "Tower/GpuHdmi"], ["HdmiCable/EndB", "Monitor/HdmiIn"], ["KeyboardCable/EndB", "Tower/Usb1"], ["MouseCable/EndB", "Tower/Usb2"]]],
+		[PowerOn, [["TowerPower/EndA", "Tower/PowerIn"], ["MonitorPower/EndA", "Monitor/PowerIn"], ["TowerPower/EndB", "Wall/Socket"], ["MonitorPower/EndB", "Wall/Socket"]]],
+		[GoOnline, [["EthernetCable/EndA", "Tower/Ethernet"], ["EthernetCable/EndB", "Router/Lan1"]]],
+		[load("res://scenes/build_computer/assemble_system.tscn"), [["Motherboard", "MotherboardTray"], ["Psu", "PsuBay"], ["Ssd", "DriveBay"], ["PowerCable", "PowerSocket"]]],
+	]:
+		var mission := await _fresh(row[0].instantiate())
+		await _drag_all(mission, row[1])
+		await create_timer(1.0).timeout
+		var through := PortChecks.wires_through_things(mission)
+		check("%s: no wire goes through anything" % mission.name, through.is_empty() and row[1].all(func(pair) -> bool: return mission.get_node(pair[0]).is_installed), "; ".join(through))

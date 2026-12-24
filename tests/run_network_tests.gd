@@ -98,7 +98,7 @@ func _tests() -> Array:
 		_test_network_ports_are_the_models_own, _test_pulled_plugs_lie_in_the_open,
 		_test_marked_cable_is_marked, _test_second_path_can_be_seen, _test_no_cable_crosses_a_tile,
 		_test_router_is_a_sane_size, _test_speedup_is_never_more_than_the_machines,
-		_test_unplugged_mini_says_its_work_waits]
+		_test_unplugged_mini_says_its_work_waits, _test_no_wire_goes_through_a_device]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1943,3 +1943,33 @@ func _test_router_is_a_sane_size() -> void:
 	var body := router.find_child("net_router_body", true, false) as MeshInstance3D
 	var wide: float = (body.global_transform * body.get_aabb()).size.x
 	check("device: the router is at least as wide as the switch beside it (its model was 35 mm)", wide >= 0.15, wide)
+
+
+## The cables as each mission ends with them, besides the ones that start plugged in.
+const LAST_CABLES := {
+	"connect_two": [["Cable/EndA", "PcA/Eth0"], ["Cable/EndB", "PcB/Eth0"]],
+	"switch": [["CableA/EndA", "PcA/Eth0"], ["CableA/EndB", "Switch/Port1"], ["CableB/EndA", "PcB/Eth0"], ["CableB/EndB", "Switch/Port2"],
+		["CableC/EndA", "PcC/Eth0"], ["CableC/EndB", "Switch/Port3"]],
+	"router": [["Uplink/EndA", "Switch/Port8"], ["Uplink/EndB", "Router/Lan1"], ["InternetCable/EndA", "Jack/Jack"], ["InternetCable/EndB", "Router/Wan"]],
+	"send_packets": [], "interrupt": [],
+	"redundancy": [["Spare/EndA", "Sw1/Port7"], ["Spare/EndB", "Sw2/Port7"]],
+	"distribute": [["CableD/EndB", "Switch/Port6"]],
+	"pi_cluster": [["CableA/EndB", "Switch/Port1"], ["CableB/EndB", "Switch/Port2"], ["CableC/EndB", "Switch/Port3"], ["CableD/EndB", "Switch/Port6"]],
+	"server_rack": [["Server1", "Rack/Bay1"], ["Server2", "Rack/Bay2"], ["Server3", "Rack/Bay3"], ["SwitchUnit", "Rack/Bay4"],
+		["CableA/EndA", "Server1/Device/Eth0"], ["CableA/EndB", "SwitchUnit/Device/Port1"], ["CableB/EndA", "Server2/Device/Eth0"],
+		["CableB/EndB", "SwitchUnit/Device/Port2"], ["CableC/EndA", "Server3/Device/Eth0"], ["CableC/EndB", "SwitchUnit/Device/Port3"]],
+}
+
+
+## A wire went into a switch's lid by number 6 and came out of port 3, in the
+## levels that teach which port a cable is in.
+func _test_no_wire_goes_through_a_device() -> void:
+	for scene_name in LAST_CABLES:
+		var mission := await _network_scene(scene_name)
+		manager.note_grab()
+		for pair in LAST_CABLES[scene_name]:
+			await _carry_and_drop(mission.get_node(pair[0]), _over(mission, pair[1]))
+		var out: Array = LAST_CABLES[scene_name].filter(func(pair) -> bool: return not mission.get_node(pair[0]).is_installed)
+		await create_timer(0.6).timeout
+		var through := PortChecks.wires_through_things(mission)
+		check("%s: no wire goes through anything" % scene_name, through.is_empty() and out.is_empty(), "%s %s" % ["; ".join(through), out])

@@ -192,8 +192,7 @@ func _launch(packet: Dictionary) -> void:
 	packet.in_turn = false
 	node.global_position = _device_position(packet.from)
 	live.append(packet)
-	if live.any(func(p) -> bool: return p != packet and p.at == packet.at and p.in_turn and p.wait > 0.0):
-		_leave_in_turn(packet)  # behind the ones that were stuck here
+	_get_in_line(packet)
 	peak = maxi(peak, live.size())
 
 
@@ -260,6 +259,7 @@ func _move(p: Dictionary, delta: float) -> void:
 		_arrive(p)
 	elif graph.devices.get(p.at) in NetworkGraph.FORWARDS:
 		p.wait = pause_s
+		_get_in_line(p)
 
 
 ## The cable that joins a link's two ports, or null.
@@ -276,10 +276,7 @@ func _cable_on(link: Dictionary) -> Node:
 func _length_of(p: Dictionary) -> float:
 	if p.cable == null:
 		return maxf(_port_position(p.link.a).distance_to(_port_position(p.link.b)), 0.001)
-	var length := 0.0
-	for i in 8:
-		length += p.cable.wire_point(i / 8.0).distance_to(p.cable.wire_point((i + 1) / 8.0))
-	return maxf(length, 0.001)
+	return maxf(p.cable.wire_length(), 0.001)
 
 
 ## Where a packet is after `dist` meters of its way: on the wire, and near a
@@ -321,6 +318,12 @@ func _line_up() -> void:
 		var place: int = in_line.get(key, 0)
 		in_line[key] = place + 1
 		p.node.global_position = spot + Vector3(0, 0, place * (token_line_gap if packet_scene else line_gap))
+
+
+## Where packets that were stuck are leaving one by one, a new one goes last.
+func _get_in_line(p: Dictionary) -> void:
+	if live.any(func(other) -> bool: return other != p and other.at == p.at and other.in_turn and other.wait > 0.0):
+		_leave_in_turn(p)
 
 
 ## A packet that has a way on again leaves after the others waiting where it is.

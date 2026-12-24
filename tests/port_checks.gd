@@ -276,3 +276,38 @@ static func _behind_is_panel(panel: Node3D, eye: Vector3, point: Vector3) -> boo
 		return false
 	var on: Vector3 = panel.global_transform.affine_inverse() * hit
 	return absf(on.x) < panel.size.x / 2.0 and absf(on.y) < panel.size.y / 2.0
+
+
+## Where a cable's wire goes through something you can see: every wire in the
+## scene against the triangles of every mesh, but for the first and last
+## 1.5 cm, which are in the plugs and their ports. Also a wire under the desk.
+static func wires_through_things(scene: Node3D, desk := 0.9) -> Array:
+	var wrong := []
+	var cables := scene.find_children("*", "Node3D", true, false).filter(func(n) -> bool: return n.has_method("wire_point") and n.get_node("Wire").is_visible_in_tree())
+	var things := []
+	for mesh: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		if mesh.mesh == null or not mesh.is_visible_in_tree() or scene.get_node("Room").is_ancestor_of(mesh) \
+				or cables.any(func(c) -> bool: return c.is_ancestor_of(mesh)) or mesh.get_parent().has_method("show_desktop"):
+			continue
+		things.append([mesh, (mesh.global_transform * mesh.get_aabb()).grow(0.002), null])
+	for cable in cables:
+		var points: Array[Vector3] = []
+		for i in 101:
+			points.append(cable.wire_point(i / 100.0))
+		var hit := {}
+		for i in 100:
+			if points[i].distance_to(points[0]) < 0.015 or points[i + 1].distance_to(points[100]) < 0.015:
+				continue
+			if points[i].y < desk - 0.001:
+				hit["the desk"] = true
+			for thing in things:
+				if thing[1].intersects_segment(points[i], points[i + 1]) == null:
+					continue
+				if thing[2] == null:
+					thing[2] = thing[0].mesh.generate_triangle_mesh()
+				var into: Transform3D = thing[0].global_transform.affine_inverse()
+				if thing[2] and thing[2].intersect_segment(into * points[i], into * points[i + 1]):
+					hit[str(scene.get_path_to(thing[0]))] = true
+		for what in hit:
+			wrong.append("%s through %s" % [scene.get_path_to(cable), what])
+	return wrong
