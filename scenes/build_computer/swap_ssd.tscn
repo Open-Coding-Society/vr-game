@@ -294,7 +294,7 @@ shape = SubResource("BoxShape3D_rjtm4")
 [node name="OcsModel" parent="SidePanel/Mesh" instance=ExtResource("ocs_case")]
 transform = Transform3D(0, -0.7, 0, 0.7, 0, 0, 0, 0, 0.7, 0.1715, -0.0763, 0.0003)
 script = ExtResource("8_m8bjf")
-hide_nodes = PackedStringArray("case_chassis", "case_fans", "case_feet", "case_front", "case_front_io", "case_panel_left", "case_panel_left_frame", "case_slot_rail", "case_slot_cover_1", "case_slot_cover_2", "case_slot_cover_3", "case_slot_cover_4", "case_slot_cover_5", "case_slot_cover_6", "case_slot_cover_7", "case_panel_screws")
+hide_nodes = PackedStringArray("case_chassis", "case_fans", "case_fan_rear", "case_feet", "case_front", "case_front_io", "case_panel_left", "case_panel_left_frame", "case_slot_rail", "case_slot_cover_1", "case_slot_cover_2", "case_slot_cover_3", "case_slot_cover_4", "case_slot_cover_5", "case_slot_cover_6", "case_slot_cover_7", "case_panel_screws")
 
 [node name="Name" type="Label3D" parent="SidePanel" unique_id=1825671]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.1, 0.03, 0.1)
