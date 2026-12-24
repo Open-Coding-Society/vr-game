@@ -80,7 +80,7 @@ func _tests() -> Array:
 		_test_swap_empties_the_whole_chain, _test_cable_keeps_its_plugs_when_it_comes_back,
 		_test_mistyped_variant_is_a_mission_problem, _test_monitor_text_is_in_the_registry,
 		_test_build_near_misses_on_the_board, _test_build_parts_land_on_the_board_model,
-		_test_part_tags_can_be_read, _test_installed_parts_hide_their_tags, _test_seated_cards_stay_over_the_case,
+		_test_part_tags_can_be_read, _test_part_tags_say_what_fits, _test_installed_parts_hide_their_tags, _test_seated_cards_stay_over_the_case,
 		_test_a_memory_kit_fills_two_slots,
 		_test_panel_draws_real_steps, _test_panel_title_row, _test_panel_hint_box, _test_panel_miss_fades,
 		_test_panel_success_screen, _test_success_panel_fits_every_mission, _test_success_panel_can_be_left_at_once,
@@ -1790,10 +1790,10 @@ func _test_part_tags_can_be_read() -> void:
 		for word in tag.text.replace("\n", " ").split(" "):
 			if ThemeDB.fallback_font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, tag.font_size).x > tag.width:
 				broken.append(part.spec.name)
-		if not (tag.text.ends_with("\n" + price) or part.spec.type == "motherboard" and tag.text.ends_with(" · " + price)):
+		if not (tag.text.ends_with("\n" + price) or tag.text.ends_with(" · " + price)):
 			broken.append(tag.text)
 	check("every name and price stands out from what's behind it", faint.is_empty(), faint)
-	check("each price has a line of its own, and no word is broken", broken.is_empty(), broken)
+	check("each price ends its tag, and no word is broken", broken.is_empty(), broken)
 	# The three boards stand one behind the other: no board covers a tag.
 	var meshes := []
 	for board in mission.get_node("Boards").find_children("*", "MeshInstance3D", true, false):
@@ -1813,6 +1813,34 @@ func _test_part_tags_can_be_read() -> void:
 			if seen < 57:
 				hidden.append("%s: %d of 60 points in view from %s" % [tag.text, seen, eye])
 	check("the three motherboards' names and prices are in full view", hidden.is_empty(), hidden)
+
+
+## What decides whether a part fits is on its tag before the first try: the
+## socket, the memory type and the watts. On one line, inside its plate.
+func _test_part_tags_say_what_fits() -> void:
+	for id in ["build_computer.build_your_own", "build_challenges.gaming_800"]:
+		var mission := await _fresh(load(manager.registry.mission(id).scene).instantiate())
+		var silent := []
+		var hangs := []
+		for part in mission.parts:
+			var spec: Dictionary = part.spec
+			if spec.is_empty():
+				continue
+			var tag: Label3D = part.get_node("Name")
+			var facts: Array = {"motherboard": ["socket", "ram"], "cpu": ["socket"], "ram": ["ram"], "gpu": ["watts"], "psu": ["watts"]}.get(spec.type, [])
+			for fact in facts:
+				var said: String = "%d W" % int(spec.watts) if fact == "watts" else spec[fact]
+				if tag.text.count(said) != 1:
+					silent.append("%s: %s" % [tag.text, said])
+			# A shelf tag's name may wrap; the line under it, and a board's one line, not.
+			var plate := tag.get_node_or_null("Plate") as MeshInstance3D
+			var line := tag.text if plate else tag.text.get_slice("\n", 1) if "\n" in tag.text else ""
+			var wide := ThemeDB.fallback_font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, tag.font_size).x
+			var room: float = plate.mesh.get_aabb().size.x * plate.scale.x / tag.pixel_size if plate else tag.width
+			if wide > room:
+				hangs.append("%s: %d in %d" % [tag.text, wide, room])
+		check("%s: each tag says its socket, memory type or watts, once" % id, silent.is_empty(), silent)
+		check("%s: and it fits its tag" % id, hangs.is_empty(), hangs)
 
 
 func _test_installed_parts_hide_their_tags() -> void:
@@ -2480,12 +2508,12 @@ func _test_challenge_mission_plays() -> void:
 	check("a challenge loads as its own mission", mission.problems.is_empty() and manager.mission.full_id == "build_challenges.gaming_800",
 		"; ".join(mission.problems))
 	var tag := _build_part(mission, "gpu", "mid").get_node("Name") as Label3D
-	check("each shelf part's tag shows its price", tag.text == "RTX 4060 Ti\n$400", tag.text)
+	check("each shelf part's tag shows its price", tag.text == "RTX 4060 Ti\n160 W · $400", tag.text)
 	await _fit_all(mission, "starter", {"gpu": "mid"})
 	await _press_power(mission)
 	check("a build that meets the challenge earns its bonus", manager.state == manager.State.SUCCESS and manager.score == 100
 		and "Spent $600 of $800." in mission.panel.text() and "Challenge met: +20" in mission.panel.text(), mission.panel.text())
-	check("plain Build your own PC shows no prices", _build_part(await _build_mission(), "gpu", "mid").get_node("Name").text == "RTX 4060 Ti")
+	check("plain Build your own PC shows no prices", _build_part(await _build_mission(), "gpu", "mid").get_node("Name").text == "RTX 4060 Ti\n160 W")
 
 
 ## A build that boots but misses the challenge isn't a finished mission: the

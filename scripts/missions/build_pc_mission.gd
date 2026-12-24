@@ -14,7 +14,7 @@ extends "res://scripts/missions/mission.gd"
 ## Phase 9: once the PC starts, the monitor shows what it can do, worked out
 ## from the parts (scripts/parts/build_stats.gd): fps, export time, boot time,
 ## temperatures and power draw. A mission with a "challenge" (Build
-## Challenges) shows each part's price on its shelf tag and scores the build
+## Challenges) also shows each part's price on its shelf tag and scores the build
 ## against the budget and target: meeting both finishes the mission and earns
 ## the challenge's bonus. A build that boots but misses them doesn't finish it:
 ## the panel says why, and the player swaps parts and presses power again.
@@ -96,8 +96,7 @@ func _ready() -> void:
 	if screen:
 		_message_size = screen.body_size
 		screen.boot_finished.connect(show_stats)
-	if config.has("challenge"):
-		_price_tags()
+	_fill_tags()
 
 
 ## The stats' text size on the monitor, so all five lines fit its screen, and
@@ -125,13 +124,39 @@ func _screen_off() -> void:
 		go_to_sleep()
 
 
-## A challenge needs prices: each shelf part's tag says its price too, on a
-## line of its own. A motherboard's tag is one long line on the board's edge.
-func _price_tags() -> void:
+## Under a part's name, its tag says what decides whether it fits (the socket,
+## the memory type, the watts: the registry's "tag_facts"), unless the name says
+## so already. A challenge needs prices, so there it's followed by the price. A
+## motherboard's tag is one long line on the board's edge, on a plate as wide.
+func _fill_tags() -> void:
+	var facts: Dictionary = config.says.tag_facts
 	for part in parts:
 		var tag := part.get_node_or_null("Name") as Label3D
-		if tag and part.spec.has("price"):
-			tag.text = ("%s · $%d" if part.part_type == &"motherboard" else "%s\n$%d") % [part.spec.name, int(part.spec.price)]
+		if tag == null or part.spec.is_empty():
+			continue
+		var whole := {}  # 160, not 160.0
+		for key in part.spec:
+			whole[key] = int(part.spec[key]) if part.spec[key] is float else part.spec[key]
+		var fact: String = str(facts.get(part.spec.type, "")).format(whole)
+		var said := PackedStringArray([] if fact == "" or fact in part.spec.name else [fact])
+		if config.has("challenge"):
+			said.append("$%d" % int(part.spec.price))
+		if said.is_empty():
+			continue
+		var plate := tag.get_node_or_null("Plate") as MeshInstance3D
+		tag.text = "%s%s%s" % [part.spec.name, " · " if plate else "\n", " · ".join(said)]
+		if plate:
+			tag.width = BOARD_TAG_WIDTH
+			tag.font_size = BOARD_TAG_FONT
+			var words := ThemeDB.fallback_font.get_string_size(tag.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tag.font_size).x * tag.pixel_size
+			plate.scale.x = maxf(1.0, (words + PLATE_EDGE) / plate.mesh.get_aabb().size.x)
+
+
+## A motherboard's tag: its longest line's width and text size (font pixels),
+## and how far its plate reaches past the words, both ends together (meters).
+const BOARD_TAG_WIDTH := 900.0
+const BOARD_TAG_FONT := 36
+const PLATE_EDGE := 0.02
 
 
 ## Moves the on-board slots onto `board`'s model: each slot's SnapPoint on

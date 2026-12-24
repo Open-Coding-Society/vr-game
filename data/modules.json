@@ -477,7 +477,7 @@
           "difficulty": "Intermediate",
           "scene": "res://scenes/build_pc/build_your_own.tscn",
           "intro": [
-            "Pick a motherboard first: its socket and slots decide which parts fit.",
+            "Pick a motherboard first: its tag says which CPU socket and memory type it takes.",
             "Then add a CPU, memory, storage, a graphics card and a power supply from any row, and press the power button: click it, or touch it in the headset."
           ],
           "success": [
@@ -486,7 +486,8 @@
           "says": {
             "old_board": "The parts from the old board went back to the shelf.",
             "missed": "It boots, but it misses the challenge",
-            "try_again": "Swap any part for another one, then press the power button again."
+            "try_again": "Swap any part for another one, then press the power button again.",
+            "tag_facts": {"motherboard": "{socket}, {ram}", "cpu": "{socket} socket", "gpu": "{watts} W", "psu": "{watts} W"}
           },
           "scoring": {
             "full": 90,
