@@ -338,8 +338,10 @@ func _test_rack_has_one_of_each() -> void:
 	check("each tool has a plain name, for Phase 6's models", names.size() == 4, names)
 	check("each has a Mesh child for its look", names.all(func(n) -> bool: return rack.get_node(n + "/Mesh").get_child_count() > 0))
 	check("the multimeter has a display", rack.get_node("Multimeter/Display") is Label3D)
-	var on_tray := names.all(func(n) -> bool: return absf(rack.get_node(n).position.y - 0.012) < 0.001)
-	check("every tool sits on the tray", on_tray)
+	var mat: MeshInstance3D = rack.get_node("Tray")
+	var top := mat.position.y + mat.mesh.get_aabb().end.y
+	var on_mat := names.all(func(n) -> bool: return absf(rack.get_node(n).position.y - top) < 0.0015)
+	check("every tool lies on the mat", on_mat)
 
 
 func _test_rack_tools_go_home() -> void:

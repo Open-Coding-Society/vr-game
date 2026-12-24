@@ -132,20 +132,19 @@ func _place_tool(parent: Node3D, tool_type: String, at: Vector3) -> Node3D:
 	return tool
 
 
-## The tool rack (Phase 5 step 3): a tray with one of each tool, one size
-## (design plan §5, "keep it simple"). Each tool's place on the tray is its
+## The tool rack (Phase 5 step 3): a thin mat with one of each tool, one size
+## (design plan §5, "keep it simple"). Each tool's place on the mat is its
 ## home: a dropped tool floats back to it. Missions instance the rack.
 func _tool_rack() -> Array:
 	var rack := Node3D.new()
 	rack.name = "ToolRack"
-	_box(rack, "Tray", Vector3(0.4, 0.012, 0.15), Vector3(0, 0.006, 0), Color(0.22, 0.23, 0.25))
-	_box(rack, "Lip", Vector3(0.4, 0.02, 0.008), Vector3(0, 0.01, -0.071), Color(0.22, 0.23, 0.25))
-	var sign := _label(rack, "Sign", "Tool rack", Vector3(0, 0.026, -0.071), 40)
+	_pad(rack, "Tray", Vector2(0.4, 0.15), Color(0.13, 0.15, 0.19), 0.92)
+	var sign := _label(rack, "Sign", "Tool rack", Vector3(0, 0.012, -0.071), 40)
 	sign.rotation_degrees = Vector3(-35, 0, 0)
-	_place_tool(rack, "screwdriver", Vector3(-0.135, 0.012, 0))
-	_place_tool(rack, "wrist_strap", Vector3(-0.045, 0.012, 0))
-	_place_tool(rack, "thermal_paste", Vector3(0.045, 0.012, 0))
-	_place_tool(rack, "multimeter", Vector3(0.14, 0.012, 0))
+	_place_tool(rack, "screwdriver", Vector3(-0.135, 0.002, 0))
+	_place_tool(rack, "wrist_strap", Vector3(-0.045, 0.002, 0))
+	_place_tool(rack, "thermal_paste", Vector3(0.045, 0.002, 0))
+	_place_tool(rack, "multimeter", Vector3(0.14, 0.002, 0))
 	return ["res://scenes/tools/tool_rack.tscn", rack]
 
 
@@ -501,10 +500,26 @@ func _zone(parent: Node3D, node_name: String, at: Vector3, area: Vector3, pad :=
 	point.position = snap
 	zone.add_child(point)
 	if pad != Vector2.ZERO:
-		_box(zone, "Mesh", Vector3(pad.x, 0.002, pad.y), Vector3(0, 0.001, 0), Color(0.2, 0.3, 0.5))
+		_pad(zone, "Mesh", pad)
 		var label := _label(zone, "Label", text, Vector3(0, 0.003, 0), 48)
 		label.rotation_degrees = Vector3(-90, 0, 0)
 	return zone
+
+
+## A mark drawn on the desk: a thin outline and a faint fill (pad.gdshader).
+func _pad(parent: Node, node_name: String, size: Vector2, color := Color(0.62, 0.8, 1.0), fill := 0.22) -> void:
+	var look := ShaderMaterial.new()
+	look.shader = load("res://scenes/parts/pad.gdshader")
+	look.set_shader_parameter("size", size)
+	look.set_shader_parameter("color", color)
+	look.set_shader_parameter("fill", fill)
+	var mesh := MeshInstance3D.new()
+	mesh.name = node_name
+	mesh.mesh = PlaneMesh.new()
+	mesh.mesh.size = size
+	mesh.mesh.material = look
+	mesh.position = Vector3(0, 0.001, 0)
+	parent.add_child(mesh)
 
 
 ## A part (GrabbablePart) whose origin is at `at`: a grab shape of `size`

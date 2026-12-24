@@ -10,6 +10,7 @@
 [ext_resource type="PackedScene" path="res://models/ram/ram_visual.tscn" id="v_ram"]
 [ext_resource type="PackedScene" path="res://models/ssd_m2/ssd_m2_visual.tscn" id="v_ssd_m2"]
 [ext_resource type="PackedScene" path="res://scenes/setup_pc/props/keyboard.tscn" id="v_keyboard"]
+[ext_resource type="Shader" path="res://scenes/parts/pad.gdshader" id="pad_shader"]
 
 [sub_resource type="BoxShape3D" id="R1"]
 size = Vector3(0.305, 0.004, 0.244)
@@ -23,13 +24,13 @@ size = Vector3(0.05, 0.12, 0.15)
 [sub_resource type="BoxShape3D" id="R4"]
 size = Vector3(0.09, 0.12, 0.052)
 
-[sub_resource type="StandardMaterial3D" id="R5"]
-albedo_color = Color(0.15, 0.22, 0.4, 1)
-roughness = 0.6
+[sub_resource type="ShaderMaterial" id="Pad_UsbPad_Mesh"]
+shader = ExtResource("pad_shader")
+shader_parameter/size = Vector2(0.38, 0.14)
 
-[sub_resource type="BoxMesh" id="R6"]
-material = SubResource("R5")
-size = Vector3(0.38, 0.002, 0.14)
+[sub_resource type="PlaneMesh" id="Pad_UsbPad_Mesh_mesh"]
+material = SubResource("Pad_UsbPad_Mesh")
+size = Vector2(0.38, 0.14)
 
 [sub_resource type="BoxShape3D" id="R7"]
 size = Vector3(0.36, 0.12, 0.16)
@@ -100,7 +101,7 @@ script = ExtResource("4_zone")
 
 [node name="Mesh" type="MeshInstance3D" parent="UsbPad"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.001, 0)
-mesh = SubResource("R6")
+mesh = SubResource("Pad_UsbPad_Mesh_mesh")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="UsbPad"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
