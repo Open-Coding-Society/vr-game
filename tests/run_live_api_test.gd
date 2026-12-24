@@ -11,6 +11,9 @@ extends SceneTree
 
 const MISSION := "build_computer.identify_components"
 
+const ScriptErrors := preload("res://tests/script_errors.gd")
+
+var _errors := ScriptErrors.watch()
 var _failures: Array[String] = []
 
 
@@ -59,6 +62,7 @@ func _run() -> void:
 			and int(latest.get("duration_s", -1)) == 123 and int(latest.get("attempts", -1)) == 2
 			and latest.get("device") == "desktop" and latest.get("status") == "completed", latest)
 
+	_errors.add_to(_failures)
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
 	quit(0 if _failures.is_empty() else 1)
 

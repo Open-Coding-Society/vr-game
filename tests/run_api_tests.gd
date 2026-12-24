@@ -19,6 +19,9 @@ const MISSION := "build_computer.identify_components"
 const OTHER_MISSION := "build_computer.execute_task"
 const LOGIN_OK := {"code": 200, "headers": ["Content-Type: application/json", "Set-Cookie: jwt_python_flask=TOKEN123; Expires=Thu, 26 Nov 2026 00:00:00 GMT; HttpOnly; Path=/"], "body": {"message": "ok"}}
 
+const ScriptErrors := preload("res://tests/script_errors.gd")
+
+var _errors := ScriptErrors.watch()
 var _failures: Array[String] = []
 var manager: Node
 var reporter: Node
@@ -82,6 +85,7 @@ func _run() -> void:
 			_test_scores_wait_for_the_learner]:
 		_reset()
 		await test.call()
+	_errors.add_to(_failures)
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
 	quit(0 if _failures.is_empty() else 1)
 

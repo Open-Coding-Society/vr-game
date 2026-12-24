@@ -12,6 +12,9 @@ const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
 const MenuScene := preload("res://scenes/menus/menu.tscn")
 const StoryMap := preload("res://scripts/menus/story_map.gd")
 
+const ScriptErrors := preload("res://tests/script_errors.gd")
+
+var _errors := ScriptErrors.watch()
 var _failures: Array[String] = []
 
 
@@ -38,6 +41,7 @@ func _run() -> void:
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
 			continue
 		await test.call()
+	_errors.add_to(_failures)
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
 	quit(0 if _failures.is_empty() else 1)
 

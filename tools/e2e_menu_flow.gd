@@ -11,6 +11,8 @@ extends SceneTree
 const StoryMap := preload("res://scripts/menus/story_map.gd")
 
 var _failures := 0
+## A script error stops the check it happens in, so it fails the run too.
+var _errors := preload("res://tests/script_errors.gd").watch()
 
 
 func _initialize() -> void:
@@ -290,6 +292,9 @@ func _run() -> void:
 		["CableC/EndA", "Server3/Device/Eth0"], ["CableC/EndB", "SwitchUnit/Device/Port3"]])
 	await _open_world_leg(current_scene, manager, saves)
 	await _settings_leg(current_scene, manager, saves)
+	var crashed: Array[String] = []
+	_errors.add_to(crashed)
+	_failures += crashed.size()
 	print("\n%s" % ("E2E PASSED" if _failures == 0 else "%d FAILED" % _failures))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_e2e_save.json"))
 	quit(0 if _failures == 0 else 1)
