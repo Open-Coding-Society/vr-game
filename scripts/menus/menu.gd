@@ -314,6 +314,9 @@ func _sign_in_form() -> Control:
 	password_field.focus_entered.connect(func() -> void: keyboard.target = password_field)
 	row.add_child(keyboard)
 	first.call_deferred("grab_focus")
+	# Enter goes on to the password, then signs in.
+	uid_field.text_submitted.connect(func(_text: String) -> void: password_field.edit())
+	password_field.text_submitted.connect(func(_text: String) -> void: sign_in_with(uid_field.text, password_field.text))
 	return row
 
 
@@ -322,6 +325,7 @@ func _field(field_name: String, hint: String, secret: bool) -> LineEdit:
 	field.name = field_name
 	field.placeholder_text = hint
 	field.secret = secret
+	field.keep_editing_on_text_submit = true  # Enter doesn't put it down
 	field.custom_minimum_size = Vector2(0, MenuTheme.BUTTON_HEIGHT_SMALL)
 	field.add_theme_font_size_override("font_size", MenuTheme.SIZE_BODY)
 	field.add_theme_color_override("font_color", MenuTheme.TEXT)

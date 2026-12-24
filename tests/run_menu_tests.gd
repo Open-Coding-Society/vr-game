@@ -86,7 +86,7 @@ func _tests() -> Array:
 		_test_vr_lineup_takes_the_dot, _test_lineup_in_the_wrong_order, _test_vr_menu_is_in_front,
 		_test_vr_ray_shows_on_the_menu,
 		_test_sign_in_shows_it_is_waiting, _test_the_accounts_save_shows_at_once,
-		_test_a_run_out_login_is_said, _test_a_failed_save_is_said, _test_keyboard_has_every_symbol]
+		_test_a_run_out_login_is_said, _test_a_failed_save_is_said, _test_keyboard_has_every_symbol, _test_enter_signs_in]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1249,7 +1249,6 @@ func _test_roadmap_cloud_planned() -> void:
 	check("tasks after Act 2 are still planned", planned != null and planned.get_meta("state") == StoryMap.PLANNED)
 	check("a planned task can't be played", menu.find_button("Play_cloud_data_binary") == null)
 	menu.queue_free()
-
 
 
 ## The roadmap is one winding path: the steps swing left and right of the
@@ -2879,3 +2878,97 @@ func _test_keyboard_has_every_symbol() -> void:
 	check("and it still fits the panel", keyboard.get_global_rect().end.x <= 1600 - MenuTheme.SPACE_XL + 1, keyboard.get_global_rect())
 	menu.queue_free()
 	await process_frame
+
+
+# --- signing in on a shared headset, with a real mouse and keyboard ----------------
+
+## The window as a laptop has it: a headless one is 64 pixels square.
+func _laptop_window() -> Vector2i:
+	var was := root.size
+	root.size = Vector2i(1280, 720)
+	return was
+
+
+## Moves the mouse to a button, presses and lets go, as the window's events.
+func _mouse_click(menu: Node3D, button_name: String) -> void:
+	await _until(func() -> bool: return menu.screen.takes_clicks())
+	for i in 2:
+		await physics_frame
+	var at: Vector2 = menu.get_node("Camera3D").unproject_position(menu.screen.control_to_world(menu.find_button(button_name)))
+	var move := InputEventMouseMotion.new()
+	move.position = at
+	move.global_position = at
+	root.push_input(move)
+	for pressed in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.position = at
+		e.global_position = at
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+		e.pressed = pressed
+		root.push_input(e)
+	for i in 3:
+		await process_frame
+
+
+## Types on the real keyboard. "\n" is Enter and "\t" is Tab.
+func _type(text: String) -> void:
+	for c in text:
+		for pressed in [true, false]:
+			var e := InputEventKey.new()
+			e.pressed = pressed
+			match c:
+				"\n": e.keycode = KEY_ENTER
+				"\t": e.keycode = KEY_TAB
+				_:
+					e.unicode = c.unicode_at(0)
+					e.keycode = OS.find_keycode_from_string(c.to_upper())
+			root.push_input(e)
+		await process_frame
+
+
+func _chip_text(menu: Node3D) -> String:
+	return menu.screen.ui_root.find_child("PlayingChip", true, false).find_children("*", "Label", true, false)[0].text
+
+
+## The Sign in page with the laptop's own keyboard: Enter goes on, and the
+## field keeps taking keys.
+func _test_enter_signs_in() -> void:
+	var window := _laptop_window()
+	var account := await _login_test_setup()
+	var menu := await _menu()
+	await _mouse_click(menu, "LoginButton")
+	for i in 3:
+		await process_frame
+	await _type("ada\n")
+	var uid_field := menu.screen.ui_root.find_child("UidField", true, false) as LineEdit
+	var password := menu.screen.ui_root.find_child("PasswordField", true, false) as LineEdit
+	await _type("wro")
+	check("Enter in the user ID goes on to the password", uid_field.text == "ada" and password.text == "wro", [uid_field.text, password.text])
+	_menu_replies = [{"code": 401, "headers": [], "body": {"message": "Invalid user id or password"}}]
+	_hold_login = true
+	await _type("ng\n")
+	check("Enter in the password signs in", account.signing_in and menu.find_button("SignInButton").text == "Signing in...", menu.find_button("SignInButton").text)
+	await _type("\n")
+	_hold_login = false
+	await _until(func() -> bool: return not account.signing_in)
+	for i in 3:
+		await process_frame
+	check("a wrong password says so", _label_text(menu, "LoginProblem").contains("Invalid user id"), _label_text(menu, "LoginProblem"))
+	_menu_replies = _sign_in_replies([])
+	await _type("right\n")
+	await _until(func() -> bool: return account.is_signed_in())
+	check("and the password field takes keys straight away", account.is_signed_in(), account.uid)
+	account.sign_out()
+	menu.show_page("login")
+	for i in 3:
+		await process_frame
+	await _type("\n\nx")
+	check("an empty form stays, asks for both, and still takes keys", menu.page == "login" and not account.signing_in and _label_text(menu, "LoginProblem").contains("password")
+		and (menu.screen.ui_root.find_child("Keyboard", true, false) as Node).target.text == "x", _label_text(menu, "LoginProblem"))
+	menu.queue_free()
+	root.size = window
+	await process_frame
+	_login_test_files()
+
+
