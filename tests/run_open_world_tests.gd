@@ -69,7 +69,7 @@ func _run() -> void:
 			_test_labels_say_where_a_drive_goes, _test_check_network_leads_with_the_failures,
 			_test_a_big_desk_changes_once_a_frame, _test_a_category_loads_ahead, _test_the_label_goes_with_its_part,
 			_test_a_damaged_desk_still_loads, _test_a_part_its_slot_refuses_comes_out, _test_the_spawn_panel_fits_its_text,
-			_test_small_parts_come_out_of_a_board, _test_undo_plugs_it_back_in, _test_a_new_case_leaves_the_tiles_in_sight, _test_a_new_item_hides_none, _test_a_sync_waits_for_the_hand, _test_a_moved_case_keeps_its_parts, _test_a_pc_lists_a_big_network,
+			_test_small_parts_come_out_of_a_board, _test_undo_plugs_it_back_in, _test_every_slots_part_comes_out, _test_wan_isnt_the_home_network, _test_a_taken_lan_port_isnt_wan, _test_drops_say_something, _test_a_new_case_leaves_the_tiles_in_sight, _test_a_new_item_hides_none, _test_a_sync_waits_for_the_hand, _test_a_moved_case_keeps_its_parts, _test_a_pc_lists_a_big_network,
 			# Small surprises: the multimeter, the PC's sounds, fans and lights, lab notes
 			_test_the_meter_reads_a_build, _test_the_meter_never_reads_wall_power, _test_the_meter_on_nothing,
 			_test_both_multimeters_work, _test_the_meter_beeps, _test_no_memory_beeps, _test_fans_and_lights_follow_the_power,
@@ -1860,6 +1860,102 @@ func _test_a_new_item_hides_none() -> void:
 			if not seen:
 				hidden.append(n.display_name)
 		check("after %s, each can be seen" % ", ".join(ids), hidden.is_empty() and world.items().size() == ids.size(), [hidden, world.items().map(func(n) -> String: return n.display_name), world.menus.status.text])
+
+
+## Each slot of each board on its own, as the critic tried it.
+func _test_every_slots_part_comes_out() -> void:
+	for pick in [["board_starter", "cpu_starter", "ram_starter", ""], ["board_mid", "cpu_mid", "ram_mid", "storage_mid"], ["board_high", "cpu_high", "ram_high", "storage_high"]]:
+		var world := await _world()
+		var board = world.place(pick[0], _spot(0.0, 0.0))
+		await _settle()
+		var stuck := []
+		for port in WorldPower.ports(board):
+			var id: String = {"cpu": pick[1], "ram": pick[2], "m2": pick[3]}.get(port.get_meta("port_id"), "")
+			if id == "":
+				continue
+			var part = world.place(id, _spot(0.45, 0.27))
+			world.try_install(part, port)
+			await _settle(2)
+			await _mouse_drag(_seen(world, _box(part).get_center()), _seen(world, Vector3(0.45, 0.9, 0.27)))
+			if part.is_installed:
+				stuck.append(port.name)
+			world.remove_item(part)
+			await _settle(1)
+		check("every slot of the %s gives its part back to the mouse" % board.display_name, stuck.is_empty(), stuck)
+
+
+## "LAN is your side; WAN goes out to the internet", as Go online says. A PC in
+## the WAN port answered every ping from the home network.
+func _test_wan_isnt_the_home_network() -> void:
+	var world := await _world()
+	var router = world.place("net_router", _spot(0.0, -0.1))
+	var pcs := []
+	for x in [-0.4, 0.2, 0.4]:
+		pcs.append(world.place("net_pi", _spot(x, 0.15)))
+	await _settle()
+	await _wire(world, pcs[0], "Eth0", router, "Lan1")
+	await _wire(world, pcs[1], "Eth0", router, "Lan2")
+	var cable := await _wire(world, pcs[2], "Eth0", router, "Wan")
+	await _settle(3)
+	check("two computers on LAN reach each other", not world.ping(pcs[0], pcs[1]).is_empty())
+	check("one on WAN reaches neither", world.ping(pcs[0], pcs[2]).is_empty() and world.ping(pcs[2], pcs[1]).is_empty(), world.ping(pcs[0], pcs[2]))
+	await _click(world, "CheckNetwork")
+	check("Check network says what's wrong", "WAN" in world.menus.status.text and "Raspberry Pi 3" in world.menus.status.text, world.menus.status.text)
+	var status: Label = world.menus.status
+	await process_frame
+	check("and all of it can be read", status.get_visible_line_count() == status.get_line_count(), [status.get_visible_line_count(), status.get_line_count()])
+	world.remove_item(cable)
+	var sw = world.place("net_switch", _spot(0.0, 0.25))
+	await _settle()
+	await _wire(world, sw, "Port1", router, "Wan")
+	await _wire(world, sw, "Port2", pcs[2], "Eth0")
+	await _settle(3)
+	check("nor through a switch on WAN", world.ping(pcs[0], pcs[2]).is_empty(), world.ping(pcs[0], pcs[2]))
+	var other = world.place("net_router", _spot(0.45, -0.1))
+	await _settle()
+	await _wire(world, sw, "Port3", other, "Lan1")
+	await _settle(3)
+	check("but a router behind another router works", not world.ping(pcs[0], pcs[2]).is_empty() and world.ping(pcs[0], other).size() > 1, world.ping(pcs[0], other))
+
+
+func _test_a_taken_lan_port_isnt_wan() -> void:
+	var world := await _world()
+	var router = world.place("net_router", _spot(0.0, -0.1))
+	var pcs := []
+	for x in [-0.4, 0.2, 0.4]:
+		pcs.append(world.place("net_pi", _spot(x, 0.15)))
+	var third = world.place("cable_ethernet", _spot(0.0, 0.25))
+	await _settle()
+	await _wire(world, pcs[0], "Eth0", router, "Lan1")
+	var second := await _wire(world, pcs[1], "Eth0", router, "Lan2")
+	await _settle()
+	var plug = third.get_meta("ends")[0]
+	await _mouse_drag(_seen(world, _middle(plug)), _seen(world, _port(router, "Lan1").snap_transform().origin))
+	check("a plug on a taken LAN port doesn't go into WAN", not plug.is_installed, plug.installed_zone.name if plug.is_installed else "")
+	check("and hears why, and what to do", "LAN" in world.menus.status.text and "switch" in world.menus.status.text.to_lower(), world.menus.status.text)
+	world.remove_item(second)
+	await _settle()
+	await _mouse_drag(_seen(world, _middle(plug)), _seen(world, _port(router, "Lan1").snap_transform().origin))
+	check("with the other LAN port free, it goes there", plug.installed_zone == _port(router, "Lan2"), plug.installed_zone.name if plug.is_installed else world.menus.status.text)
+	plug.installed_zone.remove(plug)
+	plug.move_home(_spot(0.0, 0.25))
+	await _settle()
+	await _mouse_drag(_seen(world, _middle(plug)), _seen(world, _port(router, "Wan").snap_transform().origin))
+	check("aimed at WAN, it goes into WAN", plug.installed_zone == _port(router, "Wan"), plug.installed_zone.name if plug.is_installed else world.menus.status.text)
+
+
+## What was said about one drop stayed up through the next ones, and a thing let
+## go where it had no room moved without a word.
+func _test_drops_say_something() -> void:
+	var world := await _world()
+	var case = world.place("case", _spot(0.3, 0.0))
+	await _settle()
+	await _mouse_drag(_seen(world, case.global_position + Vector3(0.0, 0.47, 0.05)), _seen(world, Vector3(-0.3, 0.9, 0.2)))
+	check("a case let go on the tool rack says there's no room", "room there" in world.menus.status.text, world.menus.status.text)
+	var psu = world.place("psu_mid", _spot(-0.2, -0.1))
+	await _settle()
+	await _mouse_drag(_seen(world, _middle(psu)), _seen(world, Vector3(-0.25, 0.9, -0.12)))
+	check("the next drop that's fine clears that", world.menus.status.text == "", world.menus.status.text)
 
 
 # ---------------------------------------------------------------- small surprises

@@ -70,6 +70,10 @@ const ON_ITEM_HAND := 0.04
 ## A plug let go on something with no port for it can still go to a port this
 ## near (meters) on what that's in: the board's socket behind the memory.
 const PORT_NEAR := 0.08
+## Put down further than this from where it was let go (meters), the panel says why.
+const MOVED_FAR := 0.08
+## This near a network port (meters), it's that port the player means.
+const ON_PORT := 0.012
 ## How long after a change the desk saves itself (seconds): long enough that a
 ## run of changes is one save, short enough that a crash loses very little.
 const AUTOSAVE_SECONDS := 1.5
@@ -116,6 +120,8 @@ var wrist_screen = null
 ## The network as Phase 3's graph: every device item, and the Ethernet cables
 ## joining their ports. Rebuilt after every change.
 var graph := NetworkGraph.new()
+## The devices in a router's WAN port that belong on its LAN side.
+var _on_wan: Array = []
 ## The switches with a cable that has both its ends in them.
 var loops: Array = []
 ## What it was built from, [devices, the ports each cable joins], to tell when
@@ -591,6 +597,7 @@ func _on_part_dropped(part) -> void:
 	# The player has moved on from an older reading or reason.
 	if _note_up.is_empty():
 		_hide_note()
+		_say("")
 	if part.get_meta("item", "") == "tool_multimeter" and _test_with(part):
 		if picked != null:
 			part.move_home(picked)
@@ -717,12 +724,30 @@ func _port_on(plug, on: Node3D, aim: Dictionary) -> Area3D:
 		var fit := ports.filter(func(z) -> bool: return z.accepts == plug.part_type)
 		if at.part_type == &"case" and at != on:
 			fit = fit.filter(func(z) -> bool: return _off(z, aim) < PORT_NEAR)
+		if at.part_type == &"device" and not fit.is_empty():
+			fit = _right_side(fit, plug, aim)
 		var free := fit.filter(func(z) -> bool: return z.can_take(plug))
 		if not fit.is_empty():
 			return _nearest(free if not free.is_empty() else fit, aim)
 		at = WorldPower.owner_of(at.installed_zone) if at.is_installed else null
 	var others := WorldPower.ports(on).filter(func(z) -> bool: return z.accepts in _plug_types() and _off(z, aim) < PORT_NEAR)
 	return _nearest(others, aim) if not others.is_empty() else null
+
+
+## A router's WAN port and its LAN ports aren't one as good as the other: of
+## `ports`, the ones on the side that was aimed at. A plug let go somewhere else
+## on the router goes in LAN, or in WAN when it comes from the internet jack.
+## Other devices have one side.
+func _right_side(ports: Array, plug, aim: Dictionary) -> Array:
+	var nearest := _nearest(ports, aim)
+	var side := _network_port_name(nearest)
+	if _off(nearest, aim) > ON_PORT and ports.any(func(z) -> bool: return _network_port_name(z) == "WAN port"):
+		side = "LAN port"
+		for end in plug.get_meta("cable").get_meta("ends"):
+			var from := device_of(WorldPower.owner_of(end.installed_zone)) if end.is_installed else null
+			if from and from.kind == "internet":
+				side = "WAN port"
+	return ports.filter(func(z) -> bool: return _network_port_name(z) == side)
 
 
 ## An item's ports, and those of everything in it.
@@ -840,6 +865,8 @@ func _why_not(part, zone) -> String:
 		return "That's the %s. %s" % [zone.display_name, zone.hint]
 	if not zone.is_unlocked():
 		return zone.hint
+	if part.part_type == &"ethernet" and _network_port_name(zone) == "LAN port":
+		return "The router's LAN ports are all in use. Plug a switch into one: it gives you more."
 	return "The %s is already in use." % zone.display_name
 
 
@@ -864,6 +891,8 @@ func _set_down(part) -> void:
 		var spot = _free_place(part, at.origin)
 		if spot != null:
 			at = _on_desk(part, spot)
+			if Vector2(at.origin.x - part.global_position.x, at.origin.z - part.global_position.z).length() > MOVED_FAR and menus.status.text == "":
+				_say("There's no room there. It's in the nearest free place.")
 		elif part.has_meta("picked_from"):
 			at = part.get_meta("picked_from")
 			_say("There's no room there.")
@@ -1104,6 +1133,7 @@ func _update_network() -> void:
 		if graph.connect_ports(link[2], link[3]):
 			lit[link[0]] = true
 			lit[link[1]] = true
+	_close_the_wan()
 	# A switch's two ports light up on a cable from one to the other, too.
 	for loop in looped:
 		lit[loop[1]] = true
@@ -1121,6 +1151,24 @@ func _update_network() -> void:
 			if reach.size() > SCREEN_NAMES:
 				reach = reach.slice(0, SCREEN_NAMES - 1) + ["and %d more" % (reach.size() - SCREEN_NAMES + 1)]
 			shown.show_desktop(d.display_name, PackedStringArray(["Network: " + (", ".join(reach) if not reach.is_empty() else "not connected")]))
+
+
+## A router's WAN port only leads out: to the internet jack, or to another router
+## that has it. Anything else there is on the wrong side: its light is on, but it
+## isn't part of the home network, and Check network says so.
+func _close_the_wan() -> void:
+	_on_wan.clear()
+	for link in graph.links:
+		for ends in [[link.a, link.b], [link.b, link.a]]:
+			var router := NetworkGraph.device_of(ends[0])
+			var other := NetworkGraph.device_of(ends[1])
+			if graph.devices[router] != "router" or NetworkGraph.port_name(ends[0]) != "wan" or graph.devices[other] in ["internet", "router"]:
+				continue
+			link.up = false
+			if graph.devices[other] == "switch" and graph.reachable(other).any(func(id) -> bool: return graph.devices[id] == "router"):
+				link.up = true
+			else:
+				_on_wan.append(other)
 
 
 func _port_id(item_node: Node, zone: Node) -> String:
@@ -1170,8 +1218,11 @@ func check_network() -> PackedStringArray:
 		says.append("%d of %d pings get no reply." % [fail.size(), lines.size()])
 		if _jack_is_off_wan():
 			says.append("The internet jack goes in a router's WAN port.")
+		elif not _on_wan.is_empty():
+			says.append("%s is in a router's WAN port. Use a LAN port." % _name_of(item(_on_wan[0])))
 		fail.sort_custom(func(a, b) -> bool: return a.length() < b.length())
-		says.append("No reply: %s%s" % [fail[0], ", and %d more" % (fail.size() - 1) if fail.size() > 1 else ""])
+		if _on_wan.is_empty():
+			says.append("No reply: %s%s" % [fail[0], ", and %d more" % (fail.size() - 1) if fail.size() > 1 else ""])
 	_say("\n".join(says))
 	return lines
 

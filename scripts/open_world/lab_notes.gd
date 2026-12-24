@@ -60,7 +60,7 @@ static func _two_ways(note: Dictionary, world: Node) -> Node3D:
 
 
 static func _outlives_a_cut(graph: NetworkGraph, group: Array, computers: Array) -> bool:
-	for link in graph.links:
+	for link in graph.links.filter(func(l) -> bool: return l.up):
 		var ends := [NetworkGraph.device_of(link.a), NetworkGraph.device_of(link.b)]
 		if not ends[0] in group or not ends.all(func(id) -> bool: return graph.devices[id] in NetworkGraph.FORWARDS):
 			continue
