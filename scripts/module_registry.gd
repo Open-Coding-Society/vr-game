@@ -574,7 +574,8 @@ func _read_slots(full_id: String, slots, part_types: Array) -> void:
 ## Optional slot fields: role (text), pass_through, working, swappable,
 ## removable and optional (true/false), compat (a rule in scripts/parts/compatibility.gd) and requires
 ## (other slots of this mission that must be filled first, with no loops).
-## "beeps" is what the PC's speaker does when the part goes in or, in a probe,
+## "screen" is what the monitor shows when the part goes in, and "beeps" what the
+## PC's speaker does then or, in a probe,
 ## when the multimeter tests it.
 func _read_slot_options(full_id: String, slots: Dictionary) -> void:
 	for path in slots:
@@ -595,6 +596,10 @@ func _read_slot_options(full_id: String, slots: Dictionary) -> void:
 		for part_of in [slot, slot.get("probe"), slot.get("probe_fixed")]:
 			if typeof(part_of) == TYPE_DICTIONARY and part_of.has("beeps") and not part_of.beeps in BEEPS:
 				errors.append('%s: slot "%s" beeps must be one of %s' % [full_id, path, ", ".join(BEEPS)])
+		# What the monitor shows as the part goes in (monitor_screen.gd).
+		if slot.has("screen") and not (_is_text_list(slot.screen) or slot.screen is String and (slot.screen == "off"
+				or slot.screen.get_extension() == "png" and ResourceLoader.exists(slot.screen))):
+			errors.append('%s: slot "%s" screen must be a list of text, "off", or a picture (.png) that exists' % [full_id, path])
 		if slot.has("probe_fixed") and not slot.has("probe"):
 			errors.append('%s: slot "%s" has probe_fixed but no probe' % [full_id, path])
 		if slot.has("compat") and not slot.compat in Compatibility.RULES:
