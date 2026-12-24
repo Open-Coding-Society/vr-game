@@ -81,6 +81,7 @@ func _run() -> void:
 			_test_odd_user_ids_save_on_this_device, _test_the_sync_tries_again_by_itself,
 			_test_a_run_out_login_keeps_playing, _test_bob_signs_in_after_adas_login_ran_out, _test_sign_in_pressed_twice,
 			_test_a_late_answer_about_the_old_login, _test_the_login_is_not_sent_on,
+			_test_a_web_page_is_not_an_answer,
 			_test_unsent_scores_go_later, _test_a_score_is_never_sent_twice, _test_a_score_survives_quitting,
 			_test_scores_wait_for_the_learner]:
 		_reset()
@@ -497,8 +498,6 @@ func _test_sign_out_goes_back_to_playing_locally() -> void:
 	check("signing out goes back to the save of playing without an account", saves.backend.path == TEST_GUEST
 		and not saves.is_task_done("setup_pc.unbox") and guest_had)
 	check("and forgets the login on this device", not FileAccess.file_exists(TEST_ACCOUNT))
-
-
 
 
 ## With no setting, the game talks to the team's live backend over HTTPS, so a
@@ -1775,3 +1774,55 @@ func _test_scores_wait_for_the_learner() -> void:
 	school_says = ""
 	account.sign_out()
 	await _account()
+
+
+# --- what the critic of the merged code found -----------------------------------
+
+## Something else answers at the server's address: a web page (null, not JSON),
+## as school Wi-Fi's sign-in page does. That's no answer about the score, the
+## saved game or the login, so nothing is given up because of it.
+var _web_page := ""
+var _web_code := 200
+
+
+func _web_page_server(method: int, url: String, headers: PackedStringArray, text: String) -> Dictionary:
+	if _web_page != "" and url.contains(_web_page):
+		return _answer(_web_code, null)
+	return await _school_server(method, url, headers, text)
+
+
+func _test_a_web_page_is_not_an_answer() -> void:
+	var account: Node
+	for path in ["/api/sessions/start", "/api/sessions/complete"]:
+		for code in [200, 400, 403, 404]:
+			account = await _school()
+			account.api.transport = _web_page_server
+			await _school_in()
+			_web_page = path
+			_web_code = code
+			await _play_and_wait()
+			_web_page = ""
+			var said: Array = reports.duplicate()
+			var kept: int = reporter._waiting("ada").size()
+			await _play_and_wait(OTHER_MISSION)
+			await _until(func() -> bool: return reporter._waiting("ada").is_empty(), 1.0)
+			check("%s answers %d with a web page: the score is kept and sent later" % [path, code], kept == 1
+				and school_scores.filter(func(s) -> bool: return s[1] == MISSION).size() == 1 and said[0][1].contains("kept on this device"),
+				[kept, said, school_scores])
+	account = await _school()
+	account.api.transport = _web_page_server
+	await _ada_with_progress()
+	_web_page = "/api/"
+	for code in [200, 401, 403, 404]:
+		_web_code = code
+		root.get_node("SaveService").record_task_result("setup_pc.power_on", 60, 5, 1)
+		await _settled()
+		check("a web page with code %d doesn't sign anybody out, and the save is tried again" % code, account.is_signed_in()
+			and not root.get_node("SaveService").cloud._retry.is_stopped(), root.get_node("SaveService").cloud.status)
+	account.sign_out()
+	var why: String = await account.sign_in("ada", "pw")
+	check("signing in through one says what's in the way", why.contains("Wi-Fi") and not account.is_signed_in(), why)
+	_web_page = ""
+	await _account()
+
+
