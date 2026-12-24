@@ -232,7 +232,7 @@
             "DriveBay": {
               "accepts": "drive",
               "name": "drive bay",
-              "hint": "Put the SSD in the small bay at the front left: it keeps files when the power is off.",
+              "hint": "Put the SSD on its place on the case's tray, behind the motherboard: it keeps files when the power is off.",
               "role": "The SSD stores the operating system, programs and files."
             },
             "PowerSocket": {
