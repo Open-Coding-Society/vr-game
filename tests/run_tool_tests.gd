@@ -856,6 +856,7 @@ func _test_vr_player_is_told_the_controls() -> void:
 ## ready, or with the trigger, which says what's missing when it isn't.
 func _test_vr_hand_presses_the_power_button() -> void:
 	var mission := await _in_headset(PowerOn)
+	XRServer.primary_interface = rig.xr  # vibration goes out on it
 	mission.get_node("Monitor/MonitorScreen").line_seconds = 0.0
 	var button := mission.get_node("Tower/PowerButton")
 	var at: Vector3 = button.snap_transform().origin
@@ -865,7 +866,7 @@ func _test_vr_hand_presses_the_power_button() -> void:
 	check("a hand that only brushes the button too early costs nothing", mission.manager.mistakes == 0, mission.panel.text())
 	await _press(rig.right, "trigger_click")
 	await _let_go(rig.right, "trigger_click")
-	check("pulling the trigger on it says what comes first", mission.manager.mistakes == 1 and "First finish: power strip." in mission.panel.text(), mission.panel.text())
+	check("pulling the trigger on it says what comes first", mission.manager.mistakes == 1 and "First finish: power socket on the tower" in mission.panel.text(), mission.panel.text())
 	await _reach(rig.right, away)
 	for pair in [["TowerPower/EndA", "Tower/PowerIn"], ["MonitorPower/EndA", "Monitor/PowerIn"], ["TowerPower/EndB", "Wall/Socket"], ["MonitorPower/EndB", "Wall/Socket"]]:
 		var part = mission.get_node(pair[0])

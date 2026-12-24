@@ -61,7 +61,7 @@ func _run() -> void:
 			_test_the_whole_desk_can_be_reached, _test_a_card_the_psu_has_no_cable_for, _test_more_connections_saved,
 			_test_the_cooler_keeps_the_cpu_in,
 			# After the audit: nothing is lost, and the mouse can do all of it
-			_test_closing_the_game_keeps_the_desk, _test_the_desk_saves_itself, _test_an_untouched_desk_isnt_saved,
+			_test_closing_the_game_keeps_the_desk, _test_a_lost_window_saves_the_desk, _test_the_desk_saves_itself, _test_an_untouched_desk_isnt_saved,
 			_test_the_mouse_plugs_into_every_port, _test_the_mouse_plugs_into_a_pc_in_its_case,
 			_test_a_full_item_says_its_ports_are_taken, _test_new_items_find_room, _test_a_full_desk_says_so,
 			_test_a_part_put_on_another_stays_in_sight, _test_parts_rest_on_the_desk,
