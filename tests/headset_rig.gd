@@ -20,7 +20,8 @@ class FakeOpenXR extends XRInterfaceExtension:
 	signal refresh_rate_changed(rate: float)
 	signal user_presence_changed(present: bool)
 	var refresh_rate := 72.0
-	## Every vibration asked for: [tracker, amplitude, duration].
+	## Every vibration asked for: [tracker, amplitude, duration, when it's felt
+	## (ms)]. As on a Quest, a delay is ignored: it's felt at once.
 	var pulses := []
 	func get_display_refresh_rate() -> float: return refresh_rate
 	func _get_name() -> StringName: return &"OpenXR"
@@ -39,7 +40,7 @@ class FakeOpenXR extends XRInterfaceExtension:
 	func _pre_draw_viewport(_target: RID) -> bool: return false
 	func _get_supported_environment_blend_modes() -> PackedInt32Array: return PackedInt32Array([XRInterface.XR_ENV_BLEND_MODE_OPAQUE])
 	func _trigger_haptic_pulse(_action: String, tracker: StringName, _frequency: float, amplitude: float, duration: float, _delay: float) -> void:
-		pulses.append([tracker, amplitude, duration])
+		pulses.append([tracker, amplitude, duration, Time.get_ticks_msec()])
 
 var tree: SceneTree
 var xr: FakeOpenXR

@@ -12,6 +12,8 @@ extends Node
 ## something else: a drive under a closed side panel waits for the panel.
 
 const GrabbablePart := preload("res://scripts/grabbable_part.gd")
+const Vibration := preload("res://scripts/input/vibration.gd")
+const Sfx := preload("res://scripts/audio/sfx.gd")
 
 ## Emitted when a part is picked up or let go, for hints and sounds. Passing a
 ## part from hand to hand is neither.
@@ -35,15 +37,6 @@ const GROUP := &"vr_grabber"
 ## Controller actions that count as "grab", from openxr_action_map.tres.
 @export var grab_actions: PackedStringArray = ["grip_click", "trigger_click"]
 
-## Vibration, as [strength 0 to 1, seconds]: light for a part in the hand,
-## firm for one that went in. A wrong drop buzzes twice, WRONG_GAP apart.
-const FEEL_GRAB := [0.25, 0.03]
-const FEEL_RIGHT := [0.8, 0.08]
-const FEEL_WRONG := [0.5, 0.06]
-const WRONG_GAP := 0.12
-## The action the vibration goes out on, in openxr_action_map.tres.
-const HAPTIC := "haptic"
-
 ## The part being carried, and the hand carrying it (one part at a time, like
 ## the mouse grabber).
 var held: GrabbablePart = null
@@ -66,6 +59,7 @@ func _ready() -> void:
 func _physics_process(_delta: float) -> void:
 	if held and _holding_hand:
 		held.global_position = _holding_hand.global_position + _offset
+		_feel_for_slots()
 
 
 func _on_pressed(action: String, hand: XRController3D) -> void:
@@ -75,7 +69,7 @@ func _on_pressed(action: String, hand: XRController3D) -> void:
 		try_grab_with(hand, action)
 	elif hand != _holding_hand and _in_reach(held, hand.global_position):
 		_carry_with(hand, action)
-		_buzz(hand, FEEL_GRAB)
+		Vibration.feel(hand, Vibration.GRAB)
 
 
 func _on_released(action: String, hand: XRController3D) -> void:
@@ -117,7 +111,7 @@ func try_grab_with(hand: XRController3D, action := "") -> GrabbablePart:
 		_carry_with(hand, action)
 		part_grabbed.emit(part)
 		# A mission can call the grab off as it hears of it (no wrist strap yet).
-		_buzz(hand, FEEL_GRAB if held else FEEL_WRONG, held == null)
+		Vibration.feel(hand, Vibration.GRAB if held else Vibration.MISTAKE, held == null)
 		return part
 	return null
 
@@ -126,6 +120,8 @@ func _carry_with(hand: XRController3D, action: String) -> void:
 	_holding_hand = hand
 	_holding_action = action
 	_offset = held.global_position - hand.global_position
+	# The slot it was lying in or on isn't news.
+	_feel_for_slots(true)
 
 
 ## Lets go of the held part without dropping it anywhere: it goes straight
@@ -146,21 +142,26 @@ func release() -> void:
 	var said := [""]
 	var right := func(_zone, _part) -> void: said[0] = "right"
 	var wrong := func(_zone, _part) -> void: said[0] = "wrong"
+	var not_yet := func(_zone, _part) -> void: said[0] = "not yet"
 	var zone := part.zone_for_drop()
 	if zone:
 		zone.snapped.connect(right)
-		for turned_away in [zone.rejected, zone.blocked, zone.refused]:
+		for turned_away in [zone.rejected, zone.blocked]:
 			turned_away.connect(wrong)
+		zone.refused.connect(not_yet)
 	part.drop()
 	part_dropped.emit(part)
 	if zone and is_instance_valid(zone):
 		zone.snapped.disconnect(right)
-		for turned_away in [zone.rejected, zone.blocked, zone.refused]:
+		for turned_away in [zone.rejected, zone.blocked]:
 			turned_away.disconnect(wrong)
+		zone.refused.disconnect(not_yet)
 	if said[0] == "right":
-		_buzz(hand, FEEL_RIGHT)
+		Vibration.feel(hand, Vibration.SEATED_HEAVY if Sfx.sound_of(part) == &"snap_heavy" else Vibration.SEATED)
 	elif said[0] == "wrong":
-		_buzz(hand, FEEL_WRONG, true)
+		Vibration.feel(hand, Vibration.MISTAKE, true)
+	elif said[0] == "not yet":
+		Vibration.feel(hand, Vibration.MISTAKE)
 
 
 ## The hand is empty again. Returns what it held.
@@ -172,12 +173,24 @@ func _let_go() -> GrabbablePart:
 	return part
 
 
-func _buzz(hand: XRController3D, feel: Array, twice := false) -> void:
-	if hand == null or not hand.is_inside_tree():
-		return
-	hand.trigger_haptic_pulse(HAPTIC, 0.0, feel[0], feel[1], 0.0)
-	if twice:
-		hand.trigger_haptic_pulse(HAPTIC, 0.0, feel[0], feel[1], WRONG_GAP)
+## The slot the held part came over last, and how many it's over.
+var _over: Area3D = null
+var _slots := 0
+
+
+## A tick as the part comes over a slot, whether it takes the part or not. Not
+## as it leaves one, which uncovers another it was over already.
+func _feel_for_slots(quietly := false) -> void:
+	var newest: Area3D = null
+	var count := 0
+	for zone in held.zones_under:
+		if is_instance_valid(zone) and zone.is_listening() and zone.is_about(held):
+			newest = zone
+			count += 1
+	if not quietly and newest and newest != _over and count >= _slots:
+		Vibration.feel(_holding_hand, Vibration.OVER_A_SLOT)
+	_over = newest
+	_slots = count
 
 
 # ---------------------------------------------------------------- reach
