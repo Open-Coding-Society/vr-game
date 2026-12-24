@@ -270,7 +270,7 @@ func _on_probed(zone: SnapZone, meter: GrabbablePart) -> void:
 		meter.show_reading(reading.reads)
 	if reading.has("beeps") and _monitor_screen():
 		_monitor_screen().beep(StringName(reading.beeps))
-	_show_checklist(say("probe", {"slot": zone.display_name, "reads": reading.reads, "means": reading.means}))
+	_show_checklist(say("probe", {"slot": reading.get("name", zone.display_name), "reads": reading.reads, "means": reading.means}))
 
 
 func _empty_dependents(zone: SnapZone, seen: Array) -> void:

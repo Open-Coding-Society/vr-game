@@ -942,6 +942,7 @@ func _test_diagnose_with_the_multimeter() -> void:
 	check("testing is never a mistake, and the meter goes back to its place",
 		manager.mistakes == 0 and meter.global_position.is_equal_approx(meter.home_transform.origin), str(manager.mistakes))
 	await _place(mission, "Multimeter", _on(mission, "RamProblem"))
+	check("the panel names the part it's on, not the problem", "Multimeter on the memory slot: 0.0 V" in mission.panel.text(), mission.panel.text())
 	check("the dead RAM reads wrong: 0.0 V", meter.get_node("Display").text == "0.0 V" and "its chips are dead" in mission.panel.text(),
 		mission.panel.text())
 	check("and testing fills nothing", not mission.get_node("RamProblem").is_filled())
