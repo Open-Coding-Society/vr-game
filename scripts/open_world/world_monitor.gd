@@ -35,15 +35,25 @@ func play_boot(boot_lines: PackedStringArray) -> void:
 	is_booting = true
 	visible = true
 	_style.bg_color = BOOT_COLOR
+	_tell(&"boot_started", [self])
 	var shown := PackedStringArray()
 	for i in boot_lines.size() - 1:
 		shown.append(boot_lines[i])
 		show_text("", shown)
+		_tell(&"boot_line_shown", [i, boot_lines.size()])
 		if line_seconds > 0.0:
 			await get_tree().create_timer(line_seconds).timeout
 			if not is_inside_tree() or _showing != mine:
 				return
 	if not boot_lines.is_empty():
 		show_desktop(boot_lines[boot_lines.size() - 1], PackedStringArray())
+		_tell(&"boot_line_shown", [boot_lines.size() - 1, boot_lines.size()])
 	is_booting = false
 	boot_finished.emit()
+
+
+## Emits one of the missions' monitor signals, if it has it: the sounds of a PC
+## starting listen to them.
+func _tell(what: StringName, about := []) -> void:
+	if has_signal(what):
+		callv(&"emit_signal", [what] + about)
