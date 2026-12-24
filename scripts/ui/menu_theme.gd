@@ -691,6 +691,46 @@ static func progress(value: float, width := 0) -> ProgressBar:
 	return bar
 
 
+## The stars on a mission, a step or an act: three in a row, `count` of them lit,
+## each `size` pixels tall. It stays that size whatever row or column it's in.
+static func star_row(count: int, size := SIZE_SMALL) -> Control:
+	return Stars.new(clampi(count, 0, 3), size)
+
+
+## The stars in star_row(), drawn: the font's own star is a color emoji on some
+## computers.
+class Stars extends Control:
+	var _lit := 0
+	var _star := 0.0
+
+	func _init(lit: int, star: float) -> void:
+		name = "Stars"
+		set_meta("stars", lit)
+		_lit = lit
+		_star = star
+		custom_minimum_size = Vector2(star * 3.0 + SPACE_XS * 2.0, star)
+		size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		# A five-pointed star is a little wider than it is tall: this reach makes
+		# it exactly as wide as its box, and sits it in the middle.
+		var reach := _star / (2.0 * sin(TAU / 5.0))
+		var drop := (_star + reach * (1.0 - cos(TAU / 10.0))) / 2.0
+		for k in 3:
+			var center := Vector2((_star + SPACE_XS) * k + _star / 2.0, drop)
+			var points := PackedVector2Array()
+			for i in 10:
+				var angle := -PI / 2.0 + PI * i / 5.0
+				points.append(center + Vector2(cos(angle), sin(angle)) * reach * (1.0 if i % 2 == 0 else 0.44))
+			var color := ACCENT if k < _lit else FAINT
+			draw_colored_polygon(points, color)
+			# The fill's edge is jagged on its own; a thin line smooths it.
+			points.append(points[0])
+			draw_polyline(points, color, 1.0, true)
+
+
 ## Children of a card pass clicks through to the card under them.
 static func pass_clicks_through(node: Node) -> void:
 	if node is Control:

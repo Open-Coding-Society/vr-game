@@ -31,6 +31,10 @@ extends Node
 ##                 two devices' desks can be told apart
 ##   reset_at      {story, free_play}: when each was last reset, so results
 ##                 from before a reset never come back from another device
+##   activity      {days, notes, seen}: sorted lists of the dates a task was
+##                 finished (the player's own calendar, the newest 400), the lab
+##                 notes found, and the endings watched ("finale_irl"). What they
+##                 add up to is in scripts/progress/progress.gd
 ##   settings      {input, comfort, pointer_hand}, plus reduce_motion and
 ##                 reduce_transparency ("on" or "off") once they are set
 
@@ -39,6 +43,7 @@ const CloudSync := preload("res://scripts/save/cloud_sync.gd")
 const SCHEMA_VERSION := 2
 const StoryMapScript := preload("res://scripts/menus/story_map.gd")
 const ModuleRegistry := preload("res://scripts/module_registry.gd")
+const Progress := preload("res://scripts/progress/progress.gd")
 
 ## The two modes a task can be played in.
 const MODE_STORY := "story"
@@ -59,6 +64,12 @@ var profile: Dictionary = {}
 var cloud: Node
 ## Why the last save couldn't be written on this device, or "".
 var problem := ""
+## The task's result as it was before the one just recorded, in the same mode, or
+## {} on a first finish. Only in memory: the success panel compares with it, and
+## the best in the save is already the new one by then.
+var last_before: Dictionary = {}
+## Today on the player's own calendar ("2026-12-23"). Tests set their own.
+var today: Callable = func() -> String: return Time.get_date_string_from_system()
 
 ## The desk as Open World last got or gave it, to tell a real change from a
 ## desk that was only looked at. Null before that.
@@ -92,6 +103,7 @@ static func new_profile() -> Dictionary:
 		"story": {"irl": new_chapter(), "cloud": new_chapter(), "bridge": new_chapter()},
 		"open_world": {"layout": [], "unlocked_items": [], "saved_at": ""},
 		"reset_at": {},
+		"activity": {"days": [], "notes": [], "seen": []},
 		"settings": {"input": "controllers", "comfort": "standing", "pointer_hand": "right"},
 	}
 
@@ -138,6 +150,8 @@ static func upgrade(data: Dictionary, chapter_tasks := {}) -> Dictionary:
 				out.story[chapter][key] = new_chapter()[key]
 		out.story[chapter].completed = out.story[chapter].completed.filter(func(id) -> bool: return typeof(id) == TYPE_STRING)
 		out.story[chapter].results = _clean_results(out.story[chapter].results)
+	for list in Progress.LISTS:
+		out.activity[list] = Progress.tidy(list, out.activity[list])
 	out.schema_version = maxi(SCHEMA_VERSION, version)
 	return out
 
@@ -201,6 +215,7 @@ func load_profile() -> void:
 	var data: Dictionary = backend.load_data() if backend else {}
 	profile = read(data)
 	_desk_seen = null
+	last_before = {}
 	profile_changed.emit()
 	profile_loaded.emit()
 
@@ -250,8 +265,8 @@ func write() -> bool:
 
 ## Records one finished task under the mode it was played in: keeps the best
 ## score and fastest time, the last score, and adds up attempts and
-## completions. A Story result also marks the task done in its chapter.
-## Saves straight away.
+## completions. A Story result also marks the task done in its chapter. Either
+## way, today is a day they played. Saves straight away.
 func record_task_result(task_id: String, score: int, duration_s: int, attempts: int,
 		mode := MODE_FREE_PLAY, chapter := "") -> void:
 	var tasks: Dictionary = profile.free_play
@@ -260,6 +275,7 @@ func record_task_result(task_id: String, score: int, duration_s: int, attempts: 
 		tasks = progress.results
 		if not progress.completed.has(task_id):
 			progress.completed.append(task_id)
+	last_before = tasks.get(task_id, {}).duplicate()
 	var entry: Dictionary = tasks.get(task_id, new_result())
 	entry.best_score = maxi(int(entry.best_score), score)
 	entry.last_score = score
@@ -268,6 +284,7 @@ func record_task_result(task_id: String, score: int, duration_s: int, attempts: 
 	entry.best_time_s = duration_s if int(entry.best_time_s) == 0 else mini(int(entry.best_time_s), duration_s)
 	entry.completed_at = stamp()
 	tasks[task_id] = entry
+	_add_activity("days", today.call())
 	save_profile()
 	profile_changed.emit()
 
@@ -292,11 +309,39 @@ func story_result(chapter: String, task_id: String) -> Dictionary:
 	return profile.story.get(chapter, {}).get("results", {}).get(task_id, {})
 
 
-## Clears every chapter's Story progress (where the roadmap is, what's done).
-## Free Play's results stay.
+## One of the save's activity lists ("days", "notes" or "seen"), sorted. A copy.
+func activity(list: String) -> Array:
+	return profile.activity.get(list, []).duplicate()
+
+
+## Keeps an id in one of the activity lists: a lab note found ("notes"), an
+## ending watched ("seen"). True, and saved, only when it wasn't there yet.
+func mark(list: String, id: String) -> bool:
+	if not _add_activity(list, id):
+		return false
+	save_profile()
+	profile_changed.emit()
+	return true
+
+
+func _add_activity(list: String, id: String) -> bool:
+	if list not in Progress.LISTS:
+		push_error("SaveService: no activity list called %s" % list)
+		return false
+	var had: Array = profile.activity[list]
+	if had.has(id):
+		return false
+	profile.activity[list] = Progress.tidy(list, had + [id])
+	return profile.activity[list].has(id)
+
+
+## Clears every chapter's Story progress (where the roadmap is, what's done) and
+## the chapter endings watched. Free Play's results, the days played and the lab
+## notes stay.
 func reset_story() -> void:
 	for chapter in profile.story:
 		profile.story[chapter] = new_chapter()
+	profile.activity.seen = profile.activity.seen.filter(func(id: String) -> bool: return not id.begins_with(Progress.FINALE))
 	profile.reset_at.story = stamp()
 	save_profile()
 	profile_changed.emit()
