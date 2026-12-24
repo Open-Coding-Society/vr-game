@@ -582,7 +582,7 @@ var rig: HeadsetRig
 func _headset_tests() -> Array:
 	return [_test_vr_only_the_button_that_grabbed_lets_go, _test_vr_hand_to_hand, _test_vr_letting_go_near_a_wrist_is_free,
 		_test_vr_big_parts_by_their_edges, _test_vr_every_part_can_be_taken, _test_vr_not_through_a_closed_panel,
-		_test_vr_parts_on_a_board_dont_block_it, _test_vr_trigger_grabs_or_leaves_not_both, _test_vr_hand_presses_the_power_button, _test_vr_back_button_in_every_mission,
+		_test_vr_parts_on_a_board_dont_block_it, _test_vr_trigger_grabs_or_leaves_not_both, _test_vr_hand_presses_the_power_button, _test_vr_player_is_told_the_controls, _test_vr_back_button_in_every_mission,
 		_test_vr_hands_feel_it, _test_vr_physics_keeps_up_with_the_headset, _test_vr_player_is_put_at_the_desk,
 		_test_vr_real_desk_stays_on_the_desk, _test_vr_open_world_trigger_does_one_thing, _test_vr_open_world_by_the_shell,
 		_test_clock_stops_while_paused, _test_vr_headset_off_stops_the_clock, _test_open_world_saves_on_the_way_out,
@@ -831,6 +831,14 @@ func _test_vr_trigger_grabs_or_leaves_not_both() -> void:
 	check("the trigger beside the wall plug picks the plug up", hands.held == plug, hands.held)
 	check("and doesn't also leave the level", left[0] == 0 and manager.state == manager.State.ACTIVE, [left[0], manager.state])
 	await _let_go(rig.right, "trigger_click")
+	await _headset_off()
+
+
+## Unbox the PC, where people start, says how to hold a part with a controller.
+func _test_vr_player_is_told_the_controls() -> void:
+	var mission := await _in_headset(Unbox)
+	var said: String = mission.panel.text()
+	check("in the headset it's the grip, and B or Y to leave", "grip" in said and "B or Y" in said and not "Esc" in said, said)
 	await _headset_off()
 
 

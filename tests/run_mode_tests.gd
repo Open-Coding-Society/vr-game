@@ -23,7 +23,6 @@ const PartsCatalog := preload("res://scripts/parts/parts_catalog.gd")
 const Compatibility := preload("res://scripts/parts/compatibility.gd")
 const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const SnapZone := preload("res://scripts/snap_zone.gd")
-const HeadsetRig := preload("res://tests/headset_rig.gd")
 const ModuleRegistry := preload("res://scripts/module_registry.gd")
 const PortChecks := preload("res://tests/port_checks.gd")
 const TrainingManagerScript := preload("res://scripts/training_manager.gd")
@@ -2309,7 +2308,8 @@ func _test_the_last_lines_are_big_enough_to_read() -> void:
 
 ## The first mission a new player opens, whichever it is, says how to hold a part
 ## and how to leave, for the laptop or for the headset. Unbox the PC and Install
-## the RAM, where people start, always do.
+## the RAM, where people start, always do. (The headset's words are in the tool
+## tests, with its other tests.)
 func _test_a_new_player_is_told_the_controls() -> void:
 	var saves := root.get_node("SaveService")
 	var had := _new_save(saves)
@@ -2330,14 +2330,6 @@ func _test_a_new_player_is_told_the_controls() -> void:
 		var mission := await _fresh(load(manager.registry.mission(id).scene).instantiate())
 		told.append("let go" in mission.panel.text())
 	check("after that only the two first missions still do", told == [true, true, false], told)
-	saves.profile = saves.new_profile()
-	var rig := HeadsetRig.new(self)
-	rig.start()
-	var worn := await _fresh(Unbox.instantiate())
-	check("in the headset it's the grip, and B or Y to leave", "grip" in worn.panel.text() and "B or Y" in worn.panel.text()
-		and not "Esc" in worn.panel.text(), worn.panel.text())
-	await _fresh(Node3D.new())
-	rig.stop()
 	saves.profile = had
 
 
