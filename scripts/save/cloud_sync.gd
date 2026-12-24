@@ -32,13 +32,19 @@ extends Node
 
 const LocalSaveBackend := preload("res://scripts/save/local_save_backend.gd")
 const DeskAnchor := preload("res://scripts/desk_anchor.gd")
+const Progress := preload("res://scripts/progress/progress.gd")
 ## Settings about this device, not the player, so they never come from another
 ## device's save: the desk line-up is two points in this headset's own tracking
-## space (desk_anchor.gd), which mean nothing on another headset.
-const DEVICE_SETTINGS := [DeskAnchor.SETTING]
+## space (desk_anchor.gd), which mean nothing on another headset, and a loud
+## laptop shouldn't make a headset loud.
+const DEVICE_SETTINGS := [DeskAnchor.SETTING, "sound", "vibration"]
 ## The most to send: a little under what the server keeps (vr-backend
 ## model/vr_profile.py, DATA_MAX_BYTES, 256 KB).
 const MAX_BYTES := 255 * 1024
+## The biggest Open World desk to send. The room left is for everything else,
+## which keeps growing: every task played in both modes, 400 days and the lab
+## notes come to under 25 KB.
+const MAX_DESK_BYTES := MAX_BYTES - 28 * 1024
 const RAN_OUT := "Your OCS sign-in ran out. Your game is saved on this device; sign in again to save it online."
 const SAVED := "Your game is saved to your OCS account."
 
@@ -235,10 +241,11 @@ func _send(uid: String, data: Dictionary, seen: Dictionary, account_first := fal
 	var service = saves()
 	var sent := str(data.updated_at)
 	var body := data
-	var whole := JSON.stringify(data).to_utf8_buffer().size() <= MAX_BYTES
+	var whole := _bytes(data) <= MAX_BYTES and _bytes(data.open_world) <= MAX_DESK_BYTES
 	if not whole:
-		# Too big for the server, and only a desk gets that big: the account
-		# keeps the desk it has, and everything else still goes up.
+		# Too big for the server, or so big that later progress wouldn't fit.
+		# Only a desk gets that big: the account keeps the desk it has, and
+		# everything else still goes up.
 		body = data.duplicate()
 		body.open_world = service.read(seen.get("data", {})).open_world
 	var reply: Dictionary = await _account.api.put_profile(int(data.schema_version), body, str(seen.get("updated_at", "")))
@@ -259,6 +266,10 @@ func _send(uid: String, data: Dictionary, seen: Dictionary, account_first := fal
 		_say(true, "Your game is saved to your OCS account. Your Open World desk is too big to go with it, so it's only on this device.")
 	else:
 		_say(true, SAVED)
+
+
+static func _bytes(value: Dictionary) -> int:
+	return JSON.stringify(value).to_utf8_buffer().size()
 
 
 ## A saved game as the server sends it, not some other JSON (a school Wi-Fi's
@@ -318,8 +329,9 @@ static func _adds_to(merged: Dictionary, theirs: Dictionary) -> bool:
 ## fastest time and the newest last score, and a Story chapter has every step
 ## done on either side, in order. Only a reset takes results away: those from
 ## before it, on the side that hadn't heard of it. The Open World desk is the
-## one changed last. Settings and the place on the roadmap are this device's,
-## or with `account_first` the account's (`remote`).
+## one changed last. The days played, the lab notes and the endings watched are
+## everything on either side. Settings and the place on the roadmap are this
+## device's, or with `account_first` the account's (`remote`).
 static func merge(local: Dictionary, remote: Dictionary, account_first := false) -> Dictionary:
 	var out: Dictionary = local.duplicate(true)
 	for key in remote:
@@ -335,6 +347,7 @@ static func merge(local: Dictionary, remote: Dictionary, account_first := false)
 		if last != "":
 			out.reset_at[mode] = last
 	out.free_play = _merge_results(_since(local, local.get("free_play", {}), "free_play", out), _since(remote, remote.get("free_play", {}), "free_play", out), account_first)
+	out.activity = _merge_activity(_activity_since(local, out), _activity_since(remote, out))
 	out.open_world = _newest_desk(local.get("open_world", {}), remote.get("open_world", {}), account_first).duplicate(true)
 	var mine: Dictionary = local.get("story", {})
 	var theirs: Dictionary = remote.get("story", {})
@@ -389,6 +402,29 @@ static func _chapter_since(side: Dictionary, chapter: Dictionary, merged: Dictio
 	out.completed = out.completed.filter(func(id) -> bool: return out.results.has(id))
 	if out.completed.is_empty():
 		out.current = ""
+	return out
+
+
+## This side's activity lists. The endings watched belong to a Story, so a reset
+## it hadn't heard of takes them too, unless every step it has is newer than the
+## reset: then they were watched after it.
+static func _activity_since(side: Dictionary, merged: Dictionary) -> Dictionary:
+	var out: Dictionary = side.get("activity", {}).duplicate()
+	if _reset(side, "story") == _reset(merged, "story") or not out.has("seen"):
+		return out
+	var story: Dictionary = side.get("story", {})
+	if story.values().any(func(c: Dictionary) -> bool: return _chapter_since(side, c, merged).completed.size() < c.get("completed", []).size()):
+		out.seen = out.seen.filter(func(id) -> bool: return not str(id).begins_with(Progress.FINALE))
+	return out
+
+
+## Every list has what's on either side, a newer game's lists too.
+static func _merge_activity(a: Dictionary, b: Dictionary) -> Dictionary:
+	var out := {}
+	for list in a.keys() + b.keys():
+		var x = a.get(list, [])
+		var y = b.get(list, [])
+		out[list] = Progress.tidy(list, x + y) if typeof(x) == TYPE_ARRAY and typeof(y) == TYPE_ARRAY else x if a.has(list) else y
 	return out
 
 

@@ -18,6 +18,10 @@ signal mission_started(module_id: String)
 ## scored or saved for it.
 signal mission_left(module_id: String)
 signal state_changed(state: State)
+## A mistake was counted: how many there are in this mission now. Wrong parts,
+## steps done too early, the wrong tool and no wrist strap all come through here,
+## once each.
+signal mistake_noted(count: int)
 ## The plan's success signal. `attempts` and `mistakes` are on the manager too.
 signal module_completed(module_id: String, score: int, duration_s: int)
 
@@ -139,6 +143,7 @@ func note_mistake() -> void:
 	mistakes += 1
 	attempts = mistakes + 1
 	_update_score()
+	mistake_noted.emit(mistakes)
 
 
 ## A mission gives extra points for something done well (e.g. a balanced PC
