@@ -677,6 +677,8 @@ func _test_go_online() -> void:
 	var light = mission.get_node("Router/Lan1Light")
 	check("the PC is on, and says it has no network", screen.is_on and screen.text() == "Desktop\nNetwork: not connected", screen.text())
 	check("the router's link light starts dark", not light.is_lit and not light.material_override.emission_enabled)
+	var from_port: float = light.global_position.distance_to(mission.get_node("Router/Lan1").global_position)
+	check("and it's at its port, not up on the lid", from_port < 0.02, "%.0f mm" % (from_port * 1000.0))
 	await _drag(mission, "EthernetCable/EndA", _over(mission, "Tower/Ethernet"))
 	check("one end in is no link yet: the light stays dark and the PC is still offline",
 		not light.is_lit and "not connected" in screen.text() and manager.state == manager.State.ACTIVE, screen.text())

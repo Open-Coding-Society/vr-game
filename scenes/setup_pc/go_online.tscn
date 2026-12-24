@@ -33,7 +33,7 @@ size = Vector3(0.032, 0.002, 0.03)
 
 [sub_resource type="BoxMesh" id="Mesh_9"]
 material = SubResource("Mat_3")
-size = Vector3(0.012, 0.006, 0.012)
+size = Vector3(0.009, 0.004, 0.004)
 
 [sub_resource type="BoxShape3D" id="Area_Tower_Ethernet"]
 size = Vector3(0.09, 0.05, 0.034)
@@ -216,7 +216,7 @@ outline_size = 8
 billboard = 1
 
 [node name="Lan1Light" type="MeshInstance3D" parent="Router"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0325, 0.03)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.021375, 0.02375, 0.0412)
 mesh = SubResource("Mesh_9")
 script = ExtResource("10_link_light")
 zones = Array[NodePath]([NodePath("../Lan1"), NodePath("../../Tower/Ethernet")])
