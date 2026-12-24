@@ -14,6 +14,8 @@ extends Node3D
 ##   the back wall to its right. The missions' tools stay on their tray on
 ##   the desk, in reach standing or seated; the board is on the wall rather
 ##   than the desk's back edge so it can't run into a mission's monitor.
+## - what makes it look used: posters, a whiteboard, two more PCs, a clock, and
+##   things that appear as the player gets on (scripts/room/lab_extras.gd)
 ## All of it is in room.tscn, so every mission and Open World get it. The
 ## player, the camera, the hands and the Back button are in room_base.tscn,
 ## which room.tscn adds the workshop to and the Cloud uses on its own.
@@ -37,6 +39,7 @@ const BackButton := preload("res://scripts/ui/back_button.gd")
 const Passthrough := preload("res://scripts/passthrough.gd")
 const DeskAnchor := preload("res://scripts/desk_anchor.gd")
 const Session := preload("res://scripts/player_session.gd")
+const LabExtras := preload("res://scripts/room/lab_extras.gd")
 
 ## Standing eye height for the laptop camera (meters). VR rule 2; replace with
 ## the comfortable height measured in step 0.
@@ -64,7 +67,7 @@ const GLASS_COLOR := Color(0.78, 0.86, 0.92, 0.18)
 ## The virtual room: what the real room (passthrough) hides and what Desk
 ## height moves with the floor. The desk, the table and the lights stay.
 const VIRTUAL_ROOM := ["Floor", "Ceiling", "BackWall", "LeftWall", "RightWall", "FrontWall",
-	"RackCorner", "WallShelf", "WallJack", "PartsShelf", "ToolBoard", "PowerStrip"]
+	"RackCorner", "WallShelf", "WallJack", "PartsShelf", "ToolBoard", "PowerStrip", "LabExtras"]
 ## The parts of it built from the same tile over and over: each is drawn at once.
 const TILED := ["Floor", "Ceiling", "BackWall", "LeftWall", "RightWall", "FrontWall"]
 ## The ceiling's LED panels: a warm white glow.
@@ -133,6 +136,7 @@ func _ready() -> void:
 	_wall_mount_tool_board()
 	_shell_casts_no_shadows()
 	_light_the_panels()
+	_add_lab_extras()
 	_tint_the_shell()
 	_draw_tiles_at_once()
 	_small_things_cast_no_shadows()
@@ -257,11 +261,16 @@ func _small_things_cast_no_shadows() -> void:
 
 
 func _trim_shadows() -> void:
+	for node in _scene().find_children("*", "GeometryInstance3D", true, false):
+		_trim_shadow(node)
+
+
+## The whole scene the room is in: the mission, or Open World.
+func _scene() -> Node:
 	var scene: Node = self
 	while scene.get_parent() and scene.get_parent() != get_tree().root:
 		scene = scene.get_parent()
-	for node in scene.find_children("*", "GeometryInstance3D", true, false):
-		_trim_shadow(node)
+	return scene
 
 
 func _on_node_added(node: Node) -> void:
@@ -309,6 +318,27 @@ static func _without_clamps(mesh: Mesh) -> ArrayMesh:
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	out.surface_set_material(0, mesh.surface_get_material(0))
 	return out
+
+
+## Posters, what the player has earned, the clock (scripts/room/lab_extras.gd).
+## Only in the lab: the Cloud's room has no walls to hang them on.
+func _add_lab_extras() -> void:
+	if has_node("BackWall") and LabExtras.wanted(get_node_or_null("/root/SaveService")):
+		add_child(LabExtras.new())
+		_clear_the_clock.call_deferred()
+
+
+## A clock behind a monitor or the Back plate isn't a clock: it's taken down
+## when something in this mission stands between it and the player's eyes.
+func _clear_the_clock() -> void:
+	var extras := get_node_or_null("LabExtras")
+	if extras == null or extras.clock == null:
+		return
+	var scene := _scene()
+	var eyes := Vector3(_origin_home.origin.x, EYE_HEIGHT, _origin_home.origin.z) if in_vr else camera.global_position
+	extras.clock.visible = not scene.find_children("*", "GeometryInstance3D", true, false).any(
+		func(thing: GeometryInstance3D) -> bool:
+			return not extras.is_ancestor_of(thing) and thing.is_visible_in_tree() and extras.clock.is_behind(thing, eyes))
 
 
 ## The window's panes get a glass material, so the sky shows through.
