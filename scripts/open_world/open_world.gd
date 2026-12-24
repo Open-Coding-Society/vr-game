@@ -200,6 +200,7 @@ func _ready() -> void:
 	pointer.hand.pose = &"aim"
 	pointer.use_vr(room.in_vr)
 	room.grabber.part_dropped.connect(_on_part_dropped)
+	room.grabber.part_dropped.connect(_on_profile_changed.unbind(1))
 	room.grabber.part_grabbed.connect(_on_part_grabbed)
 	room.back_button.pressed.connect(leave)
 	room.back_button.position = $BackButtonSpot.position
@@ -1303,22 +1304,19 @@ func _touch() -> void:
 	_save_in = AUTOSAVE_SECONDS
 
 
-## Closing the window, or the headset going to sleep or quitting (which only
-## pauses the app, and may never come back), saves what isn't saved yet.
-func _notification(what: int) -> void:
-	if what in [NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_WM_GO_BACK_REQUEST, NOTIFICATION_APPLICATION_PAUSED,
-			NOTIFICATION_APPLICATION_FOCUS_OUT]:
-		_save_if_changed()
-
-
-func _save_if_changed() -> void:
+## Saves what isn't saved yet. The PlayerSession autoload calls it as the window
+## closes or the player goes away (scripts/player_session.gd).
+func save_if_changed() -> void:
 	if _unsaved and is_inside_tree() and not is_queued_for_deletion():
 		save_layout()
 
 
 ## The save changed under Open World: a sync brought the account's desk after
-## this one opened. It replaces this one if nothing here has been touched.
+## this one opened. It replaces this one if nothing here has been touched. With
+## something in the hand it waits: put back, that's still an untouched desk.
 func _on_profile_changed() -> void:
+	if saves == null or room.grabber.held:
+		return
 	if _touched or _leaving or _same_desk(saves.load_world_layout()):
 		return
 	_empty_desk()
@@ -1509,7 +1507,7 @@ func leave() -> void:
 	if _leaving:
 		return
 	_leaving = true
-	_save_if_changed()
+	save_if_changed()
 	var target := MENU_SCENE
 	if manager and manager.return_scene != "":
 		target = manager.return_scene
@@ -1541,7 +1539,7 @@ func _process(delta: float) -> void:
 	if _unsaved:
 		_save_in -= delta
 		if _save_in <= 0.0:
-			_save_if_changed()
+			save_if_changed()
 	if _note_left > 0.0:
 		_note_left -= delta
 		if _note_left <= 0.0:

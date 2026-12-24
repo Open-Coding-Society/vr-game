@@ -15,7 +15,7 @@ const PartsCatalog := preload("res://scripts/parts/parts_catalog.gd")
 const WorldPower := preload("res://scripts/open_world/world_power.gd")
 const WorldItem := preload("res://scripts/open_world/world_item.gd")
 
-const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService"]
+const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService", &"PlayerSession"]
 
 var _failures: Array[String] = []
 var _opened: Array = []
@@ -69,7 +69,7 @@ func _run() -> void:
 			_test_labels_say_where_a_drive_goes, _test_check_network_leads_with_the_failures,
 			_test_a_big_desk_changes_once_a_frame, _test_a_category_loads_ahead, _test_the_label_goes_with_its_part,
 			_test_a_damaged_desk_still_loads, _test_a_part_its_slot_refuses_comes_out, _test_the_spawn_panel_fits_its_text,
-			_test_small_parts_come_out_of_a_board, _test_undo_plugs_it_back_in, _test_a_moved_case_keeps_its_parts, _test_a_pc_lists_a_big_network,
+			_test_small_parts_come_out_of_a_board, _test_undo_plugs_it_back_in, _test_a_sync_waits_for_the_hand, _test_a_moved_case_keeps_its_parts, _test_a_pc_lists_a_big_network,
 			# Small surprises: the multimeter, the PC's sounds, fans and lights, lab notes
 			_test_the_meter_reads_a_build, _test_the_meter_never_reads_wall_power, _test_the_meter_on_nothing,
 			_test_both_multimeters_work, _test_the_meter_beeps, _test_no_memory_beeps, _test_fans_and_lights_follow_the_power,
@@ -1048,7 +1048,7 @@ func _test_closing_the_game_keeps_the_desk() -> void:
 		var world := await _world()
 		world.spawn("board_mid")
 		await _settle()
-		world.propagate_notification(how[0])
+		root.propagate_notification(how[0])
 		check("%s saves the desk" % how[1], _saved_items() == ["board_mid"], _saved_items())
 	saves.save_world_layout([])
 	var world := await _world()
@@ -1060,7 +1060,7 @@ func _test_closing_the_game_keeps_the_desk() -> void:
 	_mouse_button(at, true)
 	gpu.global_position = Vector3(0.1, 1.35, 0.1)
 	check("a part is in the hand", grabber.held == gpu)
-	world.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	root.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
 	var saved: Array = saves.load_world_layout()
 	check("a part still in the hand is saved on the desk, not in mid-air", saved.size() == 1 and saved[0].transform[10] < 0.95,
 		saved.map(func(e) -> float: return e.transform[10]))
@@ -1755,6 +1755,48 @@ func _test_a_moved_case_keeps_its_parts() -> void:
 	world.room.grabber.part_dropped.emit(b.ram)
 	await _settle()
 	check("and a part still comes out to be moved about", not b.ram.is_installed and b.ram.freeze_mode == RigidBody3D.FREEZE_MODE_KINEMATIC)
+
+
+## A newer desk from the account took the part out of the player's hand.
+func _test_a_sync_waits_for_the_hand() -> void:
+	var entry := {"item": "psu_mid", "uid": "i1", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0.9, 0.1]}
+	var newer := [entry, {"item": "ram_mid", "uid": "i2", "transform": [1, 0, 0, 0, 1, 0, 0, 0, 1, -0.2, 0.9, 0.2]}]
+	for lifted in [true, false]:
+		saves.save_world_layout([entry])
+		var world := await _world()
+		var psu = world.items()[0]
+		var at := _seen(world, _middle(psu))
+		_mouse_move(at)
+		_mouse_button(at, true)
+		saves.profile.open_world.layout = newer.duplicate(true)
+		saves.profile_changed.emit()
+		await _settle()
+		check("the part stays in the hand", is_instance_valid(psu) and world.room.mouse_grabber.held == psu)
+		if lifted:
+			for i in 4:
+				_mouse_move(at + Vector2(-20.0, 0.0) * (i + 1))
+			await _settle()
+			_mouse_button(at + Vector2(-80.0, 0.0), false)
+			await _settle()
+			check("moved, this desk is the newer one", world.items().size() == 1, world.items().size())
+			world.leave()
+			check("and it's the one that's saved", _saved_items() == ["psu_mid"], _saved_items())
+		else:
+			_mouse_button(at, false)
+			await _settle()
+			check("put back where it was, the newer desk comes in", world.items().size() == 2, world.items().size())
+
+
+## One place saves the desk as the game closes or loses the player: the
+## PlayerSession autoload, for every scene.
+func _test_a_lost_window_saves_the_desk() -> void:
+	saves.save_world_layout([])
+	var world := await _world()
+	world.spawn("board_mid")
+	await _settle()
+	root.propagate_notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	await process_frame
+	check("another window in front saves the desk", _saved_items() == ["board_mid"], _saved_items())
 
 
 # ---------------------------------------------------------------- small surprises
