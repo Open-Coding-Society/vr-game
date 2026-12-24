@@ -86,7 +86,8 @@ func _tests() -> Array:
 		_test_vr_lineup_takes_the_dot, _test_lineup_in_the_wrong_order, _test_vr_menu_is_in_front,
 		_test_vr_ray_shows_on_the_menu,
 		_test_sign_in_shows_it_is_waiting, _test_the_accounts_save_shows_at_once,
-		_test_a_run_out_login_is_said, _test_a_failed_save_is_said, _test_keyboard_has_every_symbol, _test_enter_signs_in]
+		_test_a_run_out_login_is_said, _test_a_failed_save_is_said, _test_keyboard_has_every_symbol,
+		_test_play_locally_is_never_somebody_elses, _test_enter_signs_in, _test_play_locally_calls_off_a_sign_in]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1249,6 +1250,7 @@ func _test_roadmap_cloud_planned() -> void:
 	check("tasks after Act 2 are still planned", planned != null and planned.get_meta("state") == StoryMap.PLANNED)
 	check("a planned task can't be played", menu.find_button("Play_cloud_data_binary") == null)
 	menu.queue_free()
+
 
 
 ## The roadmap is one winding path: the steps swing left and right of the
@@ -2931,6 +2933,71 @@ func _chip_text(menu: Node3D) -> String:
 	return menu.screen.ui_root.find_child("PlayingChip", true, false).find_children("*", "Label", true, false)[0].text
 
 
+## Ada's login ran out on a shared headset. "Play locally" is for whoever has
+## it now: nothing they play may count as hers, and nothing of hers is lost.
+func _test_play_locally_is_never_somebody_elses() -> void:
+	var window := _laptop_window()
+	var account := await _login_test_setup()
+	var saves := root.get_node("SaveService")
+	saves.use_backend(preload("res://scripts/save/local_save_backend.gd").new("user://test_ocsvr_save.json"))
+	_clear_progress(saves)
+	_menu_replies = _sign_in_replies([])
+	await account.sign_in("ada", "right")
+	saves.record_task_result("build_computer.install_ram", 77, 30, 1)
+	await _until(func() -> bool: return not saves.cloud._busy)
+	var menu := await _menu()
+	menu.show_page("free_play", "computer")
+	menu.show_page("home")
+	_menu_replies = [{"code": 401, "headers": [], "body": {"message": "Token has expired!"}}]
+	await saves.cloud.sync_now()
+	await process_frame
+	check("when a login runs out, Home changes at once: sign in again, or play locally", menu.find_button("LoginButton").text == "Sign in again: ada"
+		and menu.find_button("PlayLocallyButton").text == "Play locally", [menu.find_button("LoginButton").text, menu.find_button("PlayLocallyButton").text])
+	menu.show_page("modes")
+	check("until then no page calls her game playing locally", _chip_text(menu) == "Sign in again: ada", _chip_text(menu))
+	menu.show_page("home")
+	await _mouse_click(menu, "PlayLocallyButton")
+	check("Play locally is the guest's save", menu.page == "modes" and saves.backend.path == "user://test_ocsvr_save.json" and account.uid == ""
+		and not saves.is_task_done("build_computer.install_ram"), [menu.page, saves.backend.path, account.uid])
+	menu.show_page("free_play", "computer")
+	await process_frame
+	check("and says so, without her Done marks", _chip_text(menu) == "Playing locally"
+		and menu.screen.ui_root.find_children("DoneTag", "", true, false).is_empty(), _chip_text(menu))
+	saves.record_task_result("setup_pc.power_on", 50, 30, 1)
+	menu.show_page("home")
+	check("Home still offers her to sign in again", menu.find_button("LoginButton").text == "Sign in again: ada", menu.find_button("LoginButton").text)
+	await _mouse_click(menu, "LoginButton")
+	check("with her user ID filled in", (menu.screen.ui_root.find_child("UidField", true, false) as LineEdit).text == "ada")
+	_menu_replies = _sign_in_replies([])
+	await _type("right\n")
+	await _until(func() -> bool: return account.is_signed_in())
+	await process_frame
+	check("and then her progress is back, with nobody else's in it", account.is_signed_in() and saves.task_progress("build_computer.install_ram").get("best_score") == 77
+		and not saves.is_task_done("setup_pc.power_on"), saves.profile.free_play.keys())
+	account.sign_out()
+	await process_frame
+	check("the guest's is still the guest's", saves.is_task_done("setup_pc.power_on"))
+	# The Sign in page's own button does the same.
+	_menu_replies = _sign_in_replies([])
+	await account.sign_in("ada", "right")
+	_menu_replies = [{"code": 401, "headers": [], "body": {"message": "Token has expired!"}}]
+	await saves.cloud.sync_now()
+	menu.show_page("login")
+	await process_frame
+	await _mouse_click(menu, "PlayLocallyButton")
+	check("so does Play locally on the Sign in page", menu.page == "modes" and account.uid == "" and saves.backend.path == "user://test_ocsvr_save.json", [menu.page, account.uid])
+	menu.show_page("login")
+	await process_frame
+	await _mouse_click(menu, "SignOutButton")
+	menu.show_page("home")
+	check("signing her out takes the offer away", menu.find_button("LoginButton").text == "Sign in to your OCS account", menu.find_button("LoginButton").text)
+	_clear_progress(saves)
+	menu.queue_free()
+	root.size = window
+	await process_frame
+	_login_test_files()
+
+
 ## The Sign in page with the laptop's own keyboard: Enter goes on, and the
 ## field keeps taking keys.
 func _test_enter_signs_in() -> void:
@@ -2972,3 +3039,27 @@ func _test_enter_signs_in() -> void:
 	_login_test_files()
 
 
+## Sign in, then "Play locally" before the server has answered: they chose.
+func _test_play_locally_calls_off_a_sign_in() -> void:
+	var window := _laptop_window()
+	var account := await _login_test_setup()
+	var menu := await _menu()
+	menu.show_page("login")
+	for i in 3:
+		await process_frame
+	_menu_replies = _sign_in_replies([])
+	_hold_login = true
+	await _type("ada\nright\n")
+	await _mouse_click(menu, "PlayLocallyButton")
+	_hold_login = false
+	for i in 20:
+		await process_frame
+	check("Play locally calls off a sign-in that's still waiting", menu.page == "modes" and not account.is_signed_in() and _chip_text(menu) == "Playing locally",
+		[menu.page, account.uid, _chip_text(menu)])
+	menu.show_page("login")
+	check("and signing in can be tried again", not menu.find_button("SignInButton").disabled)
+	account.sign_out()
+	menu.queue_free()
+	root.size = window
+	await process_frame
+	_login_test_files()
