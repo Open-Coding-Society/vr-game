@@ -221,7 +221,7 @@ What the polish pass (Dec 23) decided, so that progress is never lost and never 
 - **A reset** is stamped too (`reset_at`), so results from before it don't come back from another device.
 - **Days played, lab notes and endings watched** (`activity` in the save: `days`, `notes`, `seen`) are joined from every device, sorted, each once, with the newest 400 days. Days are dates on the player's own calendar. Reset Story also forgets the endings watched (`finale_*`), on every device. Stars, acts and days in a row aren't saved: `scripts/progress/progress.gd` works them out.
 - **Sound and vibration** belong to the device, like the desk line-up, so they never come from another one.
-- **A login that ran out:** the learner keeps playing in their own save on the device, Home and Log in say so, and it all goes up after they sign in again.
+- **A login that ran out:** what the learner played stays in their own save on the device and goes up after they sign in again. Home and the header offer "Sign in again: <their user ID>". "Play locally" always means the save without an account, so on a shared headset the next player's scores never count as theirs.
 - **A save that's missing, damaged or older** than the last sync is never sent over the account's; the two are merged. The save before the last one is kept as `.bak`.
 - **Scores that can't be sent** wait on the device, per learner (`user://ocsvr_scores_<uid>.json`, the newest 200), and go when the server can be reached and that learner is signed in. They're always sent with a session, so none is counted twice.
 

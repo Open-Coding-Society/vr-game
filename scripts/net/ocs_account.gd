@@ -7,8 +7,10 @@ extends Node
 ## Signing in is POST /api/authenticate, then GET /api/id for the uid and name.
 ## The login token (not the password) is kept on this device in ACCOUNT_PATH,
 ## so the next start is still signed in. The server's logins last a week. One it
-## no longer takes is dropped, but not who it was (ran_out()): they keep playing
-## in their own save, and signing in again sends what they played meanwhile.
+## no longer takes is dropped, but not who it was (ran_out()): what they play
+## stays in their own save, and goes up when they sign in again. On a shared
+## headset the next player presses Play locally: play_locally() puts that save
+## away, and last_uid remembers who can sign in again.
 ## Which server: the same settings as ScoreReporter (OCSVR_API_URL, or base_url
 ## in user://ocsvr_api.cfg, or the live backend).
 
@@ -23,6 +25,10 @@ var api: TrainingApi
 ## The signed-in account's uid and name ("" when signed out).
 var uid := ""
 var display_name := ""
+## Whose login ran out here, while somebody else plays without an account ("" for
+## nobody), and their name.
+var last_uid := ""
+var last_name := ""
 ## Where the kept login lives (tests use their own file).
 var account_path := ACCOUNT_PATH
 ## True while a sign-in waits for the server.
@@ -50,6 +56,29 @@ func ran_out() -> bool:
 	return uid != "" and api.token == ""
 
 
+## The learner to offer "Sign in again" to, or "".
+func can_sign_in_again() -> String:
+	return uid if ran_out() else last_uid
+
+
+## Play without an account. A learner whose login ran out isn't playing any
+## more: their save, and scores still to send, stay on this device for when they
+## sign in again. A sign-in still waiting for the server is called off. Somebody
+## who is signed in stays signed in.
+func play_locally() -> void:
+	if is_signed_in():
+		return
+	_turn += 1
+	signing_in = false
+	if not ran_out():
+		return
+	last_uid = uid
+	last_name = display_name
+	uid = ""
+	display_name = ""
+	changed.emit()
+
+
 ## Signs in. Returns "" when signed in, or why not (shown on the Log in page).
 ## One at a time: a second press while one waits changes nothing.
 func sign_in(new_uid: String, password: String) -> String:
@@ -72,11 +101,15 @@ func sign_in(new_uid: String, password: String) -> String:
 		why = str(me.get("error", ""))
 	var token := login.token
 	login.free()
+	if turn != _turn:
+		return ""  # called off: signed out, or playing locally
 	signing_in = false
-	if turn != _turn or why != "":
+	if why != "":
 		return why
 	uid = str(me.get("uid", new_uid.strip_edges()))
 	display_name = str(me.get("name", uid))
+	last_uid = ""
+	last_name = ""
 	api.token = token
 	_keep()
 	changed.emit()
@@ -84,11 +117,14 @@ func sign_in(new_uid: String, password: String) -> String:
 
 
 func sign_out() -> void:
-	var was := uid != ""
+	var was := uid != "" or last_uid != ""
 	_turn += 1
+	signing_in = false
 	api.token = ""
 	uid = ""
 	display_name = ""
+	last_uid = ""
+	last_name = ""
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(account_path))
 	if was:
 		changed.emit()
