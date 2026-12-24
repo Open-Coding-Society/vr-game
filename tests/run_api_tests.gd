@@ -103,6 +103,7 @@ func _reset() -> void:
 	reports.clear()
 	delay = 0.0
 	reporter.api.token = ""
+	reporter.api.transport = _fake_server
 	reporter.api.base_url = "http://test.local:8587"
 	reporter.uid = "hop"
 	reporter.password = "test-password"

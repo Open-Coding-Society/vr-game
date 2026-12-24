@@ -2072,6 +2072,14 @@ func _click_again(menu: Node3D, at: Vector3) -> void:
 	await process_frame
 
 
+## As if the last click was `ms` ago. The checks of a double click can't wait
+## for real time: on a busy computer two clicks in a row are a second apart.
+func _last_click_was(menu: Node3D, ms: int) -> void:
+	menu.screen._clicked_ms = Time.get_ticks_msec() - ms
+	if menu._confirm_reset != "":
+		menu._confirm_ms = Time.get_ticks_msec() - ms
+
+
 ## The page's title, the biggest text on it.
 func _page_title(menu: Node3D) -> Label:
 	for l in menu.screen.ui_root.find_children("*", "Label", true, false):
@@ -2098,14 +2106,16 @@ func _test_double_click_is_one_click() -> void:
 	var card: Vector3 = menu.screen.control_to_world(menu.find_button("FreePlayCard"))
 	await _click_again(menu, card)
 	check("one click on the Free Play card opens Free Play", menu.page == "free_play", menu.page)
+	_last_click_was(menu, 100)
 	await _click_again(menu, card)
 	check("a double click on it doesn't start the mission under it", menu.page == "free_play" and _opened.is_empty(), _opened)
-	await create_timer(0.5).timeout
+	_last_click_was(menu, 500)
 	var back: Vector3 = menu.screen.control_to_world(menu.find_button("BackButton"))
 	await _click_again(menu, back)
+	_last_click_was(menu, 100)
 	await _click_again(menu, back)
 	check("a double click on Back goes back one page, not two", menu.page == "modes", menu.page)
-	await create_timer(0.5).timeout
+	_last_click_was(menu, 500)
 	await _click_again(menu, back)
 	check("a moment later a click counts again", menu.page == "home", menu.page)
 	_forget_mission(manager)
@@ -2125,6 +2135,7 @@ func _test_reset_needs_two_real_presses() -> void:
 	var row_was: float = (menu.screen.ui_root.find_child("SettingRow_progress", true, false) as Control).size.y
 	var at: Vector3 = menu.screen.control_to_world(menu.find_button("Reset_free_play"))
 	await _click_again(menu, at)
+	_last_click_was(menu, 100)
 	await _click_again(menu, at)
 	check("a double click on a reset doesn't wipe the scores", saves.is_task_done("build_computer.install_ram"))
 	check("it's still asking", menu.find_button("Reset_free_play").text == "Press again", menu.find_button("Reset_free_play").text)
@@ -2132,7 +2143,7 @@ func _test_reset_needs_two_real_presses() -> void:
 	var list := menu.screen.ui_root.find_child("SettingsList", true, false) as Control
 	check("and the row that asks stays the same height, all in view", is_equal_approx(row.size.y, row_was)
 		and row.get_global_rect().end.y <= list.get_global_rect().end.y + 1.0, [row.size.y, row_was, row.get_global_rect().end.y, list.get_global_rect().end.y])
-	await create_timer(0.8).timeout
+	_last_click_was(menu, 800)
 	await _click_again(menu, at)
 	check("a second press after a moment resets", not saves.is_task_done("build_computer.install_ram"))
 	_clear_progress(saves)
@@ -2649,7 +2660,7 @@ var _slow := 0.0
 func _slow_menu_server(method: int, url: String, headers: PackedStringArray, body: String) -> Dictionary:
 	if _slow > 0.0:
 		await create_timer(_slow).timeout
-	while _hold_sync and url.contains("/api/vr/profile"):
+	while _hold_sync and url.contains("/api/vr/profile") or _hold_login and url.contains("/api/authenticate"):
 		await process_frame
 	return _menu_server(method, url, headers, body)
 
@@ -2657,6 +2668,8 @@ func _slow_menu_server(method: int, url: String, headers: PackedStringArray, bod
 ## The fake server keeps the saved game's answers until this is off, so a
 ## check of what shows meanwhile doesn't depend on how busy the computer is.
 var _hold_sync := false
+## The same for the answer to a sign-in.
+var _hold_login := false
 
 
 ## Waits until `ready` says true, 10 seconds at most.
@@ -2726,13 +2739,14 @@ func _test_sign_in_shows_it_is_waiting() -> void:
 	(menu.screen.ui_root.find_child("UidField", true, false) as LineEdit).text = "ada-lovelace"
 	(menu.screen.ui_root.find_child("PasswordField", true, false) as LineEdit).text = "wrong"
 	_menu_replies = [{"code": 401, "headers": [], "body": {"message": "Invalid user id or password"}}]
-	_slow = 0.2
+	_hold_login = true
 	await _click(menu, "SignInButton")
 	await process_frame
 	var button: Button = menu.find_button("SignInButton")
 	check("while it waits, the button says so and can't be pressed again", button.disabled and button.text == "Signing in...", [button.disabled, button.text])
-	await create_timer(0.4).timeout
-	_slow = 0.0
+	_hold_login = false
+	await _until(func() -> bool: return not account.signing_in)
+	await process_frame
 	button = menu.find_button("SignInButton")
 	check("then it can be pressed again", not button.disabled and button.text == "Sign in", [button.disabled, button.text])
 	check("a wrong password keeps the user ID", (menu.screen.ui_root.find_child("UidField", true, false) as LineEdit).text == "ada-lovelace"
