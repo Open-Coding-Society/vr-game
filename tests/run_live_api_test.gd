@@ -44,7 +44,7 @@ func _run() -> void:
 
 	manager.now_ms = func() -> int: return 0
 	manager.begin(MISSION)
-	await _wait(func() -> bool: return reporter.session_id != "" or not reporter._starting, 10.0)
+	await _wait(func() -> bool: return reporter.session_id != "" or not reporter._run.get("starting", false), 10.0)
 	check("starting the mission starts a session on the server", reporter.session_id.length() == 36, reporter.session_id)
 	manager.note_grab()
 	manager.note_mistake()
@@ -68,7 +68,7 @@ func _run() -> void:
 
 
 func _progress(reporter: Node) -> Dictionary:
-	if await reporter._signed_in() != "":
+	if (await reporter._signed_in()).problem != "":
 		return {}
 	return await reporter.api.get_progress(reporter.uid)
 
