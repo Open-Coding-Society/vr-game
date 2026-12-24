@@ -23,6 +23,7 @@ const TrainingManagerScript := preload("res://scripts/training_manager.gd")
 ## Nodes under the root that stay between tests.
 const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService", &"PlayerSession", &"Sfx"]
 
+const Vibration := preload("res://scripts/input/vibration.gd")
 const ScriptErrors := preload("res://tests/script_errors.gd")
 
 var _errors := ScriptErrors.watch()
@@ -942,9 +943,12 @@ func _test_vr_a_missed_challenge_feels_wrong() -> void:
 	var off: Vector3 = finger.global_position - (hands.hand_holding().global_position if hands.held else Vector3.ZERO)
 	rig.xr.pulses.clear()
 	await _reach(rig.right, mission.get_node("Case/PowerButton").snap_transform().origin - off)
+	# The tick over the button isn't what this is about.
+	rig.xr.pulses.clear()
 	await _let_go(rig.right)
-	var strengths: Array = rig.xr.pulses.map(func(p) -> float: return snappedf(p[1], 0.1))
-	check("a build that misses its challenge buzzes twice, as a mistake does", manager.mistakes == 1 and strengths == [0.5, 0.5], [manager.mistakes, strengths])
+	await create_timer(Vibration.TWICE_S + 0.1).timeout  # the second buzz comes after the first
+	var strengths: Array = rig.xr.pulses.map(func(p) -> float: return p[1])
+	check("a build that misses its challenge buzzes twice, as a mistake does", manager.mistakes == 1 and strengths == [Vibration.MISTAKE[0], Vibration.MISTAKE[0]], [manager.mistakes, strengths])
 
 
 func _test_vr_physics_keeps_up_with_the_headset() -> void:

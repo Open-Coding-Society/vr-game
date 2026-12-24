@@ -188,10 +188,13 @@ var _slots := 0
 
 ## A tick as the part comes over a slot, whether it takes the part or not. Not
 ## as it leaves one, which uncovers another it was over already.
+## Looks every other step: the hand can't tell, and it's a physics question.
 func _feel_for_slots(quietly := false) -> void:
+	if not quietly and Engine.get_physics_frames() % 2 == 1:
+		return
 	var newest: Area3D = null
 	var count := 0
-	for zone in held.zones_under:
+	for zone in held.slots_here():
 		if is_instance_valid(zone) and zone.is_listening() and zone.is_about(held):
 			newest = zone
 			count += 1

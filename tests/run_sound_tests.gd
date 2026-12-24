@@ -25,11 +25,12 @@ const OpenWorld := preload("res://scenes/open_world/open_world.tscn")
 const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const MenuScene := preload("res://scenes/menus/menu.tscn")
 
+const ScriptErrors := preload("res://tests/script_errors.gd")
 const TEST_SAVE := "user://test_ocsvr_sound_save.json"
 
 var _failures: Array[String] = []
 ## A crashed check fails the run.
-var _errors := preload("res://tests/script_errors.gd").watch()
+var _errors := ScriptErrors.watch()
 var sfx: Node
 var saves: Node
 ## What the autoload played, as [name, where] pairs (the spy).
