@@ -60,7 +60,7 @@ func _run() -> void:
 				_test_a_part_is_heard_from_hand_to_slot, _test_parts_have_their_own_sounds, _test_static_without_the_strap,
 				_test_set_down_on_the_desk, _test_a_mistake_is_not_like_not_yet,
 				_test_packets_are_notes, _test_link_lights_follow_the_hand, _test_endings_take_turns,
-				_test_real_drop_plays_snap, _test_buttons_click, _test_boot_and_fans, _test_done_after_boot,
+				_test_real_drop_plays_snap, _test_buttons_click, _test_boot_and_fans, _test_the_fans_settle, _test_done_after_boot,
 				_test_settings_volume_slider, _test_slider_lets_go_off_screen]:
 			heard.clear()
 			await test.call()
@@ -127,7 +127,13 @@ func _test_sounds_are_short_and_quiet() -> void:
 		for i in range(0, stream.data.size(), 2):
 			peak = maxi(peak, absi(stream.data.decode_s16(i)))
 		var last := absi(stream.data.decode_s16(stream.data.size() - 2))
-		var longest := 1.5 if sound in [&"boot", &"fan"] else (1.7 if sound == &"act_done" else (0.9 if sound == &"done" else 0.3))
+		if sound == &"hum":
+			# It goes on, so its end has to run into its start.
+			last = absi(last - absi(stream.data.decode_s16(0)))
+			if stream.loop_mode != AudioStreamWAV.LOOP_FORWARD or stream.loop_end * 2 != stream.data.size():
+				problems.append("the hum doesn't loop")
+			peak *= 4  # it's meant to be hardly there
+		var longest: float = {&"boot": 1.5, &"fan": 1.5, &"done": 0.9, &"act_done": 1.7, &"post_beep": 0.5, &"post_beep_long": 2.1, &"hum": 2.0, &"finale_pad": 6.0}.get(sound, 0.3)
 		if stream.get_length() > longest:
 			problems.append("%s is %.2f s (at most %.1f)" % [sound, stream.get_length(), longest])
 		# Quiet: well under full scale (about -6 dB at most), but audible.
@@ -211,10 +217,10 @@ func _test_players_are_reused() -> void:
 		await process_frame
 	var players := sfx.get_children().filter(func(c) -> bool: return c is AudioStreamPlayer3D or c is AudioStreamPlayer)
 	check("many sounds make no new players (a fixed pool)", sfx.get_child_count() == before
-		and players.size() == Sfx.WORLD_PLAYERS + Sfx.FLAT_PLAYERS and players.size() <= 11, [before, sfx.get_child_count(), players.size()])
+		and players.size() == Sfx.WORLD_PLAYERS + 1 + Sfx.FLAT_PLAYERS and players.size() <= 11, [before, sfx.get_child_count(), players.size()])
 	var world := sfx.get_children().filter(func(c) -> bool: return c is AudioStreamPlayer3D)
 	var flat := sfx.get_children().filter(func(c) -> bool: return c is AudioStreamPlayer)
-	check("world sounds are positional, menu sounds flat", world.size() == Sfx.WORLD_PLAYERS and flat.size() == Sfx.FLAT_PLAYERS)
+	check("world sounds are positional, menu sounds flat", world.size() == Sfx.WORLD_PLAYERS + 1 and flat.size() == Sfx.FLAT_PLAYERS)
 	check("every player is on the Sfx bus", players.all(func(c) -> bool: return c.bus == Sfx.BUS))
 
 
@@ -569,6 +575,31 @@ func _test_boot_and_fans() -> void:
 	check("a PC booting plays the boot sound and its fans spinning up, at the monitor",
 		_names().has(&"boot") and _names().has(&"fan")
 		and heard.all(func(h) -> bool: return h[1] is Vector3 and h[1].is_equal_approx(screen.global_position)), heard)
+
+
+func _test_the_fans_settle() -> void:
+	var screen := _monitor()
+	await _settle()
+	screen.visible = true
+	screen.boot_started.emit(screen)
+	check("the fans go on after they've spun up, at the monitor", sfx._hum.stream == sfx.stream_for(&"hum") and sfx._hum.global_position.is_equal_approx(screen.global_position))
+	check("fading in under the spin up", sfx._hum.volume_db < -30.0, sfx._hum.volume_db)
+	sfx._hum_fade.custom_step(2.0)
+	check("until they're at their own level", is_equal_approx(sfx._hum.volume_db, 0.0), sfx._hum.volume_db)
+	sfx._hum_fade.custom_step(12.0)
+	check("and nearly gone after a while", is_equal_approx(sfx._hum.volume_db, Sfx.HUM_SETTLED_DB), sfx._hum.volume_db)
+	screen.visible = false
+	check("they stop when the monitor goes off", sfx._hum.stream == null)
+	await process_frame
+	screen.visible = true
+	screen.boot_started.emit(screen)
+	sfx._leave_the_room()
+	check("and when the player leaves", sfx._hum.stream == null)
+	sfx.set_volume(0.0)
+	await process_frame
+	screen.boot_started.emit(screen)
+	check("with the volume at 0 there are none", sfx._hum.stream == null)
+	sfx.apply_saved_volume()
 
 
 func _test_done_after_boot() -> void:

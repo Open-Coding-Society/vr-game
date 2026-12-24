@@ -16,7 +16,9 @@ extends Node
 ##              probed -> "probe"
 ##   GrabbablePart   dropped -> "place", for one set down on Open World's desk
 ##   the grabbers   part_grabbed -> "pickup"
-##   MonitorScreen   boot_started -> "boot" and "fan"
+##   MonitorScreen   boot_started -> "boot" and "fan", then "hum" until the
+##              monitor goes off or the player leaves. beeped -> "post_beep",
+##              or "post_beep_long" for a PC that fails its memory test
 ##   a mission   result_shown -> "done", or "act_done" for the end of an act,
 ##              then a "star" for each star. jobs_finished -> the job tile by
 ##              tile, then shared: how much shorter it is, by ear
@@ -226,6 +228,20 @@ const RECIPES := {
 		{"at": 0.42, "len": 1.0, "hz": [659.25, 659.25], "gain": 0.1, "attack": 0.006},
 		{"at": 0.56, "len": 1.0, "hz": [1046.5, 1046.5], "gain": 0.09, "attack": 0.006},
 	],
+	# A PC's little speaker: one short beep when all is well (a moment after
+	# the part that fixed it goes in), three long ones for bad memory.
+	"post_beep": [
+		{"at": 0.35, "len": 0.13, "hz": [1000.0, 1000.0], "gain": 0.09, "attack": 0.004, "fade": 0.3},
+	],
+	"post_beep_long": [
+		{"at": 0.0, "len": 0.45, "hz": [1000.0, 1000.0], "gain": 0.09, "attack": 0.004, "fade": 0.15, "times": 3, "every": 0.8},
+	],
+	# The fans once they have settled. Loops (LOOPS).
+	"hum": [
+		{"at": 0.0, "len": 2.0, "noise": [700.0, 700.0], "gain": 0.05, "above": 120.0},
+		{"at": 0.0, "len": 2.0, "hz": [118.0, 118.0], "gain": 0.012},
+		{"at": 0.0, "len": 2.0, "hz": [236.0, 236.0], "gain": 0.006},
+	],
 	# A plug or part pulled back out: a soft, rising pop.
 	"unplug": [
 		{"at": 0.0, "len": 0.025, "noise": [2500.0, 4500.0], "gain": 0.14},
@@ -276,7 +292,30 @@ const RECIPES := {
 		{"at": 0.0, "len": 1.4, "hz": [70.0, 210.0], "gain": 0.05, "attack": 0.7, "fade": 1.0},
 		{"at": 0.0, "len": 1.4, "noise": [250.0, 1400.0], "gain": 0.12, "attack": 0.8, "fade": 1.0},
 	],
+	# For the endings: a small relay, and a slow, open chord under it all.
+	"relay": [
+		{"at": 0.0, "len": 0.008, "noise": [6000.0, 3500.0], "gain": 0.26, "attack": 0.0005, "above": 1200.0},
+		{"at": 0.0, "len": 0.03, "hz": [360.0, 270.0], "gain": 0.12, "attack": 0.001},
+	],
+	"finale_pad": [
+		{"at": 0.0, "len": 6.0, "hz": [98.0, 98.0], "gain": 0.05, "attack": 1.8, "fade": 1.3, "buzz": true},
+		{"at": 0.0, "len": 6.0, "hz": [147.0, 147.0], "gain": 0.04, "attack": 2.1, "fade": 1.3, "buzz": true},
+		{"at": 0.0, "len": 6.0, "hz": [196.0, 196.0], "gain": 0.04, "attack": 2.4, "fade": 1.3},
+		{"at": 0.0, "len": 6.0, "hz": [246.94, 246.94], "gain": 0.03, "attack": 2.8, "fade": 1.3},
+		{"at": 0.0, "len": 6.0, "hz": [392.0, 392.0], "gain": 0.02, "attack": 3.2, "fade": 1.3},
+	],
 }
+## The sounds that go on until they're stopped: their layers don't fade, and the
+## end runs into the start.
+const LOOPS := ["hum"]
+const LOOP_OVER_S := 0.25
+## Long, low sounds need fewer samples a second: less time to build, less memory.
+const RATES := {"hum": 11025, "finale_pad": 5512}
+## The fans' hum fades in under "fan" (seconds), and after a while it's nearly
+## gone: after this long, by this much (dB).
+const HUM_IN_S := 1.4
+const HUM_SETTLES_S := 10.0
+const HUM_SETTLED_DB := -6.0
 ## What going into a slot sounds like, by part type (or by the tool a step
 ## needs). A part that isn't here gets "snap", a cable's plug "plug".
 const PART_SOUNDS := {
@@ -303,7 +342,7 @@ const SPREAD := {
 }
 ## Other names for some of them: the ones in the design's sound list.
 const ALSO := {
-	&"snap_part": &"snap", &"miss": &"wrong", &"wait": &"refuse", &"task_done": &"done", &"ui_press": &"click", &"fan_up": &"fan",
+	&"snap_part": &"snap", &"miss": &"wrong", &"wait": &"refuse", &"task_done": &"done", &"fan_loop": &"hum", &"ui_press": &"click", &"fan_up": &"fan",
 }
 ## A scale with no sour notes in it, in semitones: packet 1 is C, then D, E, G, A.
 const SCALE := [0, 2, 4, 7, 9]
@@ -376,6 +415,11 @@ var _spark_left := 0.0
 var _line := []
 var _line_now := 0.0
 var _line_end := 0.0
+## The fans of the PC that's on: a player of their own, the monitor they came on
+## with, and what turns them up and down.
+var _hum: AudioStreamPlayer3D
+var _hum_of: Node3D = null
+var _hum_fade: Tween
 ## A link's light, or its packets, about to be heard ("" for none).
 var _link_sound := &""
 var _link_at := Vector3.ZERO
@@ -398,18 +442,8 @@ func _ready() -> void:
 	_building = WorkerThreadPool.add_task(_build_all, false, "Sfx sounds")
 	_bus = _make_bus()
 	for i in WORLD_PLAYERS:
-		var p := AudioStreamPlayer3D.new()
-		p.name = "World%d" % i
-		p.bus = BUS
-		p.unit_size = UNIT_SIZE
-		p.max_distance = MAX_DISTANCE
-		p.panning_strength = PANNING
-		# The recipe says how loud it is: nearer isn't louder than that. And no
-		# filter for the distance: everything is within a few steps.
-		p.max_db = 0.0
-		p.attenuation_filter_cutoff_hz = 20500.0
-		add_child(p)
-		_world.append(p)
+		_world.append(_world_player("World%d" % i))
+	_hum = _world_player("Hum")
 	for i in FLAT_PLAYERS:
 		var p := AudioStreamPlayer.new()
 		p.name = "Flat%d" % i
@@ -436,6 +470,21 @@ func _ready() -> void:
 		watch(node)
 
 
+func _world_player(player_name: String) -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	p.name = player_name
+	p.bus = BUS
+	p.unit_size = UNIT_SIZE
+	p.max_distance = MAX_DISTANCE
+	p.panning_strength = PANNING
+	# The recipe says how loud it is: nearer isn't louder than that. And no
+	# filter for the distance: everything is within a few steps.
+	p.max_db = 0.0
+	p.attenuation_filter_cutoff_hz = 20500.0
+	add_child(p)
+	return p
+
+
 func _exit_tree() -> void:
 	_closing = true
 	_finish_building()
@@ -446,7 +495,7 @@ func _build_all() -> void:
 	for sound in RECIPES:
 		if _closing:
 			return
-		var stream := build(RECIPES[sound])
+		var stream := build(RECIPES[sound], RATES.get(sound, MIX_RATE), sound in LOOPS)
 		_lock.lock()
 		_streams[StringName(sound)] = stream
 		_lock.unlock()
@@ -569,6 +618,8 @@ func watch(node: Node) -> void:
 		if not screen.boot_started.is_connected(_on_boot_started):
 			screen.boot_started.connect(_on_boot_started)
 			screen.boot_finished.connect(_on_boot_finished)
+			screen.visibility_changed.connect(_on_screen_changed.bind(screen))
+			_listen(screen, &"beeped", _on_beeped.bind(screen))
 	elif node is BackButton:
 		var back := node as BackButton
 		if not back.pressed.is_connected(_on_back_pressed):
@@ -709,7 +760,47 @@ func _on_boot_started(screen: Node3D) -> void:
 		return
 	_boot_frame = Engine.get_process_frames()
 	play(&"boot", screen.global_position)
-	play(&"fan", screen.global_position)
+	if play(&"fan", screen.global_position):
+		_start_hum(screen)
+
+
+## The fans go on, quietly. In the background, so it isn't one of the sounds
+## played() tells about.
+func _start_hum(screen: Node3D) -> void:
+	_stop_hum()
+	_lock.lock()
+	_hum.stream = _streams.get(&"hum")
+	_lock.unlock()
+	if _hum.stream == null:
+		return
+	_hum_of = screen
+	_hum.global_position = screen.global_position
+	_hum.volume_db = -40.0
+	_hum_fade = create_tween()
+	_hum_fade.tween_property(_hum, "volume_db", 0.0, HUM_IN_S)
+	_hum_fade.tween_interval(HUM_SETTLES_S)
+	_hum_fade.tween_property(_hum, "volume_db", HUM_SETTLED_DB, 2.0)
+	if not _silent:
+		_hum.play()
+
+
+func _stop_hum() -> void:
+	if _hum_fade:
+		_hum_fade.kill()
+		_hum_fade = null
+	_hum.stop()
+	_hum.stream = null
+	_hum_of = null
+
+
+## The monitor went dark: the PC is off.
+func _on_screen_changed(screen: Node3D) -> void:
+	if _hum_of == screen and not screen.visible:
+		_stop_hum()
+
+
+func _on_beeped(kind: StringName, screen: Node3D) -> void:
+	play(&"post_beep_long" if kind == &"long" else &"post_beep", screen)
 
 
 func _on_boot_finished() -> void:
@@ -862,6 +953,7 @@ func _play_whats_due() -> void:
 func _leave_the_room() -> void:
 	_forget_done()
 	_spark_left = 0.0
+	_stop_hum()
 	for p in _world:
 		p.stop()
 		p.stream = null
@@ -961,10 +1053,11 @@ static func _make_bus() -> int:
 	return at
 
 
-## Turns a recipe (layers, see RECIPES) into audio: 16-bit mono at MIX_RATE.
+## Turns a recipe (layers, see RECIPES) into audio: 16-bit mono at `rate`.
 ## Layers are added together; the whole is kept under full scale so it never
-## crackles, and every layer fades in and out so nothing clicks.
-static func build(layers: Array) -> AudioStreamWAV:
+## crackles, and every layer fades in and out so nothing clicks. With `loops` it
+## doesn't fade: the end runs into the start.
+static func build(layers: Array, rate := MIX_RATE, loops := false) -> AudioStreamWAV:
 	var seconds := 0.0
 	var each := []
 	for layer in layers:
@@ -972,33 +1065,43 @@ static func build(layers: Array) -> AudioStreamWAV:
 			each.append([layer, float(layer.at) + n * float(layer.get("every", 0.0))])
 	for one in each:
 		seconds = maxf(seconds, one[1] + float(one[0].len))
-	var count := int(ceil(seconds * MIX_RATE))
+	var count := int(ceil(seconds * rate))
 	var samples := PackedFloat32Array()
 	samples.resize(count)
 	# Noise from a fixed seed, so a sound is the same every time.
 	var rng := 22222
 	for one in each:
 		var layer: Dictionary = one[0]
-		var first := int(one[1] * MIX_RATE)
-		var length := mini(int(float(layer.len) * MIX_RATE), count - first)
+		var first := int(one[1] * rate)
+		var length := mini(int(float(layer.len) * rate), count - first)
 		var gain := float(layer.gain)
-		var attack := maxf(float(layer.get("attack", 0.003)) * MIX_RATE, 1.0)
+		var attack := maxf(float(layer.get("attack", 0.003)) * rate, 1.0)
 		var fade := float(layer.get("fade", 2.0))
-		var release := 0.004 * MIX_RATE
+		var release := 0.004 * rate
 		var is_noise: bool = layer.has("noise")
 		var sweep: Array = layer.noise if is_noise else layer.hz
 		var buzz: bool = layer.get("buzz", false)
 		var phase := 0.0
 		var low := 0.0
 		# "above": what's under it is followed with another low-pass, and taken off.
-		var cut := 1.0 - exp(-TAU * float(layer.get("above", 0.0)) / MIX_RATE)
+		var cut := 1.0 - exp(-TAU * float(layer.get("above", 0.0)) / rate)
 		var under := 0.0
-		for i in length:
+		# A loop's noise is made a little longer, and that end is laid over the
+		# start. Its tones fit whole waves, so they join up by themselves.
+		var over := int(LOOP_OVER_S * rate) if loops and is_noise else 0
+		for i in length + over:
 			var along := float(i) / float(length)
-			var shape := minf(float(i) / attack, 1.0)
-			if float(i) > attack:
-				shape *= pow(1.0 - (float(i) - attack) / (float(length) - attack), fade)
-			shape *= minf(float(length - 1 - i) / release, 1.0)
+			var shape := 1.0
+			if loops:
+				if i < over:
+					shape = sqrt(float(i) / over)
+				elif i >= length:
+					shape = sqrt(1.0 - float(i - length) / over)
+			else:
+				shape = minf(float(i) / attack, 1.0)
+				if float(i) > attack:
+					shape *= pow(1.0 - (float(i) - attack) / (float(length) - attack), fade)
+				shape *= minf(float(length - 1 - i) / release, 1.0)
 			var hz := lerpf(float(sweep[0]), float(sweep[1]), along)
 			var value: float
 			if is_noise:
@@ -1006,16 +1109,16 @@ static func build(layers: Array) -> AudioStreamWAV:
 				var white := float(rng) / 1073741823.5 - 1.0
 				# One-pole low-pass: the cutoff sets how bright the noise is,
 				# and the noise is scaled back up so a dull one isn't fainter.
-				var a := 1.0 - exp(-TAU * hz / MIX_RATE)
+				var a := 1.0 - exp(-TAU * hz / rate)
 				low += a * (white - low)
 				under += cut * (low - under)
 				value = (low - under) * sqrt((2.0 - a) / a) * 0.5
 			else:
-				phase = fmod(phase + TAU * hz / MIX_RATE, TAU)
+				phase = fmod(phase + TAU * hz / rate, TAU)
 				value = sin(phase)
 				if buzz:
 					value += 0.3 * sin(3.0 * phase) + 0.12 * sin(5.0 * phase)
-			samples[first + i] += value * shape * gain
+			samples[first + i % length] += value * shape * gain
 	var peak := 0.0
 	for value in samples:
 		peak = maxf(peak, absf(value))
@@ -1026,7 +1129,10 @@ static func build(layers: Array) -> AudioStreamWAV:
 		bytes.encode_s16(i * 2, int(clampf(samples[i] * scale, -1.0, 1.0) * 32767.0))
 	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
-	stream.mix_rate = MIX_RATE
+	stream.mix_rate = rate
 	stream.stereo = false
 	stream.data = bytes
+	if loops:
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_end = count
 	return stream
