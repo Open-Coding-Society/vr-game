@@ -45,6 +45,12 @@ const BY_PLACE := 0.035
 const RIGHT_ON := 0.004
 ## Two ports this close together share a word ("USB").
 const SHARED_WORD := 0.05
+## How far from a wire a press still takes hold of it (pixels).
+const WIRE_PX := 5.0
+const WIRE_STEPS := 12
+## A device's box is a little bigger than the device: a wire this far behind its
+## front (meters) can still be seen.
+const BEHIND_EDGE := 0.07
 
 ## The camera the mouse looks through.
 @export var camera: Camera3D
@@ -96,6 +102,8 @@ func try_grab_at(screen_pos: Vector2) -> GrabbablePart:
 	if held or camera == null:
 		return null
 	var hit := _part_hit(screen_pos)
+	if hit.is_empty():
+		hit = _wire_hit(screen_pos)
 	var part: GrabbablePart = hit.get("part")
 	if part:
 		part.waits_for_pull = true
@@ -259,11 +267,46 @@ func _part_hit(screen_pos: Vector2) -> Dictionary:
 			return {"part": hit.collider, "position": hit.position}
 		# A button or a panel is there to be pressed, not reached through.
 		if hit.collider.has_meta("menu_screen") or hit.collider.get_parent().has_signal("pressed"):
-			return {}
+			return {"blocked": true}
 		if first < 0.0:
 			first = depth
 		skip.append(hit.rid)
 	return {}
+
+
+## A press on a cable's wire takes the plug at the nearer end of it, or the other
+## one when that can't come out: {part, position}, or {}.
+func _wire_hit(screen_pos: Vector2) -> Dictionary:
+	var origin := camera.project_ray_origin(screen_pos)
+	var direction := camera.project_ray_normal(screen_pos)
+	var best := {}
+	var best_depth := INF
+	for cable in get_tree().get_nodes_in_group(&"cables"):
+		if not cable.is_visible_in_tree() or cable.wire_ends().is_empty():
+			continue
+		for i in WIRE_STEPS + 1:
+			var t := float(i) / WIRE_STEPS
+			var at: Vector3 = cable.wire_point(t)
+			# Between two of these points the wire is as good as straight.
+			var next: Vector3 = cable.wire_point(minf(t + 1.0 / WIRE_STEPS, 1.0))
+			var pair := Geometry3D.get_closest_points_between_segments(origin, origin + direction * reach, at, next)
+			var depth := origin.distance_to(pair[0])
+			if depth >= best_depth or camera.is_position_behind(pair[1]) \
+					or camera.unproject_position(pair[1]).distance_to(screen_pos) > WIRE_PX * _pixel_scale():
+				continue
+			var ends := [cable.get_node_or_null("EndA"), cable.get_node_or_null("EndB")]
+			if t >= 0.5:
+				ends.reverse()
+			for end in ends:
+				if end is GrabbablePart and end.can_grab():
+					best = {"part": end, "position": pair[1]}
+					best_depth = depth
+					break
+	if best.is_empty():
+		return best
+	# Not a wire on the far side of something.
+	var solid := _first_body(origin, direction, best.part)
+	return best if solid == 0.0 or best_depth <= solid + BEHIND_EDGE else {}
 
 
 ## How far away the first body under the cursor is, the held part and what's
