@@ -123,7 +123,7 @@ From `OCSVR_Phase5_Plan.md` in the team Drive (Aaditya, vr-game issue #15): fill
 Where Phase 5 differs from its plan:
 - **Back to menu** is a plate beside the info panel, not on it (`info_panel.gd` isn't restyled; that's Phase 7). The three Act 1 scenes and Diagnose a failure place it where their tower or monitor doesn't hide it.
 - **The server rack lies on its front**, as the case in Swap in an SSD lies on its side: every machine's network ports, which are on its back, then face up where the player sees them. Each machine carries its own network port into the rack, and the ports wait until all four bays are full.
-- **Settings has two settings, not three:** Comfort and the menu pointer's hand. No volume while the game has no sound, and no hands/controllers switch until hand tracking is built ("only settings that work").
+- **Settings has two settings, not three:** Comfort and the menu pointer's hand. No volume while the game has no sound (it came with the sounds, Dec 2026), and no hands/controllers switch until hand tracking is built ("only settings that work").
 - **The cooler has two screws** each way, not four, so it isn't eight trips with the screwdriver.
 - **The Pi cluster needs all four Pis** (`min_machines` 4): it's the cluster, so 3 tiles each also earns the even-spread bonus.
 - **A slot's tool step takes uses, not installs:** a tool never stays in a slot, so one screwdriver does every screw step. The wrist strap is the one tool that stays (on the wrist slot).
@@ -221,7 +221,7 @@ What the polish pass (Dec 23) decided, so that progress is never lost and never 
 - **A reset** is stamped too (`reset_at`), so results from before it don't come back from another device.
 - **Days played, lab notes and endings watched** (`activity` in the save: `days`, `notes`, `seen`) are joined from every device, sorted, each once, with the newest 400 days. Days are dates on the player's own calendar. Reset Story also forgets the endings watched (`finale_*`), on every device. Stars, acts and days in a row aren't saved: `scripts/progress/progress.gd` works them out.
 - **Sound and vibration** belong to the device, like the desk line-up, so they never come from another one.
-- **A login that ran out:** the learner keeps playing in their own save on the device, Home and Log in say so, and it all goes up after they sign in again.
+- **A login that ran out:** what the learner played stays in their own save on the device and goes up after they sign in again. Home and the header offer "Sign in again: <their user ID>". "Play locally" always means the save without an account, so on a shared headset the next player's scores never count as theirs.
 - **A save that's missing, damaged or older** than the last sync is never sent over the account's; the two are merged. The save before the last one is kept as `.bak`.
 - **Scores that can't be sent** wait on the device, per learner (`user://ocsvr_scores_<uid>.json`, the newest 200), and go when the server can be reached and that learner is signed in. They're always sent with a session, so none is counted twice.
 

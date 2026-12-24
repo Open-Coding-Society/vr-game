@@ -21,8 +21,11 @@ const TrainingManagerScript := preload("res://scripts/training_manager.gd")
 const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
 
 ## Nodes under the root that stay between tests.
-const AUTOLOADS := [&"TrainingManager", &"ScoreReporter"]
+const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"PlayerSession", &"Sfx"]
 
+const ScriptErrors := preload("res://tests/script_errors.gd")
+
+var _errors := ScriptErrors.watch()
 var _failures: Array[String] = []
 var manager: Node
 
@@ -69,12 +72,13 @@ func _run() -> void:
 		_test_add_capacity_routes_jobs, _test_diagnose_failure, _test_diagnose_with_the_multimeter,
 		_test_registry_checks_probes, _test_registry_messages, _test_success_panel_order, _test_feedback_reads_the_same,
 		_test_board_slots_match_the_board_model,
-		_test_a_mistake_is_announced, _test_a_row_of_stars,
+		_test_a_mistake_is_announced, _test_a_row_of_stars, _test_a_narrow_window_shows_the_whole_desk,
 	]:
 		manager.use_registry(ModuleRegistry.load_from())
 		manager.now_ms = Time.get_ticks_msec
 		manager.auto_advance = false
 		await test.call()
+	_errors.add_to(_failures)
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
 	quit(0 if _failures.is_empty() else 1)
 
@@ -1197,3 +1201,41 @@ func _off_socket(scene: Node3D, model: Transform3D, socket: String) -> String:
 	var gap := model.origin.distance_to(want.origin)
 	var turn := rad_to_deg(model.basis.get_rotation_quaternion().angle_to(want.basis.get_rotation_quaternion()))
 	return "" if gap < 0.002 and turn < 2.0 else "%.0f mm and %.0f degrees off" % [gap * 1000.0, turn]
+
+
+## The laptop's window can be any shape. Narrower than 16:9 (half a screen, an
+## old projector) it must still show every part and slot the usual one shows.
+func _test_a_narrow_window_shows_the_whole_desk() -> void:
+	var usual := root.size
+	var off := []
+	var seen := {}
+	for id in manager.registry.missions:
+		var path: String = manager.registry.mission(id).scene
+		if seen.has(path):
+			continue
+		seen[path] = true
+		var mission: Node3D = load(path).instantiate()
+		root.add_child(mission)
+		await process_frame
+		await process_frame
+		var camera: Camera3D = mission.get_node("Room").camera
+		var things := mission.find_children("*", "Node3D", true, false).filter(func(n: Node3D) -> bool:
+			return (n is GrabbablePart or n.is_in_group("snap_zones")) and n.is_visible_in_tree() and _in_window(camera, n.global_position))
+		if not is_equal_approx(camera.fov, 60.0):
+			off.append("%s: %s degrees at 16:9" % [id, camera.fov])
+		for size in [Vector2i(1024, 768), Vector2i(800, 900)]:
+			root.size = size
+			await process_frame
+			await process_frame
+			for n in things:
+				if not _in_window(camera, n.global_position):
+					off.append("%s: %s at %s" % [id, n.name, size])
+		root.size = usual
+		manager.leave()
+		mission.queue_free()
+		await process_frame
+	check("a narrow window still shows every part and slot", seen.size() > 20 and off.is_empty(), "%d off, %s" % [off.size(), off.slice(0, 4)])
+
+
+func _in_window(camera: Camera3D, at: Vector3) -> bool:
+	return Rect2(Vector2.ZERO, root.get_visible_rect().size).has_point(camera.unproject_position(at))

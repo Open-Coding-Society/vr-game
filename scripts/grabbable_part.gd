@@ -327,6 +327,12 @@ func _distance_to(zone: Area3D) -> float:
 	return zone.distance_for(self, let_go_at)
 
 
+## The slots the part is over right now, looked up afresh.
+func slots_here() -> Array[Area3D]:
+	_look_under()
+	return zones_under
+
+
 ## Fills zones_under with the zones the part would touch with its middle at
 ## `at` (where it is, when that's left out).
 func _look_under(at = null) -> void:

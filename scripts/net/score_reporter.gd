@@ -42,7 +42,8 @@ const RAN_OUT := "Your sign-in ran out: sign in again to send it."
 const LocalSaveBackend := preload("res://scripts/save/local_save_backend.gd")
 const CloudSync := preload("res://scripts/save/cloud_sync.gd")
 
-## Emitted after each report: ok, plus a line for the student.
+## Emitted after each report: ok, plus a line for the student. `module_id` is ""
+## when that mission is being played again, so the line isn't about this run.
 signal report_finished(ok: bool, message: String, module_id: String)
 
 var api: TrainingApi
@@ -63,6 +64,7 @@ var _manager: Node
 ## whether the server has still to answer. Each mission has its own, so a slow
 ## answer for the last mission never lands on this one.
 var _run := {}
+var _run_module := ""
 signal _start_done
 ## The results being sent as their mission ends, by key: the waiting list
 ## leaves those alone.
@@ -138,6 +140,7 @@ func _on_mission_started(module_id: String) -> void:
 	session_id = ""
 	var run := {"learner": "", "session_id": "", "starting": false}
 	_run = run
+	_run_module = module_id
 	if _is_practice() or not is_configured():
 		return
 	run.starting = true
@@ -190,6 +193,8 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 		if attempt < max_tries - 1 and retry_wait_s > 0:
 			await get_tree().create_timer(retry_wait_s * (attempt + 1)).timeout
 	_sending.erase(key)
+	if not is_same(run, _run) and _run_module == module_id:
+		module_id = ""  # they're playing it again: this isn't that run's score
 	if out.get("later", false):
 		report_finished.emit(false, "Score kept on this device. " + out.why, module_id)
 	elif out.get("why", "") != "":

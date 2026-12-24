@@ -59,8 +59,6 @@ const BEHIND_EDGE := 0.07
 @export var carry_height: float = 0.95
 ## How far the mouse ray reaches (meters).
 @export var reach: float = 5.0
-## Open World asks for this; every scene has it now.
-@export var carry_on_surfaces := false
 
 var held: GrabbablePart = null
 
