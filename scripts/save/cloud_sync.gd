@@ -68,6 +68,9 @@ var _busy := false
 var _again := false
 var _retry: Timer
 var _retry_s := 0.0
+## The last match with the account ({uid, remote, local}) while this device
+## can't save, so there's no file to keep it in (_remember).
+var _match := {}
 
 
 func _ready() -> void:
@@ -105,6 +108,7 @@ func _on_account_changed() -> void:
 	var path := learner_path(uid)
 	# Already on this learner's save (they signed in again): keep it as it is.
 	if saves().backend.path != path:
+		_match = {}
 		_bring_guest(uid, path)
 		saves().use_backend(LocalSaveBackend.new(path))
 		saves().profile.learner_uid = uid
@@ -230,7 +234,7 @@ func _sync() -> void:
 		else:
 			await _send(uid, _merged(uid, remote, account_first), remote, account_first)
 	else:
-		_say(true, SAVED)
+		_say_saved(_fits(local))
 
 
 ## Sends `data` on top of `seen`, the server's copy it was based on; a 409
@@ -241,7 +245,7 @@ func _send(uid: String, data: Dictionary, seen: Dictionary, account_first := fal
 	var service = saves()
 	var sent := str(data.updated_at)
 	var body := data
-	var whole := _bytes(data) <= MAX_BYTES and _bytes(data.open_world) <= MAX_DESK_BYTES
+	var whole := _fits(data)
 	if not whole:
 		# Too big for the server, or so big that later progress wouldn't fit.
 		# Only a desk gets that big: the account keeps the desk it has, and
@@ -260,12 +264,23 @@ func _send(uid: String, data: Dictionary, seen: Dictionary, account_first := fal
 	_remember(uid, reply.updated_at, sent)
 	if str(service.profile.updated_at) != sent:
 		_again = true
-	if service.problem != "":
+	_say_saved(whole)
+
+
+## The save is in the account, and what isn't, if anything: the desk (`whole`
+## is false), or this device's own copy.
+func _say_saved(whole: bool) -> void:
+	if saves().problem != "":
 		_say(true, "Your game is saved to your OCS account, but this device couldn't keep a copy.")
 	elif not whole:
 		_say(true, "Your game is saved to your OCS account. Your Open World desk is too big to go with it, so it's only on this device.")
 	else:
 		_say(true, SAVED)
+
+
+## False when the save is too big for the account: then its desk stays here.
+static func _fits(save: Dictionary) -> bool:
+	return _bytes(save) <= MAX_BYTES and _bytes(save.open_world) <= MAX_DESK_BYTES
 
 
 static func _bytes(value: Dictionary) -> int:
@@ -476,16 +491,20 @@ static func _merge_results(a: Dictionary, b: Dictionary, account_first := false)
 ## The last time both sides matched: the server's updated_at, and this
 ## device's updated_at, for the learner `uid`.
 func _kept(uid: String) -> Dictionary:
+	if _match.get("uid", "") == uid:
+		return _match
 	var file := ConfigFile.new()
 	file.load(sync_path_format % file_id(uid))
 	return {"remote": str(file.get_value("sync", "remote", "")), "local": str(file.get_value("sync", "local", ""))}
 
 
-## With the device not taking saves, there's no match to remember: the file
-## here is older than what the account has.
+## With the device not taking saves, the match is only remembered until the game
+## closes: the file here is older than what the account has.
 func _remember(uid: String, remote: String, local: String) -> void:
+	_match = {}
 	if saves().problem != "":
 		_forget(uid)
+		_match = {"uid": uid, "remote": remote, "local": local}
 		return
 	var file := ConfigFile.new()
 	file.set_value("sync", "remote", remote)

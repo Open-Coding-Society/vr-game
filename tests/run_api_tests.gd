@@ -81,7 +81,8 @@ func _run() -> void:
 			_test_odd_user_ids_save_on_this_device, _test_the_sync_tries_again_by_itself,
 			_test_a_run_out_login_keeps_playing, _test_bob_signs_in_after_adas_login_ran_out, _test_sign_in_pressed_twice,
 			_test_a_late_answer_about_the_old_login, _test_the_login_is_not_sent_on,
-			_test_a_web_page_is_not_an_answer, _test_a_wrong_clock_does_not_win, _test_an_older_game_keeps_new_fields, _test_a_late_score_is_not_the_replays,
+			_test_a_web_page_is_not_an_answer, _test_a_wrong_clock_does_not_win, _test_an_older_game_keeps_new_fields,
+			_test_a_full_device_keeps_your_settings, _test_a_desk_left_behind_is_always_said, _test_a_late_score_is_not_the_replays,
 			_test_unsent_scores_go_later, _test_a_score_is_never_sent_twice, _test_a_score_survives_quitting,
 			_test_scores_wait_for_the_learner]:
 		_reset()
@@ -498,6 +499,8 @@ func _test_sign_out_goes_back_to_playing_locally() -> void:
 	check("signing out goes back to the save of playing without an account", saves.backend.path == TEST_GUEST
 		and not saves.is_task_done("setup_pc.unbox") and guest_had)
 	check("and forgets the login on this device", not FileAccess.file_exists(TEST_ACCOUNT))
+
+
 
 
 ## With no setting, the game talks to the team's live backend over HTTPS, so a
@@ -1898,6 +1901,38 @@ func _test_an_older_game_keeps_new_fields() -> void:
 	check("the joined save goes up", now.free_play.has("setup_pc.power_on"), now.free_play.keys())
 	check("a newer game's fields in a result, a chapter and a Story result are kept", now.free_play[MISSION].get("hints_used") == 2
 		and now.story.irl.get("finale") == true and now.story.irl.results["setup_pc.unbox"].get("hints_used") == 1, [now.free_play[MISSION], now.story.irl])
+	await _account()
+
+
+## The device can't save, but the account can: a setting chosen meanwhile stays
+## chosen.
+func _test_a_full_device_keeps_your_settings() -> void:
+	await _school()
+	var saves := root.get_node("SaveService")
+	await _ada_with_progress()
+	saves.backend.path = "user://no_such_folder/save.json"
+	for choice in ["seated", "standing", "seated"]:
+		school_t += 5
+		saves.set_setting("comfort", choice)
+		await _settled()
+		check("with a full device, %s stays chosen" % choice, saves.setting("comfort") == choice and _on_server("ada").settings.comfort == choice,
+			[saves.setting("comfort"), _on_server("ada").settings.comfort])
+	await saves.cloud.sync_now()
+	check("and the page still says this device couldn't keep it", saves.cloud.status.contains("this device couldn't"), saves.cloud.status)
+	await _account()
+
+
+## A desk that couldn't go up is said every time, not only on the day.
+func _test_a_desk_left_behind_is_always_said() -> void:
+	await _school()
+	var saves := root.get_node("SaveService")
+	await _school_in()
+	saves.save_world_layout(_desk(4000))
+	await _settled()
+	check("a desk too big to send is said", saves.cloud.status.contains("desk is too big") and _on_server("ada").open_world.layout.is_empty(), saves.cloud.status)
+	school_t += 5
+	await _start_again()
+	check("and still is the next time the game starts", saves.cloud.status.contains("desk is too big"), saves.cloud.status)
 	await _account()
 
 
