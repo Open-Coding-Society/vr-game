@@ -1,10 +1,12 @@
 {
-  "_comment": "Story Mode roadmap. A task with a \"mission\" is playable and uses that mission from data/modules.json; a task with only an id and title is planned (shown, not playable yet). A task with a mission can also give its own \"title\" for the roadmap. Order matters: each chapter's playable tasks unlock one after another. From the game design plan, section 3.",
+  "_comment": "Story Mode roadmap. A task with a \"mission\" is playable and uses that mission from data/modules.json; a task with only an id and title is planned (shown, not playable yet). A task with a mission can also give its own \"title\" for the roadmap. A \"finale\" is the scene of an ending, which opens when its chapter is done (the bridge's: both chapters); it shows once that scene is in the game. Order matters: each chapter's playable tasks unlock one after another. From the game design plan, section 3.",
   "chapters": [
     {
       "id": "irl",
       "title": "IRL",
       "subtitle": "From plugging in a PC to building your own rigs.",
+      "finale": "res://scenes/story/finale_irl.tscn",
+      "finale_title": "Switch it all on",
       "acts": [
         {
           "title": "Act 1: Set up a pre-built PC",
@@ -54,6 +56,8 @@
       "id": "cloud",
       "title": "Cloud",
       "subtitle": "Teleport inside the internet and learn the CSP course.",
+      "finale": "res://scenes/story/finale_cloud.tscn",
+      "finale_title": "Let it break",
       "acts": [
         {
           "title": "Act 1: How the internet works",
@@ -127,6 +131,9 @@
   ],
   "bridge": {
     "title": "Bridge",
-    "subtitle": "IRL meets Cloud. Unlocks when both chapters are done."
+    "subtitle": "IRL meets Cloud. Unlocks when both chapters are done.",
+    "finale": "res://scenes/story/finale_trip.tscn",
+    "finale_title": "The whole trip",
+    "finale_text": "Follow one web page from your desk, through the Cloud and back."
   }
 }

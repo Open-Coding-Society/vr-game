@@ -42,6 +42,8 @@ We take the *feel* of the Quest home menus, not their assets. No Meta or Oculus 
 | Main button | `PRIMARY`, `PRIMARY_HOVER`, `PRIMARY_PRESSED`, `ON_PRIMARY` | `#F3F5F8`, `#FFFFFF`, `#DCE1E8`, text `#121722` |
 | Done | `DONE` | `#6FD39A` |
 | Story path | `DONE_DEEP`, `ACCENT_DEEP`, `PATH_SHADOW`, `PATH_HALO`, `PATH_AHEAD`; `PATH_STEP`, `PATH_STEP_NEXT`, `PATH_ROW`, `PATH_SWAY`, `PATH_LABEL_WIDTH`, `PATH_TRAIL_WIDTH`, `PATH_LIP` | lips `#3F9E69` and `#4F7FC4`, black at 35% under a locked step, accent at 30% round the next step, white at 26% for the trail ahead; steps 100 px (the next one 120), a row every 148 px, a swing of 150 px each way |
+| Bench | `BENCH_COLOR`, `BENCH_MARK`, `BENCH_LIGHT`, `BENCH_LIGHT_ENERGY`, `BENCH_TAPE`, `BENCH_LABEL`; `BENCH_RADIUS`, `BENCH_TOP`, `BENCH_THICK`, `BENCH_STEM`, `BENCH_FOOT` | table `#36435A`, rings in the accent, a white light with a little blue, the box's tape `#8F6636` and label `#F4F1EA`; a table 62 cm across and 1 m high |
+| Act badge | `BADGE` | 72 px |
 | Room | `ROOM_BG`, `ROOM_FLOOR`, `ROOM_RING` | `#0E1420`, `#1F2838`, accent at 35% |
 | Type | `SIZE_DISPLAY`, `SIZE_TITLE`, `SIZE_HEADING`, `SIZE_BODY`, `SIZE_SMALL`, `SIZE_CAPTION` | 88, 60, 44, 32, 26, 22 px (the menu screen is 1000 px per meter) |
 | Spacing | `SPACE_XS` … `SPACE_XL` | 8, 12, 20, 32, 48 px |
@@ -64,6 +66,8 @@ The glass shader mixes colors as the plain numbers above, the way Godot's 2D doe
 | Scroll bar | `scroll()` | 14 px wide, 8 px from the list; normal, hover, pressed |
 | Choice (Settings, tabs) | `selected_button()`, `choice()` | a row of pills; the chosen one has the accent tint and rim, dimmer when it can't be used |
 | Progress bar | `progress()` | none |
+| Stars on a task | `star_row()` | one to three lit (`ACCENT`), the rest `FAINT`; drawn, like the tick |
+| Act badge | `StoryPath.badge()` | earned (green, the act's number on a dark star, the day) or empty (dark, an outline) |
 | Page header | built in `menu.gd` from the helpers above | |
 | Story path step | `scripts/ui/story_path.gd` | done (green, check), next (bigger, accent, play mark, halo and a Start pill), locked (dark, lock), planned (dashed ring); done and next grow on hover |
 
@@ -103,12 +107,43 @@ The same pages with the Phase 6 look (`docs/phase6/after/`, made with `tools/scr
 Story Mode's roadmap is one winding path down the page, act by act (`scripts/ui/story_path.gd`), in place of Phase 6's grid of cards:
 - Each act opens with a banner: ACT N over its name, and how much of it is done, Done, or Coming soon.
 - Each task is a round step. The trail swings left and right of the middle; it's green behind you, the accent into the next step, and dashed ahead.
-- Each act ends with a star, lit once every playable task in it is done.
+- Each act ends with a star, lit once every playable task in it is done. It's then the act's badge: its number, the day and the stars.
+- A done step has its stars under its name. The line over the path says once what they mean.
+- A chapter's ending is one more step after the last act that can be played. It shows once `data/story.json` names a scene that exists (`"finale"`, with a `"finale_title"`): locked until the chapter is done, then the next step, then done but still playable. The Bridge card works the same way, with a `"finale_text"` for when it's open.
 - The page opens scrolled to the next step. Every mark is drawn in code; no outside images.
 
 | | |
 |---|---|
 | ![Story: IRL path](story_path/roadmap_irl.png) | ![Story: Cloud path](story_path/roadmap_cloud.png) |
+
+## Rewards
+
+| | |
+|---|---|
+| ![Story Mode's badges](polish/story_badges.png) | ![Stars on the path](polish/roadmap_stars.png) |
+| ![Continue](polish/modes_continue.png) | ![Settings](polish/settings_sound.png) |
+
+- **Stars:** one for finishing, two for 80 points, three for 100. They're on Free Play's tiles, the path and the Story Mode cards.
+- **Days:** one quiet line, "3 days in a row. 12 days played." Days in a row are said from two on. A broken streak is never mentioned.
+- **Continue** on Choose how to play is the page's one main button. New players, and those who have finished both chapters, don't see it.
+- **Settings > Stars and streak: Hide** takes the stars, badges and days away.
+
+## The bench beside the menu
+
+Two small round tables in the menu room show what the player has done (`scripts/menus/menu_bench.gd`; which piece belongs to which task is in `data/bench.json`). On the left, a shipping box becomes a PC that fills in with the IRL tasks. On the right, each finished Cloud task puts a server tower on its ring.
+
+| New | Half way | Everything |
+|---|---|---|
+| ![A new player](polish/menu_bench_start.png) | ![Half way](polish/menu_bench_half.png) | ![Everything done](polish/menu_bench_full.png) |
+
+![In the headset](polish/menu_bench_headset.png)
+
+- **Only to look at.** Nothing turns or can be grabbed, and the pointer goes past it.
+- **Real size.** The PC is its real size; the towers are the size they are in the Cloud missions.
+- **Clear of the menu.** On a laptop the tables stand as near as fits between the menu and the window's edge, and move when the window changes shape. In a window with no room (4 by 3, 3 by 2) there's no bench. In the headset they stand 2.2 m away, 43 degrees to each side.
+- **Light.** One spot light without a shadow for each table, on a layer of its own, so it lights nothing else. A piece can ask for a stronger one with `"light"`: the PC is nearly black.
+- **Cheap.** A full bench is about 30 draw calls. The models load on another thread, so the menu doesn't wait for them.
+- **Settings > Room extras: Hide** puts it away. It's also away while the desk is lined up, so it never stands over the player's real desk.
 
 ## Instruction panel (Phase 7)
 

@@ -9,6 +9,9 @@ extends Control
 ## - Locked steps are dark with a lock; planned ones (no mission yet) are
 ##   dashed rings.
 ## - Done and next steps can be pressed; they emit step_pressed.
+## - With Stars and streak on, a done step has its stars and a finished act's
+##   star is its badge: the act's number, the day and the stars.
+## - A chapter's ending is one more step after the last act that can be played.
 ##
 ## menu.gd builds it from data/story.json through story_map.gd. The names
 ## stay the ones the tests know: each step is "Node_<task id>" with its state
@@ -37,10 +40,16 @@ var _rows: Array = []
 
 
 ## Builds the path for one chapter. `states` is task id -> state
-## (story_map.gd's states()).
-func build(chapter: Dictionary, states: Dictionary) -> void:
+## (story_map.gd's states()), `stars` task id -> stars, `acts` act number -> its
+## progress (progress.gd's acts()); both empty with Stars and streak hidden.
+## `finale` is the chapter's ending with its "state", or {}.
+func build(chapter: Dictionary, states: Dictionary, stars := {}, acts := {}, finale := {}) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var k := 0
+	var last_act := 0
+	for i in chapter.get("acts", []).size():
+		if chapter.acts[i].tasks.any(func(t) -> bool: return t.mission != ""):
+			last_act = i + 1
 	var act_number := 0
 	for act in chapter.get("acts", []):
 		act_number += 1
@@ -56,11 +65,14 @@ func build(chapter: Dictionary, states: Dictionary) -> void:
 		_rows.append({"kind": "act", "control": banner})
 		for task in act.tasks:
 			var state: String = states.get(task.id, StoryMap.LOCKED)
-			_add_step(task, state, k)
+			_add_step(task, state, k, stars.get(task.id, 0))
 			k += 1
 		var reached: bool = playable.size() > 0 and done.size() == playable.size()
-		_add_goal(act_number, reached, k)
+		_add_goal(act_number, reached, k, acts.get(act_number, {}))
 		k += 1
+		if act_number == last_act and not finale.is_empty():
+			_add_step(finale, finale.state, k)
+			k += 1
 	resized.connect(_layout)
 	_layout.call_deferred()
 
@@ -110,8 +122,9 @@ func _banner(number: int, title: String, done: int, total: int) -> PanelContaine
 	return banner
 
 
-## One task's step: a round button on the trail and its title beside it.
-func _add_step(task: Dictionary, state: String, k: int) -> void:
+## One task's step: a round button on the trail and its title beside it, with
+## its stars under that once it's done.
+func _add_step(task: Dictionary, state: String, k: int, stars := 0) -> void:
 	var id: String = task.id.replace(".", "_")
 	var d: float = MenuTheme.PATH_STEP_NEXT if state == StoryMap.NEXT else MenuTheme.PATH_STEP
 	var holder := Control.new()
@@ -148,7 +161,8 @@ func _add_step(task: Dictionary, state: String, k: int) -> void:
 	if state == StoryMap.NEXT:
 		start = MenuTheme.link("Start")
 		start.name = "StartPill"
-	var label := _side_label("Title_" + id, task.title, text_color, k, start)
+	var under: Control = start if start else MenuTheme.star_row(stars) if stars > 0 else null
+	var label := _side_label("Title_" + id, task.title, text_color, k, under)
 	if start:
 		# The pill reads as a button, so it is one: it starts the step too.
 		var press := MenuTheme.click_layer("Start_" + id)
@@ -160,8 +174,9 @@ func _add_step(task: Dictionary, state: String, k: int) -> void:
 
 
 ## The star at the end of an act: lit once every playable task of the act is
-## done. Not a button.
-func _add_goal(number: int, reached: bool, k: int) -> void:
+## done, and then the act's badge (`act`, {} with Stars and streak hidden). Not
+## a button.
+func _add_goal(number: int, reached: bool, k: int, act := {}) -> void:
 	var d: float = MenuTheme.PATH_STEP
 	var holder := Control.new()
 	holder.name = "Goal_%d" % number
@@ -171,17 +186,58 @@ func _add_goal(number: int, reached: bool, k: int) -> void:
 	var disc := Disc.new()
 	disc.name = "Disc"
 	disc.state = "goal_reached" if reached else "goal"
+	disc.number = number if reached and not act.is_empty() else 0
 	disc.size = Vector2(d, d)
 	holder.add_child(disc)
 	add_child(holder)
 	var words := "Act %d complete" % number if reached else "Finish Act %d" % number
-	var label := _side_label("GoalTitle_%d" % number, words, MenuTheme.DONE if reached else MenuTheme.MUTED, k, null)
+	var earned: Label = null
+	if disc.number > 0:
+		var stars := "%d of %d stars" % [act.stars, act.out_of]
+		earned = MenuTheme.label(stars if act.date == "" else "%s, %s" % [short_date(act.date), stars], MenuTheme.SIZE_SMALL, MenuTheme.MUTED)
+		earned.name = "Earned"
+		earned.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var label := _side_label("GoalTitle_%d" % number, words, MenuTheme.DONE if reached else MenuTheme.MUTED, k, earned)
 	_rows.append({"kind": "goal", "control": holder, "label": label, "lit": StoryMap.DONE if reached else StoryMap.LOCKED, "k": k, "d": d})
 
 
+## An act's badge for the Story Mode page: the same star as on the path, small,
+## with the act's name beside it and the day it was finished.
+static func badge(act: Dictionary, chapter_title: String) -> Control:
+	var row := HBoxContainer.new()
+	row.name = "Badge_%s_%d" % [act.chapter, act.number]
+	row.set_meta("earned", act.done)
+	row.add_theme_constant_override("separation", MenuTheme.SPACE_XS)
+	var disc := Disc.new()
+	disc.state = "goal_reached" if act.done else "goal"
+	disc.number = act.number
+	disc.custom_minimum_size = Vector2.ONE * MenuTheme.BADGE
+	disc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(disc)
+	var words := VBoxContainer.new()
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	words.add_theme_constant_override("separation", 0)
+	for line in [["%s Act %d" % [chapter_title, act.number], MenuTheme.TEXT if act.done else MenuTheme.MUTED],
+			[short_date(act.date) if act.done else "", MenuTheme.MUTED]]:
+		if line[0] != "":
+			var l := MenuTheme.label(line[0], MenuTheme.SIZE_CAPTION, line[1])
+			l.autowrap_mode = TextServer.AUTOWRAP_OFF
+			words.add_child(l)
+	row.add_child(words)
+	return row
+
+
+const _MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+## "2026-12-23" as "Dec 23", and "" for no date.
+static func short_date(date: String) -> String:
+	return "%s %d" % [_MONTHS[int(date.substr(5, 2)) - 1], int(date.substr(8, 2))] if date.length() == 10 else ""
+
+
 ## A step's title, on the roomier side of its step: to the left when the
-## trail has swung right, otherwise to the right. `extra` (the Start pill)
-## goes under the title.
+## trail has swung right, otherwise to the right. `extra` (the Start pill, the
+## stars, a badge's day) goes under the title.
 func _side_label(label_name: String, text: String, color: Color, k: int, extra: Control) -> VBoxContainer:
 	var on_left := _sway(k) > 0.0
 	var box := VBoxContainer.new()
@@ -218,6 +274,8 @@ func _layout() -> void:
 	var y := float(MenuTheme.SPACE_SM)
 	for row in _rows:
 		if row.kind == "act":
+			if row != _rows[0]:
+				y += MenuTheme.SPACE_MD
 			var banner: Control = row.control
 			banner.position = Vector2(0, y)
 			banner.size = Vector2(w, 0)
@@ -297,6 +355,8 @@ class RoundButton extends Button:
 ## face in its state's color, and its mark (check, play, lock, dots or star).
 class Disc extends Control:
 	var state := ""
+	## An act's number on its badge, or 0 for a plain star.
+	var number := 0
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -318,6 +378,7 @@ class Disc extends Control:
 				draw_colored_polygon(PackedVector2Array([c + Vector2(-0.2, -0.34) * r, c + Vector2(-0.2, 0.34) * r, c + Vector2(0.38, 0.0) * r]),
 					MenuTheme.ON_PRIMARY)
 			StoryMap.PLANNED:
+				draw_circle(c, r - MenuTheme.BORDER_WIDTH, MenuTheme.LOCKED, true, -1.0, true)  # over the trail
 				for i in 16:
 					var from := TAU * i / 16.0
 					draw_arc(c, r - MenuTheme.BORDER_WIDTH, from, from + TAU / 32.0, 6, MenuTheme.FAINT, MenuTheme.BORDER_WIDTH * 2.0, true)
@@ -329,12 +390,20 @@ class Disc extends Control:
 				draw_circle(c, r, MenuTheme.DONE if lit else MenuTheme.LOCKED, true, -1.0, true)
 				if not lit:
 					draw_arc(c, r, 0.0, TAU, 64, MenuTheme.BORDER, MenuTheme.BORDER_WIDTH, true)
-				var star := PackedVector2Array()
-				for i in 10:
-					var reach := 0.5 if i % 2 == 0 else 0.22
-					var angle := -PI / 2.0 + PI * i / 5.0
-					star.append(c + Vector2(cos(angle), sin(angle)) * r * reach)
-				draw_colored_polygon(star, MenuTheme.ON_PRIMARY if lit else MenuTheme.FAINT)
+				if number == 0:
+					draw_colored_polygon(MenuTheme.star_points(c, r * 0.5), MenuTheme.ON_PRIMARY if lit else MenuTheme.FAINT)
+					return
+				# A fuller star, so the act's number fits inside it.
+				var star := MenuTheme.star_points(c + Vector2(0, r * 0.05), r * 0.82, 0.6)
+				if lit:
+					draw_colored_polygon(star, MenuTheme.ON_PRIMARY)
+				star.append(star[0])
+				draw_polyline(star, MenuTheme.ON_PRIMARY if lit else MenuTheme.FAINT, 1.5, true)
+				var font := get_theme_default_font()
+				var tall := int(r * 0.62)
+				var wide := font.get_string_size(str(number), HORIZONTAL_ALIGNMENT_LEFT, -1, tall).x
+				draw_string(font, c + Vector2(-wide / 2.0, r * 0.05 + tall * 0.36), str(number), HORIZONTAL_ALIGNMENT_LEFT, -1, tall,
+					MenuTheme.DONE if lit else MenuTheme.MUTED)
 			_:
 				# Locked: dark, with a lock.
 				draw_circle(c + lip, r, MenuTheme.PATH_SHADOW, true, -1.0, true)

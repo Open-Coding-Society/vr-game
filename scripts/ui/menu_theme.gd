@@ -90,6 +90,19 @@ const ROOM_BG := Color("#0E1420")
 const ROOM_FLOOR := Color("#1F2838")
 const ROOM_AMBIENT := Color("#5A6680")
 const ROOM_RING := Color(0.498, 0.698, 1.0, 0.35)
+## The two stands beside the menu (scripts/menus/menu_bench.gd): their colors,
+## their light, and their size in meters.
+const BENCH_COLOR := Color("#36435A")
+const BENCH_MARK := Color("#7FB2FF")
+const BENCH_LIGHT := Color("#EEF3FF")
+const BENCH_LIGHT_ENERGY := 2.2
+const BENCH_TAPE := Color("#8F6636")
+const BENCH_LABEL := Color("#F4F1EA")
+const BENCH_RADIUS := 0.31
+const BENCH_TOP := 1.0
+const BENCH_THICK := 0.022
+const BENCH_STEM := 0.035
+const BENCH_FOOT := 0.2
 
 # ---------------------------------------------------------------- sizes
 
@@ -144,6 +157,8 @@ const PATH_SWAY := 150
 const PATH_LABEL_WIDTH := 360
 const PATH_TRAIL_WIDTH := 10.0
 const PATH_LIP := 7.0
+## An act's badge on the Story Mode page.
+const BADGE := 72
 ## How tall a mode or chapter tile's image is, for pictures of 860 x 680.
 const CARD_IMAGE_HEIGHT := 266
 ## Open World (Phase 8): the spawn panel's category rail, its tiles (columns,
@@ -697,6 +712,12 @@ static func star_row(count: int, size := SIZE_SMALL) -> Control:
 	return Stars.new(clampi(count, 0, 3), size)
 
 
+## A five-pointed star's corners: `reach` to its points, and `waist` of that to
+## the corners between them.
+static func star_points(center: Vector2, reach: float, waist := 0.44) -> PackedVector2Array:
+	return Stars.corners(center, reach, waist)
+
+
 ## The stars in star_row(), drawn: the font's own star is a color emoji on some
 ## computers.
 class Stars extends Control:
@@ -713,17 +734,20 @@ class Stars extends Control:
 		size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
+	static func corners(center: Vector2, reach: float, waist := 0.44) -> PackedVector2Array:
+		var points := PackedVector2Array()
+		for i in 10:
+			var angle := -PI / 2.0 + PI * i / 5.0
+			points.append(center + Vector2(cos(angle), sin(angle)) * reach * (1.0 if i % 2 == 0 else waist))
+		return points
+
 	func _draw() -> void:
 		# A five-pointed star is a little wider than it is tall: this reach makes
 		# it exactly as wide as its box, and sits it in the middle.
 		var reach := _star / (2.0 * sin(TAU / 5.0))
 		var drop := (_star + reach * (1.0 - cos(TAU / 10.0))) / 2.0
 		for k in 3:
-			var center := Vector2((_star + SPACE_XS) * k + _star / 2.0, drop)
-			var points := PackedVector2Array()
-			for i in 10:
-				var angle := -PI / 2.0 + PI * i / 5.0
-				points.append(center + Vector2(cos(angle), sin(angle)) * reach * (1.0 if i % 2 == 0 else 0.44))
+			var points := corners(Vector2((_star + SPACE_XS) * k + _star / 2.0, drop), reach)
 			var color := ACCENT if k < _lit else FAINT
 			draw_colored_polygon(points, color)
 			# The fill's edge is jagged on its own; a thin line smooths it.
