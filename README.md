@@ -98,7 +98,7 @@ uid="hop"
 password="..."
 ```
 
-Never commit a password. With nobody signed in and no account set up, the game still plays, and the success panel says the score wasn't saved. On the Quest, `adb reverse tcp:8587 tcp:8587` makes the headset's `127.0.0.1:8587` reach the laptop's backend. Use `127.0.0.1`, not `localhost`: on Windows, Godot can't reach a backend running in WSL through `localhost`.
+Never commit a password. With nobody signed in, the game still plays and keeps the scores on this device, and the success panel says so. On the Quest, `adb reverse tcp:8587 tcp:8587` makes the headset's `127.0.0.1:8587` reach the laptop's backend. Use `127.0.0.1`, not `localhost`: on Windows, Godot can't reach a backend running in WSL through `localhost`.
 
 ## Add a mission
 

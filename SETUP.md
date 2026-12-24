@@ -163,7 +163,7 @@ cd vr-game-frontend
 python3 -m venv venv && ./venv/bin/pip install -r requirements.txt
 bundle install
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
-make dev
+make dev systems/capstone
 ```
 
 Then open http://localhost:4500/capstone/ocsvr/progress/ and sign in as `hop` (or `niko`, the teacher, who can look up any learner). Use `localhost`, not `127.0.0.1`, or the browser drops the sign-in.
@@ -187,8 +187,8 @@ Building the Android app needs the export templates, Java 17, the Android SDK an
 |---|---|
 | Godot says the project is from another version | You have the wrong Godot. Use 4.7.2 standard. |
 | The game opens but nothing happens when you press a part | Press directly on the part (the label floats above it), hold, drag, then let go. |
-| Panel says "Score not saved: no account is set up" | Expected without part B. With part B, check the settings file or variables, and that the backend is running. |
-| "Score not saved. Sign-in failed (HTTP 401)" | Wrong `uid` or password, or the account isn't activated. The seeded `hop` account works. |
+| Panel says "Score saved on this device. Sign in to keep it in your OCS account too." | Expected without part B. With part B, check the settings file or variables. |
+| "Score kept on this device." and then a reason | The score is sent later. The reason says what to fix. If the sign-in failed: wrong `uid` or password, or the account isn't activated. The seeded `hop` account works. |
 | "Can't reach the server" | The backend isn't running, or `base_url` is wrong. |
 | Models look wrong or load slowly, or `run_perf_tests.gd` says textures aren't compressed | Your copy was imported before Dec 2026, with the old settings. Close Godot, run `git clean -fd models` in `vr-game` (it only removes files Godot made there; add `-n` first to see the list), then open the project again. |
 | Tests print `SCRIPT ERROR` and no `ALL PASSED` | Run `--headless --import` first (after pulling new files), then run the tests again. |
