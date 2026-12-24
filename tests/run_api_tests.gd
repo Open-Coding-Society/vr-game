@@ -1463,21 +1463,25 @@ func _test_sound_and_vibration_stay_on_their_device() -> void:
 	await _school_in()
 	var there := await _second_headset()
 	there[0].set_setting("sound", "low")
+	there[0].set_setting("volume", "15")
 	await _school_in("ada", there)
 	school_t += 5
 	saves.set_setting("sound", "loud")
+	saves.set_setting("volume", "100")
 	saves.set_setting("vibration", "off")
 	saves.set_setting("comfort", "seated")
 	await _settled()
 	school_t += 5
 	await there[0].cloud.sync_now()
 	check("one device's sound and vibration don't change the other's", there[0].setting("sound") == "low" and there[0].setting("vibration") == null, there[0].profile.settings)
+	check("nor does the volume slider", there[0].setting("volume") == "15", there[0].profile.settings)
 	check("the player's other settings do", there[0].setting("comfort") == "seated", there[0].profile.settings)
 	there[0].record_task_result(MISSION, 60, 5, 1)
 	await _settled(there)
 	school_t += 5
 	await saves.cloud.sync_now()
-	check("nor the other way round", saves.is_task_done(MISSION) and saves.setting("sound") == "loud" and saves.setting("vibration") == "off", saves.profile.settings)
+	check("nor the other way round", saves.is_task_done(MISSION) and saves.setting("sound") == "loud" and saves.setting("vibration") == "off"
+		and saves.setting("volume") == "100", saves.profile.settings)
 	await _put_away(there)
 	await _account()
 
