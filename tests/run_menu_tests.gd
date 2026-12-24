@@ -84,7 +84,7 @@ func _tests() -> Array:
 		_test_sign_in_shows_it_is_waiting, _test_the_accounts_save_shows_at_once,
 		_test_a_run_out_login_is_said, _test_a_failed_save_is_said, _test_keyboard_has_every_symbol,
 		_test_extras_in_settings, _test_stars_in_the_menu, _test_act_badges, _test_days_line,
-		_test_continue]
+		_test_continue, _test_endings_open_when_built]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -2336,6 +2336,7 @@ func _test_bridge_belongs_to_story() -> void:
 	var saves := root.get_node("SaveService")
 	_clear_progress(saves)
 	var menu := await _menu()
+	menu.story.bridge.erase("finale")  # as before the ending is built
 	menu.show_page("story")
 	await process_frame
 	check("the Bridge is locked until both chapters are done", menu.find_button("Chapter_bridge").disabled
@@ -2848,7 +2849,7 @@ func _test_keyboard_has_every_symbol() -> void:
 	await process_frame
 
 
-# ---- Rewards, their settings ----
+# ---- Rewards, their settings, the endings ----
 
 ## Finishes the first `count` playable tasks of a chapter in Story Mode.
 func _finish(menu: Node3D, chapter: String, count: int, score := 100) -> void:
@@ -3056,6 +3057,65 @@ func _test_continue() -> void:
 	menu.show_page("modes")
 	await process_frame
 	check("with both chapters done it's gone", menu.find_button("ContinueButton") == null)
+	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
+## The endings (story.json's "finale") show once their scene is in the game.
+func _test_endings_open_when_built() -> void:
+	var saves := root.get_node("SaveService")
+	var manager := root.get_node("TrainingManager")
+	_clear_progress(saves)
+	var seen: Array = saves.profile.activity.seen
+	saves.profile.activity.seen = []
+	check("an ending whose scene isn't there yet is no ending", StoryMap.finale_of({"finale": "res://scenes/story/not_built.tscn"}).is_empty()
+		and StoryMap.finale_of({}).is_empty())
+	var menu := await _menu()
+	var scene := "res://scenes/open_world/open_world.tscn"  # any scene will do
+	for part in [menu.story.chapter("irl"), menu.story.chapter("cloud"), menu.story.bridge]:
+		part.finale = "res://scenes/story/not_built.tscn"
+	menu.show_page("roadmap", "irl")
+	await process_frame
+	check("without it the path is as it was", _find(menu, "Node_finale") == null)
+	for part in [menu.story.chapter("irl"), menu.story.chapter("cloud"), menu.story.bridge]:
+		part.finale = scene
+	_finish(menu, "irl", 21)
+	menu.show_page("roadmap", "irl")
+	await process_frame
+	check("the ending is locked with one task missing", _node_state(menu, "finale") == StoryMap.LOCKED and menu.find_button("Play_finale") == null)
+	_finish(menu, "irl", 22)
+	menu.show_page("roadmap", "irl")
+	for i in 5:
+		await process_frame
+	check("it opens when the chapter is done", _node_state(menu, "finale") == StoryMap.NEXT)
+	check("as the last row", (_find(menu, "Node_finale") as Control).position.y > (_find(menu, "Goal_4") as Control).position.y)
+	_opened.clear()
+	await _click(menu, "Play_finale")
+	check("pressing it opens its scene and comes back to the path", _opened == [scene] and manager.return_page == "roadmap:irl"
+		and manager.return_scene == "res://scenes/menus/menu.tscn" and manager.play_mode == "", [_opened, manager.return_page])
+	_forget_mission(manager)
+	saves.mark("seen", "finale_irl")
+	menu.show_page("roadmap", "irl")
+	await process_frame
+	check("once watched it's done, and can be watched again", _node_state(menu, "finale") == StoryMap.DONE and menu.find_button("Play_finale") != null)
+	menu.show_page("roadmap", "cloud")
+	for i in 3:
+		await process_frame
+	var at: float = _find(menu, "Node_finale").position.y
+	check("Cloud's ending comes after Act 2, before the planned acts", at > _find(menu, "Goal_2").position.y and at < _find(menu, "Act_3").position.y)
+	menu.show_page("story")
+	await process_frame
+	check("the Bridge card has the ending's name, still locked", _find_label(menu, "The whole trip") != null and menu.find_button("Chapter_bridge").disabled)
+	_finish(menu, "cloud", 5)
+	menu.show_page("story")
+	await process_frame
+	_opened.clear()
+	await _click(menu, "Chapter_bridge")
+	check("with both chapters done it opens the ending and comes back to Story Mode", _opened == [scene] and manager.return_page == "story",
+		[_opened, manager.return_page])
+	_forget_mission(manager)
+	saves.profile.activity.seen = seen
 	_clear_progress(saves)
 	menu.queue_free()
 	await process_frame

@@ -1055,9 +1055,12 @@ func _story_page() -> Control:
 		card.pressed.connect(func(): show_page("roadmap", id))
 		cards.add_child(card)
 	var both_done: bool = story.chapter_complete("irl", _story_done("irl")) and story.chapter_complete("cloud", _story_done("cloud"))
-	var bridge := _card("Chapter_bridge", "story_bridge", str(story.bridge.get("title", "Bridge")),
-		str(story.bridge.get("subtitle", "")), ["Coming soon"] if both_done else ["Locked"],
-		func(): show_page("coming_soon", "Bridge"))
+	# The Bridge is the game's ending, once that's built (story.json's "finale").
+	var ending: Dictionary = StoryMap.finale_of(story.bridge)
+	var tags := ["Locked"] if not both_done else ["Coming soon"] if ending.is_empty() else []
+	var bridge := _card("Chapter_bridge", "story_bridge", str(ending.get("title", story.bridge.get("title", "Bridge"))),
+		str(ending.text if both_done and ending.get("text", "") != "" else story.bridge.get("subtitle", "")), tags,
+		func(): show_page("coming_soon", "Bridge") if ending.is_empty() else open_finale(ending.scene, "story"))
 	bridge.disabled = not both_done
 	cards.add_child(bridge)
 	column.add_child(cards)
@@ -1133,9 +1136,18 @@ func _roadmap_page(chapter_id: String) -> Control:
 	var path: Control = StoryPath.new()
 	path.name = "Path"
 	path.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	path.build(c, story.states(chapter_id, _story_done(chapter_id)), stars, acts)
+	var ending: Dictionary = StoryMap.finale_of(c)
+	if not ending.is_empty():
+		var saves := get_node_or_null("/root/SaveService")
+		var seen: bool = saves != null and saves.activity("seen").has(Progress.FINALE + chapter_id)
+		ending.state = StoryMap.LOCKED if not story.chapter_complete(chapter_id, _story_done(chapter_id)) \
+			else StoryMap.DONE if seen else StoryMap.NEXT
+	path.build(c, story.states(chapter_id, _story_done(chapter_id)), stars, acts, ending)
 	path.step_pressed.connect(func(task: Dictionary) -> void:
-		play_step(chapter_id, task))
+		if task.has("scene"):
+			open_finale(task.scene, "roadmap:" + chapter_id)
+		else:
+			play_step(chapter_id, task))
 	path.laid_out.connect(func() -> void: _scroll_to_middle(scroll, path.next_step), CONNECT_ONE_SHOT)
 	scroll.add_child(path)
 	column.add_child(scroll)
@@ -1148,6 +1160,20 @@ func play_step(chapter_id: String, task: Dictionary) -> void:
 	if saves:
 		saves.set_story_current(chapter_id, task.id)
 	launch_task(task.mission, "roadmap:" + chapter_id, "Story Mode", "story", chapter_id)
+
+
+## Opens an ending: a scene to watch, with nothing to score or save as a task.
+## It comes back to `return_page`.
+func open_finale(scene: String, return_page: String) -> void:
+	var manager := _manager()
+	if manager == null:
+		return
+	manager.return_scene = scene_file_path
+	manager.return_page = return_page
+	manager.return_label = "Story Mode"
+	manager.play_mode = ""
+	manager.story_chapter = ""
+	manager.open_scene(scene)
 
 
 ## Scrolls so `target` sits in the middle of `scroll` (once the scroll knows

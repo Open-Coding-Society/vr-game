@@ -11,6 +11,7 @@ extends Control
 ## - Done and next steps can be pressed; they emit step_pressed.
 ## - With Stars and streak on, a done step has its stars and a finished act's
 ##   star is its badge: the act's number, the day and the stars.
+## - A chapter's ending is one more step after the last act that can be played.
 ##
 ## menu.gd builds it from data/story.json through story_map.gd. The names
 ## stay the ones the tests know: each step is "Node_<task id>" with its state
@@ -41,9 +42,14 @@ var _rows: Array = []
 ## Builds the path for one chapter. `states` is task id -> state
 ## (story_map.gd's states()), `stars` task id -> stars, `acts` act number -> its
 ## progress (progress.gd's acts()); both empty with Stars and streak hidden.
-func build(chapter: Dictionary, states: Dictionary, stars := {}, acts := {}) -> void:
+## `finale` is the chapter's ending with its "state", or {}.
+func build(chapter: Dictionary, states: Dictionary, stars := {}, acts := {}, finale := {}) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var k := 0
+	var last_act := 0
+	for i in chapter.get("acts", []).size():
+		if chapter.acts[i].tasks.any(func(t) -> bool: return t.mission != ""):
+			last_act = i + 1
 	var act_number := 0
 	for act in chapter.get("acts", []):
 		act_number += 1
@@ -64,6 +70,9 @@ func build(chapter: Dictionary, states: Dictionary, stars := {}, acts := {}) -> 
 		var reached: bool = playable.size() > 0 and done.size() == playable.size()
 		_add_goal(act_number, reached, k, acts.get(act_number, {}))
 		k += 1
+		if act_number == last_act and not finale.is_empty():
+			_add_step(finale, finale.state, k)
+			k += 1
 	resized.connect(_layout)
 	_layout.call_deferred()
 
