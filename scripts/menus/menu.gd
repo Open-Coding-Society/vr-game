@@ -13,6 +13,7 @@ const StoryMap := preload("res://scripts/menus/story_map.gd")
 const StoryPath := preload("res://scripts/ui/story_path.gd")
 const Room := preload("res://scripts/room.gd")
 const Passthrough := preload("res://scripts/passthrough.gd")
+const Progress := preload("res://scripts/progress/progress.gd")
 
 ## The page on screen ("home", "login", "modes", "coming_soon", ...).
 var page := ""
@@ -137,7 +138,7 @@ func _show_kept_page(name: String, arg: String) -> bool:
 	var tab := arg if arg != "" else "computer"
 	var saves := get_node_or_null("/root/SaveService")
 	var account := get_node_or_null("/root/OcsAccount")
-	var made_from := [saves.profile.free_play.hash() if saves else 0, account.uid if account and account.is_signed_in() else ""]
+	var made_from := [saves.profile.free_play.hash() if saves else 0, shows_rewards(), account.uid if account and account.is_signed_in() else ""]
 	if not _kept_pages.has(tab):
 		_kept_pages[tab] = {"layer": screen.new_layer(), "made_from": []}
 	var kept: Dictionary = _kept_pages[tab]
@@ -547,6 +548,12 @@ func _follow_the_settings() -> void:
 			apply_look()
 			apply_comfort()
 			apply_background())
+
+
+## Settings > Stars and streak: whether stars, badges and days show.
+func shows_rewards() -> bool:
+	var saves := get_node_or_null("/root/SaveService")
+	return saves == null or saves.setting("rewards", "show") == "show"
 
 
 ## Settings: one row per setting, its choices as buttons (the chosen one in
@@ -972,7 +979,13 @@ func _task_row(task: Dictionary, return_page: String) -> Control:
 	if not progress.is_empty():
 		var best := MenuTheme.label("Best score %d" % progress.best_score, MenuTheme.SIZE_SMALL, MenuTheme.MUTED)
 		best.name = "BestScore"
-		inside.add_child(best)
+		best.autowrap_mode = TextServer.AUTOWRAP_OFF
+		best.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var score := HBoxContainer.new()
+		score.add_child(best)
+		if shows_rewards():
+			score.add_child(MenuTheme.star_row(Progress.stars(progress)))
+		inside.add_child(score)
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
 	if not progress.is_empty():
@@ -995,6 +1008,8 @@ func _task_row(task: Dictionary, return_page: String) -> Control:
 
 func _story_page() -> Control:
 	var column := _page_column("Story Mode", "modes")
+	# Closer together than other pages: the badges need the room.
+	column.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
 	var cards := HBoxContainer.new()
 	cards.add_theme_constant_override("separation", MenuTheme.SPACE_LG)
 	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1008,6 +1023,10 @@ func _story_page() -> Control:
 		if p[1] > 0:
 			footer.add_child(MenuTheme.progress(float(p[0]) / p[1]))
 			footer.add_child(MenuTheme.label("%d of %d done" % [p[0], p[1]], MenuTheme.SIZE_SMALL, MenuTheme.MUTED))
+			if shows_rewards():
+				var stars := MenuTheme.label("%d of %d stars" % Progress.star_total(_profile(), id, story), MenuTheme.SIZE_SMALL, MenuTheme.MUTED)
+				stars.name = "StarTotal"
+				footer.add_child(stars)
 		else:
 			footer.add_child(MenuTheme.tag("No missions yet"))
 		var card := MenuTheme.tile("Chapter_" + id, "story_" + id, c.title, c.subtitle, footer, MenuTheme.CARD_IMAGE_HEIGHT)
@@ -1020,7 +1039,49 @@ func _story_page() -> Control:
 	bridge.disabled = not both_done
 	cards.add_child(bridge)
 	column.add_child(cards)
+	if shows_rewards():
+		column.add_child(_badges())
 	return column
+
+
+## Under the chapters: a badge for each act with something to play, earned or
+## still empty, and the days played.
+func _badges() -> Control:
+	var both := VBoxContainer.new()
+	both.name = "Badges"
+	both.add_theme_constant_override("separation", MenuTheme.SPACE_XS)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 0)
+	for act in Progress.acts(story, _profile()):
+		if row.get_child_count() > 0:
+			var gap := Control.new()  # the same between any two, however long the names
+			gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(gap)
+		row.add_child(StoryPath.badge(act, str(story.chapter(act.chapter).title)))
+	both.add_child(row)
+	var days := days_line()
+	if days != "":
+		var line := MenuTheme.label(days, MenuTheme.SIZE_SMALL, MenuTheme.MUTED)
+		line.name = "DaysLine"
+		both.add_child(line)
+	return both
+
+
+## "3 days in a row. 12 days played.", or "" before the first. Days in a row are
+## only said from two on: a broken streak is never mentioned.
+func days_line() -> String:
+	var saves := get_node_or_null("/root/SaveService")
+	var days: Array = saves.activity("days") if saves else []
+	if days.is_empty():
+		return ""
+	var played := "1 day played." if days.size() == 1 else "%d days played." % days.size()
+	var in_a_row := Progress.streak(days, saves.today.call())
+	return played if in_a_row < 2 else "%d days in a row. %s" % [in_a_row, played]
+
+
+func _profile() -> Dictionary:
+	var saves := get_node_or_null("/root/SaveService")
+	return saves.profile if saves else {}
 
 
 ## A chapter's roadmap: one winding path of round steps, act by act
@@ -1029,22 +1090,42 @@ func _story_page() -> Control:
 func _roadmap_page(chapter_id: String) -> Control:
 	var c: Dictionary = story.chapter(chapter_id)
 	var column := _page_column("Story: " + str(c.get("title", chapter_id)), "story")
-	column.add_child(MenuTheme.label(str(c.get("subtitle", "")), MenuTheme.SIZE_BODY, MenuTheme.MUTED))
+	var about := VBoxContainer.new()
+	about.add_theme_constant_override("separation", MenuTheme.SPACE_XS)
+	about.add_child(MenuTheme.label(str(c.get("subtitle", "")), MenuTheme.SIZE_BODY, MenuTheme.MUTED))
+	var stars := {}
+	var acts := {}
+	if shows_rewards():
+		var rule := MenuTheme.label("One star for finishing, two for 80 points, three for 100.", MenuTheme.SIZE_SMALL, MenuTheme.MUTED)
+		rule.name = "StarRule"
+		about.add_child(rule)
+		for task in story.tasks_of(chapter_id):
+			if _story_done(chapter_id).call(task.id):
+				stars[task.id] = Progress.stars(_profile().story[chapter_id].results.get(task.id, {"best_score": 0}))
+		for act in Progress.acts(story, _profile()):
+			if act.chapter == chapter_id:
+				acts[act.number] = act
+	column.add_child(about)
 	var scroll := MenuTheme.scroll()
 	scroll.name = "Roadmap"
 	var path: Control = StoryPath.new()
 	path.name = "Path"
 	path.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	path.build(c, story.states(chapter_id, _story_done(chapter_id)))
+	path.build(c, story.states(chapter_id, _story_done(chapter_id)), stars, acts)
 	path.step_pressed.connect(func(task: Dictionary) -> void:
-		var saves := get_node_or_null("/root/SaveService")
-		if saves:
-			saves.set_story_current(chapter_id, task.id)
-		launch_task(task.mission, "roadmap:" + chapter_id, "Story Mode", "story", chapter_id))
+		play_step(chapter_id, task))
 	path.laid_out.connect(func() -> void: _scroll_to_middle(scroll, path.next_step), CONNECT_ONE_SHOT)
 	scroll.add_child(path)
 	column.add_child(scroll)
 	return column
+
+
+## Starts a step of a chapter's path. Its mission comes back to the path.
+func play_step(chapter_id: String, task: Dictionary) -> void:
+	var saves := get_node_or_null("/root/SaveService")
+	if saves:
+		saves.set_story_current(chapter_id, task.id)
+	launch_task(task.mission, "roadmap:" + chapter_id, "Story Mode", "story", chapter_id)
 
 
 ## Scrolls so `target` sits in the middle of `scroll` (once the scroll knows

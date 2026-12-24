@@ -83,7 +83,7 @@ func _tests() -> Array:
 		_test_vr_ray_shows_on_the_menu,
 		_test_sign_in_shows_it_is_waiting, _test_the_accounts_save_shows_at_once,
 		_test_a_run_out_login_is_said, _test_a_failed_save_is_said, _test_keyboard_has_every_symbol,
-		_test_extras_in_settings]
+		_test_extras_in_settings, _test_stars_in_the_menu, _test_act_badges, _test_days_line]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -2849,6 +2849,13 @@ func _test_keyboard_has_every_symbol() -> void:
 
 # ---- Rewards, their settings ----
 
+## Finishes the first `count` playable tasks of a chapter in Story Mode.
+func _finish(menu: Node3D, chapter: String, count: int, score := 100) -> void:
+	var saves := root.get_node("SaveService")
+	var tasks: Array = menu.story.tasks_of(chapter).filter(func(t) -> bool: return t.mission != "")
+	for task in tasks.slice(0, count):
+		saves.record_task_result(task.id, score, 30, 1, "story", chapter)
+
 
 func _find(menu: Node, node_name: String) -> Node:
 	return menu.screen.ui_root.find_child(node_name, true, false)
@@ -2879,5 +2886,133 @@ func _test_extras_in_settings() -> void:
 	check("Vibration can be turned off in the headset", saves.setting("vibration") == "off")
 	for key in ["vibration", "rewards", "room_extras"]:
 		saves.profile.settings.erase(key)
+	menu.queue_free()
+	await process_frame
+
+
+func _test_stars_in_the_menu() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	saves.set_setting("rewards", "show")
+	saves.record_task_result("build_computer.install_ram", 90, 30, 1)
+	saves.record_task_result("setup_pc.unbox", 100, 30, 1, "story", "irl")
+	saves.record_task_result("setup_pc.connect_peripherals", 70, 30, 1, "story", "irl")
+	var menu := await _menu()
+	menu.show_page("free_play", "computer")
+	await process_frame
+	var stars := func(under: String) -> Variant:
+		var node := _find(menu, under)
+		var row: Node = node.find_child("Stars", true, false) if node else null
+		return row.get_meta("stars") if row else null
+	check("a Free Play tile has the stars of its best score", stars.call("TaskCard_build_computer_install_ram") == 2,
+		stars.call("TaskCard_build_computer_install_ram"))
+	check("a task never finished has none", stars.call("TaskCard_build_computer_swap_ssd") == null)
+	menu.show_page("roadmap", "irl")
+	await process_frame
+	check("each done step on the path has its own", [stars.call("Title_setup_pc_unbox"), stars.call("Title_setup_pc_connect_peripherals"),
+		stars.call("Title_setup_pc_power_on")] == [3, 1, null])
+	check("the path says once what they mean", _find(menu, "StarRule") != null and "80" in _find(menu, "StarRule").text)
+	menu.show_page("story")
+	await process_frame
+	check("Story Mode's card counts them", _find(menu, "Chapter_irl").find_child("StarTotal", true, false).text == "4 of 66 stars",
+		_find(menu, "Chapter_irl").find_child("StarTotal", true, false).text)
+	saves.set_setting("rewards", "hide")
+	var left := []
+	for spec in [["free_play", "computer"], ["story", ""], ["roadmap", "irl"]]:
+		menu.show_page(spec[0], spec[1])
+		await process_frame
+		for name in ["Stars", "StarTotal", "StarRule", "Badges", "DaysLine", "Earned"]:
+			if _find(menu, name):
+				left.append("%s: %s" % [spec[0], name])
+	check("Stars and streak: Hide takes them all away, on Free Play's kept page too", left.is_empty(), left)
+	saves.set_setting("rewards", "show")
+	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
+func _test_act_badges() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	var menu := await _menu()
+	_finish(menu, "irl", 7)
+	for task in menu.story.tasks_of("cloud"):
+		if task.mission != "":
+			saves.record_task_result(task.id, 100, 30, 1)  # Free Play only
+	saves.profile.story.irl.results["setup_pc.unbox"].completed_at = "2026-03-02T20:00:00Z"
+	for id in ["setup_pc.connect_peripherals", "setup_pc.power_on"]:
+		saves.profile.story.irl.results[id].completed_at = "2026-03-04T20:00:00Z"
+	saves.profile.story.irl.results["setup_pc.go_online"].completed_at = "2026-03-05T20:00:00Z"
+	menu.show_page("story")
+	for i in 3:
+		await process_frame
+	var badges: Array = _find(menu, "Badges").find_children("Badge_*", "", true, false)
+	check("Story Mode has a badge for each act that can be played, none for planned ones", badges.map(func(b) -> String: return b.name)
+		== ["Badge_irl_1", "Badge_irl_2", "Badge_irl_3", "Badge_irl_4", "Badge_cloud_1", "Badge_cloud_2"], badges)
+	check("only a whole act earns one, and Free Play never does", badges.map(func(b) -> bool: return b.get_meta("earned"))
+		== [true, false, false, false, false, false])
+	var words: Array = badges[0].find_children("*", "Label", true, false).map(func(l) -> String: return l.text)
+	check("it says the act and the day its last task was done", words == ["IRL Act 1", "Mar 5"], words)
+	var page := menu.screen.ui_root.get_child(0) as Control
+	var edge: float = _find(menu, "Chapter_bridge").get_global_rect().end.x
+	_finish(menu, "irl", 22)
+	_finish(menu, "cloud", 5)
+	menu.show_page("story")
+	for i in 3:
+		await process_frame
+	page = menu.screen.ui_root.get_child(0)
+	check("all six fit across the page", page.size.x <= menu.screen.viewport.size.x and page.size.y <= menu.screen.viewport.size.y
+		and is_equal_approx(edge, menu.screen.viewport.size.x - MenuTheme.SPACE_XL)
+		and _find(menu, "Badge_cloud_2").get_global_rect().end.x <= edge + 1.0, [page.size, edge, _find(menu, "Badge_cloud_2").get_global_rect().end])
+	# The most there can be on these pages: a line about the save, too.
+	saves.profile.story.cloud = saves.new_chapter()
+	_finish(menu, "cloud", 4)
+	saves.problem = "This device can't save your game right now. Check that it has free space."
+	var out := []
+	for name in ["modes", "story"]:
+		menu.show_page(name)
+		for i in 3:
+			await process_frame
+		for card in menu.screen.ui_root.find_children("*Card", "Button", true, false) + menu.screen.ui_root.find_children("Chapter_*", "Button", true, false):
+			for part in card.find_children("*", "Label", true, false):
+				if not card.get_global_rect().grow(1.0).encloses(part.get_global_rect()):
+					out.append("%s: %s, %d too low" % [card.name, part.text, part.get_global_rect().end.y - card.get_global_rect().end.y])
+	saves.problem = ""
+	check("nothing hangs out of a card when the page is fullest", out.is_empty(), out)
+	_finish(menu, "cloud", 5)
+	menu.show_page("roadmap", "cloud")
+	await process_frame
+	var earned := _find(menu, "GoalTitle_2").find_child("Earned", true, false) as Label
+	check("on the path the act's star is its badge, with its number, day and stars", _find(menu, "Goal_2").get_child(0).number == 2
+		and earned != null and earned.text.ends_with(", 6 of 6 stars"), earned.text if earned else null)
+	check("an act that's only planned keeps its plain star", _find(menu, "Goal_3").get_child(0).number == 0)
+	saves.set_setting("rewards", "hide")
+	menu.show_page("roadmap", "cloud")
+	await process_frame
+	check("with Stars and streak hidden the old star stays", _find(menu, "Goal_2").get_meta("reached") and _find(menu, "Goal_2").get_child(0).number == 0)
+	saves.set_setting("rewards", "show")
+	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
+func _test_days_line() -> void:
+	var saves := root.get_node("SaveService")
+	var kept: Array = saves.profile.activity.days
+	var real: Callable = saves.today
+	saves.today = func() -> String: return "2026-12-23"
+	var menu := await _menu()
+	var said := []
+	for days in [[], ["2026-12-23"], ["2026-12-01", "2026-12-23"], ["2026-12-01", "2026-12-21", "2026-12-22"],
+			["2026-12-18", "2026-12-21", "2026-12-22", "2026-12-23"]]:
+		saves.profile.activity.days = days
+		menu.show_page("story")
+		await process_frame
+		var line := _find(menu, "DaysLine") as Label
+		said.append(line.text if line else "")
+	check("Story Mode says the days played, and days in a row from two on", said == ["", "1 day played.", "2 days played.",
+		"2 days in a row. 3 days played.", "4 days in a row. 4 days played."], said)
+	saves.today = real
+	saves.profile.activity.days = kept
 	menu.queue_free()
 	await process_frame
