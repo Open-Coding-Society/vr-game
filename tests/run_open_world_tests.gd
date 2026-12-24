@@ -69,7 +69,7 @@ func _run() -> void:
 			_test_labels_say_where_a_drive_goes, _test_check_network_leads_with_the_failures,
 			_test_a_big_desk_changes_once_a_frame, _test_a_category_loads_ahead, _test_the_label_goes_with_its_part,
 			_test_a_damaged_desk_still_loads, _test_a_part_its_slot_refuses_comes_out, _test_the_spawn_panel_fits_its_text,
-			_test_small_parts_come_out_of_a_board, _test_undo_plugs_it_back_in, _test_a_pc_lists_a_big_network,
+			_test_small_parts_come_out_of_a_board, _test_undo_plugs_it_back_in, _test_a_moved_case_keeps_its_parts, _test_a_pc_lists_a_big_network,
 			# Small surprises: the multimeter, the PC's sounds, fans and lights, lab notes
 			_test_the_meter_reads_a_build, _test_the_meter_never_reads_wall_power, _test_the_meter_on_nothing,
 			_test_both_multimeters_work, _test_the_meter_beeps, _test_no_memory_beeps, _test_fans_and_lights_follow_the_power,
@@ -1714,6 +1714,47 @@ func _test_a_pc_lists_a_big_network() -> void:
 	var shown = world.device_of(pc).screen()
 	await process_frame
 	check("a PC on a big network says how many more it reaches", not shown.overflows() and "and 4 more" in "\n".join(shown.lines), [shown.lines, shown.overflows()])
+
+
+## A drag takes many frames, and physics put what was inside back a little every
+## one of them: a case left its board and power supply behind.
+func _test_a_moved_case_keeps_its_parts() -> void:
+	var world := await _world()
+	var b := await _build(world, {}, ["mains"])
+	var case = world.place("case", _spot(0.1, -0.05))
+	await _settle()
+	world.try_install(b.board, _port(case, "board_1"))
+	world.try_install(b.psu, _port(case, "psu_1"))
+	await _settle(4)
+	var pc = world.place("net_pc", _spot(-0.4, 0.1))
+	var eth = world.place("cable_ethernet", _spot(-0.2, 0.25))
+	await _settle()
+	world.try_install(eth.get_meta("ends")[0], _port(pc, "Eth0"))
+	for moved in [[case, Vector3(-0.1, 0.0, 0.05)], [pc, Vector3(0.05, 0.0, 0.1)]]:
+		var from := _seen(world, moved[0].global_position + Vector3(0.0, 0.47, 0.1) if moved[0] == case else _middle(moved[0]))
+		_mouse_move(from)
+		_mouse_button(from, true)
+		check("the %s is in the hand" % moved[0].display_name, world.room.mouse_grabber.held == moved[0], world.room.mouse_grabber.held)
+		# At the game's own pace: two pictures to a physics step.
+		Engine.physics_ticks_per_second = 60
+		for i in 60:
+			_mouse_move(from + Vector2(-3.0, 1.0) * (i + 1))
+			await create_timer(1.0 / 120.0).timeout
+		Engine.physics_ticks_per_second = 480
+		_mouse_button(from + Vector2(-180.0, 60.0), false)
+		await _settle(4)
+	var out := []
+	for part in [b.board, b.psu, b.cpu, b.ram, b.gpu, b.storage, b.atx24.get_meta("ends")[0], eth.get_meta("ends")[0]]:
+		var off: float = part.global_position.distance_to(part.installed_zone.snap_transform().origin)
+		if off > 0.001:
+			out.append("%s is %.0f mm out" % [part.display_name, off * 1000.0])
+	check("everything inside came along, plugs too", out.is_empty(), out)
+	b.ram.grab()
+	b.ram.global_position = Vector3(0.4, 1.0, 0.25)
+	b.ram.drop()
+	world.room.grabber.part_dropped.emit(b.ram)
+	await _settle()
+	check("and a part still comes out to be moved about", not b.ram.is_installed and b.ram.freeze_mode == RigidBody3D.FREEZE_MODE_KINEMATIC)
 
 
 # ---------------------------------------------------------------- small surprises
