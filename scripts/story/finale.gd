@@ -205,8 +205,9 @@ func how(entry: Dictionary) -> String:
 
 # ---------------------------------------------------------------- the numbers
 
-## This player's own numbers in these chapters, [[name, number], ...]: tasks, then
-## stars and days unless they are hidden in Settings.
+## This player's own numbers in these chapters: tasks, then stars and days unless
+## they are hidden in Settings. [[name, number, both as words], ...], as the
+## success panel takes its numbers.
 func numbers(chapters: Array) -> Array:
 	if saves == null:
 		return []
@@ -216,13 +217,23 @@ func numbers(chapters: Array) -> Array:
 		tasks += _map().progress(id, func(task: String) -> bool: return saves.is_story_done(id, task))[0]
 		var total := Progress.star_total(saves.profile, id)
 		stars = [stars[0] + total[0], stars[1] + total[1]]
-	var out := [[words.tasks_one if tasks == 1 else words.tasks, str(tasks)]]
+	var out := [_number("tasks", tasks)]
 	if saves.setting("rewards", "show") != "hide":
-		out.append([words.stars.format({"all": stars[1]}), str(stars[0])])
+		out.append([words.stars.format({"all": stars[1]}), str(stars[0]), words.stars_line.format({"have": stars[0], "all": stars[1]})])
 		var days: int = saves.activity("days").size()
 		if days > 0:
-			out.append([words.days_one if days == 1 else words.days, str(days)])
+			out.append(_number("days", days))
 	return out
+
+
+func _number(what: String, n: int) -> Array:
+	var name_of: String = words[what + "_one" if n == 1 else what]
+	return [name_of, str(n), "%d %s" % [n, name_of]]
+
+
+## The same numbers as one line: "5 tasks done, 13 of 15 stars, 9 days played".
+static func in_words(mine: Array) -> String:
+	return ", ".join(mine.map(func(n: Array) -> String: return n[2]))
 
 
 ## "Started Dec 3, 2026": the first day in the save, or "" without one.
@@ -262,13 +273,14 @@ func _build_network() -> void:
 			cables.append(node)
 			node.plugged.connect(_on_plugged)
 			for end in node.find_children("End*", "RigidBody3D", false, false):
-				end.part_type = PLUG
+				end.part_type = plug_type
 			for path in node.start_ports:
-				node.get_node(path).accepts = PLUG
+				node.get_node(path).accepts = plug_type
 			node.dress_from_types()
 			node.plug_in_start_ports()
 
-const PLUG := &"ethernet"
+## What the ends of this ending's cables are.
+var plug_type := &"ethernet"
 
 
 func _on_plugged(_cable, a: Node, b: Node) -> void:

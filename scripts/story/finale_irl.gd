@@ -40,7 +40,7 @@ var blinking := false
 
 func _build() -> void:
 	_build_network()
-	_build_pc()
+	_pieces = put_pc_together($Pc/Case)
 	Cable.put_plug($PcPort/Power, "cable_power", "b")
 	for outlet in [$Strip/Outlet1, $Strip/Outlet2]:
 		Cable.put_plug(outlet, "cable_power", "a")
@@ -116,17 +116,19 @@ static func _flat(color: Color) -> StandardMaterial3D:
 	return mat
 
 
-func _build_pc() -> void:
-	_pieces.case = $Pc/Case
+## Puts the player's PC together in an open case. Returns its pieces by name.
+static func put_pc_together(case: Node3D) -> Dictionary:
 	for off in ["case_panel_left", "case_panel_screws"]:
-		$Pc/Case.find_child(off, true, false).visible = false
+		case.find_child(off, true, false).visible = false
+	var pieces := {"case": case}
 	for piece in PC:
 		var node: Node3D = load(MODEL % [piece[3], piece[3]]).instantiate()
-		var host: Node3D = _pieces[piece[1]]
+		var host: Node3D = pieces[piece[1]]
 		(host.find_child(piece[2], true, false) if piece[2] != "" else host).add_child(node)
 		if piece[0] == "cooler":
 			node.position.y = COOLER_ABOVE_CPU
-		_pieces[piece[0]] = node
+		pieces[piece[0]] = node
+	return pieces
 
 
 func _wait() -> void:
@@ -158,7 +160,7 @@ func start() -> void:
 	switch_spot.listening = false
 	_ring.visible = false
 	sound(&"power_switch", switch_spot)
-	show_page("", [data.playing], [skip_button()])
+	show_page(data.playing, [], [skip_button()])
 	_next_beat()
 
 
@@ -269,6 +271,5 @@ func _finish() -> void:
 ## The monitor's last page: what the player did, in their own numbers.
 func _show_what_they_did() -> void:
 	var mine := numbers(["irl"])
-	var in_words := ", ".join(mine.map(func(n: Array) -> String: return "%s %s" % [n[1], n[0]]))
 	monitor.show_desktop("", PackedStringArray())
-	monitor.show_result(data.end, PackedStringArray([in_words, started(["irl"])]), mine)
+	monitor.show_result(data.end, PackedStringArray([in_words(mine), started(["irl"])]), mine)

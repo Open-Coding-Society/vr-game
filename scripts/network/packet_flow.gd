@@ -288,6 +288,9 @@ func _length_of(p: Dictionary) -> float:
 	var length := 0.0
 	for i in 8:
 		length += p.cable.wire_point(i / 8.0).distance_to(p.cable.wire_point((i + 1) / 8.0))
+	# A long road out in the Cloud is ridden faster (scripts/story/cloud_road.gd).
+	if p.cable.get("pace"):
+		length /= p.cable.pace
 	return maxf(length, 0.001)
 
 

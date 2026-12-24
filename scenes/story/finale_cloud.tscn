@@ -1,0 +1,184 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/story/finale_cloud.gd" id="1_6suhi"]
+[ext_resource type="PackedScene" path="res://scenes/room_base.tscn" id="2_hkrwm"]
+[ext_resource type="Script" path="res://scripts/room.gd" id="3_a45u0"]
+[ext_resource type="PackedScene" path="res://scenes/cloud/cloud_world.tscn" id="4_hk8ii"]
+[ext_resource type="Script" path="res://scripts/cloud/cloud_space.gd" id="5_mmuuq"]
+[ext_resource type="Script" path="res://scripts/ui/menu_screen_3d.gd" id="6_1jair"]
+[ext_resource type="PackedScene" path="res://scenes/cloud/laptop.tscn" id="7_m1bro"]
+[ext_resource type="Script" path="res://scripts/network/network_device.gd" id="8_6cbrl"]
+[ext_resource type="PackedScene" path="res://scenes/cloud/tower.tscn" id="9_cr3vw"]
+[ext_resource type="PackedScene" path="res://scenes/cloud/data_store.tscn" id="10_gmt3h"]
+[ext_resource type="PackedScene" path="res://scenes/cloud/link.tscn" id="11_mlrjf"]
+[ext_resource type="Script" path="res://scripts/parts/cable.gd" id="12_3psbb"]
+[ext_resource type="Script" path="res://scripts/network/packet_flow.gd" id="13_siwlp"]
+[ext_resource type="PackedScene" path="res://scenes/cloud/packet.tscn" id="14_5rcun"]
+[ext_resource type="Script" path="res://scripts/input/menu_pointer.gd" id="15_pointer"]
+[ext_resource type="Script" path="res://scripts/snap_zone.gd" id="16_zone"]
+[ext_resource type="Script" path="res://scripts/grabbable_part.gd" id="17_part"]
+[ext_resource type="PackedScene" path="res://models/cloud/cloud_packet.glb" id="18_packet"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_0ydvj"]
+albedo_color = Color(0.2901961, 0.3529412, 0.45490196, 1)
+roughness = 0.75
+
+[sub_resource type="BoxMesh" id="BoxMesh_mdjck"]
+material = SubResource("StandardMaterial3D_0ydvj")
+size = Vector3(0.1, 0.004, 0.06)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_4eeps"]
+size = Vector3(0.06, 0.05, 0.05)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ubsc8"]
+size = Vector3(0.12, 0.08, 0.07)
+
+[node name="FinaleCloud" type="Node3D"]
+script = ExtResource("1_6suhi")
+finale_id = "finale_cloud"
+
+[node name="Room" type="Node3D" parent="." instance=ExtResource("2_hkrwm")]
+script = ExtResource("3_a45u0")
+focus = Vector3(0, 1.04, -0.2)
+
+[node name="CloudSpace" type="Node3D" parent="." instance=ExtResource("4_hk8ii")]
+script = ExtResource("5_mmuuq")
+
+[node name="Panel" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.9396926, 0.34202012, 0, -0.34202012, 0.9396926, 0, 1.34, -0.5)
+script = ExtResource("6_1jair")
+size = Vector2(0.6, 0.22)
+pixels_per_meter = 1400
+
+[node name="Laptop" type="StaticBody3D" parent="." instance=ExtResource("7_m1bro")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.62, 0.9, -0.03)
+script = ExtResource("8_6cbrl")
+device_id = "laptop"
+display_name = "Your laptop"
+
+[node name="Label" parent="Laptop"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, 0)
+
+[node name="RouterA" type="StaticBody3D" parent="." instance=ExtResource("9_cr3vw")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 0.9, -0.03)
+script = ExtResource("8_6cbrl")
+device_id = "router_a"
+kind = "router"
+display_name = "Router A"
+
+[node name="RouterB" type="StaticBody3D" parent="." instance=ExtResource("9_cr3vw")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.05, 0.9, -0.13)
+script = ExtResource("8_6cbrl")
+device_id = "router_b"
+kind = "router"
+display_name = "Router B"
+
+[node name="RouterC" type="StaticBody3D" parent="." instance=ExtResource("9_cr3vw")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.12, 0.9, 0.15)
+script = ExtResource("8_6cbrl")
+device_id = "router_c"
+kind = "router"
+display_name = "Router C"
+
+[node name="Server" type="StaticBody3D" parent="." instance=ExtResource("10_gmt3h")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0.9, -0.03)
+script = ExtResource("8_6cbrl")
+device_id = "server"
+kind = "server"
+display_name = "Server"
+
+[node name="Link1" type="Node3D" parent="." instance=ExtResource("11_mlrjf")]
+script = ExtResource("12_3psbb")
+end_a_position = Vector3(-0.442, 0.916, -0.03)
+end_b_position = Vector3(-0.42790002, 0.916, -0.03)
+start_ports = Array[NodePath]([NodePath("../Laptop/Port1"), NodePath("../RouterA/Port2")])
+wire_lift = 0.0
+
+[node name="Link2" type="Node3D" parent="." instance=ExtResource("11_mlrjf")]
+script = ExtResource("12_3psbb")
+end_a_position = Vector3(-0.17210001, 0.916, -0.03)
+end_b_position = Vector3(-0.0779, 0.916, -0.13)
+start_ports = Array[NodePath]([NodePath("../RouterA/Port1"), NodePath("../RouterB/Port2")])
+wire_lift = 0.0
+
+[node name="Link3" type="Node3D" parent="." instance=ExtResource("11_mlrjf")]
+script = ExtResource("12_3psbb")
+end_a_position = Vector3(0.1779, 0.916, -0.13)
+end_b_position = Vector3(0.3721, 0.916, -0.03)
+start_ports = Array[NodePath]([NodePath("../RouterB/Port1"), NodePath("../Server/Port2")])
+wire_lift = 0.0
+
+[node name="SpareA" type="Node3D" parent="." instance=ExtResource("11_mlrjf")]
+script = ExtResource("12_3psbb")
+end_a_position = Vector3(-0.3, 0.91599995, 0.23)
+end_b_position = Vector3(-0.18, 0.91599995, 0.23)
+start_ports = Array[NodePath]([NodePath("../RouterA/Port3"), NodePath("../RouterC/Port2")])
+wire_lift = 0.0
+
+[node name="SpareB" type="Node3D" parent="." instance=ExtResource("11_mlrjf")]
+script = ExtResource("12_3psbb")
+end_a_position = Vector3(0.36, 0.91599995, 0.23)
+end_b_position = Vector3(0.48, 0.91599995, 0.23)
+start_ports = Array[NodePath]([NodePath("../RouterC/Port1"), NodePath("../Server/Port3")])
+wire_lift = 0.0
+
+[node name="PacketFlow" type="Node3D" parent="."]
+script = ExtResource("13_siwlp")
+packet_scene = ExtResource("14_5rcun")
+speed = 0.22
+stream_every_s = 1.0
+lift = 0.012
+
+[node name="Outbox" type="Area3D" parent="Laptop"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.11)
+script = ExtResource("16_zone")
+accepts = &"packet"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Laptop/Outbox"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
+shape = SubResource("BoxShape3D_ubsc8")
+
+[node name="SnapPoint" type="Marker3D" parent="Laptop/Outbox"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.003, 0)
+
+[node name="Tray" type="MeshInstance3D" parent="Laptop/Outbox"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.002, 0)
+mesh = SubResource("BoxMesh_mdjck")
+
+[node name="Tag" type="Label3D" parent="Laptop/Outbox"]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.005, 0.038)
+pixel_size = 0.0004
+text = "Outbox"
+font_size = 36
+outline_size = 8
+
+[node name="Packet" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.42, 0.9, 0.17)
+script = ExtResource("17_part")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Packet"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.025, 0)
+shape = SubResource("BoxShape3D_4eeps")
+
+[node name="Mesh" type="Node3D" parent="Packet"]
+
+[node name="Model" type="Node3D" parent="Packet/Mesh" instance=ExtResource("18_packet")]
+transform = Transform3D(0.3, 0, 0, 0, 0.3, 0, 0, 0, 0.3, 0, 0, 0)
+
+[node name="Name" type="Label3D" parent="Packet"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
+pixel_size = 0.0004
+billboard = 1
+font_size = 40
+outline_size = 8
+
+[node name="Address" type="Label3D" parent="Packet"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.068, 0)
+pixel_size = 0.0004
+billboard = 1
+modulate = Color(0.33333334, 0.83137256, 0.93333334, 1)
+font_size = 36
+outline_size = 8
+
+[node name="MenuPointer" type="Node3D" parent="."]
+script = ExtResource("15_pointer")
