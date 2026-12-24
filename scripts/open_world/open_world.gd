@@ -17,6 +17,8 @@ extends Node3D
 ##   network pings between them (Phase 3's NetworkGraph).
 ## - The multimeter: dropped on a part, a plug or the power strip, it reads it
 ##   (scripts/open_world/meter.gd).
+## - Lab notes: a few true things that show up once, when a build earns them
+##   (scripts/open_world/lab_notes.gd).
 ## - Saving: the layout, through SaveService, as the design plan's
 ##   {item, transform} entries. Phase 8 adds optional fields (uid, in, ends)
 ##   for what's snapped into what and where each cable is plugged in, so a
@@ -35,6 +37,7 @@ const Radiator := preload("res://scripts/open_world/radiator.gd")
 const DeskSpace := preload("res://scripts/open_world/desk_space.gd")
 const DeskLabel := preload("res://scripts/open_world/desk_label.gd")
 const Meter := preload("res://scripts/open_world/meter.gd")
+const LabNotes := preload("res://scripts/open_world/lab_notes.gd")
 const NetworkGraph := preload("res://scripts/network/network_graph.gd")
 const NetworkDevice := preload("res://scripts/network/network_device.gd")
 
@@ -113,6 +116,8 @@ var wrist_screen = null
 ## The network as Phase 3's graph: every device item, and the Ethernet cables
 ## joining their ports. Rebuilt after every change.
 var graph := NetworkGraph.new()
+## The switches with a cable that has both its ends in them.
+var loops: Array = []
 ## What it was built from, [devices, the ports each cable joins], to tell when
 ## a change is about the network at all.
 var _network := []
@@ -127,6 +132,13 @@ var last_power: Dictionary = {}
 var hovered: Node3D = null
 var hover_label: Label3D
 var note_label: Label3D
+
+## The lab notes (data/lab_notes.json), and the ones waiting for their turn to
+## show: [note, the item it goes over]. The last one shown, until its time is up:
+## if something else has to be said meanwhile, it comes back after.
+var lab_notes: Array = LabNotes.load_all()
+var _notes_due: Array = []
+var _note_up: Array = []
 
 ## How many times the desk has been worked out (tests: a loaded desk is once).
 var refreshes := 0
@@ -169,6 +181,9 @@ var _last_saved := []
 var _came_out := ""
 ## The layout is being put back: nothing is saved or worked out until it's done.
 var _loading := false
+## The player did something since the desk was last worked out: it may earn a
+## lab note. A desk that was only loaded earns none.
+var _by_player := false
 ## A loaded desk's PCs were left on: they don't start again, and make no sound.
 var _quiet := false
 ## The board of a PC that has just failed its memory test: it beeps.
@@ -216,6 +231,7 @@ func _ready() -> void:
 	for tool in $ToolRack.find_children("*", "RigidBody3D", true, false):
 		tool.free_placement = true
 		tool.set_meta("rack_home", tool.home_transform)
+	_count_notes()
 	load_layout()
 	if saves:
 		saves.profile_changed.connect(_on_profile_changed)
@@ -545,6 +561,7 @@ func _empty_desk() -> void:
 	powered.clear()
 	_said.clear()
 	last_power = {}
+	_notes_due.clear()
 	_hide_note()
 	monitor.turn_off()
 
@@ -568,7 +585,8 @@ func _on_part_dropped(part) -> void:
 		part.move_home(picked)
 		return
 	# The player has moved on from an older reading or reason.
-	_hide_note()
+	if _note_up.is_empty():
+		_hide_note()
 	if part.get_meta("item", "") == "tool_multimeter" and _test_with(part):
 		if picked != null:
 			part.move_home(picked)
@@ -1044,6 +1062,7 @@ static func device_of(item_node: Node) -> NetworkDevice:
 func _update_network() -> void:
 	var here := devices()
 	var joined := []
+	var looped := []
 	for cable in items().filter(func(n) -> bool: return n.has_meta("ends")):
 		var ends: Array = cable.get_meta("ends")
 		if not ends.all(func(e) -> bool: return e.is_installed and e.part_type == &"ethernet"):
@@ -1054,10 +1073,13 @@ func _update_network() -> void:
 		var db := WorldPower.owner_of(b)
 		if da and db and da != db and da.part_type == &"device" and db.part_type == &"device":
 			joined.append([a, b, _port_id(da, a), _port_id(db, b)])
+		elif da and da == db and da.part_type == &"device" and device_of(da).kind == "switch":
+			looped.append([da, a, b])
 	# A change to a PC build leaves the network as it was.
-	if [here, joined] == _network:
+	if [here, joined, looped] == _network:
 		return
-	_network = [here, joined]
+	_network = [here, joined, looped]
+	loops = looped.map(func(l) -> Node3D: return l[0])
 	graph = NetworkGraph.new()
 	var lit := {}
 	for d in here:
@@ -1068,6 +1090,10 @@ func _update_network() -> void:
 		if graph.connect_ports(link[2], link[3]):
 			lit[link[0]] = true
 			lit[link[1]] = true
+	# A switch's two ports light up on a cable from one to the other, too.
+	for loop in looped:
+		lit[loop[1]] = true
+		lit[loop[2]] = true
 	for d in here:
 		var nd := device_of(d)
 		if nd == null:
@@ -1198,6 +1224,9 @@ func _changed() -> void:
 		hover_label.text = describe(hovered)
 	_update_power()
 	_wake_parts()
+	if _by_player:
+		_look_for_notes()
+	_by_player = false
 
 
 ## Starts each PC that was plugged in just now, or whose build changed (it
@@ -1221,6 +1250,39 @@ func _update_power() -> void:
 		_show_power(started)
 
 
+# ---------------------------------------------------------------- lab notes
+
+## The notes this desk earns that the player hasn't had wait for their turn.
+func _look_for_notes() -> void:
+	if saves == null:
+		return
+	var had: Array = saves.activity("notes") + _notes_due.map(func(due) -> String: return due[0].id)
+	for note in lab_notes:
+		if not note.id in had:
+			var over := LabNotes.earned(note, self)
+			if over:
+				_notes_due.append([note, over])
+
+
+## Shows the next one, once nothing else is being said: not over a reading, and
+## not while a PC is still starting.
+func _show_next_note() -> void:
+	if _notes_due.is_empty() or _note_left > 0.0 or monitor.is_booting:
+		return
+	var due: Array = _notes_due.pop_front()
+	if is_instance_valid(due[1]) and due[1] in items():
+		saves.mark("notes", due[0].id)
+		_note("Lab note: " + due[0].text, _label_spot(due[1]))
+		_note_up = due
+		_count_notes()
+
+
+func _count_notes() -> void:
+	var had: Array = saves.activity("notes") if saves else []
+	var found := lab_notes.filter(func(note) -> bool: return note.id in had).size()
+	menus.count_notes(found, lab_notes.size(), saves == null or saves.setting("rewards", "show") == "show")
+
+
 # ---------------------------------------------------------------- saving
 
 ## The player changed the desk: it's worked out again, and saves itself in a
@@ -1232,6 +1294,7 @@ func _touch() -> void:
 		_stop_asking()
 	_refresh_soon()
 	_touched = true
+	_by_player = true
 	_unsaved = true
 	_save_in = AUTOSAVE_SECONDS
 
@@ -1479,6 +1542,7 @@ func _process(delta: float) -> void:
 		_note_left -= delta
 		if _note_left <= 0.0:
 			_hide_note()
+	_show_next_note()
 	if is_instance_valid(hovered):
 		DeskLabel.place(hover_label, _label_spot(hovered), _laptop_camera())
 		# A note and a name on top of each other can't be read: the note stays.
@@ -1597,8 +1661,11 @@ func _laptop_camera() -> Camera3D:
 
 
 ## Why a part didn't fit, over where it was let go, and on the tools panel.
-## Also a reading.
+## Also a reading, or a lab note.
 func _note(text: String, at: Vector3) -> void:
+	if not _note_up.is_empty():
+		_notes_due.push_front(_note_up)
+		_note_up = []
 	note_label.text = text
 	DeskLabel.place(note_label, at + Vector3(0, 0.1, 0), _laptop_camera())
 	note_label.visible = true
@@ -1609,6 +1676,7 @@ func _note(text: String, at: Vector3) -> void:
 func _hide_note() -> void:
 	note_label.visible = false
 	_note_left = 0.0
+	_note_up = []
 
 
 func _say(text: String) -> void:

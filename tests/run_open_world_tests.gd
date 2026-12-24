@@ -73,7 +73,9 @@ func _run() -> void:
 			# Small surprises: the multimeter, the PC's sounds, fans and lights, lab notes
 			_test_the_meter_reads_a_build, _test_the_meter_never_reads_wall_power, _test_the_meter_on_nothing,
 			_test_both_multimeters_work, _test_the_meter_beeps, _test_no_memory_beeps, _test_fans_and_lights_follow_the_power,
-			_test_an_old_reading_goes, _test_labels_stay_in_the_window]:
+			_test_the_loop_note, _test_a_note_isnt_lost, _test_an_old_reading_goes, _test_labels_stay_in_the_window,
+			_test_the_two_ways_note, _test_the_router_and_cluster_notes, _test_the_graphics_card_notes,
+			_test_a_loaded_desk_shows_no_note, _test_the_note_count]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -1944,6 +1946,12 @@ func _test_the_fans_turn() -> void:
 	check("a network device's lights are on from the start", world._leds.lights_in(server).any(func(l) -> bool: return world._leds.is_lit(l)))
 
 
+# ---------------------------------------------------------------- lab notes
+
+func _forget_notes() -> void:
+	saves.profile.activity.notes = []
+
+
 ## What plays when: the multimeter beeps on a reading, and not on wall power.
 func _test_the_meter_beeps() -> void:
 	var real := root.get_node_or_null("Sfx")
@@ -1967,12 +1975,78 @@ func _test_the_meter_beeps() -> void:
 		real.name = "Sfx"
 
 
+## Waits for the notes that are due, and returns the ones that have shown.
+func _notes(world: Node3D) -> Array:
+	await _settle(3)
+	for i in 8:
+		world._note_left = 0.0
+		await process_frame
+		await process_frame
+	return saves.activity("notes")
+
+
+func _next_note(world: Node3D) -> void:
+	for i in 10:
+		if world.note_label.visible:
+			return
+		await process_frame
+
+
 func _wire(world: Node3D, a: Node3D, a_port: String, b: Node3D, b_port: String) -> Node3D:
 	var cable = world.place("cable_ethernet", _spot(0.0, 0.3))
 	await _settle(1)
 	world.try_install(cable.get_meta("ends")[0], _port(a, a_port))
 	world.try_install(cable.get_meta("ends")[1], _port(b, b_port))
 	return cable
+
+
+func _test_the_loop_note() -> void:
+	_forget_notes()
+	var world := await _world()
+	var sw = world.place("net_switch", _spot(0.0, 0.0))
+	var cable := await _wire(world, sw, "Port1", sw, "Port2")
+	await _next_note(world)
+	check("a cable with both ends in one switch earns the loop note", world.note_label.visible and "same switch" in world.note_label.text, world.note_label.text)
+	check("over the switch", Vector2(world.note_label.global_position.x - sw.global_position.x, world.note_label.global_position.z - sw.global_position.z).length() < 0.08,
+		world.note_label.global_position)
+	check("it stays long enough to read", world._note_left > 6.0, world._note_left)
+	check("and the switch's two lights are on, as on a real one", world.device_of(sw).port_light(_port(sw, "Port1")).is_lit
+		and world.device_of(sw).port_light(_port(sw, "Port2")).is_lit)
+	check("it's in the save", saves.activity("notes") == ["same_switch"], saves.activity("notes"))
+	world.remove_item(cable)
+	await _settle()
+	check("take the cable out and the lights go off", not world.device_of(sw).port_light(_port(sw, "Port1")).is_lit)
+	world._note_left = 0.01
+	await _settle(3)
+	await create_timer(0.05).timeout
+	await _wire(world, sw, "Port3", sw, "Port4")
+	await _notes(world)
+	check("the same loop again says nothing", not world.note_label.visible and saves.activity("notes") == ["same_switch"], world.note_label.text)
+
+
+## A lab note shows once, so one that something else talked over comes back.
+func _test_a_note_isnt_lost() -> void:
+	_forget_notes()
+	var world := await _world()
+	var sw = world.place("net_switch", _spot(0.2, 0.0))
+	var psu = world.place("psu_mid", _spot(-0.2, 0.0))
+	var meter = world.place("tool_multimeter", _spot(-0.45, 0.27))
+	await _settle()
+	await _wire(world, sw, "Port1", sw, "Port2")
+	await _next_note(world)
+	check("the lab note is up", "Lab note" in world.note_label.text and world.note_label.visible, world.note_label.text)
+	await _mouse_drag(_seen(world, _middle(psu)), _seen(world, Vector3(-0.1, 0.9, 0.2)))
+	check("moving something else leaves it up", "Lab note" in world.note_label.text and world.note_label.visible, world.note_label.text)
+	var says := await _test_with(world, meter, psu)
+	check("a reading takes its place", "0.0 V" in says, says)
+	await _mouse_drag(_seen(world, _middle(sw)), _seen(world, Vector3(0.3, 0.9, -0.1)))
+	for i in 10:
+		await process_frame
+	check("and the lab note comes back after it", "same switch" in world.note_label.text and world.note_label.visible, world.note_label.text)
+	world._note_left = 0.001
+	for i in 20:
+		await process_frame
+	check("read to the end, it's gone for good", not world.note_label.visible and saves.activity("notes") == ["same_switch"], world.note_label.text)
 
 
 ## A reading or a reason is about the moment: it goes when the player moves on.
@@ -2010,3 +2084,106 @@ func _test_labels_stay_in_the_window() -> void:
 	check("names and notes stay inside the window", out.is_empty(), out)
 
 
+func _test_the_two_ways_note() -> void:
+	_forget_notes()
+	var world := await _world()
+	var sw := []
+	for x in [-0.3, 0.0, 0.3]:
+		sw.append(world.place("net_switch", _spot(x, 0.0)))
+	var a = world.place("net_pi", _spot(-0.3, -0.2))
+	var b = world.place("net_mac_mini", _spot(0.3, -0.2))
+	await _settle()
+	await _wire(world, a, "Eth0", sw[0], "Port1")
+	await _wire(world, b, "Eth0", sw[2], "Port1")
+	await _wire(world, sw[0], "Port2", sw[1], "Port2")
+	await _wire(world, sw[1], "Port3", sw[2], "Port2")
+	check("a row of switches is one way, and earns nothing", not "two_ways" in await _notes(world), saves.activity("notes"))
+	await _wire(world, sw[0], "Port3", sw[2], "Port3")
+	await _next_note(world)
+	check("a ring of them is two ways round", "two_ways" in saves.activity("notes") and "between the switches" in world.note_label.text, world.note_label.text)
+	var one := await _world()
+	_forget_notes()
+	var s1 = one.place("net_switch", _spot(-0.2, 0.0))
+	var s2 = one.place("net_switch", _spot(0.2, 0.0))
+	await _settle()
+	await _wire(one, s1, "Port1", s2, "Port1")
+	await _wire(one, s1, "Port2", s2, "Port2")
+	check("two switches with no computers on them earn nothing", await _notes(one) == [], saves.activity("notes"))
+
+
+func _test_the_router_and_cluster_notes() -> void:
+	_forget_notes()
+	var world := await _world()
+	var sw = world.place("net_switch", _spot(0.0, 0.1))
+	var pis := []
+	for x in [-0.4, -0.2, 0.2, 0.4]:
+		pis.append(world.place("net_pi", _spot(x, -0.15)))
+	await _settle()
+	await _wire(world, pis[0], "Eth0", sw, "Port1")
+	await _wire(world, pis[1], "Eth0", sw, "Port2")
+	check("two computers on a switch earn nothing", await _notes(world) == [], saves.activity("notes"))
+	await _wire(world, pis[2], "Eth0", sw, "Port3")
+	check("three and no router earn the router note", await _notes(world) == ["no_router"], saves.activity("notes"))
+	await _wire(world, pis[3], "Eth0", sw, "Port4")
+	check("four Raspberry Pis earn the cluster note", await _notes(world) == ["no_router", "pi_four"], saves.activity("notes"))
+	_forget_notes()
+	var online := await _world()
+	var hub = online.place("net_switch", _spot(0.0, 0.1))
+	var router = online.place("net_router", _spot(0.0, -0.15))
+	await _settle()
+	await _wire(online, router, "Lan1", hub, "Port8")
+	for i in 3:
+		var mac = online.place("net_mac_mini", _spot(-0.4 + 0.4 * i, -0.2))
+		await _settle(1)
+		await _wire(online, mac, "Eth0", hub, "Port%d" % (i + 1))
+	check("with a router there is nothing to say", await _notes(online) == [], saves.activity("notes"))
+
+
+func _test_the_graphics_card_notes() -> void:
+	_forget_notes()
+	var world := await _world()
+	await _build(world)
+	check("a balanced build earns nothing", world.last_power.ok and await _notes(world) == [], saves.activity("notes"))
+	var slow := await _world()
+	var b := await _build(slow, {"gpu": "gpu_high", "psu": "psu_high"}, ["mains"])
+	check("a build that isn't running earns nothing", await _notes(slow) == [], saves.activity("notes"))
+	var cord = slow.place("cable_power", _spot(0.0, 0.28))
+	await _plug(slow, cord, _port(b.strip, "outlet_1"), _port(b.psu, "ac_1"))
+	check("a graphics card too fast for its CPU earns the bottleneck note", slow.last_power.ok and await _notes(slow) == ["waiting"], saves.activity("notes"))
+	_forget_notes()
+	var ours := await _world()
+	await _build(ours, {"gpu": "gpu_starter"})
+	check("the GTX 1070 running earns the classroom note", ours.last_power.ok and await _notes(ours) == ["our_card"], saves.activity("notes"))
+
+
+func _test_a_loaded_desk_shows_no_note() -> void:
+	_forget_notes()
+	var world := await _world()
+	var sw = world.place("net_switch", _spot(0.0, 0.0))
+	await _wire(world, sw, "Port1", sw, "Port2")
+	await _notes(world)
+	world.save_layout()
+	_forget_notes()
+	var again := await _world()
+	check("a desk that comes back with a loop shows no note", again.items().size() == 2 and await _notes(again) == [] and not again.note_label.visible, saves.activity("notes"))
+
+
+func _test_the_note_count() -> void:
+	_forget_notes()
+	var world := await _world()
+	var count: Label = world.tools_screen.ui_root.find_child("LabNotes", true, false)
+	check("before the first note nothing gives them away", count != null and not count.visible)
+	var sw = world.place("net_switch", _spot(0.0, 0.0))
+	await _wire(world, sw, "Port1", sw, "Port2")
+	await _notes(world)
+	check("after it the desk panel counts them", count.visible and count.text == "Lab notes: 1 of 6", count.text)
+	await process_frame
+	var panel := Rect2(Vector2.ZERO, world.tools_screen.ui_root.size)
+	check("and the panel still has room for all of it", panel.encloses(count.get_global_rect()) and count.get_line_count() == 1
+		and panel.encloses(world.find_button("BackToMenu").get_global_rect()) and world.menus.status.size.y > 60.0,
+		[count.get_global_rect(), world.find_button("BackToMenu").get_global_rect(), world.menus.status.size])
+	saves.set_setting("rewards", "hide")
+	var hidden := await _world()
+	check("with Stars and streak hidden, so is the count", not hidden.tools_screen.ui_root.find_child("LabNotes", true, false).visible)
+	saves.set_setting("rewards", "show")
+	_forget_notes()
