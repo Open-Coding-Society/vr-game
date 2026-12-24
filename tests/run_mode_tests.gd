@@ -623,7 +623,8 @@ func _test_power_wall_goes_last() -> void:
 	check("once both devices have their cable, a wall plug goes in",
 		mission.get_node("MonitorPower/EndB").is_installed and "[  ] power strip (1 of 2)" in mission.panel.text(), mission.panel.text())
 	await _drag(mission, "TowerPower/EndB", _over(mission, "Wall/Socket"))
-	check("both wall plugs in finishes the mission, three mistakes down",
+	await _drag(mission, "Finger", _over(mission, "Tower/PowerButton"))
+	check("both wall plugs in and the button pressed finishes the mission, three mistakes down",
 		manager.state == manager.State.SUCCESS and manager.score == 70, "%s %s" % [manager.state, manager.score])
 	check("the two plugs sit side by side in the strip",
 		absf(wall_plug.global_position.x - mission.get_node("MonitorPower/EndB").global_position.x) > 0.05, wall_plug.global_position)
@@ -636,18 +637,31 @@ func _test_power_on_boots() -> void:
 	check("before power the monitor is off", not screen.visible and not screen.is_on)
 	await _drag_all(mission, [["TowerPower/EndA", "Tower/PowerIn"], ["MonitorPower/EndA", "Monitor/PowerIn"], ["TowerPower/EndB", "Wall/Socket"]])
 	check("with one wall plug still out, nothing boots", not screen.is_on and manager.state == manager.State.ACTIVE)
+	await _drag(mission, "Finger", _over(mission, "Tower/PowerButton"))
+	check("the power button does nothing without power: that comes first", not screen.is_on and manager.mistakes == 1
+		and "First finish: power strip." in mission.panel.text(), mission.panel.text())
 	await _drag(mission, "MonitorPower/EndB", _over(mission, "Wall/Socket"))
-	check("the last plug starts the boot: the monitor comes on with the registry's first boot line",
+	check("with the power in, the PC still waits for its button, and the panel says so", not screen.is_on
+		and manager.state == manager.State.ACTIVE and "Press the power button" in mission.panel.hint, mission.panel.hint)
+	await _drag(mission, "Finger", _over(mission, "Tower/PowerButton"))
+	check("pressing it starts the boot: the monitor comes on with the registry's first boot line",
 		manager.state == manager.State.SUCCESS and screen.is_booting and "POST: checking CPU, memory, storage" in screen.text(), screen.text())
 	check("the success panel waits while it plays, with the checklist all ticked",
-		not "Mission complete!" in mission.panel.text() and "[x] power strip (2 of 2)" in mission.panel.text(), mission.panel.text())
+		not "Mission complete!" in mission.panel.text() and "[x] power strip (2 of 2)" in mission.panel.text()
+			and "[x] power button" in mission.panel.text(), mission.panel.text())
 	if screen.is_booting:
 		await screen.boot_finished
 	await process_frame
 	check("the boot ends on the desktop", screen.text() == "Desktop ready\n" and not screen.is_booting, screen.text())
 	check("and then the success panel comes up, with the score",
-		"Mission complete!" in mission.panel.text() and "It boots!" in mission.panel.text() and "Score: 100" in mission.panel.text(),
+		"Mission complete!" in mission.panel.text() and "It boots!" in mission.panel.text() and "Score: 90" in mission.panel.text(),
 		mission.panel.text())
+
+
+## Every cable in, then the power button: the whole of Plug in power.
+func _boot_power_on(mission: Node3D) -> void:
+	await _drag_all(mission, [["TowerPower/EndA", "Tower/PowerIn"], ["MonitorPower/EndA", "Monitor/PowerIn"],
+		["TowerPower/EndB", "Wall/Socket"], ["MonitorPower/EndB", "Wall/Socket"], ["Finger", "Tower/PowerButton"]])
 
 
 func _test_boot_needs_a_monitor_screen() -> void:
@@ -2434,7 +2448,8 @@ func _test_monitor_turns_to_face_the_player() -> void:
 		plug.is_installed and plug.global_position.distance_to(mission.get_node("Monitor/PowerIn").snap_transform().origin) < 0.001, plug.global_position)
 	await _carry_and_drop(mission.get_node("TowerPower/EndB"), _over(mission, "Wall/Socket"))
 	await _carry_and_drop(mission.get_node("MonitorPower/EndB"), _over(mission, "Wall/Socket"))
-	check("with both in the wall it boots", manager.state == manager.State.SUCCESS and mission.get_node("Monitor/MonitorScreen").is_on)
+	await _carry_and_drop(mission.get_node("Finger"), _over(mission, "Tower/PowerButton"))
+	check("with both in the wall and the button pressed it boots", manager.state == manager.State.SUCCESS and mission.get_node("Monitor/MonitorScreen").is_on)
 	check("no wire runs through its screen", _wires_through_the_screen(mission).is_empty(), _wires_through_the_screen(mission))
 	MenuTheme.reduce_motion = moving
 	mission = await _fresh(GoOnline.instantiate())
@@ -2612,7 +2627,7 @@ func _label_rect(camera: Camera3D, tag: Label3D) -> Rect2:
 
 
 ## The words a hint can open with: what to do, not what the slot is.
-const HINT_VERBS := ["Put", "Plug", "Drop", "Lay", "Lift", "Use", "Wipe", "Swap", "Give", "Always"]
+const HINT_VERBS := ["Put", "Plug", "Drop", "Lay", "Lift", "Use", "Wipe", "Swap", "Give", "Always", "Press"]
 
 func _test_hints_start_with_what_to_do() -> void:
 	var registry = ModuleRegistry.load_from()

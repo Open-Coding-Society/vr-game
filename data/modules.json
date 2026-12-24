@@ -919,13 +919,13 @@
         {
           "id": "power_on",
           "title": "Plug in power and watch it boot",
-          "description": "Give the tower and the monitor power, plug into the power strip last, and watch the PC start up.",
+          "description": "Give the tower and the monitor power, plug into the power strip last, then press the power button and watch the PC start up.",
           "topic": "Power and booting",
           "difficulty": "Intermediate",
           "scene": "res://scenes/setup_pc/power_on.tscn",
           "intro": [
-            "Everything is connected except power. This PC is set to start as soon as it gets power; most wait for you to press the power button.",
-            "Plug a power cable into the tower and one into the monitor, which then turns to face you. Then plug both into the power strip: wall power always comes last."
+            "Everything is connected except power. Plug a power cable into the tower and one into the monitor, which then turns to face you.",
+            "Then plug both into the power strip: wall power always comes last. When all of it is in, press the power button on top of the tower with the finger."
           ],
           "success": [
             "It boots! First the PC tests its own hardware (POST), then the BIOS finds the drive, then the operating system loads from storage into memory."
@@ -957,6 +957,10 @@
             "MonitorPower/EndB": {
               "type": "wall_plug",
               "name": "monitor wall plug"
+            },
+            "Finger": {
+              "type": "finger",
+              "name": "finger"
             }
           },
           "slots": {
@@ -982,6 +986,15 @@
               "name": "power strip",
               "hint": "Always plug into wall power last, after everything else is connected.",
               "role": "Power now flows from the wall, through the power strip, to that device."
+            },
+            "Tower/PowerButton": {
+              "accepts": "finger",
+              "requires": [
+                "Wall/Socket"
+              ],
+              "name": "power button",
+              "hint": "Press the power button on top of the tower with the finger, once the power is in. With no power, nothing happens.",
+              "role": "The button tells the motherboard to start."
             }
           }
         },
