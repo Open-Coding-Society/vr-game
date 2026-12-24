@@ -12,11 +12,13 @@
 [ext_resource type="Script" path="res://scripts/grabbable_part.gd" id="9_uhke8"]
 [ext_resource type="PackedScene" path="res://models/ssd_sata/ssd_sata_visual.tscn" id="10_ehsjd"]
 [ext_resource type="Shader" path="res://scenes/parts/pad.gdshader" id="pad_shader"]
+[ext_resource type="PackedScene" path="res://models/ocs/board_mid/board_mid.glb" id="ocs_board"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_5djef"]
 size = Vector3(0.106, 0.24, 0.171)
 
 [sub_resource type="ShaderMaterial" id="Pad_Wrist_Mesh"]
+render_priority = -1
 shader = ExtResource("pad_shader")
 shader_parameter/size = Vector2(0.09, 0.09)
 
@@ -120,6 +122,7 @@ size = Vector3(0.326, 0.012, 0.316)
 size = Vector3(0.390, 0.24, 0.422)
 
 [sub_resource type="ShaderMaterial" id="Pad_PanelSpot_Mesh"]
+render_priority = -1
 shader = ExtResource("pad_shader")
 shader_parameter/size = Vector2(0.35, 0.32)
 
@@ -137,6 +140,7 @@ size = Vector3(0.08, 0.012, 0.056)
 size = Vector3(0.246, 0.24, 0.169)
 
 [sub_resource type="ShaderMaterial" id="Pad_OldTray_Mesh"]
+render_priority = -1
 shader = ExtResource("pad_shader")
 shader_parameter/size = Vector2(0.12, 0.1)
 
@@ -155,7 +159,7 @@ script = ExtResource("3_tdprn")
 carry_height = 1.09
 
 [node name="InfoPanel" type="Node3D" parent="." unique_id=717389665]
-transform = Transform3D(1, 0, 0, 0, 0.90630776, 0.42261827, 0, -0.42261827, 0.90630776, -0.02, 1.12, -0.32)
+transform = Transform3D(1, 0, 0, 0, 0.90630776, 0.42261827, 0, -0.42261827, 0.90630776, -0.02, 1.16, -0.32)
 script = ExtResource("4_s1ucx")
 body_size = 34
 
@@ -193,6 +197,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, 0.9, 0.034)
 transform = Transform3D(0, -0.7, 0, 0.7, 0, 0, 0, 0, 0.7, 0.1675, 0.0832, 0)
 script = ExtResource("8_m8bjf")
 hide_nodes = PackedStringArray("case_panel_right", "case_panel_screws")
+
+[node name="Board" parent="Case/Shell" instance=ExtResource("ocs_board")]
+transform = Transform3D(0, 0, -0.7, 0, -0.7, 0, -0.7, 0, 0, -0.0173, 0.141755, -0.06965)
 
 [node name="DriveBracket" type="MeshInstance3D" parent="Case/Shell"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.008, 0.148, 0.08)
@@ -324,7 +331,7 @@ mesh = SubResource("Pad_PanelSpot_Mesh_mesh")
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.003, 0)
 pixel_size = 0.0004
 text = "Panel goes here"
-font_size = 48
+font_size = 64
 outline_size = 8
 
 [node name="OldSsd" type="RigidBody3D" parent="." unique_id=1716575923]
