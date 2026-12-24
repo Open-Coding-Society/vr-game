@@ -83,7 +83,8 @@ func _tests() -> Array:
 		_test_vr_ray_shows_on_the_menu,
 		_test_sign_in_shows_it_is_waiting, _test_the_accounts_save_shows_at_once,
 		_test_a_run_out_login_is_said, _test_a_failed_save_is_said, _test_keyboard_has_every_symbol,
-		_test_extras_in_settings, _test_stars_in_the_menu, _test_act_badges, _test_days_line]
+		_test_extras_in_settings, _test_stars_in_the_menu, _test_act_badges, _test_days_line,
+		_test_continue]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -3014,5 +3015,47 @@ func _test_days_line() -> void:
 		"2 days in a row. 3 days played.", "4 days in a row. 4 days played."], said)
 	saves.today = real
 	saves.profile.activity.days = kept
+	menu.queue_free()
+	await process_frame
+
+
+func _test_continue() -> void:
+	var saves := root.get_node("SaveService")
+	var manager := root.get_node("TrainingManager")
+	_clear_progress(saves)
+	saves.record_task_result("build_computer.install_ram", 100, 30, 1)
+	var menu := await _menu()
+	menu.show_page("modes")
+	await process_frame
+	check("nobody new to Story Mode is offered Continue", menu.find_button("ContinueButton") == null)
+	_finish(menu, "irl", 6)
+	menu.show_page("modes")
+	await process_frame
+	var button: Button = menu.find_button("ContinueButton")
+	check("Continue names the next step", button != null and button.text == "Continue: Swap in an SSD", button.text if button else null)
+	_opened.clear()
+	await _click(menu, "ContinueButton")
+	check("it starts that mission in Story Mode, in its chapter", _opened == [manager.registry.mission("build_computer.swap_ssd").scene]
+		and manager.play_mode == "story" and manager.story_chapter == "irl" and manager.return_page == "roadmap:irl"
+		and saves.story_current("irl") == "build_computer.swap_ssd", [_opened, manager.play_mode, manager.story_chapter])
+	_forget_mission(manager)
+	await create_timer(0.01).timeout
+	_finish(menu, "cloud", 1)
+	check("it's the chapter played last", menu.next_story_step().get("chapter") == "cloud", menu.next_story_step())
+	await create_timer(0.01).timeout
+	_finish(menu, "irl", 22)
+	check("with that one finished, the other goes on", menu.next_story_step().get("chapter") == "cloud", menu.next_story_step())
+	var too_wide := []
+	for chapter in menu.story.chapters:
+		for task in menu.story.tasks_of(chapter.id):
+			var wide: float = button.get_theme_font("font").get_string_size("Continue: " + task.title, HORIZONTAL_ALIGNMENT_LEFT, -1, MenuTheme.SIZE_BODY).x
+			if wide > 1000.0:
+				too_wide.append(task.title)
+	check("every step's name fits on it", too_wide.is_empty(), too_wide)
+	_finish(menu, "cloud", 5)
+	menu.show_page("modes")
+	await process_frame
+	check("with both chapters done it's gone", menu.find_button("ContinueButton") == null)
+	_clear_progress(saves)
 	menu.queue_free()
 	await process_frame

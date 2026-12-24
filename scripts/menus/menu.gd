@@ -489,6 +489,12 @@ func _input(event: InputEvent) -> void:
 
 func _modes_page() -> Control:
 	var column := _page_column("Choose how to play", "home")
+	var next := next_story_step()
+	if not next.is_empty():
+		var go_on := _button("ContinueButton", MenuTheme.primary_button("Continue: " + next.task.title),
+			func(): play_step(next.chapter, next.task))
+		go_on.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		column.add_child(go_on)
 	var cards := HBoxContainer.new()
 	cards.add_theme_constant_override("separation", MenuTheme.SPACE_LG)
 	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -501,6 +507,22 @@ func _modes_page() -> Control:
 		"Your own desk and room, with every part and tool.", [], open_world))
 	column.add_child(cards)
 	return column
+
+
+## The step Continue starts: the next one in the chapter they played last, or in
+## the other one when that's finished. {chapter, task}, or {} for a new player
+## and when both chapters are done.
+func next_story_step() -> Dictionary:
+	var saves := get_node_or_null("/root/SaveService")
+	var last: String = Progress.last_chapter(saves.profile) if saves else ""
+	if last == "":
+		return {}
+	for id in [last] + story.chapters.map(func(c) -> String: return c.id):
+		var states: Dictionary = story.states(id, _story_done(id))
+		for task in story.tasks_of(id):
+			if states[task.id] == StoryMap.NEXT:
+				return {"chapter": id, "task": task}
+	return {}
 
 
 ## The settings (Phase 5), each with its choices. Only settings that really
