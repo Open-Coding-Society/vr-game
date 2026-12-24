@@ -387,7 +387,8 @@ func _test_a_mistake_is_heard_once() -> void:
 	check("one wrong drop is one mistake and one sound", manager.mistakes == 1 and _names() == [&"wrong"], [manager.mistakes, _names()])
 	check("from the slot it was dropped on", heard.size() == 1 and heard[0][1] is Vector3 and heard[0][1].is_equal_approx(tray.global_position), heard)
 	heard.clear()
-	await process_frame
+	for i in 2:
+		await process_frame
 	manager.note_mistake()
 	check("a mistake no slot tells about is heard too", _names() == [&"wrong"], _names())
 	manager.leave()
