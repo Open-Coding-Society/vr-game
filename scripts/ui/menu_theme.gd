@@ -162,13 +162,11 @@ const BADGE := 72
 ## How tall a mode or chapter tile's image is, for pictures of 860 x 680.
 const CARD_IMAGE_HEIGHT := 266
 ## Open World (Phase 8): the spawn panel's category rail, its tiles (columns,
-## picture height, the space a tile's name takes) and the desk tools panel's
-## button columns. The wrist menu is smaller: fewer columns and caption text.
+## picture height, the space a tile's name takes). The wrist menu is smaller: fewer columns and caption text.
 const WORLD_RAIL_WIDTH := 270
 const WORLD_COLUMNS := 3
 const WORLD_TILE_IMAGE := 96
 const WORLD_TILE_HEIGHT := 214
-const WORLD_TOOL_COLUMNS := 2
 const WRIST_COLUMNS := 2
 const WRIST_BUTTON_HEIGHT := 60
 ## Open World's labels in the room: the name over a pointed-at part and a
