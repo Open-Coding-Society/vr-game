@@ -2652,7 +2652,21 @@ var _slow := 0.0
 func _slow_menu_server(method: int, url: String, headers: PackedStringArray, body: String) -> Dictionary:
 	if _slow > 0.0:
 		await create_timer(_slow).timeout
+	while _hold_sync and url.contains("/api/vr/profile"):
+		await process_frame
 	return _menu_server(method, url, headers, body)
+
+
+## The fake server keeps the saved game's answers until this is off, so a
+## check of what shows meanwhile doesn't depend on how busy the computer is.
+var _hold_sync := false
+
+
+## Waits until `ready` says true, 10 seconds at most.
+func _until(ready: Callable) -> void:
+	var give_up := Time.get_ticks_msec() + 10000
+	while not ready.call() and Time.get_ticks_msec() < give_up:
+		await process_frame
 
 
 func _label_text(menu: Node, label_name: String) -> String:
@@ -2692,10 +2706,12 @@ func _test_login_page_says_what_the_sync_says() -> void:
 	menu.show_page("login")
 	_menu_replies = _sign_in_replies([{"code": 403, "headers": [], "body": {"message": "Forbidden"}}, {"code": 403, "headers": [], "body": {"message": "Forbidden"}}])
 	_slow = 0.1
+	_hold_sync = true
 	menu.sign_in_with("ada", "right")
-	await create_timer(0.25).timeout
+	await _until(func() -> bool: return _label_text(menu, "SyncStatus") != "")
 	check("until the first sync ends, the Log in page says it's checking", _label_text(menu, "SyncStatus").contains("Checking"), _label_text(menu, "SyncStatus"))
-	await create_timer(0.35).timeout
+	_hold_sync = false
+	await _until(func() -> bool: return saves.cloud.status.contains("can't save") and _label_text(menu, "SyncStatus") == saves.cloud.status)
 	_slow = 0.0
 	check("then it says what the server said", saves.cloud.status.contains("can't save progress online") and _label_text(menu, "SyncStatus") == saves.cloud.status,
 		[_label_text(menu, "SyncStatus"), saves.cloud.status])
@@ -2746,12 +2762,16 @@ func _test_the_accounts_save_shows_at_once() -> void:
 	# The progress line asks first, then the sync; either may come first.
 	_menu_replies[2] = _menu_replies[3]
 	_slow = 0.1
+	_hold_sync = true
 	menu.sign_in_with("ada", "right")
-	await create_timer(0.25).timeout
+	await _until(func() -> bool: return account.uid == "ada")
 	menu.show_page("free_play", "computer")
 	await process_frame
 	var before: int = menu.screen.ui_root.find_children("DoneTag", "", true, false).size()
-	await create_timer(0.4).timeout
+	_hold_sync = false
+	await _until(func() -> bool: return saves.is_task_done("setup_pc.unbox"))
+	for i in 5:
+		await process_frame
 	_slow = 0.0
 	check("a task done on another headset is marked without reopening the page", saves.is_task_done("setup_pc.unbox")
 		and menu.screen.ui_root.find_children("DoneTag", "", true, false).size() == before + 1, [before, menu.screen.ui_root.find_children("DoneTag", "", true, false).size()])
