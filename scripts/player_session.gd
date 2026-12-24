@@ -16,7 +16,7 @@ extends Node
 ##   the whole desk.
 ## - Breaks: the headset taken off, the Meta menu open or the app in the
 ##   background stop the mission's clock, and Open World's desk is saved, as it
-##   is when the window closes. The app may never come back from any of them.
+##   is when the window closes or another one is in front. The app may never come back from any of them.
 
 ## room.gd sets this meta on the XROrigin3D when the real desk places it.
 const ON_REAL_DESK := &"on_real_desk"
@@ -163,8 +163,11 @@ func _notification(what: int) -> void:
 			take_break("app")
 		NOTIFICATION_APPLICATION_RESUMED:
 			end_break("app")
-		NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_WM_GO_BACK_REQUEST, NOTIFICATION_APPLICATION_FOCUS_OUT:
+		NOTIFICATION_WM_CLOSE_REQUEST, NOTIFICATION_WM_GO_BACK_REQUEST:
 			save_desk()
+		NOTIFICATION_APPLICATION_FOCUS_OUT:
+			# After the mouse has put back what it was carrying.
+			save_desk.call_deferred()
 
 
 ## The player is away, for `why`. The clock waits until every reason is over.
@@ -181,16 +184,12 @@ func end_break(why: String) -> void:
 		manager.resume_clock(why)
 
 
-## Saves the desk of an open Open World (the only scene with one of these). It
-## decides whether anything changed: an untouched desk must not replace a newer
-## one from the player's account.
-const SAVES_A_DESK: Array[StringName] = [&"save_if_changed", &"_save_if_changed", &"save_layout"]
-
-
+## Saves the desk of an open Open World (the only scene with save_if_changed()).
+## It does nothing when nothing changed: an untouched desk must not replace a
+## newer one from the player's account.
 func save_desk() -> void:
 	if not is_inside_tree():
 		return
 	for scene in get_tree().root.get_children():
-		var how := SAVES_A_DESK.filter(func(m: StringName) -> bool: return scene.has_method(m))
-		if not how.is_empty() and not scene.is_queued_for_deletion():
-			scene.call(how[0])
+		if scene.has_method("save_if_changed") and not scene.is_queued_for_deletion():
+			scene.save_if_changed()

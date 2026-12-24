@@ -222,7 +222,7 @@ static func _live_ports(part: GrabbablePart, device: Node3D, port_snaps: Diction
 	# port is which matters there.
 	for label in device.find_children("*", "Label3D", true, false):
 		var zone := label.get_parent()
-		label.visible = device.kind == "router" and zone in device.ports() and _is_on_a_jack(zone, model, device) \
+		label.visible = device.kind == "router" and zone is Area3D and zone in device.ports() and _is_on_a_jack(zone, model, device) \
 			and not zone.has_meta("moved")
 
 
