@@ -86,7 +86,7 @@ func _tests() -> Array:
 		_test_swap_empties_the_whole_chain, _test_cable_keeps_its_plugs_when_it_comes_back,
 		_test_mistyped_variant_is_a_mission_problem, _test_monitor_text_is_in_the_registry,
 		_test_build_near_misses_on_the_board, _test_build_parts_land_on_the_board_model,
-		_test_part_tags_can_be_read, _test_part_tags_say_what_fits, _test_built_parts_can_be_pulled_out, _test_installed_parts_hide_their_tags, _test_seated_cards_stay_over_the_case,
+		_test_part_tags_can_be_read, _test_part_tags_say_what_fits, _test_built_parts_can_be_pulled_out, _test_the_long_slots_are_told_by_place, _test_installed_parts_hide_their_tags, _test_seated_cards_stay_over_the_case,
 		_test_a_memory_kit_fills_two_slots,
 		_test_panel_draws_real_steps, _test_panel_title_row, _test_panel_hint_box, _test_panel_miss_fades,
 		_test_panel_success_screen, _test_success_panel_fits_every_mission, _test_success_panel_can_be_left_at_once,
@@ -1698,7 +1698,7 @@ func _test_build_near_misses_on_the_board() -> void:
 	away.y = 0.0
 	await _drag(mission, "Shelf/High/Cpu", slots.snap_transform().origin + away.normalized() * 0.03)
 	check("a CPU on the memory side of the board is told what that side is for",
-		manager.mistakes == 1 and "The AMD Ryzen 9 9950X doesn't go there. The long slots take memory (RAM)" in mission.panel.text(),
+		manager.mistakes == 1 and "The AMD Ryzen 9 9950X doesn't go there. The slots to the left of the CPU take memory (RAM)" in mission.panel.text(),
 		mission.panel.text())
 	var tray: SnapZone = mission.get_node("Case/BoardTray")
 	# The board's front edge, clear of the real slots' catch boxes (Phase 8).
@@ -1848,6 +1848,25 @@ func _test_part_tags_say_what_fits() -> void:
 				hangs.append("%s: %d in %d" % [tag.text, wide, room])
 		check("%s: each tag says its socket, memory type or watts, once" % id, silent.is_empty(), silent)
 		check("%s: and it fits its tag" % id, hangs.is_empty(), hangs)
+
+
+## "The long slot" is also what the white graphics card slot looks like, so the
+## hints say where: memory left of the CPU, the graphics card behind it.
+func _test_the_long_slots_are_told_by_place() -> void:
+	for row in [["build_computer.install_ram", "Motherboard/RamSlot", ""], ["build_computer.identify_components", "Motherboard/RamSlot", "Motherboard/CpuSocket"]]:
+		var bench := await _fresh(load(manager.registry.mission(row[0]).scene).instantiate())
+		var ram: Vector3 = _over(bench, row[1])
+		var cpu: Vector3 = _over(bench, row[2]) if row[2] != "" else (bench.find_child("snap_cpu", true, false) as Node3D).global_position
+		check("%s: the hint says left of the CPU, and that's where it is" % row[0], "left of the CPU" in bench.get_node(row[1]).hint and ram.x < cpu.x - 0.02,
+			[bench.get_node(row[1]).hint, ram, cpu])
+	var mission := await _build_mission()
+	for tier in ["starter", "mid", "high"]:
+		await _fit(mission, "board", tier)
+		var cpu := _over(mission, "Case/CpuSocket")
+		check("%s board: memory is left of the CPU and the graphics card behind it, as the hints say" % tier,
+			_over(mission, "Case/RamSlots").x < cpu.x - 0.02 and "left of the CPU" in mission.get_node("Case/RamSlots").hint
+			and _over(mission, "Case/GpuSlot").z < cpu.z - 0.02 and "behind the CPU" in mission.get_node("Case/GpuSlot").hint,
+			[cpu, _over(mission, "Case/RamSlots"), _over(mission, "Case/GpuSlot")])
 
 
 ## A part in the case can be pulled out again, not only swapped, and that's no

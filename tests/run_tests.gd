@@ -369,7 +369,7 @@ func _test_wrong_part_is_rejected() -> void:
 	check("and goes back home", cpu.global_transform.is_equal_approx(home))
 	check("the slot stays empty", slot.installed_part == null)
 	check("the panel explains with the slot's hint from the registry",
-		"The CPU doesn't go there. Put the RAM stick in the long slot" in bench.panel.text(), bench.panel.text())
+		"The CPU doesn't go there. Put the RAM stick in one of the slots to the left of the CPU" in bench.panel.text(), bench.panel.text())
 
 
 func _test_installed_part_cannot_be_grabbed() -> void:
@@ -409,7 +409,7 @@ func _test_practice_mission_from_registry_only() -> void:
 	check("the workbench is a registry mission with no problems", bench.problems.is_empty(), "; ".join(bench.problems))
 	check("its part and slot got their names from the registry",
 		bench.get_node("RamStick").display_name == "RAM stick" and bench.get_node("Motherboard/RamSlot").accepts == &"ram")
-	check("its panel shows the registry's intro", "Put the RAM stick in its slot." in bench.panel.text()
+	check("its panel shows the registry's intro", "Put the RAM stick in one of the slots to the left of the CPU." in bench.panel.text()
 		and "press on it, drag it to its place and let go" in bench.panel.text(), bench.panel.text())
 	await _place(bench, "RamStick", _on(bench, "Motherboard/RamSlot"))
 	check("installing the RAM completes it with the registry's success text",
