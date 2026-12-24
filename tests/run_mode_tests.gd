@@ -80,7 +80,7 @@ func _tests() -> Array:
 		_test_swap_empties_the_whole_chain, _test_cable_keeps_its_plugs_when_it_comes_back,
 		_test_mistyped_variant_is_a_mission_problem, _test_monitor_text_is_in_the_registry,
 		_test_build_near_misses_on_the_board, _test_build_parts_land_on_the_board_model,
-		_test_part_tags_can_be_read, _test_part_tags_say_what_fits, _test_installed_parts_hide_their_tags, _test_seated_cards_stay_over_the_case,
+		_test_part_tags_can_be_read, _test_part_tags_say_what_fits, _test_built_parts_can_be_pulled_out, _test_installed_parts_hide_their_tags, _test_seated_cards_stay_over_the_case,
 		_test_a_memory_kit_fills_two_slots,
 		_test_panel_draws_real_steps, _test_panel_title_row, _test_panel_hint_box, _test_panel_miss_fades,
 		_test_panel_success_screen, _test_success_panel_fits_every_mission, _test_success_panel_can_be_left_at_once,
@@ -1841,6 +1841,34 @@ func _test_part_tags_say_what_fits() -> void:
 				hangs.append("%s: %d in %d" % [tag.text, wide, room])
 		check("%s: each tag says its socket, memory type or watts, once" % id, silent.is_empty(), silent)
 		check("%s: and it fits its tag" % id, hangs.is_empty(), hangs)
+
+
+## A part in the case can be pulled out again, not only swapped, and that's no
+## mistake. It goes back to the shelf with its shelf look.
+func _test_built_parts_can_be_pulled_out() -> void:
+	var mission := await _fresh(load(CHALLENGE).instantiate())
+	mission.get_node("Monitor/MonitorScreen").line_seconds = 0.0
+	var looks := {}
+	for kind in BUILD_ORDER:
+		looks[kind] = _build_part(mission, kind, "starter").get_node("OcsModel").transform
+	await _fit_all(mission, "starter")
+	await _press_power(mission)
+	var misses: int = manager.mistakes
+	check("the monitor shows what the build can do", mission.get_node("Monitor/MonitorScreen").is_on)
+	for kind in ["gpu", "psu", "storage", "ram", "cpu"]:
+		var part := _build_part(mission, kind, "starter")
+		await _drag(mission, str(mission.get_path_to(part)), Vector3(-0.3, 0.9, 0.35))
+		check("the %s can be pulled out of the case" % kind, not part.is_installed and not mission.get_node(BUILD_SLOTS[kind]).is_filled()
+			and part.global_position.is_equal_approx(part.home_transform.origin), part.global_position)
+		check("and it's its old self on the shelf, tag and all", part.get_node("Name").visible
+			and part.get_node("OcsModel").transform.is_equal_approx(looks[kind]))
+		check("the monitor is off: that build isn't in the case now", not mission.get_node("Monitor/MonitorScreen").is_on)
+	check("pulling parts out costs nothing", manager.mistakes == misses, [manager.mistakes, misses])
+	check("the checklist shows them as still to do", mission.panel.progress_text() == "1 of 7", mission.panel.progress_text())
+	for kind in ["cpu", "ram", "storage", "gpu", "psu"]:
+		await _fit(mission, kind, "mid" if kind == "gpu" else "starter")
+	await _press_power(mission)
+	check("and the PC can be built again", manager.state == manager.State.SUCCESS, mission.panel.text())
 
 
 func _test_installed_parts_hide_their_tags() -> void:

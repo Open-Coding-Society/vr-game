@@ -11,6 +11,7 @@ extends Node
 ##
 ## It only emits `pressed`; the mission says what that does.
 
+const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const SnapZone := preload("res://scripts/snap_zone.gd")
 
 signal pressed
@@ -55,7 +56,7 @@ func _unhandled_input(event: InputEvent) -> void:
 ## front. Looked up at the button's own height: the slot's box reaches up over
 ## it, and the parts behind are seen through that.
 func is_under(screen_pos: Vector2) -> bool:
-	if _camera == null or _grabber.held or _grabber.part_at(screen_pos):
+	if _camera == null or _grabber.held:
 		return false
 	var origin := _camera.project_ray_origin(screen_pos)
 	var direction := _camera.project_ray_normal(screen_pos)
@@ -64,7 +65,7 @@ func is_under(screen_pos: Vector2) -> bool:
 		return false
 	var query := PhysicsRayQueryParameters3D.create(origin, at)
 	var hit := _camera.get_world_3d().direct_space_state.intersect_ray(query)
-	return hit.is_empty() or hit.position.distance_to(at) <= IN_FRONT
+	return hit.is_empty() or (hit.position.distance_to(at) <= IN_FRONT and not hit.collider is GrabbablePart)
 
 
 func _physics_process(_delta: float) -> void:

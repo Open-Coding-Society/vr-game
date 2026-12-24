@@ -520,6 +520,7 @@
               "accepts": "cpu",
               "compat": "cpu_socket",
               "swappable": true,
+              "removable": true,
               "requires": [
                 "Case/BoardTray"
               ],
@@ -531,6 +532,7 @@
               "accepts": "ram",
               "compat": "ram_type",
               "swappable": true,
+              "removable": true,
               "requires": [
                 "Case/BoardTray"
               ],
@@ -542,6 +544,7 @@
               "accepts": "storage",
               "compat": "storage_slot",
               "swappable": true,
+              "removable": true,
               "requires": [
                 "Case/BoardTray"
               ],
@@ -552,6 +555,7 @@
             "Case/GpuSlot": {
               "accepts": "gpu",
               "swappable": true,
+              "removable": true,
               "requires": [
                 "Case/BoardTray"
               ],
@@ -562,6 +566,7 @@
             "Case/PsuBay": {
               "accepts": "psu",
               "swappable": true,
+              "removable": true,
               "name": "power supply bay",
               "hint": "The power supply goes here: it feeds every part.",
               "role": "The power supply feeds every part, so it has to be big enough for all of them."

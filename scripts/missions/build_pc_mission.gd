@@ -378,6 +378,13 @@ func _missed_challenge(button: SnapZone) -> void:
 	panel.show_text(config.says.missed, lines)
 
 
+## A part pulled out of the case: that's another build now.
+func _on_removed(zone: SnapZone, part: GrabbablePart) -> void:
+	if zone.compat != &"power" and manager.state == manager.State.ACTIVE:
+		_screen_off()
+	super._on_removed(zone, part)
+
+
 ## A press of the power button that fails a power rule: the reason goes on
 ## the monitor too, as a PC that won't start would show it.
 func _on_rejected(zone: SnapZone, part: GrabbablePart) -> void:
