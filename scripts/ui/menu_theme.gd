@@ -90,6 +90,19 @@ const ROOM_BG := Color("#0E1420")
 const ROOM_FLOOR := Color("#1F2838")
 const ROOM_AMBIENT := Color("#5A6680")
 const ROOM_RING := Color(0.498, 0.698, 1.0, 0.35)
+## The two stands beside the menu (scripts/menus/menu_bench.gd): their colors,
+## their light, and their size in meters.
+const BENCH_COLOR := Color("#36435A")
+const BENCH_MARK := Color("#7FB2FF")
+const BENCH_LIGHT := Color("#EEF3FF")
+const BENCH_LIGHT_ENERGY := 2.2
+const BENCH_TAPE := Color("#8F6636")
+const BENCH_LABEL := Color("#F4F1EA")
+const BENCH_RADIUS := 0.31
+const BENCH_TOP := 1.0
+const BENCH_THICK := 0.022
+const BENCH_STEM := 0.035
+const BENCH_FOOT := 0.2
 
 # ---------------------------------------------------------------- sizes
 

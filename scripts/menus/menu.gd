@@ -14,6 +14,7 @@ const StoryPath := preload("res://scripts/ui/story_path.gd")
 const Room := preload("res://scripts/room.gd")
 const Passthrough := preload("res://scripts/passthrough.gd")
 const Progress := preload("res://scripts/progress/progress.gd")
+const MenuBench := preload("res://scripts/menus/menu_bench.gd")
 
 ## The page on screen ("home", "login", "modes", "coming_soon", ...).
 var page := ""
@@ -24,6 +25,7 @@ var story = null
 
 @onready var screen: MenuScreen3D = $MenuScreen
 @onready var pointer: MenuPointer = $MenuPointer
+@onready var bench: MenuBench = $Bench
 
 
 func _ready() -> void:
@@ -48,6 +50,10 @@ func _ready() -> void:
 	story = StoryMap.load_from(manager_for_story.registry if manager_for_story else null)
 	for problem in story.errors:
 		push_error("story.json: " + problem)
+	for problem in bench.errors:
+		push_error("bench.json: " + problem)
+	get_viewport().size_changed.connect(place_bench)
+	place_bench()
 	# Back from a mission started here: reopen the page it was started from.
 	var manager := _manager()
 	if manager and manager.return_page != "":
@@ -74,6 +80,8 @@ func show_page(name: String, arg := "") -> void:
 	if name != "settings":
 		_confirm_reset = ""
 		_settings_scroll = 0
+	if "desk_lineup" in [name, page]:
+		place_bench(name)
 	if _show_kept_page(name, arg):
 		_page_arg = arg
 		_show_account_note()
@@ -569,13 +577,31 @@ func _follow_the_settings() -> void:
 			apply_pointer_hand()
 			apply_look()
 			apply_comfort()
-			apply_background())
+			apply_background()
+			place_bench())
 
 
 ## Settings > Stars and streak: whether stars, badges and days show.
 func shows_rewards() -> bool:
 	var saves := get_node_or_null("/root/SaveService")
 	return saves == null or saves.setting("rewards", "show") == "show"
+
+
+## Puts the bench beside the menu with what's finished on it, or away: with
+## Room extras off, and while the desk is lined up, when it could stand right
+## over the player's real desk.
+func place_bench(on_page := page) -> void:
+	var saves := get_node_or_null("/root/SaveService")
+	if saves and saves.setting("room_extras", "show") != "show" or on_page == "desk_lineup":
+		bench.visible = false
+		return
+	bench.refresh(func(task_id: String) -> bool:
+		return saves != null and (saves.is_task_done(task_id) or saves.is_story_done("irl", task_id) or saves.is_story_done("cloud", task_id)))
+	if in_vr:
+		bench.place_in_vr()
+	else:
+		var window := get_viewport().get_visible_rect().size
+		bench.place_on_laptop($Camera3D, screen.size.x / 2.0, $Camera3D.global_position.z - screen.global_position.z, window.x / window.y)
 
 
 ## Settings: one row per setting, its choices as buttons (the chosen one in

@@ -84,7 +84,8 @@ func _tests() -> Array:
 		_test_sign_in_shows_it_is_waiting, _test_the_accounts_save_shows_at_once,
 		_test_a_run_out_login_is_said, _test_a_failed_save_is_said, _test_keyboard_has_every_symbol,
 		_test_extras_in_settings, _test_stars_in_the_menu, _test_act_badges, _test_days_line,
-		_test_continue, _test_endings_open_when_built]
+		_test_continue, _test_endings_open_when_built, _test_bench_follows_the_save, _test_bench_data,
+		_test_bench_stands_clear_of_the_menu, _test_bench_is_light]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -2849,7 +2850,7 @@ func _test_keyboard_has_every_symbol() -> void:
 	await process_frame
 
 
-# ---- Rewards, their settings, the endings ----
+# ---- Rewards, their settings, the bench beside the menu, the endings ----
 
 ## Finishes the first `count` playable tasks of a chapter in Story Mode.
 func _finish(menu: Node3D, chapter: String, count: int, score := 100) -> void:
@@ -3116,6 +3117,171 @@ func _test_endings_open_when_built() -> void:
 		[_opened, manager.return_page])
 	_forget_mission(manager)
 	saves.profile.activity.seen = seen
+	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
+func _on_bench(menu: Node3D) -> Array:
+	menu.bench.finish()
+	return menu.bench.find_children("Piece_*", "", true, false).map(func(n) -> String: return String(n.name).trim_prefix("Piece_"))
+
+
+func _test_bench_follows_the_save() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	saves.set_setting("room_extras", "show")
+	var window := root.size
+	root.size = Vector2i(1280, 720)  # headless, the window is a small square
+	var menu := await _menu()
+	check("a new player's bench has the closed box", _on_bench(menu) == ["box", "tape", "label"], _on_bench(menu))
+	_finish(menu, "irl", 8)
+	_finish(menu, "cloud", 2)
+	var half := _on_bench(menu)
+	half.sort()
+	check("half way, the PC has what they've done", half == ["board", "case", "cooler", "cpu", "power_light", "ram", "ssd", "tower_1", "tower_2"], half)
+	_finish(menu, "irl", 22)
+	_finish(menu, "cloud", 5)
+	var full := _on_bench(menu)
+	check("a full save has every piece but the box", full.size() == 16 and not full.has("box") and full.has("pi") and full.has("tower_5"), full)
+	saves.reset_story()
+	saves.reset_free_play()
+	check("resetting both modes brings the box back", _on_bench(menu) == ["box", "tape", "label"], _on_bench(menu))
+	saves.record_task_result("build_computer.install_ram", 100, 30, 1)
+	var free := _on_bench(menu)
+	check("Free Play counts too, and the memory brings the board and case it needs", free.has("ram") and free.has("board") and free.has("case"), free)
+	menu.show_page("desk_lineup")
+	check("it's away while the desk is lined up", not menu.bench.visible)
+	menu.show_page("settings")
+	check("and back after", menu.bench.visible)
+	menu.choose_setting("room_extras", "hide")
+	check("Room extras: Hide puts it away at once", not menu.bench.visible)
+	menu.choose_setting("room_extras", "show")
+	check("and Show brings it back", menu.bench.visible)
+	root.size = Vector2i(800, 720)
+	check("a window made too narrow for it has none", not menu.bench.visible)
+	root.size = window
+	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
+func _test_bench_data() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	var menu := await _menu()
+	check("the bench's data loads", menu.bench.errors.is_empty(), menu.bench.errors)
+	var wrong := []
+	for side in ["irl", "cloud"]:
+		var tasks: Array = menu.story.tasks_of(side).map(func(t) -> String: return t.id)
+		for piece in menu.bench.data[side]:
+			for key in ["task", "until"]:
+				if piece.has(key) and not tasks.has(piece[key]):
+					wrong.append("%s: no task %s" % [piece.id, piece[key]])
+	check("every piece belongs to a task of its chapter", wrong.is_empty(), wrong)
+	_finish(menu, "irl", 22)
+	_finish(menu, "cloud", 5)
+	menu.bench.finish()
+	for side in ["irl", "cloud"]:
+		for piece in menu.bench.data[side]:
+			var node := menu.bench.find_child("Piece_" + piece.id, true, false) as Node3D
+			if piece.has("at") and (node == null or node.get_parent().find_child(piece.at, true, false) == null):
+				wrong.append("%s: no %s" % [piece.id, piece.at])
+			for hidden in piece.get("hide", []):
+				if node == null or node.find_child(hidden, true, false) == null:
+					wrong.append("%s: no %s to hide" % [piece.id, hidden])
+	check("every snap point and hidden piece is in its model", wrong.is_empty(), wrong)
+	var ram := menu.bench.find_child("Piece_ram", true, false) as Node3D
+	var slot := menu.bench.find_child("Piece_board", true, false).find_child("snap_ram_2", true, false) as Node3D
+	check("the memory is in its slot", _near(ram.global_position, slot.global_position))
+	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
+## Where a stand and what's on it are, seen from `eye`: the angles (degrees from
+## straight ahead) of its nearest and farthest edge.
+func _seen_from(menu: Node3D, side: String, eye: Vector3) -> Vector2:
+	var out := Vector2(180, 0)
+	for mesh: GeometryInstance3D in menu.bench.get_node("Stand_" + side).find_children("*", "GeometryInstance3D", true, false):
+		var points := []
+		if mesh is MeshInstance3D and mesh.is_visible_in_tree():
+			for i in mesh.mesh.get_surface_count():
+				points.append_array(mesh.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX])
+		for p: Vector3 in points:
+			var v: Vector3 = mesh.global_transform * p - eye
+			var angle := rad_to_deg(atan2(absf(v.x), -v.z))
+			out = Vector2(minf(out.x, angle), maxf(out.y, angle))
+	return out
+
+
+func _test_bench_stands_clear_of_the_menu() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	var menu := await _menu()
+	var camera: Camera3D = menu.get_node("Camera3D")
+	var ahead: float = camera.global_position.z - menu.screen.global_position.z
+	var panel := rad_to_deg(atan(0.8 / ahead))
+	var wrong := []
+	for save in ["start", "full"]:
+		if save == "full":
+			_finish(menu, "irl", 22)
+			_finish(menu, "cloud", 5)
+		menu.bench.finish()
+		for aspect in [16.0 / 9.0, 16.0 / 10.0, 21.0 / 9.0]:
+			menu.bench.place_on_laptop(camera, 0.8, ahead, aspect)
+			var window := rad_to_deg(atan(tan(deg_to_rad(camera.fov / 2.0)) * aspect))
+			for side in ["irl", "cloud"]:
+				var seen := _seen_from(menu, side, camera.global_position)
+				if not menu.bench.visible or seen.x <= panel or seen.y >= window:
+					wrong.append("%s %s %.2f: %s between %.1f and %.1f" % [save, side, aspect, seen, panel, window])
+		menu.bench.place_in_vr()
+		for side in ["irl", "cloud"]:
+			var seen := _seen_from(menu, side, Vector3.ZERO)
+			if seen.x <= rad_to_deg(atan(0.8 / 1.3)) + 1.0:
+				wrong.append("%s %s headset: %s" % [save, side, seen])
+	check("nothing on the bench is behind the menu or cut by the window's edge", wrong.is_empty(), wrong)
+	menu.bench.place_on_laptop(camera, 0.8, ahead, 4.0 / 3.0)
+	check("a window with no room beside the menu has no bench", not menu.bench.visible)
+	menu.place_bench()
+	check("the pointer can't land on it", menu.bench.find_children("*", "CollisionObject3D", true, false).is_empty())
+	var missed := []
+	for spec in [["modes", ""], ["story", ""], ["settings", ""]]:
+		menu.show_page(spec[0], spec[1])
+		await process_frame
+		for button in menu.screen.ui_root.find_children("Nav_*", "Button", true, false) + [menu.find_button("BackButton")]:
+			if not menu.pointer.click_world(menu.screen.control_to_world(button)):
+				missed.append(button.name)
+			menu.show_page(spec[0], spec[1])
+	_forget_mission(root.get_node("TrainingManager"))
+	check("and still reaches the menu", missed.is_empty(), missed)
+	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
+func _test_bench_is_light() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	var menu := await _menu()
+	_finish(menu, "irl", 22)
+	_finish(menu, "cloud", 5)
+	menu.bench.finish()
+	var draws := 0
+	var casts := 0
+	for node: GeometryInstance3D in menu.bench.find_children("*", "GeometryInstance3D", true, false):
+		if node.is_visible_in_tree():
+			draws += node.mesh.get_surface_count() if node is MeshInstance3D else 1
+			casts += int(node is MeshInstance3D and node.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	check("the full bench is at most 35 things to draw, with no shadows", draws <= 35 and casts == 0, [draws, casts])
+	var lights: Array = menu.bench.find_children("*", "Light3D", true, false)
+	check("its two lights have no shadows and light only the bench", lights.size() == 2 and lights.all(func(l) -> bool:
+		return not l.shadow_enabled and l.light_cull_mask == menu.bench.LAYER))
+	var before: Array = menu.bench.find_children("Piece_*", "", true, false)
+	saves.set_setting("comfort", "standing")
+	menu.show_page("story")
+	menu.bench.finish()
+	check("it isn't made again when nothing changed", before == menu.bench.find_children("Piece_*", "", true, false))
 	_clear_progress(saves)
 	menu.queue_free()
 	await process_frame
