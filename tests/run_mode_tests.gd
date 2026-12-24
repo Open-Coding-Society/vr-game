@@ -99,6 +99,7 @@ func _tests() -> Array:
 		_test_opening_a_pc_is_taught_safely, _test_missed_challenge_can_be_tried_again,
 		_test_build_results_fit_the_panel,
 		_test_the_pc_wakes_up, _test_reduce_motion_keeps_the_fans_still, _test_only_the_build_wakes_up, _test_the_word_power_is_the_button,
+		_test_a_click_presses_the_power_button, _test_the_power_buttons_text_says_click,
 		_test_success_panel_has_stars, _test_success_panel_has_your_best_time, _test_success_panel_says_an_act_is_complete]
 
 
@@ -1279,6 +1280,63 @@ func _test_the_word_power_is_the_button() -> void:
 			var on: Array = mission.zones.filter(func(z: SnapZone) -> bool: return z.gap_to(at) == 0.0)
 			check("%s: %d%% along the word Power is the button's, and only the button's" % [id, x * 100], on == [button],
 				[button.gap_to(at), on.map(func(z) -> String: return z.name)])
+
+
+## Clicks where `at` is seen, with real mouse events.
+func _click_at(mission: Node3D, at: Vector3) -> void:
+	var seen: Vector2 = mission.get_node("Room/Camera3D").unproject_position(at)
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = pressed
+		event.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+		event.position = seen
+		event.global_position = seen
+		root.push_input(event)
+		await _settle()
+
+
+## The red button is there to be pressed: a click on it, or on its word, does
+## what dropping the finger on it does.
+func _test_a_click_presses_the_power_button() -> void:
+	var boots := await _fresh(PowerOn.instantiate())
+	boots.get_node("Monitor/MonitorScreen").line_seconds = 0.0
+	await _drag_all(boots, [["TowerPower/EndA", "Tower/PowerIn"], ["MonitorPower/EndA", "Monitor/PowerIn"], ["TowerPower/EndB", "Wall/Socket"]])
+	await _click_at(boots, _over(boots, "Tower/PowerButton"))
+	check("a click on the button before the power is in says what's first", manager.mistakes == 1
+		and "First finish: power strip." in boots.panel.text(), boots.panel.text())
+	await _drag(boots, "MonitorPower/EndB", _over(boots, "Wall/Socket"))
+	await _click_at(boots, _over(boots, "Tower/PowerButton"))
+	check("a click on the power button starts the PC", manager.state == manager.State.SUCCESS and manager.mistakes == 1,
+		[manager.state, manager.mistakes])
+	await _click_at(boots, _over(boots, "Tower/PowerButton"))
+	check("and a click after that does nothing more", manager.state == manager.State.SUCCESS and manager.mistakes == 1)
+	for id in ["build_computer.build_your_own", "build_challenges.gaming_800", "build_challenges.editing_1500", "build_challenges.cheapest"]:
+		var mission := await _fresh(load(manager.registry.mission(id).scene).instantiate())
+		mission.get_node("Monitor/MonitorScreen").line_seconds = 0.0
+		await _fit_all(mission, "high" if "editing" in id else "mid")
+		check("%s: nothing pressed the button by itself" % id, manager.state == manager.State.ACTIVE and manager.mistakes == 0, [manager.state, manager.mistakes])
+		var word := mission.get_node("Case/PowerButton/Label") as Label3D
+		await _click_at(mission, word.global_position if id == "build_computer.build_your_own" else _over(mission, "Case/PowerButton"))
+		check("%s: a click on the button starts the PC" % id, mission.get_node("Monitor/MonitorScreen").is_on, mission.panel.text())
+	# A part lying in front of the button is what a click there picks up.
+	var build := await _build_mission()
+	build.get_node("Finger").global_position = _over(build, "Case/PowerButton") + Vector3(0, 0.02, 0.02)
+	await _settle()
+	await _click_at(build, build.get_node("Finger/CollisionShape3D").global_position)
+	check("a click on a part in front of the button is about the part", manager.mistakes == 0, build.panel.text())
+
+
+## Nobody has to guess that the finger is only one way to press it.
+func _test_the_power_buttons_text_says_click() -> void:
+	for id in manager.registry.missions:
+		var entry: Dictionary = manager.registry.mission(id)
+		for path in entry.slots:
+			if entry.slots[path].get("accepts", "") == "finger":
+				var intro := " ".join(PackedStringArray(entry.intro))
+				var hint: String = entry.slots[path].hint
+				check("%s says how to press the power button" % id, "Click" in hint and "touch" in hint
+					and (not "power button" in intro or ("click" in intro and "touch" in intro)), "%s / %s" % [intro, hint])
 
 
 func _test_build_scene() -> void:

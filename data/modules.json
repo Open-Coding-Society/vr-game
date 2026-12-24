@@ -478,7 +478,7 @@
           "scene": "res://scenes/build_pc/build_your_own.tscn",
           "intro": [
             "Pick a motherboard first: its socket and slots decide which parts fit.",
-            "Then add a CPU, memory, storage, a graphics card and a power supply from any row, and press the power button with the finger."
+            "Then add a CPU, memory, storage, a graphics card and a power supply from any row, and press the power button: click it, or touch it in the headset."
           ],
           "success": [
             "It boots! The CPU's socket and the RAM type match the motherboard, and the power supply is big enough for every part."
@@ -577,7 +577,7 @@
                 "Case/PsuBay"
               ],
               "name": "power button",
-              "hint": "Press the power button with the finger once every part is in.",
+              "hint": "Press the power button once every part is in. Click it, touch it in the headset, or drop the finger on it.",
               "role": "Power on!"
             }
           }
@@ -937,7 +937,7 @@
           "scene": "res://scenes/setup_pc/power_on.tscn",
           "intro": [
             "Everything is connected except power. Plug a power cable into the tower and one into the monitor, which then turns to face you.",
-            "Then plug both into the power strip: wall power always comes last. When all of it is in, press the power button on top of the tower with the finger."
+            "Then plug both into the power strip: wall power always comes last. When all of it is in, press the power button on top of the tower: click it, or touch it in the headset."
           ],
           "success": [
             "It boots! First the PC tests its own hardware (POST), then the BIOS finds the drive, then the operating system loads from storage into memory."
@@ -1005,7 +1005,7 @@
                 "Wall/Socket"
               ],
               "name": "power button",
-              "hint": "Press the power button on top of the tower with the finger, once the power is in. With no power, nothing happens.",
+              "hint": "Press the power button on top of the tower once the power is in. Click it, touch it in the headset, or drop the finger on it. With no power, nothing happens.",
               "role": "The button tells the motherboard to start."
             }
           }

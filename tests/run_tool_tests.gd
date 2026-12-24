@@ -582,7 +582,7 @@ var rig: HeadsetRig
 func _headset_tests() -> Array:
 	return [_test_vr_only_the_button_that_grabbed_lets_go, _test_vr_hand_to_hand, _test_vr_letting_go_near_a_wrist_is_free,
 		_test_vr_big_parts_by_their_edges, _test_vr_every_part_can_be_taken, _test_vr_not_through_a_closed_panel,
-		_test_vr_parts_on_a_board_dont_block_it, _test_vr_trigger_grabs_or_leaves_not_both, _test_vr_back_button_in_every_mission,
+		_test_vr_parts_on_a_board_dont_block_it, _test_vr_trigger_grabs_or_leaves_not_both, _test_vr_hand_presses_the_power_button, _test_vr_back_button_in_every_mission,
 		_test_vr_hands_feel_it, _test_vr_physics_keeps_up_with_the_headset, _test_vr_player_is_put_at_the_desk,
 		_test_vr_real_desk_stays_on_the_desk, _test_vr_open_world_trigger_does_one_thing, _test_vr_open_world_by_the_shell,
 		_test_clock_stops_while_paused, _test_vr_headset_off_stops_the_clock, _test_open_world_saves_on_the_way_out,
@@ -831,6 +831,34 @@ func _test_vr_trigger_grabs_or_leaves_not_both() -> void:
 	check("the trigger beside the wall plug picks the plug up", hands.held == plug, hands.held)
 	check("and doesn't also leave the level", left[0] == 0 and manager.state == manager.State.ACTIVE, [left[0], manager.state])
 	await _let_go(rig.right, "trigger_click")
+	await _headset_off()
+
+
+## In the headset a hand presses the power button: by touching it once the PC is
+## ready, or with the trigger, which says what's missing when it isn't.
+func _test_vr_hand_presses_the_power_button() -> void:
+	var mission := await _in_headset(PowerOn)
+	mission.get_node("Monitor/MonitorScreen").line_seconds = 0.0
+	var button := mission.get_node("Tower/PowerButton")
+	var at: Vector3 = button.snap_transform().origin
+	var away := at + Vector3(0, 0.3, 0.1)
+	await _reach(rig.right, away)
+	await _reach(rig.right, at)
+	check("a hand that only brushes the button too early costs nothing", mission.manager.mistakes == 0, mission.panel.text())
+	await _press(rig.right, "trigger_click")
+	await _let_go(rig.right, "trigger_click")
+	check("pulling the trigger on it says what comes first", mission.manager.mistakes == 1 and "First finish: power strip." in mission.panel.text(), mission.panel.text())
+	await _reach(rig.right, away)
+	for pair in [["TowerPower/EndA", "Tower/PowerIn"], ["MonitorPower/EndA", "Monitor/PowerIn"], ["TowerPower/EndB", "Wall/Socket"], ["MonitorPower/EndB", "Wall/Socket"]]:
+		var part = mission.get_node(pair[0])
+		part.grab()
+		part.global_position = mission.get_node(pair[1]).snap_transform().origin
+		await _settle()
+		part.drop()
+		await _settle()
+	check("with every cable in, the PC waits for its button", mission.manager.state == mission.manager.State.ACTIVE, mission.panel.text())
+	await _reach(rig.right, at)
+	check("touching it starts the PC", mission.manager.state == mission.manager.State.SUCCESS and mission.manager.mistakes == 1, mission.panel.text())
 	await _headset_off()
 
 

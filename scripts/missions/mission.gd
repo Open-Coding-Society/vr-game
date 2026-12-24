@@ -16,6 +16,7 @@ const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const InfoPanel := preload("res://scripts/ui/info_panel.gd")
 const FanSpin := preload("res://scripts/parts/fan_spin.gd")
 const PartLights := preload("res://scripts/parts/part_lights.gd")
+const PressButton := preload("res://scripts/input/press_button.gd")
 const Progress := preload("res://scripts/progress/progress.gd")
 const StoryMap := preload("res://scripts/menus/story_map.gd")
 
@@ -84,6 +85,8 @@ func _ready() -> void:
 		zone.removed.connect(_on_removed)
 		zone.refused.connect(_on_refused)
 		zone.probed.connect(_on_probed)
+		if zone.accepts == &"finger":
+			_let_it_be_pressed(zone)
 	manager.module_completed.connect(_on_module_completed)
 	var reporter := get_node_or_null("/root/ScoreReporter")
 	if reporter:
@@ -155,6 +158,22 @@ func _apply_registry() -> void:
 				_problem('part "%s" has the variant "%s", which isn\'t in data/parts_catalog.json' % [get_path_to(node), node.variant])
 		elif (node is SnapZone and not zones.has(node)) or (node is GrabbablePart and not parts.has(node)):
 			_problem('"%s" is in the scene but not in the registry' % get_path_to(node))
+
+
+## A slot for the finger is a button, so a click or a touch presses it too: the
+## same as picking the finger up and dropping it there.
+func _let_it_be_pressed(zone: SnapZone) -> void:
+	var room := $Room
+	var button := PressButton.new()
+	button.name = "Press" + zone.name
+	add_child(button)
+	button.setup(zone, room.camera, room.back_button.hands, room.grabber)
+	button.pressed.connect(func() -> void:
+		for part in parts:
+			if part.part_type == zone.accepts and part.can_grab() and not zone.locked:
+				_on_part_grabbed(part)
+				zone.judge(part)
+				return)
 
 
 func _on_part_grabbed(part: GrabbablePart) -> void:
