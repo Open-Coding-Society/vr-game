@@ -4,7 +4,8 @@ extends SceneTree
 ##
 ##   godot --path . --resolution 1280x720 --script res://tools/screenshot_finales.gd
 ##
-## "-- out=<folder>" after it saves somewhere else.
+## After "--": "out=<folder>" saves somewhere else, and names of pictures take only
+## those.
 
 const Progress := preload("res://scripts/progress/progress.gd")
 ## [picture, ending, what to do, seconds after that, from a headset's eye].
@@ -35,9 +36,12 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var out := "res://docs/polish"
+	var only := []
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("out="):
 			out = arg.substr(4)
+		else:
+			only.append(arg)
 	var saves := root.get_node("SaveService")
 	saves.use_backend(preload("res://scripts/save/local_save_backend.gd").new("user://screenshot_finales.json"))
 	saves.reset_story()
@@ -50,6 +54,8 @@ func _run() -> void:
 				saves.record_task_result(task.id, 100 if n % 4 else 80, 60, 1, "story", chapter)
 				n += 1
 	for shot in SHOTS:
+		if not only.is_empty() and not shot[0] in only:
+			continue
 		var scene: Node = load("res://scenes/story/%s.tscn" % shot[1]).instantiate()
 		root.add_child(scene)
 		current_scene = scene
@@ -60,6 +66,8 @@ func _run() -> void:
 			eye.look_at_from_position(EYE, LOOKS_AT)
 			eye.make_current()
 		await create_timer(0.3).timeout
+		if shot[2] == "show_credits":
+			scene.finish()
 		if shot[2] != "":
 			scene.call(shot[2])
 		await create_timer(shot[3]).timeout

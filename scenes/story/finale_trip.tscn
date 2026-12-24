@@ -165,7 +165,7 @@ kind = "router"
 display_name = "Router C"
 
 [node name="Server" parent="Towers" instance=ExtResource("d_store")]
-transform = Transform3D(3.625, 0, 0, 0, 3.625, 0, 0, 0, 3.625, 0.4, 0.35, -4.3)
+transform = Transform3D(3.625, 0, 0, 0, 3.625, 0, 0, 0, 3.625, 0.1, 0.35, -4.3)
 device_id = "server"
 kind = "server"
 display_name = "Server"

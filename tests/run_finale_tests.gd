@@ -498,8 +498,8 @@ func _test_leaving_keeps_nothing() -> void:
 			scene.leave()
 			check("%s: Back to menu works %s" % [id, "before it starts" if wait < 0.0 else "after %d s" % wait],
 				_opened == ["res://scenes/menus/menu.tscn"] and manager.return_page == "roadmap:irl", [_opened, manager.return_page])
-			_play(scene, Callable(), 3.0)
-			check("and nothing is saved", JSON.stringify(saves.profile) == before and scene.state != Finale.State.OVER)
+			_play(scene, Callable(), 40.0)
+			check("and nothing is saved, however long it would have gone on", JSON.stringify(saves.profile) == before and scene.state != Finale.State.OVER)
 	check("no mission was begun", manager.state == manager.State.IDLE, manager.state)
 
 
