@@ -26,6 +26,9 @@ const MENU_SCENE := "res://scenes/menus/menu.tscn"
 ## The game's own ending, and what the save calls it.
 const LAST := "finale_trip"
 
+## The panel's title, in pixels.
+const TITLE_SIZE := 38
+
 enum State { WAITING, PLAYING, OVER }
 
 ## The ending has come to its end, played or skipped.
@@ -152,7 +155,7 @@ func show_page(title: String, lines: Array, buttons := [], main := false) -> voi
 	column.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
 	page.add_child(column)
 	if title != "":
-		var heading := MenuTheme.label(title, MenuTheme.SIZE_HEADING)
+		var heading := MenuTheme.label(title, TITLE_SIZE)
 		heading.name = "Title"
 		column.add_child(heading)
 	var text := VBoxContainer.new()
@@ -160,7 +163,7 @@ func show_page(title: String, lines: Array, buttons := [], main := false) -> voi
 	text.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
 	text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	for line in lines:
-		text.add_child(line if line is Control else MenuTheme.label(line, MenuTheme.SIZE_BODY, MenuTheme.TEXT if title == "" else MenuTheme.MUTED))
+		text.add_child(line if line is Control else MenuTheme.label(line, MenuTheme.SIZE_SMALL + 2, MenuTheme.TEXT if title == "" else MenuTheme.MUTED))
 	column.add_child(text)
 	if not buttons.is_empty():
 		var row := HBoxContainer.new()

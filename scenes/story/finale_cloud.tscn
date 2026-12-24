@@ -45,10 +45,10 @@ focus = Vector3(0, 1.04, -0.2)
 script = ExtResource("5_mmuuq")
 
 [node name="Panel" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.9396926, 0.34202012, 0, -0.34202012, 0.9396926, 0, 1.34, -0.5)
+transform = Transform3D(1, 0, 0, 0, 0.9396926, 0.34202012, 0, -0.34202012, 0.9396926, 0, 1.33, -0.5)
 script = ExtResource("6_1jair")
-size = Vector2(0.6, 0.22)
-pixels_per_meter = 1400
+size = Vector2(0.62, 0.24)
+pixels_per_meter = 1500
 
 [node name="Laptop" type="StaticBody3D" parent="." instance=ExtResource("7_m1bro")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.62, 0.9, -0.03)

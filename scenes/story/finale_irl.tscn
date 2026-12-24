@@ -29,7 +29,7 @@ finale_id = "finale_irl"
 [node name="Room" parent="." instance=ExtResource("2_room")]
 
 [node name="BackButton" parent="Room"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 1.31, -0.3)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.47, 1.285, -0.3)
 
 [node name="Pc" type="Node3D" parent="."]
 transform = Transform3D(-0.309851, 0, 0.582745, 0, 0.66, 0, -0.582745, 0, -0.309851, -0.5, 0.9, -0.14)
@@ -164,10 +164,10 @@ fixed_end = NodePath("../Monitor/Power")
 fixed_end_b = NodePath("../BehindPc")
 
 [node name="Panel" type="Node3D" parent="."]
-transform = Transform3D(0.882948, 0.129404, -0.451285, 0, 0.961262, 0.275637, 0.469472, -0.243373, 0.848744, 0.5, 1.17, -0.2)
+transform = Transform3D(0.882948, 0.129404, -0.451285, 0, 0.961262, 0.275637, 0.469472, -0.243373, 0.848744, 0.465, 1.16, -0.22)
 script = ExtResource("3_screen")
-size = Vector2(0.36, 0.23)
-pixels_per_meter = 1400
+size = Vector2(0.37, 0.27)
+pixels_per_meter = 1500
 
 [node name="MenuPointer" type="Node3D" parent="."]
 script = ExtResource("4_pointer")

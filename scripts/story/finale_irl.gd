@@ -265,7 +265,7 @@ func _finish() -> void:
 	_light_the_jack(true)
 	_show_name("jack", true)
 	var been: bool = saves != null and _map().chapter_complete("cloud", func(task: String) -> bool: return saves.is_story_done("cloud", task))
-	show_page("", [data.next_done if been else data.next] + ([words.trip_open] if trip_is_open() else []), [again_button()])
+	show_page(data.next_done if been else data.next, [] + ([words.trip_open] if trip_is_open() else []), [again_button()])
 
 
 ## The monitor's last page: what the player did, in their own numbers.
