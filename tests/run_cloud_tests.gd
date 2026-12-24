@@ -78,7 +78,8 @@ func _tests() -> Array:
 		_test_rebuild_needs_two_ways_to_the_server, _test_rebuild_takes_any_second_path,
 		_test_rebuild_packets_go_round_each_cut, _test_rebuild_unplugging_stops_the_test,
 		_test_cloud_says_what_the_cloud_has, _test_cloud_names_read_well,
-		_test_split_job_one_block_is_no_speedup, _test_split_job_says_its_jobs_wait]
+		_test_split_job_one_block_is_no_speedup, _test_split_job_says_its_jobs_wait,
+		_test_a_wrong_link_keeps_the_reason, _test_split_job_takes_a_block_on_the_front]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -654,6 +655,68 @@ func _test_split_job_says_its_jobs_wait() -> void:
 	await _hold(mission, "Link1/EndA")
 	check("split: a server that loses its link says its blocks are waiting", _panel_text(mission).contains("Server 1 is off the network")
 		and _panel_text(mission).contains("waiting (4)"), mission.panel.lines)
+
+
+## "Yes! Linked!" is no use when the link went to the wrong place: what is still
+## wrong stays on the panel.
+func _test_a_wrong_link_keeps_the_reason() -> void:
+	var mission := await _mission(DNS)
+	var end := _end_at(mission, "Server2")
+	await _hold(mission, end)
+	await _plug(mission, "Packet", "Dns/Lookup")
+	await _plug(mission, "Packet", "Laptop/Outbox")
+	await _run_flow(mission.flow, func() -> bool: return false, 6.0)
+	await _hand_plug(mission, end, _free_port(mission, "Server3"))
+	check("dns: linked to the wrong server, it still says the packet has no way", mission.get_node(end).is_installed
+		and _panel_text(mission).contains("no way through") and _panel_text(mission).contains("Check which ports"), mission.panel.lines)
+	mission = await _mission(SPLIT)
+	for i in 4:
+		await _drag(mission, "Jobs/Job%d" % (i + 1), _over(mission, "Server1/Job"))
+	end = _end_at(mission, "Server1")
+	await _hand_plug(mission, end, _free_port(mission, "Server4"))
+	check("split: Server 1's link in Server 4, it still says Server 1's blocks wait", mission.get_node(end).is_installed
+		and _panel_text(mission).contains("Server 1 is off the network"), mission.panel.lines)
+	await _hand_plug(mission, end, _free_port(mission, "Server1"))
+	check("split: back in Server 1, all is well and it says so", _panel_text(mission).contains("Linked!")
+		and not _panel_text(mission).contains("off the network"), mission.panel.lines)
+	# A link that joins a tower to itself has its own words.
+	await _hand_plug(mission, "SpareLink/EndA", _free_port(mission, "Server4"))
+	await _hand_plug(mission, "SpareLink/EndB", _free_port(mission, "Server4"))
+	check("split: both ends in one server says that first", _panel_text(mission).contains("Both ends are in Server 4"), mission.panel.lines)
+
+
+## The end of a link that is in this tower.
+func _end_at(mission: Node3D, tower: String) -> String:
+	for cable in mission.cables:
+		for end in ["EndA", "EndB"]:
+			var zone: Node = cable.port_a if end == "EndA" else cable.port_b
+			if zone and zone.get_parent().name == tower:
+				return "%s/%s" % [cable.name, end]
+	return ""
+
+
+func _free_port(mission: Node3D, tower: String) -> String:
+	for zone in mission.get_node(tower).ports():
+		if not zone.is_filled():
+			return str(mission.get_path_to(zone))
+	return ""
+
+
+## A block let go anywhere on a server is for that server: its front is ports
+## from top to bottom, and links and ports aren't what the player asked about.
+func _test_split_job_takes_a_block_on_the_front() -> void:
+	var mission := await _mission(SPLIT)
+	var job := 0
+	for server in ["Server1", "Server2", "Server3"]:
+		for up in [0.04, 0.11, 0.2]:
+			job += 1
+			await _drag(mission, "Jobs/Job%d" % job, mission.get_node(server).global_position + Vector3(0, up, 0.039))
+	check("split: a block let go on the front of a server goes on top of it", mission.job_zones.keys().map(func(id) -> int:
+		return mission.job_zones[id].installed_parts.size()) == [3, 3, 3, 0] and manager.mistakes == 0,
+		[mission.job_zones.keys().map(func(id) -> int: return mission.job_zones[id].installed_parts.size()), manager.mistakes, mission.panel.lines])
+	await _drag(mission, "Jobs/Job10", mission.get_node("Server4").global_position + Vector3(0, 0.11, 0.039))
+	check("split: one with no link still says to link it first", not mission.get_node("Jobs/Job10").is_installed and manager.mistakes == 0
+		and _panel_text(mission).contains("the router"), mission.panel.lines)
 
 
 func _test_split_job_even_run() -> void:

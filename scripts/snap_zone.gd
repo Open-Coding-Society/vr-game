@@ -112,6 +112,10 @@ var gate: Callable
 ## See above: the part this zone is on (Open World), or null.
 var host: GrabbablePart = null
 
+## A part of that zone's type let go here is for that zone: a job block on the
+## front of a server, among its ports, goes on the tray on top. Null for most.
+var passes_on: Area3D = null
+
 ## Set by the mission once it is over: the zone takes, swaps and turns away
 ## nothing more, so what is in it stays as it was when the mission ended.
 var locked := false
@@ -289,6 +293,9 @@ func missing_prerequisites() -> Array[Area3D]:
 ## it goes home and isn't a mistake.
 func judge(part: GrabbablePart) -> void:
 	if part.is_installed or locked:
+		return
+	if passes_on and part.part_type != accepts and part.part_type == passes_on.accepts:
+		passes_on.judge(part)
 		return
 	last_problem = ""
 	if probe and part.get("tool_type") == "multimeter":

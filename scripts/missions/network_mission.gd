@@ -60,8 +60,7 @@ var testing_cuts := false
 ## link it is showing as cut ({} between cuts).
 var _cut_run := 0
 var _cutting := {}
-## What the redundancy check last told the player, kept on the panel when a
-## plug's own "Yes!" text comes after it.
+## What the redundancy check last told the player.
 var _cut_note := ""
 ## The scene's packets (scripts/network/packet_flow.gd, a child named
 ## PacketFlow, or one made here for a mission with a "stream" and no such
@@ -104,6 +103,8 @@ func _ready() -> void:
 		var job := devices[id].get_node_or_null("Job") as SnapZone
 		if job and zones.has(job):
 			job_zones[id] = job
+			for port in devices[id].ports():
+				port.passes_on = job
 			job.gate = func(_part) -> String: return "" if _on_network(id) else \
 				say("off_network", {"name": _name(id), "host": _in_text(job_host)})
 	for cable in cables:
@@ -181,9 +182,12 @@ func goal_devices() -> Array:
 ## says who it is "to") is sent as packets.
 func _on_snapped(zone: SnapZone, part: GrabbablePart) -> void:
 	super(zone, part)
+	# "Linked!" is no news while something is still wrong: that stays up. (Both
+	# ends in one device is what's wrong, and _installed_text has said it.)
 	var cable := part.get_parent()
-	if _cut_note != "" and cables.has(cable) and cable.is_plugged() and not finished and manager.state == manager.State.ACTIVE:
-		_show_checklist(_cut_note)
+	if cables.has(cable) and cable.is_plugged() and not finished and not testing_cuts and manager.state == manager.State.ACTIVE \
+			and _is_something_wrong() and cable.port_a.get_parent() != cable.port_b.get_parent():
+		_show_checklist("")
 	var entry: Dictionary = config.parts.get(str(get_path_to(part)), {})
 	var device := zone.get_parent()
 	if entry.has("to") and flow and device.get_script() == NetworkDevice and manager.state == manager.State.ACTIVE:
@@ -516,6 +520,11 @@ func _current_hint() -> String:
 	if testing_cuts or restored or not _on_the_way().is_empty() or (note != "" and note != _cut_note):
 		return ""
 	return super()
+
+
+## True while _standing_note() is about something to put right.
+func _is_something_wrong() -> bool:
+	return not _standing_note() in ["", say("packet_sent")]
 
 
 ## What the player should know about the network as it is now ("" when all is
