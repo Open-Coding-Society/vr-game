@@ -6,7 +6,8 @@ extends Node
 ## server; when the mission is completed, it completes that session with the
 ## score, time and attempts. Completing with a session_id is safe to retry (the
 ## server returns the saved result), so a dropped Wi-Fi request is retried.
-## Practice missions aren't sent.
+## The practice mission too (it can be assigned), but only for somebody signed in:
+## without an account its panel doesn't ask for one.
 ##
 ## A result is written down before it's sent (user://ocsvr_scores_<uid>.json,
 ## one file per learner) and crossed off once the server has it. So one that
@@ -14,6 +15,11 @@ extends Node
 ## score that gets through, after a sign-in, or when the saved game next syncs.
 ## It only ever goes to the learner who earned it. It's always sent with a
 ## session_id, so sending it again never makes a second score.
+##
+## A result says when it was played (played_at, once, when the mission ended) and
+## each try says when it's made (sent_at). The server uses only the time between
+## the two, so a result sent days later isn't late, and a headset whose clock is
+## wrong is still right.
 ##
 ## Which server and account: environment variables first, then a config file
 ## that stays on this computer (never commit a password):
@@ -30,6 +36,7 @@ extends Node
 ## once the player signs out the account set up here is used again.
 
 const TrainingApi := preload("res://scripts/net/training_api.gd")
+const LocalTime := preload("res://scripts/net/local_time.gd")
 const CONFIG_PATH := "user://ocsvr_api.cfg"
 ## The team's live backend (vr-backend, deployed Dec 10), so a headset reaches
 ## it with no cable or setup. To test against a laptop's backend instead, set
@@ -56,6 +63,8 @@ var retry_wait_s := 1.0
 ## oldest go first; the save on this device has every result anyway).
 var queue_path_format := "user://ocsvr_scores_%s.json"
 var queue_max := 200
+## The time now (unix seconds). Tests set their own.
+var now: Callable = Time.get_unix_time_from_system
 ## The server session for the mission being played ("" if none).
 var session_id := ""
 
@@ -141,7 +150,7 @@ func _on_mission_started(module_id: String) -> void:
 	var run := {"learner": "", "session_id": "", "starting": false}
 	_run = run
 	_run_module = module_id
-	if _is_practice() or not is_configured():
+	if not is_configured():
 		return
 	run.starting = true
 	var who := await _signed_in()
@@ -156,9 +165,9 @@ func _on_mission_started(module_id: String) -> void:
 
 
 func _on_module_completed(module_id: String, score: int, duration_s: int) -> void:
-	if _is_practice():
-		return
 	if not is_configured():
+		if _is_practice():
+			return
 		# SaveService has the score, so this never reads as lost progress.
 		report_finished.emit(false, "Score saved on this device. Sign in to keep it in your OCS account too.", module_id)
 		return
@@ -169,9 +178,9 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 	var result := {
 		"module": module_id, "score": score, "duration_s": duration_s,
 		"attempts": _manager.attempts, "device": device_name(),
-		# Phase 9: which mode it was played in, an extra field the training
-		# API ignores today, so Phase 16's backend can tell them apart.
+		# Phase 9: which mode it was played in.
 		"mode": _manager.play_mode if _manager.play_mode != "" else "free_play",
+		"played_at": LocalTime.to_utc(now.call()),
 	}
 	var key := "%s-%d" % [Time.get_datetime_string_from_system(true), Time.get_ticks_usec()]
 	_sending[key] = true
@@ -219,7 +228,8 @@ func _send(who: Dictionary, key: String, result: Dictionary) -> Dictionary:
 		_write_down(who.learner, key, result)
 		if not _still(who):
 			return {"later": true, "why": "%s signed out, so it will be sent when they sign in again." % who.learner}
-	var reply: Dictionary = await who.api.complete_session(result)
+	# Only in what's sent, never on the list: the next try has its own.
+	var reply: Dictionary = await who.api.complete_session(result.merged({"sent_at": LocalTime.to_utc(now.call())}, true))
 	if int(reply.get("code", 200)) == 404:
 		# The server doesn't have that session (any more): the next try starts one.
 		result.erase("session_id")

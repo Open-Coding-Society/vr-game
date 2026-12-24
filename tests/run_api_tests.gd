@@ -17,6 +17,7 @@ const IdentifyComponents := preload("res://scenes/build_computer/identify_compon
 
 const MISSION := "build_computer.identify_components"
 const OTHER_MISSION := "build_computer.execute_task"
+const PRACTICE := "build_computer.install_ram"
 const LOGIN_OK := {"code": 200, "headers": ["Content-Type: application/json", "Set-Cookie: jwt_python_flask=TOKEN123; Expires=Thu, 26 Nov 2026 00:00:00 GMT; HttpOnly; Path=/"], "body": {"message": "ok"}}
 
 const ScriptErrors := preload("res://tests/script_errors.gd")
@@ -59,7 +60,7 @@ func _run() -> void:
 	reporter.retry_wait_s = 0.0
 	reporter.report_finished.connect(func(ok, message, _id): reports.append([ok, message]))
 	for test in [_test_jwt_from_cookie, _test_full_round_trip, _test_retries_when_unreachable,
-			_test_no_retry_on_client_error, _test_not_configured, _test_practice_not_sent,
+			_test_no_retry_on_client_error, _test_not_configured, _test_practice_is_sent_when_signed_in, _test_practice_panel_says_it_is_saving,
 			_test_sign_in_refused, _test_start_failed_still_completes, _test_panel_shows_save_status, _test_a_late_result_stays_off_the_next_panel,
 			_test_story_result_says_its_mode, _test_account_sign_in, _test_account_sign_in_refused, _test_account_kept_login_expired,
 			_test_scores_go_to_the_signed_in_account, _test_merge_keeps_both_devices, _test_sync_first_time_sends_the_save,
@@ -84,7 +85,8 @@ func _run() -> void:
 			_test_a_web_page_is_not_an_answer, _test_a_wrong_clock_does_not_win, _test_an_older_game_keeps_new_fields,
 			_test_a_full_device_keeps_your_settings, _test_a_desk_left_behind_is_always_said, _test_a_late_score_is_not_the_replays,
 			_test_unsent_scores_go_later, _test_a_score_is_never_sent_twice, _test_a_score_survives_quitting,
-			_test_scores_wait_for_the_learner]:
+			_test_scores_wait_for_the_learner, _test_a_result_says_when_it_was_played,
+			_test_an_old_waiting_list_still_goes]:
 		_reset()
 		await test.call()
 	_errors.add_to(_failures)
@@ -111,6 +113,7 @@ func _reset() -> void:
 	reporter.password = "test-password"
 	reporter.session_id = ""
 	reporter.set("queue_path_format", "user://test_ocsvr_scores_%s.json")
+	reporter.set("now", Time.get_unix_time_from_system)
 	_clear_files()
 
 
@@ -143,6 +146,13 @@ func _play(mission_id := MISSION, mistakes := 0) -> void:
 		await process_frame
 
 
+## The headset's clock, for ScoreReporter: these times in turn, then the last.
+func _clock_says(times: Array) -> void:
+	var left := times.duplicate()
+	reporter.set("now", func() -> float:
+		return Time.get_unix_time_from_datetime_string(left.pop_front() if left.size() > 1 else left[0]))
+
+
 func _paths() -> Array:
 	return requests.map(func(r): return r.path)
 
@@ -154,6 +164,7 @@ func _test_jwt_from_cookie() -> void:
 
 
 func _test_full_round_trip() -> void:
+	_clock_says(["2026-12-24T22:59:05"])
 	replies = [LOGIN_OK, _session(), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed", "score": 90}}]
 	await _play(MISSION, 1)
 	check("it signs in, starts a session, then completes it",
@@ -163,7 +174,7 @@ func _test_full_round_trip() -> void:
 		"Authorization: Bearer TOKEN123" in requests[1].headers and "Authorization: Bearer TOKEN123" in requests[2].headers)
 	check("start sends the mission and device", requests[1].body == {"module": MISSION, "device": "desktop"}, requests[1].body)
 	var expected := {"session_id": "abc-123", "module": MISSION, "score": 90, "duration_s": 184, "attempts": 2, "device": "desktop",
-		"mode": "free_play"}
+		"mode": "free_play", "played_at": "2026-12-24T22:59:05Z", "sent_at": "2026-12-24T22:59:05Z"}
 	# Parsed JSON numbers come back as floats, so compare through JSON both ways.
 	check("complete sends the API's fields with the session_id",
 		requests[2].body == JSON.parse_string(JSON.stringify(expected)), requests[2].body)
@@ -203,9 +214,46 @@ func _test_not_configured() -> void:
 		and not reports[0][1].contains("not saved"), reports)
 
 
-func _test_practice_not_sent() -> void:
-	await _play("build_computer.install_ram")
-	check("a practice mission sends nothing and reports nothing", requests.is_empty() and reports.is_empty(), [_paths(), reports])
+## Install the RAM can be assigned like any other mission, and the game may not
+## know yet that it is.
+func _test_practice_is_sent_when_signed_in() -> void:
+	replies = [LOGIN_OK, _session({"module": PRACTICE}), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
+	await _play(PRACTICE)
+	check("signed in, the practice mission sends its score like the others",
+		_paths() == ["/api/authenticate", "/api/sessions/start", "/api/sessions/complete"] and requests[-1].body.get("module") == PRACTICE
+		and reports == [[true, "Score saved to hop's progress."]], [_paths(), reports])
+	requests.clear()
+	reports.clear()
+	reporter.uid = ""
+	reporter.password = ""
+	await _play(PRACTICE)
+	check("signed out, it sends nothing and says nothing", requests.is_empty() and reports.is_empty(), [_paths(), reports])
+
+
+## The panel of the practice mission says how the saving went when there is any.
+func _test_practice_panel_says_it_is_saving() -> void:
+	for signed_in in [true, false]:
+		reporter.api.token = "TOKEN123"
+		reporter.uid = "hop" if signed_in else ""
+		reporter.password = "pw" if signed_in else ""
+		replies = [_session(), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
+		delay = 0.2
+		var mission: Node = load(manager.registry.mission(PRACTICE).scene).instantiate()
+		root.add_child(mission)
+		for i in 3:
+			await physics_frame
+		manager.note_grab()
+		manager.complete()
+		await process_frame
+		var early: String = mission.panel.text()
+		await create_timer(0.8).timeout
+		var late: String = mission.panel.text()
+		delay = 0.0
+		check("the practice mission's panel, %s" % ("signed in: saving, then saved" if signed_in else "signed out: nothing about a score"),
+			(early.contains("Saving your score...") and late.contains("Score saved to hop's progress.")) if signed_in
+			else not early.contains("Saving") and not late.contains("Sav") and not late.contains("Score saved"), [early, late])
+		mission.queue_free()
+		await process_frame
 
 
 func _test_sign_in_refused() -> void:
@@ -1780,6 +1828,80 @@ func _test_scores_wait_for_the_learner() -> void:
 		_read_json("user://test_ocsvr_scores_ada.json").get("results", []).size())
 	school_says = ""
 	account.sign_out()
+	await _account()
+
+
+func _sent_results() -> Array:
+	return requests.filter(func(r) -> bool: return r.path == "/api/sessions/complete").map(func(r) -> Dictionary: return r.body)
+
+
+## played_at is taken once, when the mission ends, and outlives the game being
+## closed. sent_at is the time of each try, and is never kept: the server works
+## with the time between the two (the backend contract, decisions 17 and 18).
+func _test_a_result_says_when_it_was_played() -> void:
+	await _school()
+	await _school_in("ada")
+	school_says = "down"
+	_clock_says(["2026-12-24T09:05:07", "2026-12-24T09:05:08", "2026-12-24T09:05:18", "2026-12-24T09:05:38"])
+	await _play_and_wait()
+	var sent := _sent_results()
+	# The start didn't get through either, so nothing was sent to /complete yet.
+	school_says = "lost reply"
+	_clock_says(["2026-12-24T10:00:00"])
+	await reporter.send_waiting()
+	await _settled()
+	school_says = ""
+	var kept := FileAccess.get_file_as_string("user://test_ocsvr_scores_ada.json")
+	var item: Dictionary = _read_json("user://test_ocsvr_scores_ada.json").get("results", [{}])[0].get("result", {})
+	check("a waiting result keeps when it was played", item.get("played_at") == "2026-12-24T09:05:07Z", item)
+	check("and never when it was sent", kept.contains(MISSION) and not kept.contains("sent_at"), kept)
+	# The game is closed, and opened again two days later.
+	_clock_says(["2026-12-26T08:00:00"])
+	await reporter.send_waiting()
+	await _until(func() -> bool: return not school_scores.is_empty(), 1.0)
+	sent = _sent_results()
+	check("sent later, it still says when it was played, and that it's sent now", not sent.is_empty()
+		and sent[-1].get("played_at") == "2026-12-24T09:05:07Z" and sent[-1].get("sent_at") == "2026-12-26T08:00:00Z", sent)
+	# The server is there but in trouble: every try has its own sent_at.
+	requests.clear()
+	reports.clear()
+	school_says = ""
+	manager.now_ms = func() -> int: return 0
+	manager.begin(MISSION)
+	await _until(func() -> bool: return reporter.session_id != "", 1.0)
+	manager.note_grab()
+	school_says = "lost reply"
+	_clock_says(["2026-12-26T09:00:00", "2026-12-26T09:00:01", "2026-12-26T09:00:11", "2026-12-26T09:00:31"])
+	manager.complete()
+	await _until(func() -> bool: return not reports.is_empty())
+	sent = _sent_results()
+	check("each try says when it was made, and all say the same time played", sent.map(func(r) -> Array: return [r.get("played_at"), r.get("sent_at")]) ==
+		["01", "11", "31"].map(func(at) -> Array: return ["2026-12-26T09:00:00Z", "2026-12-26T09:00:%sZ" % at]), sent)
+	school_says = ""
+	reporter.set("now", Time.get_unix_time_from_system)
+	requests.clear()
+	await _play_and_wait(OTHER_MISSION)
+	var form := RegEx.create_from_string("^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$")
+	sent = _sent_results().filter(func(r) -> bool: return r.module == OTHER_MISSION)
+	var odd := []
+	for r in sent:
+		for at in [str(r.get("played_at")), str(r.get("sent_at"))]:
+			if form.search(at) == null or absf(Time.get_unix_time_from_datetime_string(at.left(19)) - Time.get_unix_time_from_system()) > 60.0:
+				odd.append(at)
+	check("with the real clock both are written YYYY-MM-DDTHH:MM:SSZ, in UTC", not sent.is_empty() and odd.is_empty(), [sent, odd])
+	await _account()
+
+
+## A list left by a game from before played_at.
+func _test_an_old_waiting_list_still_goes() -> void:
+	await _school()
+	LocalSaveBackend.new("user://test_ocsvr_scores_ada.json").save_data({"learner": "ada", "results": [{"key": "2026-12-20T10:00:00-1",
+		"result": {"module": MISSION, "score": 80, "duration_s": 60, "attempts": 3, "device": "quest", "mode": "story"}}]})
+	await _school_in("ada")
+	await _until(func() -> bool: return not school_scores.is_empty(), 1.0)
+	var sent := _sent_results()
+	check("a result from an older game's list goes, without a time played", school_scores.size() == 1 and sent.size() == 1
+		and not sent[0].has("played_at") and int(sent[0].score) == 80 and sent[0].mode == "story", sent)
 	await _account()
 
 
