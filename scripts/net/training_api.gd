@@ -113,7 +113,7 @@ func _why(reply: Dictionary, what: String) -> String:
 	if reply.code == 0:
 		return "Can't reach the server at %s" % base_url
 	if _is_web_page(reply):
-		return "A web page answered instead of the server. If this Wi-Fi has a sign-in page, open it first"
+		return "A web page answered, not the server. This Wi-Fi may need you to sign in to it first"
 	var message = reply.body.get("message") if typeof(reply.body) == TYPE_DICTIONARY else null
 	return "%s (HTTP %d)%s" % [what, reply.code, ": " + str(message) if message else ""]
 
