@@ -69,7 +69,7 @@ func _run() -> void:
 			_test_labels_say_where_a_drive_goes, _test_check_network_leads_with_the_failures,
 			_test_a_big_desk_changes_once_a_frame, _test_a_category_loads_ahead, _test_the_label_goes_with_its_part,
 			_test_a_damaged_desk_still_loads, _test_a_part_its_slot_refuses_comes_out, _test_the_spawn_panel_fits_its_text,
-			_test_small_parts_come_out_of_a_board, _test_undo_plugs_it_back_in, _test_a_sync_waits_for_the_hand, _test_a_moved_case_keeps_its_parts, _test_a_pc_lists_a_big_network,
+			_test_small_parts_come_out_of_a_board, _test_undo_plugs_it_back_in, _test_a_new_case_leaves_the_tiles_in_sight, _test_a_new_item_hides_none, _test_a_sync_waits_for_the_hand, _test_a_moved_case_keeps_its_parts, _test_a_pc_lists_a_big_network,
 			# Small surprises: the multimeter, the PC's sounds, fans and lights, lab notes
 			_test_the_meter_reads_a_build, _test_the_meter_never_reads_wall_power, _test_the_meter_on_nothing,
 			_test_both_multimeters_work, _test_the_meter_beeps, _test_no_memory_beeps, _test_fans_and_lights_follow_the_power,
@@ -1797,6 +1797,69 @@ func _test_a_lost_window_saves_the_desk() -> void:
 	root.propagate_notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	await process_frame
 	check("another window in front saves the desk", _saved_items() == ["board_mid"], _saved_items())
+
+
+## The first thing a PC builder asks for. It stood in front of two of the three
+## columns of tiles, and a click there did nothing.
+func _test_a_new_case_leaves_the_tiles_in_sight() -> void:
+	var world := await _world()
+	await _click(world, "Spawn_case")
+	var case = world.items()[0]
+	var hidden := []
+	for id in ["board_starter", "board_mid", "board_high"]:
+		var tile: Button = world.find_button("Spawn_" + id)
+		for corner in [Vector2(0.2, 0.2), Vector2(0.5, 0.5), Vector2(0.8, 0.8)]:
+			if not _is_clear(world, world.screen.control_to_world(tile) + world.screen.global_basis * Vector3(tile.size.x * (corner.x - 0.5), -tile.size.y * (corner.y - 0.5), 0) / 1500.0):
+				hidden.append(id)
+	check("a new case leaves every column of tiles in sight", hidden.is_empty(), hidden)
+	var slot: Vector3 = _port(case, "board_1").snap_transform().origin
+	var board = world.place("board_mid", _spot(-0.2, 0.0))
+	await _settle()
+	await _mouse_drag(_seen(world, _middle(board)), _seen(world, slot))
+	check("and a board can be put in it where it stands", board.installed_zone == _port(case, "board_1"), world.menus.status.text)
+
+
+## True when nothing on the desk is between the laptop's eye and a point.
+func _is_clear(world: Node3D, point: Vector3) -> bool:
+	var from: Vector3 = world.room.camera.global_position
+	var hit := world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + (point - from) * 1.2))
+	return hit.is_empty() or hit.collider.has_meta("menu_screen")
+
+
+## Presses a tile with the mouse, from where the player looks.
+func _press_tile(world: Node3D, id: String) -> void:
+	world.menus.show_category(world.catalog.item(id).category)
+	await process_frame
+	var tile: Button = world.find_button("Spawn_" + id)
+	(world.screen.ui_root.find_child("SpawnList", true, false) as ScrollContainer).ensure_control_visible(tile)
+	await process_frame
+	await process_frame
+	var at := _seen(world, world.screen.control_to_world(tile))
+	_mouse_move(at)
+	_mouse_button(at, true)
+	_mouse_button(at, false)
+	await _settle()
+
+
+## The seventh item stood wholly behind the case, and an RTX 5090 in front of the
+## CPU that came before it.
+func _test_a_new_item_hides_none() -> void:
+	for ids in [["case", "board_mid", "gpu_mid", "psu_mid", "net_router", "net_switch", "net_pc"], ["cpu_mid", "gpu_high"],
+			["ram_mid", "cpu_mid", "storage_mid", "cooler_mid", "psu_high", "gpu_starter"]]:
+		var world := await _world()
+		for id in ids:
+			await _press_tile(world, id)
+		var hidden := []
+		for n in world.items():
+			var box := _box(n)
+			var seen := false
+			for at in [Vector3(0.5, 0.5, 0.5), Vector3(0.5, 1.0, 0.5)]:
+				var point: Vector3 = box.position + box.size * at
+				var from: Vector3 = world.room.camera.global_position
+				seen = seen or world._item_hit(from, (point - from).normalized()) == n
+			if not seen:
+				hidden.append(n.display_name)
+		check("after %s, each can be seen" % ", ".join(ids), hidden.is_empty() and world.items().size() == ids.size(), [hidden, world.items().map(func(n) -> String: return n.display_name), world.menus.status.text])
 
 
 # ---------------------------------------------------------------- small surprises

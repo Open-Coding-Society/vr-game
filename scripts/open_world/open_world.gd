@@ -145,9 +145,9 @@ var refreshes := 0
 
 ## What was on the desk before any item: the tool rack and the monitor, as
 ## boxes nothing can be put in; and points on the panels and the monitor that
-## a tall item shouldn't hide.
+## a tall item shouldn't hide, with how much it matters.
 var _fixtures: Array[AABB] = []
-var _keep_seen: Array[Vector3] = []
+var _keep_seen: Array = []
 
 ## Models being got ready before they're asked for (_load_ahead): still to
 ## load, loading now, and loaded.
@@ -343,15 +343,18 @@ func _note_fixtures() -> void:
 				var b: AABB = piece.global_transform * piece.get_aabb()
 				box = box.merge(b) if box.has_volume() else b
 		_fixtures.append(box)
-	for panel in [screen, tools_screen]:
-		for x in [-0.45, -0.25, 0.0, 0.25, 0.45]:
-			for y in [-0.4, 0.0, 0.4]:
-				_keep_seen.append(panel.global_transform * Vector3(panel.size.x * x, panel.size.y * y, 0))
+	for x in [-0.45, -0.25, 0.0, 0.25, 0.45]:
+		for y in [-0.4, 0.0, 0.4]:
+			_keep_seen.append([tools_screen.global_transform * Vector3(tools_screen.size.x * x, tools_screen.size.y * y, 0), DeskSpace.HIDES_COST])
+	# The three columns of tiles, each by its left, its middle and its right.
+	for x in [-0.18, -0.1, -0.02, 0.03, 0.11, 0.19, 0.23, 0.31, 0.4]:
+		for y in [-0.4, -0.15, 0.1]:
+			_keep_seen.append([screen.global_transform * Vector3(screen.size.x * x, screen.size.y * y, 0), DeskSpace.HIDES_COST])
 	# The category tabs, down the spawn panel's left side: hide those and
 	# there's no way to spawn anything else.
 	for y in [-0.42, -0.27, -0.12, 0.03, 0.18, 0.33]:
-		_keep_seen.append(screen.global_transform * Vector3(screen.size.x * -0.38, screen.size.y * y, 0))
-	_keep_seen.append(_fixtures[1].get_center())
+		_keep_seen.append([screen.global_transform * Vector3(screen.size.x * -0.38, screen.size.y * y, 0), DeskSpace.HIDES_TAB_COST])
+	_keep_seen.append([_fixtures[1].get_center(), DeskSpace.HIDES_COST])
 
 
 ## The parts of an item that are put down on their own: the item itself, or a
@@ -380,8 +383,8 @@ func _free_place(thing: Node3D, want: Vector3, along := 1.0) -> Variant:
 		for b in DeskSpace.shape(part):
 			shape.append(AABB(b.position + off, b.size))
 	var others := _taken(parts)
-	var seen: Array = _keep_seen + (others.map(func(b) -> Vector3: return b.get_center()) if others.size() < 40 else [])
-	return DeskSpace.find(shape, Vector3(want.x, TABLE_TOP, want.z), others, room.camera.global_position, seen, along)
+	var things: Array = others.slice(_fixtures.size()).map(func(b) -> Vector3: return b.get_center()) if others.size() < 40 else []
+	return DeskSpace.find(shape, Vector3(want.x, TABLE_TOP, want.z), others, room.camera.global_position, _keep_seen, things, along)
 
 
 ## Stands an item on the desk at a point (a cable's plugs either side of it).
@@ -682,6 +685,12 @@ func _port_for(part, aim: Dictionary) -> Area3D:
 	var taking := over.filter(func(z) -> bool: return z.can_take(part) and z.compat_problem(part) == "")
 	if not taking.is_empty():
 		return _nearest(taking, aim)
+	# Let go anywhere on a case, a part that has its place in there goes to it:
+	# from the side, its back wall is in front of the board's posts.
+	if aim.item and aim.item != part and aim.item.part_type == &"case":
+		taking = WorldPower.ports(aim.item).filter(func(z) -> bool: return z.can_take(part) and z.compat_problem(part) == "")
+		if not taking.is_empty():
+			return _nearest(taking, aim)
 	var on := over.filter(func(z) -> bool: return _points_at(z, aim) or _is_in(z, aim))
 	var its_kind := on.filter(func(z) -> bool: return z.accepts == part.part_type)
 	if not its_kind.is_empty():
