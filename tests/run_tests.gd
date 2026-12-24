@@ -59,7 +59,7 @@ func _run() -> void:
 		_test_mission_mistake_gives_hint_and_costs_points, _test_every_mission_scene_is_clean, _test_drop_on_what_you_see,
 		_test_a_click_changes_nothing, _test_put_back_where_it_was, _test_too_early_names_the_next_step, _test_quick_flick,
 		_test_the_wrong_socket_is_wrong, _test_the_meter_reads_what_it_is_on, _test_a_held_tool_stays_in_sight,
-		_test_the_clock_stops_while_the_laptop_sleeps,
+		_test_old_text_goes_with_the_next_drop, _test_the_clock_stops_while_the_laptop_sleeps,
 		_test_plugs_come_out_of_their_ports, _test_the_drag_ends_when_the_mouse_is_lost,
 		_test_scoring_is_data, _test_scene_registry_mismatch_is_reported,
 		_test_registry_checks_requires, _test_next_mission_order,
@@ -681,6 +681,15 @@ func _test_the_wrong_socket_is_wrong() -> void:
 		check("%s on %s is one mistake, and that slot explains" % [row[1], row[2]],
 			manager.mistakes == 1 and not mission.get_node(row[1]).is_installed and hint in mission.panel.text(),
 			"%d mistakes: %s" % [manager.mistakes, mission.panel.text()])
+
+
+func _test_old_text_goes_with_the_next_drop() -> void:
+	var mission := await _fresh(load("res://scenes/setup_pc/connect_peripherals.tscn"))
+	await _place(mission, "KeyboardCable/EndB", _on(mission, "Monitor/HdmiIn"))
+	var said: bool = "doesn't go there" in mission.panel.text()
+	await _place(mission, "HdmiCable/EndA", Vector3(0.0, 0.9, 0.3))
+	check("a part let go on the bare desk: what the panel said about the last one goes",
+		said and manager.mistakes == 1 and not "doesn't go there" in mission.panel.text(), mission.panel.text())
 
 
 ## The laptop closed in the middle of a mission: the computer's clock goes on,
