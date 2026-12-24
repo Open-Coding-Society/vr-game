@@ -17,6 +17,13 @@ extends Node
 ##   GrabbablePart   dropped -> "place", for one set down on Open World's desk
 ##   the grabbers   part_grabbed -> "pickup"
 ##   MonitorScreen   boot_started -> "boot" and "fan"
+##   a mission   result_shown -> "done", or "act_done" for the end of an act,
+##              then a "star" for each star. jobs_finished -> the job tile by
+##              tile, then shared: how much shorter it is, by ear
+##   PacketFlow   packet_arrived -> "packet", a note for each number, in the
+##              order they come. message_delivered -> the same notes in the
+##              right order. path_lost -> "packet_lost", path_back -> "link_up"
+##   LinkLight   lit -> "link_up", went_out -> "link_down"
 ##   TrainingManager module_completed -> "done" (after the boot, if one plays),
 ##              mistake_noted -> "wrong", or "zap" for a part touched without
 ##              the wrist strap, with a tiny spark
@@ -187,6 +194,38 @@ const RECIPES := {
 		{"at": 0.004, "len": 0.075, "hz": [220.0, 145.0], "gain": 0.26, "attack": 0.002},
 		{"at": 0.045, "len": 0.012, "noise": [7000.0, 4500.0], "gain": 0.12, "attack": 0.0005, "above": 1500.0},
 	],
+	# A link light coming on: two quick rising blips. And going dark.
+	"link_up": [
+		{"at": 0.0, "len": 0.06, "hz": [880.0, 880.0], "gain": 0.1, "attack": 0.003},
+		{"at": 0.06, "len": 0.09, "hz": [1318.5, 1318.5], "gain": 0.1, "attack": 0.003},
+	],
+	"link_down": [
+		{"at": 0.0, "len": 0.07, "hz": [659.25, 659.25], "gain": 0.12, "attack": 0.003},
+		{"at": 0.07, "len": 0.11, "hz": [440.0, 440.0], "gain": 0.12, "attack": 0.003},
+	],
+	# A packet arriving: a short pluck. Its number sets the note (note_for).
+	"packet": [
+		{"at": 0.0, "len": 0.13, "hz": [523.25, 523.25], "gain": 0.16, "attack": 0.002},
+		{"at": 0.0, "len": 0.07, "hz": [1046.5, 1046.5], "gain": 0.04, "attack": 0.002},
+	],
+	# Packets with no way through: the note slides down.
+	"packet_lost": [
+		{"at": 0.0, "len": 0.26, "hz": [523.25, 261.6], "gain": 0.15, "attack": 0.004, "fade": 1.4},
+		{"at": 0.0, "len": 0.18, "hz": [1046.5, 523.25], "gain": 0.035, "attack": 0.004, "fade": 1.4},
+	],
+	# One star on the results: a small, clean ping. Three make a chord.
+	"star": [
+		{"at": 0.0, "len": 0.24, "hz": [1046.5, 1046.5], "gain": 0.1, "attack": 0.002},
+		{"at": 0.0, "len": 0.1, "hz": [2093.0, 2093.0], "gain": 0.025, "attack": 0.002},
+	],
+	# The task that ends an act: "done", slower and fuller.
+	"act_done": [
+		{"at": 0.0, "len": 1.2, "hz": [261.63, 261.63], "gain": 0.13, "attack": 0.006},
+		{"at": 0.14, "len": 1.1, "hz": [392.0, 392.0], "gain": 0.11, "attack": 0.006},
+		{"at": 0.28, "len": 1.05, "hz": [523.25, 523.25], "gain": 0.11, "attack": 0.006},
+		{"at": 0.42, "len": 1.0, "hz": [659.25, 659.25], "gain": 0.1, "attack": 0.006},
+		{"at": 0.56, "len": 1.0, "hz": [1046.5, 1046.5], "gain": 0.09, "attack": 0.006},
+	],
 	# A plug or part pulled back out: a soft, rising pop.
 	"unplug": [
 		{"at": 0.0, "len": 0.025, "noise": [2500.0, 4500.0], "gain": 0.14},
@@ -266,6 +305,24 @@ const SPREAD := {
 const ALSO := {
 	&"snap_part": &"snap", &"miss": &"wrong", &"wait": &"refuse", &"task_done": &"done", &"ui_press": &"click", &"fan_up": &"fan",
 }
+## A scale with no sour notes in it, in semitones: packet 1 is C, then D, E, G, A.
+const SCALE := [0, 2, 4, 7, 9]
+const STAR_PITCH := [1.0, 1.26, 1.498]
+## Seconds between the notes when a message plays back in order, and between
+## the stars.
+const NOTE_S := 0.11
+const STAR_S := 0.13
+## When the stars start, after "done" or "act_done" does.
+const DONE_S := 0.75
+const ACT_DONE_S := 1.4
+## The shared job, by ear: its tiles one after another and then side by side fit
+## in this long, with a pause between.
+const JOBS_S := 2.0
+const JOBS_PAUSE_S := 0.3
+## A link light is heard this soon after the player's hand (seconds), and this
+## long after the plug, so the two don't run together.
+const HAND_S := 0.25
+const LINK_AFTER_S := 0.12
 ## How long the spark shows (seconds), and its size (meters).
 const SPARK_S := 0.06
 const SPARK_SIZE := 0.05
@@ -313,8 +370,22 @@ var _manager: Node
 ## The static spark: one small star, and how much longer it shows (seconds).
 var _spark: MeshInstance3D
 var _spark_left := 0.0
+## Sounds waiting their turn, so an ending isn't one heap of them: [[when,
+## sound, at, pitch, db], ...], the time now, and when the last one is over
+## (seconds since the line started).
+var _line := []
+var _line_now := 0.0
+var _line_end := 0.0
+## A link's light, or its packets, about to be heard ("" for none).
+var _link_sound := &""
+var _link_at := Vector3.ZERO
+var _link_left := 0.0
+## When the player last let go of a part or took hold of one (milliseconds).
+var _hand_ms := -100000
 ## "done" waits while the PC boots, and plays when the boot ends.
 var _done_waiting := false
+## The mission that says itself when its results show (result_shown).
+var _teller: Node = null
 var _boot_frame := -1
 var _bus := -1
 ## No sound card (headless runs, the tests): the Dummy driver never mixes,
@@ -492,6 +563,7 @@ func watch(node: Node) -> void:
 		var part := node as GrabbablePart
 		if not part.dropped.is_connected(_on_dropped):
 			part.dropped.connect(_on_dropped)
+			part.removed.connect(_on_pulled)
 	elif node is MonitorScreen:
 		var screen := node as MonitorScreen
 		if not screen.boot_started.is_connected(_on_boot_started):
@@ -501,9 +573,26 @@ func watch(node: Node) -> void:
 		var back := node as BackButton
 		if not back.pressed.is_connected(_on_back_pressed):
 			back.pressed.connect(_on_back_pressed)
-	elif node.has_signal(&"part_grabbed"):
-		if not node.is_connected(&"part_grabbed", _on_part_grabbed):
-			node.connect(&"part_grabbed", _on_part_grabbed)
+	else:
+		_listen(node, &"part_grabbed", _on_part_grabbed)
+		_listen(node, &"packet_arrived", _on_packet_arrived.bind(node))
+		_listen(node, &"message_delivered", _on_message_delivered.bind(node))
+		_listen(node, &"path_lost", _on_path_lost.bind(node))
+		_listen(node, &"path_back", _on_path_back.bind(node))
+		_listen(node, &"lit", _on_light.bind(&"link_up", node))
+		_listen(node, &"went_out", _on_light.bind(&"link_down", node))
+		_listen(node, &"jobs_finished", _on_jobs_finished.bind(node))
+		if _listen(node, &"result_shown", _on_result_shown):
+			_teller = node
+
+
+## Connects a signal the node may have. True when it does.
+static func _listen(node: Node, what: StringName, to: Callable) -> bool:
+	if not node.has_signal(what):
+		return false
+	if not node.is_connected(what, to):
+		node.connect(what, to)
+	return true
 
 
 ## True while the scene that just loaded is still setting itself up.
@@ -520,6 +609,7 @@ func _on_back_pressed() -> void:
 
 
 func _on_part_grabbed(part: Node3D) -> void:
+	_hand_ms = Time.get_ticks_msec()
 	_grabbed_at = part.global_position
 	_grabbed_frame = Engine.get_process_frames()
 	# The mission hears of the grab after this and can call it off (no wrist
@@ -536,10 +626,17 @@ func _play_pickup(part) -> void:
 func _on_dropped(part: Node3D) -> void:
 	_dropped = part.get_instance_id()
 	_dropped_frame = Engine.get_process_frames()
+	_hand_ms = Time.get_ticks_msec()
 	if part.get("free_placement"):
 		# Open World: a port takes it after this, or it's set down on the desk.
 		_last_slot = Vector3.INF
 		_play_place.call_deferred(part)
+
+
+## Comes before the cable tells its lights.
+func _on_pulled(part: Node3D, _zone) -> void:
+	if part.is_held:
+		_hand_ms = Time.get_ticks_msec()
 
 
 func _play_place(part) -> void:
@@ -616,27 +713,149 @@ func _on_boot_started(screen: Node3D) -> void:
 
 
 func _on_boot_finished() -> void:
-	if _done_waiting:
-		_done_waiting = false
-		play(&"done")
+	if _done_waiting and not _is_told():
+		_finish(0, false)
 
 
 ## A mission is over. Its monitor may start booting in the same frame (the
 ## mission hears module_completed after this does), so wait for the frame's
-## end to see: then "done" plays now, or once the boot has finished.
+## end to see: then "done" plays now, or once the boot has finished. A mission
+## with result_shown says itself when its panel is up.
 func _on_module_completed(_module_id: String, _score: int, _duration_s: int) -> void:
 	_done_waiting = true
 	_play_done_unless_booting.call_deferred(Engine.get_process_frames())
 
 
 func _play_done_unless_booting(frame: int) -> void:
-	if _done_waiting and _boot_frame < frame:
-		_done_waiting = false
-		play(&"done")
+	if _done_waiting and _boot_frame < frame and not _is_told():
+		_finish(0, false)
+
+
+func _is_told() -> bool:
+	return is_instance_valid(_teller) and _teller.is_inside_tree()
+
+
+func _on_result_shown(stars: int, act_done: bool) -> void:
+	_finish(stars, act_done)
+
+
+func _finish(stars: int, act_done: bool) -> void:
+	_done_waiting = false
+	var stars_at := ACT_DONE_S if act_done else DONE_S
+	var steps := [[0.0, &"act_done" if act_done else &"done", null, 1.0, 0.0]]
+	for i in mini(stars, STAR_PITCH.size()):
+		steps.append([stars_at + i * STAR_S, &"star", null, STAR_PITCH[i], 0.0])
+	_line_up(steps, stars_at + stars * STAR_S)
 
 
 func _forget_done() -> void:
 	_done_waiting = false
+	_line.clear()
+	_line_end = 0.0
+	_link_sound = &""
+
+
+# ---------------------------------------------------------------- the network
+
+## The pitch of packet `number` (from 1): C, D, E, G, A, then an octave up.
+static func note_for(number: int) -> float:
+	var n := clampi(number, 1, 10) - 1
+	return pow(2.0, (SCALE[n % SCALE.size()] + 12 * (n / SCALE.size())) / 12.0)
+
+
+## Packets of a message are heard as they come, so out of order when they are.
+## A stream has no order to hear: it's silent.
+func _on_packet_arrived(_from: String, to: String, index: int, flow: Node) -> void:
+	if not flow.messages.is_empty():
+		play(&"packet", _device(flow, to), note_for(index))
+
+
+## Put back together: the same notes in the right order.
+func _on_message_delivered(_from: String, to: String, packets: int, _text: String, flow: Node) -> void:
+	var at = _device(flow, to)
+	var steps := []
+	for i in packets:
+		steps.append([JOBS_PAUSE_S + i * NOTE_S, &"packet", at, note_for(i + 1), 0.0])
+	_line_up(steps, JOBS_PAUSE_S + (packets + 1) * NOTE_S)
+
+
+## The device a packet flow calls `id`, or null.
+static func _device(flow: Node, id: String) -> Node3D:
+	return flow.mission.devices.get(id) as Node3D if flow.mission else null
+
+
+## The packets have no way through: that says more than the light going dark.
+func _on_path_lost(from: String, flow: Node) -> void:
+	_hear_link(&"packet_lost", _device(flow, from))
+
+
+func _on_path_back(from: String, flow: Node) -> void:
+	_hear_link(&"link_up", _device(flow, from))
+
+
+## A light is only heard when the player's hand did it, not as a scene loads.
+func _on_light(sound: StringName, light: Node3D) -> void:
+	if not _settling() and Time.get_ticks_msec() - _hand_ms <= HAND_S * 1000.0 and _link_sound != &"packet_lost":
+		_hear_link(sound, light)
+
+
+func _hear_link(sound: StringName, from: Node3D) -> void:
+	if from:
+		_link_sound = sound
+		_link_at = from.global_position
+		_link_left = LINK_AFTER_S
+		set_process(true)
+
+
+## Parallel, by ear: every tile after the other, as one machine would do them,
+## then the machines side by side, a tile each at a time. In the time bar's own
+## proportions, so it's heard to be shorter, and not as many times shorter as
+## there are machines.
+func _on_jobs_finished(counts: Array, mission: Node) -> void:
+	var tiles := 0
+	var most := 0
+	for count in counts:
+		tiles += count
+		most = maxi(most, count)
+	if tiles == 0:
+		return
+	var beat := JOBS_S / (tiles + most)
+	var ids: Array = mission.job_counts.keys()
+	var at := []
+	for i in counts.size():
+		at.append(mission.devices.get(ids[i]) if i < ids.size() else null)
+	var steps := []
+	for i in tiles:
+		steps.append([i * beat, &"tile", at[0], 1.0, 0.0])
+	var side_by_side := tiles * beat + JOBS_PAUSE_S
+	for n in most:
+		for i in counts.size():
+			if counts[i] > n:
+				# A note for each machine, a little quieter: they add up.
+				steps.append([side_by_side + n * beat, &"tile", at[i], note_for(i + 1), -3.0])
+	_line_up(steps, side_by_side + most * beat)
+
+
+# ---------------------------------------------------------------- one after another
+
+## Plays `steps` ([seconds from the first, sound, at, pitch, db], in order) once
+## what is already in line is over. `lasts`: when the next in line may start.
+func _line_up(steps: Array, lasts: float) -> void:
+	if _line_now >= _line_end:
+		_line.clear()
+		_line_now = 0.0
+		_line_end = 0.0
+	for step in steps:
+		_line.append([_line_end + step[0]] + step.slice(1))
+	_line_end += lasts
+	_play_whats_due()
+	set_process(true)
+
+
+func _play_whats_due() -> void:
+	while not _line.is_empty() and _line[0][0] <= _line_now:
+		var next: Array = _line.pop_front()
+		play(next[1], next[2] if is_instance_valid(next[2]) else null, next[3], next[4])
 
 
 ## The player left the scene: what was going on in it stops with it.
@@ -661,10 +880,19 @@ func _show_spark(at: Vector3) -> void:
 
 ## Only runs while something is going on.
 func _process(delta: float) -> void:
+	# After a hitch the notes go on from where they were, not all at once.
+	delta = minf(delta, 0.05)
 	_spark_left -= delta
-	if _spark_left <= 0.0:
-		_spark.visible = false
-		set_process(false)
+	_spark.visible = _spark_left > 0.0
+	if _link_sound != &"":
+		_link_left -= delta
+		if _link_left <= 0.0:
+			play(_link_sound, _link_at)
+			_link_sound = &""
+	if _line_now < _line_end:
+		_line_now += delta
+		_play_whats_due()
+	set_process(_spark.visible or _link_sound != &"" or _line_now < _line_end)
 
 
 ## A small star with long thin points, drawn as one flat shape that faces the

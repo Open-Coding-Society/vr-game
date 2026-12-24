@@ -29,6 +29,8 @@ var sfx: Node
 var saves: Node
 ## What the autoload played, as [name, where] pairs (the spy).
 var heard: Array = []
+## And at what pitch, as [name, pitch].
+var notes: Array = []
 var _made: Array[Node] = []
 
 
@@ -48,13 +50,16 @@ func _run() -> void:
 	else:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SAVE))
 		saves.use_backend(LocalSaveBackend.new(TEST_SAVE))
-		sfx.played.connect(func(sound: StringName, at) -> void: heard.append([sound, at]))
+		sfx.played.connect(func(sound: StringName, at) -> void:
+			heard.append([sound, at])
+			notes.append([sound, sfx._last_pitch[sound]]))
 		for test in [_test_every_sound_exists, _test_sounds_are_short_and_quiet, _test_built_at_start_up,
 				_test_never_waits, _test_world_sounds_keep_their_level, _test_play, _test_players_are_reused, _test_volume_saved_and_applied,
 				_test_volume_at_start_up, _test_snap_zone_hooks, _test_cable_plug_hook, _test_scene_setup_is_quiet,
 				_test_only_the_player_makes_noise, _test_a_saved_desk_opens_in_silence, _test_leaving_stops_the_room, _test_a_mistake_is_heard_once,
 				_test_a_part_is_heard_from_hand_to_slot, _test_parts_have_their_own_sounds, _test_static_without_the_strap,
 				_test_set_down_on_the_desk, _test_a_mistake_is_not_like_not_yet,
+				_test_packets_are_notes, _test_link_lights_follow_the_hand, _test_endings_take_turns,
 				_test_real_drop_plays_snap, _test_buttons_click, _test_boot_and_fans, _test_done_after_boot,
 				_test_settings_volume_slider, _test_slider_lets_go_off_screen]:
 			heard.clear()
@@ -122,7 +127,7 @@ func _test_sounds_are_short_and_quiet() -> void:
 		for i in range(0, stream.data.size(), 2):
 			peak = maxi(peak, absi(stream.data.decode_s16(i)))
 		var last := absi(stream.data.decode_s16(stream.data.size() - 2))
-		var longest := 1.5 if sound in [&"boot", &"fan"] else (0.9 if sound == &"done" else 0.3)
+		var longest := 1.5 if sound in [&"boot", &"fan"] else (1.7 if sound == &"act_done" else (0.9 if sound == &"done" else 0.3))
 		if stream.get_length() > longest:
 			problems.append("%s is %.2f s (at most %.1f)" % [sound, stream.get_length(), longest])
 		# Quiet: well under full scale (about -6 dB at most), but audible.
@@ -572,6 +577,7 @@ func _test_done_after_boot() -> void:
 	sfx._on_module_completed("build_computer.identify_components", 100, 30)
 	await process_frame
 	check("a task finished with no boot plays done", _names() == [&"done"], _names())
+	await _play_out()
 	heard.clear()
 	var screen := _monitor()
 	await _settle()
@@ -583,7 +589,88 @@ func _test_done_after_boot() -> void:
 	await process_frame
 	check("in a boot mission, done waits while the PC boots", _names().has(&"boot") and not _names().has(&"done"), _names())
 	await screen.boot_finished
+	await process_frame
 	check("and plays when the boot is over", _names().back() == &"done", _names())
+
+
+## Plays the line out: everything that was waiting its turn.
+func _play_out() -> void:
+	var until := Time.get_ticks_msec() + 8000
+	while sfx.is_processing() and Time.get_ticks_msec() < until:
+		await process_frame
+
+
+## Send packets, with its flow stepped by hand.
+func _packets() -> Node3D:
+	var mission: Node3D = SendPackets.instantiate()
+	_add(mission)
+	await _settle()
+	heard.clear()
+	notes.clear()
+	return mission
+
+
+func _test_packets_are_notes() -> void:
+	var mission := await _packets()
+	mission.flow.set_process(false)
+	mission.flow.next_delays = [0.6, 0.0, 0.9, 0.3]
+	var ids: Array = mission.devices.keys().filter(func(id) -> bool: return mission.graph.devices[id] == "pc" or mission.devices[id].screen() != null)
+	mission.flow.send(ids[0], ids[-1], 4, "Hi!")
+	for i in 400:
+		mission.flow.step(0.05)
+		if i % 2:
+			await process_frame
+	await _play_out()
+	var tune := notes.filter(func(n) -> bool: return n[0] == &"packet").map(func(n) -> int: return roundi(n[1] * 523.25))
+	check("packets are heard in the order they come: 2, 4, 1, 3 is D G C E", tune.slice(0, 4) == [587, 784, 523, 659], tune)
+	check("then again in the right order: C D E G", tune.slice(4) == [523, 587, 659, 784], tune)
+	var pc: Vector3 = mission.devices[ids[-1]].global_position
+	check("from the PC they're sent to", heard.has([&"packet", pc]), heard)
+	notes.clear()
+	mission.flow.messages.clear()
+	mission.flow.stream(ids[0], ids[-1])
+	for i in 200:
+		mission.flow.step(0.05)
+	await _play_out()
+	check("a stream of packets is silent", mission.flow.arrived_count(ids[0], ids[-1]) > 4 and notes.is_empty(), [mission.flow.arrived_count(ids[0], ids[-1]), notes])
+
+
+func _test_link_lights_follow_the_hand() -> void:
+	var mission := await _packets()
+	var cable = mission.cables[0]
+	var end: GrabbablePart = cable.get_node("EndA")
+	var port: Area3D = end.installed_zone
+	end.grab()
+	check("a plug pulled out is heard", _names() == [&"unplug"], _names())
+	await _play_out()
+	check("then its link going dark, once for both lights", _names() == [&"unplug", &"link_down"], _names())
+	heard.clear()
+	end.move_middle(port.snap_transform() * end.middle_offset())
+	await _settle()
+	end.drop()
+	check("back in: the clip", end.is_installed and _names() == [&"plug_small"], _names())
+	await _play_out()
+	check("and the link coming up", _names() == [&"plug_small", &"link_up"], _names())
+	heard.clear()
+	sfx._hand_ms = -100000
+	port.eject_all()
+	await _play_out()
+	check("a link nobody touched changes in silence", heard.is_empty(), _names())
+
+
+## What the sounds of an ending would be a heap of, one after another.
+func _test_endings_take_turns() -> void:
+	sfx._line_up([[0.0, &"packet", null, 1.0, 0.0], [0.1, &"packet", null, 1.2, 0.0]], 0.2)
+	sfx._finish(3, false)
+	check("the first is heard at once, the finish waits its turn", _names() == [&"packet"], _names())
+	await _play_out()
+	check("then done, and a ping for each star", _names() == [&"packet", &"packet", &"done", &"star", &"star", &"star"], _names())
+	heard.clear()
+	sfx._finish(0, true)
+	sfx._finish(1, false)
+	sfx._leave_the_room()
+	await _play_out()
+	check("leaving stops what was still to come", _names() == [&"act_done"] and sfx._line.is_empty(), _names())
 
 
 # ---------------------------------------------------------------- settings
