@@ -13,6 +13,7 @@ const StoryMap := preload("res://scripts/menus/story_map.gd")
 const StoryPath := preload("res://scripts/ui/story_path.gd")
 const Room := preload("res://scripts/room.gd")
 const Passthrough := preload("res://scripts/passthrough.gd")
+const VolumeRow := preload("res://scripts/ui/volume_row.gd")
 
 ## The page on screen ("home", "login", "modes", "coming_soon", ...).
 var page := ""
@@ -522,8 +523,8 @@ func _modes_page() -> Control:
 
 
 ## The settings (Phase 5), each with its choices. Only settings that really
-## change something are here: no volume while the game has no sound, and no
-## hand tracking until it's built.
+## change something are here: no hand tracking until it's built. Sound volume
+## is a slider, not choices, so it has its own row (scripts/ui/volume_row.gd).
 const SETTINGS := [
 	{"key": "comfort", "title": "Comfort", "default": "standing", "headset_only": true,
 		"help": "Seated lowers the desk by 20 cm in the headset, so everything is in reach sitting down.",
@@ -604,6 +605,7 @@ func _settings_page() -> Control:
 			b.disabled = asleep
 			row.add_child(b)
 		rows.add_child(row)
+	rows.add_child(VolumeRow.make(saves, get_node_or_null("/root/Sfx")))
 	rows.add_child(_lineup_row())
 	rows.add_child(_reset_row())
 	_just_saved = ""

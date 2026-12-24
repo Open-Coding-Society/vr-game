@@ -27,7 +27,7 @@ const TASKS := {
 }
 
 ## Nodes under the root that stay between tests.
-const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService"]
+const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService", &"Sfx"]
 
 const ScriptErrors := preload("res://tests/script_errors.gd")
 

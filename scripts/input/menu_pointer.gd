@@ -10,6 +10,7 @@ extends Node3D
 
 const VRGrabber := preload("res://scripts/input/vr_grabber.gd")
 const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
+const Vibration := preload("res://scripts/input/vibration.gd")
 
 ## The camera the mouse looks through (laptop).
 @export var camera: Camera3D
@@ -116,6 +117,22 @@ func _aim(hit: Dictionary) -> void:
 	if _screen:
 		_pixel = _screen.world_to_pixel(hit.position)
 		_screen.pointer_move(_pixel)
+	if in_vr:
+		_feel_for_buttons()
+
+
+## The button the ray is on (its instance id, 0 for none).
+var _on_button := 0
+
+
+## A faint tick as the ray lands on a button that can be pressed. No sound:
+## sweeping over a page of tiles would rattle.
+func _feel_for_buttons() -> void:
+	var button := _screen.viewport.gui_get_hovered_control() as BaseButton if _screen else null
+	var on := button.get_instance_id() if button and not button.disabled else 0
+	if on != 0 and on != _on_button:
+		Vibration.feel(hand, Vibration.MENU)
+	_on_button = on
 
 
 ## The ray mesh is a 1 m cylinder along its y axis: stretch y to `length` along

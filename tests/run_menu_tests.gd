@@ -680,8 +680,8 @@ func _test_settings_page() -> void:
 	var names := ["Setting_comfort_standing", "Setting_comfort_seated", "Setting_pointer_hand_right", "Setting_pointer_hand_left"]
 	check("it has Comfort (standing or seated) and the menu pointer's hand", names.all(func(n) -> bool: return menu.find_button(n) != null))
 	var labels: Array = menu.screen.ui_root.find_children("*", "Label", true, false).map(func(l) -> String: return l.text)
-	check("and no dead switches: no volume or hand tracking while they can't work",
-		not labels.any(func(t) -> bool: return "Volume" in t or "Hands" in t), labels)
+	check("and no dead switches: no hand tracking while it can't work",
+		not labels.any(func(t) -> bool: return "Hands" in t), labels)
 	await _click(menu, "Setting_comfort_seated")
 	check("choosing Seated saves it", saves.setting("comfort") == "seated", saves.setting("comfort"))
 	saves.load_profile()
@@ -2038,6 +2038,23 @@ func _test_vr_ray_shows_on_the_menu() -> void:
 	var color: Color = (ray.mesh as CylinderMesh).material.albedo_color
 	check("the pointer's ray is on in the headset, and stands out on the menu's panel", ray.visible
 		and _contrast(color, MenuTheme.PANEL) >= 4.5, "contrast %.2f" % _contrast(color, MenuTheme.PANEL))
+	# A faint tick as the ray lands on a button: once for each, none between.
+	menu.show_page("settings")
+	await create_timer(0.5).timeout
+	XRServer.primary_interface = rig.xr
+	var ticks := []
+	for button_name in ["", "BackButton", "BackButton", "", "Setting_reduce_motion_on", "Setting_reduce_motion_off"]:
+		var button: Button = menu.find_button(button_name) if button_name != "" else null
+		if button and button_name != "BackButton":
+			(menu.screen.ui_root.find_child("SettingsList", true, false) as ScrollContainer).ensure_control_visible(button)
+			await process_frame
+		var at: Vector3 = menu.screen.control_to_world(button) if button else menu.screen.pixel_to_world(Vector2(4, 4))
+		rig.xr.pulses.clear()
+		rig.put(rig.right, rig.aimed(at + menu.screen.global_basis.z * 0.5 + Vector3(0.001 * ticks.size(), 0, 0), -menu.screen.global_basis.z))
+		for i in 4:
+			await physics_frame
+		ticks.append(rig.xr.pulses.size())
+	check("the menu ray ticks once as it lands on a button", ticks == [0, 1, 0, 0, 1, 1], ticks)
 	menu.queue_free()
 	await process_frame
 	rig.stop()
