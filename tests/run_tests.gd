@@ -65,7 +65,7 @@ func _run() -> void:
 		_test_assemble_power_goes_last, _test_assemble_perfect_run,
 		_test_execute_task_data_flow, _test_registry_checks_capacity_and_working,
 		_test_add_capacity_routes_jobs, _test_diagnose_failure, _test_diagnose_with_the_multimeter,
-		_test_registry_checks_slot_screens, 
+		_test_registry_checks_slot_screens, _test_text_means_what_it_says,
 		_test_registry_checks_probes, _test_registry_messages, _test_success_panel_order, _test_feedback_reads_the_same,
 		_test_board_slots_match_the_board_model,
 		_test_a_mistake_is_announced, _test_a_row_of_stars,
@@ -1004,6 +1004,29 @@ func _test_registry_checks_slot_screens() -> void:
 	for wrong in ["on", "res://scenes/build_computer/foto.png", "res://scenes/workbench.tscn", [], [3], true]:
 		var errors: PackedStringArray = bad.call(wrong)
 		check("a slot's screen of %s is caught" % [wrong], errors.size() == 1 and 'slot "Slot" screen must be' in errors[0], str(errors))
+
+
+## Small things the critics read while playing.
+func _test_text_means_what_it_says() -> void:
+	var registry = ModuleRegistry.load_from()
+	var silent := []
+	var names := []
+	for id in registry.missions:
+		var slots: Dictionary = registry.mission(id).slots
+		for path in slots:
+			if slots[path].has("tool") and slots[path].get("role", "") == "":
+				silent.append("%s %s" % [id, path])
+			# The panel says "the <name>", so a name can't start with "Mac mini A's".
+			if RegEx.create_from_string("^[A-Z].* [A-Z0-9]'s ").search(slots[path].name):
+				names.append(slots[path].name)
+	check("every step done with a tool says what it did, not just \"That's done\"", silent.is_empty(), str(silent))
+	check("no slot's name reads \"the Mac mini A's Job slot\"", names.is_empty(), str(names))
+	var online: String = registry.mission("setup_pc.go_online").success[0]
+	check("a PC cabled to a router with nothing in its WAN port isn't called online", not "You're online" in online and "WAN" in online, online)
+	check("a PC that's off and unplugged has nothing on its monitor", not registry.mission("build_computer.cooler_paste").has("monitor"))
+	var tags: Array = ["setup_pc.go_online", "build_network.connect_two", "build_network.redundancy", "cloud_parallel.rebuild_route"].map(
+		func(id) -> String: return registry.mission(id).difficulty)
+	check("the same work has the same difficulty: one cable, and a second path", tags == ["Beginner", "Beginner", "Intermediate", "Intermediate"], str(tags))
 
 
 func _test_registry_checks_probes() -> void:

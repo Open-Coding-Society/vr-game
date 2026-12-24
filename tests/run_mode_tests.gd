@@ -704,7 +704,7 @@ func _test_go_online() -> void:
 		light.is_lit and light.material_override.emission_enabled and light.material_override.albedo_color.is_equal_approx(light.on_color))
 	check("the monitor shows Connected", screen.text() == "Connected\nThis PC is on the network.", screen.text())
 	check("and the mission is complete at full score",
-		manager.state == manager.State.SUCCESS and manager.score == 100 and "You're online!" in mission.panel.text(), mission.panel.text())
+		manager.state == manager.State.SUCCESS and manager.score == 100 and "Connected! The cable links the PC to the router" in mission.panel.text(), mission.panel.text())
 
 
 func _test_go_online_other_way_round() -> void:

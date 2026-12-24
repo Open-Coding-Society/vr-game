@@ -526,7 +526,7 @@ func _test_cooler_loads() -> void:
 	var mission := await _cooler()
 	check("Reseat the cooler loads with nothing out of place", mission.problems.is_empty(), "; ".join(mission.problems))
 	var screen = mission.get_node("Monitor/MonitorScreen")
-	check("the monitor starts at 95 °C", screen.is_on and "95 °C" in screen.text(), screen.text())
+	check("the PC is off, so its monitor is dark; the panel says it got to 95 °C", not screen.is_on and "95 °C" in mission.panel.text(), screen.text())
 	check("it has seven steps", mission.goals.size() == 7, mission.goals.size())
 	check("the old paste is on the CPU and the new dot isn't yet",
 		mission.get_node("WipePaste/Fasteners/OldPaste").visible and not mission.get_node("NewPaste/Fastens/Dot").visible)

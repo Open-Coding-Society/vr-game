@@ -636,7 +636,8 @@
               "tool": "screwdriver",
               "capacity": 4,
               "name": "side panel screws out",
-              "hint": "Use the screwdriver on the four screws that hold the side panel on."
+              "hint": "Use the screwdriver on the four screws that hold the side panel on.",
+              "role": "The screws are out, so the side panel is loose. Keep them together: you need all four again."
             },
             "PanelSpot": {
               "accepts": "side_panel",
@@ -654,7 +655,8 @@
                 "PanelSpot"
               ],
               "name": "drive screw out",
-              "hint": "Use the screwdriver on the one screw that holds the old SSD."
+              "hint": "Use the screwdriver on the one screw that holds the old SSD.",
+              "role": "The old SSD is loose now. One small screw was all that held it."
             },
             "OldTray": {
               "accepts": "old_ssd",
@@ -680,7 +682,8 @@
                 "Case/DriveBay"
               ],
               "name": "drive screw back in",
-              "hint": "Use the screwdriver to screw the new SSD down, so it can't shake loose."
+              "hint": "Use the screwdriver to screw the new SSD down, so it can't shake loose.",
+              "role": "The new SSD can't shake loose now."
             },
             "Case/CloseCase": {
               "accepts": "side_panel",
@@ -711,12 +714,6 @@
             "full": 100,
             "per_mistake": 10
           },
-          "monitor": {
-            "start": [
-              "Last reading: CPU 95 °C",
-              "Too hot! The CPU slowed itself down to stay safe."
-            ]
-          },
           "on_complete": "boot",
           "boot_lines": [
             "Plugged in again. Starting...",
@@ -739,7 +736,7 @@
               "capacity": 2,
               "name": "cooler screws out",
               "hint": "Use the screwdriver on the two screws that hold the cooler down on the CPU.",
-              "screen": "off"
+              "role": "The cooler is loose. Its screws are what presses it onto the CPU."
             },
             "CoolerSpot": {
               "accepts": "cooler",
@@ -785,7 +782,8 @@
                 "CoolerBack"
               ],
               "name": "cooler screws back in",
-              "hint": "Use the screwdriver to screw the cooler down, so it presses on the CPU."
+              "hint": "Use the screwdriver to screw the cooler down, so it presses on the CPU.",
+              "role": "The screws press the cooler flat onto the CPU, so heat can flow into it."
             },
             "FanHeader": {
               "accepts": "fan_plug",
@@ -1031,7 +1029,7 @@
             "Plug one end of the Ethernet cable into the tower and the other into the router."
           ],
           "success": [
-            "You're online! The cable links the PC to the router, and the router passes its messages on to other networks."
+            "Connected! The cable links the PC to the router, and the router passes its messages on. With an internet cable in its WAN port, they can go anywhere online."
           ],
           "scoring": {
             "full": 100,
@@ -1686,7 +1684,7 @@
             },
             "PcA/Outbox": {
               "accepts": "message",
-              "name": "PC A's Outbox",
+              "name": "Outbox on PC A",
               "hint": "Drop the message card in PC A's Outbox to send it.",
               "role": "PC A splits the message into numbered packets and sends each one to PC C."
             }
@@ -1860,7 +1858,7 @@
           "title": "Add redundancy",
           "description": "Add a second path so that cutting a cable between the switches doesn't split the network.",
           "topic": "Fault tolerance",
-          "difficulty": "Advanced",
+          "difficulty": "Intermediate",
           "image": "task_build_network_redundancy",
           "scene": "res://scenes/network/redundancy.tscn",
           "intro": [
@@ -2244,7 +2242,7 @@
             },
             "MiniA/Job": {
               "accepts": "job",
-              "name": "Mac mini A's Job slot",
+              "name": "Job slot on Mac mini A",
               "hint": "Render tiles go on a Mac mini's Job slot. The machines then work on them at the same time.",
               "role": "Mac mini A works on its tiles at the same time as the others.",
               "capacity": 4,
@@ -2261,7 +2259,7 @@
             },
             "MiniB/Job": {
               "accepts": "job",
-              "name": "Mac mini B's Job slot",
+              "name": "Job slot on Mac mini B",
               "hint": "Render tiles go on a Mac mini's Job slot. The machines then work on them at the same time.",
               "role": "Mac mini B works on its tiles at the same time as the others.",
               "capacity": 4,
@@ -2278,7 +2276,7 @@
             },
             "MiniC/Job": {
               "accepts": "job",
-              "name": "Mac mini C's Job slot",
+              "name": "Job slot on Mac mini C",
               "hint": "Render tiles go on a Mac mini's Job slot. The machines then work on them at the same time.",
               "role": "Mac mini C works on its tiles at the same time as the others.",
               "capacity": 4,
@@ -2295,7 +2293,7 @@
             },
             "MiniD/Job": {
               "accepts": "job",
-              "name": "Mac mini D's Job slot",
+              "name": "Job slot on Mac mini D",
               "hint": "Render tiles go on a Mac mini's Job slot. The machines then work on them at the same time.",
               "role": "Mac mini D works on its tiles at the same time as the others.",
               "capacity": 4,
@@ -2686,7 +2684,7 @@
             },
             "PiA/Job": {
               "accepts": "job",
-              "name": "Pi A's Job slot",
+              "name": "Job slot on Pi A",
               "hint": "Render tiles go on a Raspberry Pi's Job slot. The machines then work on them at the same time.",
               "role": "Pi A works on its tiles at the same time as the others.",
               "capacity": 4,
@@ -2703,7 +2701,7 @@
             },
             "PiB/Job": {
               "accepts": "job",
-              "name": "Pi B's Job slot",
+              "name": "Job slot on Pi B",
               "hint": "Render tiles go on a Raspberry Pi's Job slot. The machines then work on them at the same time.",
               "role": "Pi B works on its tiles at the same time as the others.",
               "capacity": 4,
@@ -2720,7 +2718,7 @@
             },
             "PiC/Job": {
               "accepts": "job",
-              "name": "Pi C's Job slot",
+              "name": "Job slot on Pi C",
               "hint": "Render tiles go on a Raspberry Pi's Job slot. The machines then work on them at the same time.",
               "role": "Pi C works on its tiles at the same time as the others.",
               "capacity": 4,
@@ -2737,7 +2735,7 @@
             },
             "PiD/Job": {
               "accepts": "job",
-              "name": "Pi D's Job slot",
+              "name": "Job slot on Pi D",
               "hint": "Render tiles go on a Raspberry Pi's Job slot. The machines then work on them at the same time.",
               "role": "Pi D works on its tiles at the same time as the others.",
               "capacity": 4,
@@ -4190,7 +4188,7 @@
             },
             "Server1/Job": {
               "accepts": "job",
-              "name": "Server 1's job tray",
+              "name": "job tray on Server 1",
               "hint": "Job blocks go on top of a server. Splitting a job across servers lets them all work at once.",
               "role": "Server 1 works on its jobs at the same time as the others.",
               "capacity": 4,
@@ -4199,7 +4197,7 @@
             },
             "Server2/Job": {
               "accepts": "job",
-              "name": "Server 2's job tray",
+              "name": "job tray on Server 2",
               "hint": "Job blocks go on top of a server. Splitting a job across servers lets them all work at once.",
               "role": "Server 2 works on its jobs at the same time as the others.",
               "capacity": 4,
@@ -4208,7 +4206,7 @@
             },
             "Server3/Job": {
               "accepts": "job",
-              "name": "Server 3's job tray",
+              "name": "job tray on Server 3",
               "hint": "Job blocks go on top of a server. Splitting a job across servers lets them all work at once.",
               "role": "Server 3 works on its jobs at the same time as the others.",
               "capacity": 4,
@@ -4217,7 +4215,7 @@
             },
             "Server4/Job": {
               "accepts": "job",
-              "name": "Server 4's job tray",
+              "name": "job tray on Server 4",
               "hint": "Job blocks go on top of a server. Splitting a job across servers lets them all work at once.",
               "role": "Server 4 works on its jobs at the same time as the others.",
               "capacity": 4,

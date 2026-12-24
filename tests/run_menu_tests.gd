@@ -1475,7 +1475,7 @@ func _test_free_play_lists_build_network() -> void:
 	var manager := root.get_node("TrainingManager")
 	var difficulty: Array = BUILD_NETWORK.map(func(id) -> String: return manager.registry.mission(id).difficulty)
 	check("Build a Network goes Beginner, Intermediate, Advanced",
-		difficulty == ["Beginner", "Beginner", "Beginner", "Intermediate", "Intermediate", "Advanced", "Advanced"], difficulty)
+		difficulty == ["Beginner", "Beginner", "Beginner", "Intermediate", "Intermediate", "Intermediate", "Advanced"], difficulty)
 	var topics: Array = BUILD_NETWORK.map(func(id) -> String: return manager.registry.mission(id).topic)
 	check("its topics are Networks, Packets, Fault tolerance and Parallel computing",
 		topics == ["Networks", "Networks", "Networks", "Packets", "Fault tolerance", "Fault tolerance", "Parallel computing"], topics)
