@@ -300,6 +300,9 @@ func move_home(at: Transform3D) -> void:
 ## Called by the SnapZone that accepted the part.
 func install(zone: Node3D, at: Transform3D) -> void:
 	global_transform = at
+	# In its slot it's one piece with what the slot is on. A kinematic body
+	# would be put back where the physics last saw it as that is carried away.
+	freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 	var tag := get_node_or_null("Name") as Label3D
 	if tag:
 		# In its slot the part speaks for itself: its name would pile up on
@@ -328,6 +331,7 @@ func _leave_zone() -> void:
 	var zone := installed_zone
 	is_installed = false
 	installed_zone = null
+	freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 	var tag := get_node_or_null("Name") as Label3D
 	if tag and _name_shown:
 		tag.visible = true

@@ -574,6 +574,7 @@ const Workbench := preload("res://scenes/workbench.tscn")
 const PowerOn := preload("res://scenes/setup_pc/power_on.tscn")
 const Unbox := preload("res://scenes/setup_pc/unbox.tscn")
 const OpenWorld := preload("res://scenes/open_world/open_world.tscn")
+const WorldPower := preload("res://scripts/open_world/world_power.gd")
 const DeskAnchor := preload("res://scripts/desk_anchor.gd")
 
 var rig: HeadsetRig
@@ -585,6 +586,7 @@ func _headset_tests() -> Array:
 		_test_vr_parts_on_a_board_dont_block_it, _test_vr_trigger_grabs_or_leaves_not_both, _test_vr_back_button_in_every_mission,
 		_test_vr_hands_feel_it, _test_vr_physics_keeps_up_with_the_headset, _test_vr_player_is_put_at_the_desk,
 		_test_vr_real_desk_stays_on_the_desk, _test_vr_open_world_trigger_does_one_thing, _test_vr_open_world_by_the_shell,
+		_test_vr_a_moved_board_keeps_its_parts,
 		_test_clock_stops_while_paused, _test_vr_headset_off_stops_the_clock, _test_open_world_saves_on_the_way_out,
 		_test_headset_picture_settings]
 
@@ -1012,6 +1014,36 @@ func _test_vr_open_world_trigger_does_one_thing() -> void:
 
 ## Open World's items by the outside of their boxes: top, left, right, front.
 ## The case is hollow, so the parts in it can be reached: it's taken by its lid.
+## A board carried by hand, a little every frame, takes what's in it along.
+func _test_vr_a_moved_board_keeps_its_parts() -> void:
+	var world := await _in_headset(OpenWorld)
+	var board = world.place("board_mid", Transform3D(Basis(), Vector3(-0.1, 0.9, 0.0)))
+	var inside := []
+	for row in [["cpu_mid", "cpu_1"], ["ram_mid", "ram_1"], ["gpu_mid", "gpu_1"]]:
+		var part = world.place(row[0], Transform3D(Basis(), Vector3(0.3, 0.9, 0.2)))
+		await _settle()
+		for zone in WorldPower.ports(board):
+			if String(zone.name) == row[1] and world.try_install(part, zone):
+				inside.append(part)
+	await _settle()
+	var hands = world.get_node("Room").grabber
+	var hold: Vector3 = board.grab_position()
+	await _reach(rig.right, hold)
+	await _press(rig.right)
+	check("the hand holds the board, with parts in it", hands.held == board and inside.size() == 3, "%s, %d parts" % [hands.held, inside.size()])
+	var worst := 0.0
+	for i in 60:
+		rig.put(rig.right, rig.aimed(hold + Vector3(0.006, 0.003, 0.002) * (i + 1)))
+		await process_frame
+		for part in inside:
+			worst = maxf(worst, part.global_position.distance_to(part.installed_zone.snap_transform().origin))
+	await _let_go(rig.right)
+	for part in inside:
+		worst = maxf(worst, part.global_position.distance_to(part.installed_zone.snap_transform().origin))
+	check("a board carried by hand keeps its parts in their slots", worst < 0.001, "%.0f mm out" % (worst * 1000.0))
+	await _headset_off()
+
+
 func _test_vr_open_world_by_the_shell() -> void:
 	var world := await _in_headset(OpenWorld)
 	var hands = world.room.grabber
