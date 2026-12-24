@@ -37,7 +37,7 @@ func _run() -> void:
 	manager = root.get_node("TrainingManager")
 	manager.scene_opener = func(_path: String) -> void: pass
 	for test in [
-		_test_pieces_the_game_names_are_there, _test_model_textures_are_compressed, _test_flat_normal_maps_are_gone, _test_ui_pictures_stay_sharp,
+		_test_pieces_the_game_names_are_there, _test_model_textures_are_compressed, _test_big_dark_models_keep_their_color, _test_flat_normal_maps_are_gone, _test_ui_pictures_stay_sharp,
 		_test_models_are_few_pieces, _test_joined_pieces_keep_their_shading, _test_every_scene_is_light, _test_the_cloud_loads_no_workshop,
 		_test_shared_scenes_stay_loaded,
 		_test_render_settings, _test_the_app_ships_only_what_it_uses,
@@ -115,6 +115,24 @@ func _test_model_textures_are_compressed() -> void:
 	check("every model's textures are compressed (if this fails, see \"Models look wrong or load slowly\" in SETUP.md)",
 		big.is_empty() and materials.size() > 90, "%d: %s" % [big.size(), big])
 	check("for the laptop and for the Quest", one_kind.is_empty(), "%d: %s" % [one_kind.size(), one_kind])
+
+
+## The small texture format takes more red and blue out of a dark picture than
+## green: the black case and tower looked green.
+func _test_big_dark_models_keep_their_color() -> void:
+	for model in ["case", "pc_tower", "ocs_monitor", "server_rack"]:
+		var path := "res://models/ocs/%s/%s_%s_basecolor.png" % [model, model, model]
+		var made: Image = load(path).get_image()
+		var source := Image.load_from_file(ProjectSettings.globalize_path(path))
+		if made.is_compressed():
+			made.decompress()
+		var off := Vector3.ZERO
+		for y in 64:
+			for x in 64:
+				var a := made.get_pixel(x * made.get_width() / 64, y * made.get_height() / 64)
+				var b := source.get_pixel(x * source.get_width() / 64, y * source.get_height() / 64)
+				off += Vector3(a.r - b.r, a.g - b.g, a.b - b.b) * 255.0 / 4096.0
+		check("%s: its color is as painted, within 2 levels of 255" % model, off.abs()[off.abs().max_axis_index()] < 2.0, "%.1f, %.1f, %.1f" % [off.x, off.y, off.z])
 
 
 func _test_flat_normal_maps_are_gone() -> void:
