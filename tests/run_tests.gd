@@ -402,7 +402,8 @@ func _test_practice_mission_from_registry_only() -> void:
 	check("the workbench is a registry mission with no problems", bench.problems.is_empty(), "; ".join(bench.problems))
 	check("its part and slot got their names from the registry",
 		bench.get_node("RamStick").display_name == "RAM stick" and bench.get_node("Motherboard/RamSlot").accepts == &"ram")
-	check("its panel shows the registry's intro", "press on the RAM stick, drag it over the RAM slot and let go" in bench.panel.text(), bench.panel.text())
+	check("its panel shows the registry's intro", "Put the RAM stick in its slot." in bench.panel.text()
+		and "press on it, drag it to its place and let go" in bench.panel.text(), bench.panel.text())
 	await _place(bench, "RamStick", _on(bench, "Motherboard/RamSlot"))
 	check("installing the RAM completes it with the registry's success text",
 		manager.state == manager.State.SUCCESS and "RAM installed!" in bench.panel.text(), bench.panel.text())

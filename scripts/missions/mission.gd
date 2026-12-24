@@ -92,7 +92,18 @@ func _ready() -> void:
 	if reporter:
 		reporter.report_finished.connect(_on_report_finished)
 	panel.set_header(str(config.get("module_title", "")), str(config.get("image", "")))
-	panel.show_text(config.title, PackedStringArray(config.intro))
+	var intro := PackedStringArray(config.intro)
+	if config.teach_controls or _is_new_player():
+		intro.append(say("controls_headset" if $Room.in_vr else "controls_laptop"))
+	panel.show_text(config.title, intro)
+
+
+## True until the player has finished a mission: whichever they open first says
+## how to hold things and how to leave.
+func _is_new_player() -> bool:
+	var saves := get_node_or_null("/root/SaveService")
+	return saves != null and saves.profile.free_play.is_empty() and saves.profile.story.values().all(
+		func(chapter) -> bool: return chapter.completed.is_empty())
 
 
 ## Gives the scene's parts and slots their registry data. The registry is the

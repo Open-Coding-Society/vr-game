@@ -23,6 +23,7 @@ const PartsCatalog := preload("res://scripts/parts/parts_catalog.gd")
 const Compatibility := preload("res://scripts/parts/compatibility.gd")
 const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const SnapZone := preload("res://scripts/snap_zone.gd")
+const HeadsetRig := preload("res://tests/headset_rig.gd")
 const ModuleRegistry := preload("res://scripts/module_registry.gd")
 const PortChecks := preload("res://tests/port_checks.gd")
 const TrainingManagerScript := preload("res://scripts/training_manager.gd")
@@ -84,7 +85,7 @@ func _tests() -> Array:
 		_test_a_memory_kit_fills_two_slots,
 		_test_panel_draws_real_steps, _test_panel_title_row, _test_panel_hint_box, _test_panel_miss_fades,
 		_test_panel_success_screen, _test_success_panel_fits_every_mission, _test_success_panel_can_be_left_at_once,
-		_test_success_panel_counts_down,
+		_test_success_panel_counts_down, _test_a_new_player_is_told_the_controls,
 		_test_panel_notes_keep_their_brackets, _test_no_title_is_cut, _test_panel_long_checklists_fit,
 		_test_panel_draws_only_when_it_changes, _test_panel_keeps_its_rows, _test_panel_corners_are_clear,
 		_test_parts_have_prices_and_numbers, _test_build_stats_come_from_the_parts, _test_challenges_judge_builds,
@@ -2275,6 +2276,40 @@ func _test_success_panel_counts_down() -> void:
 	manager.auto_advance = false
 	manager.return_scene = ""
 	manager.return_label = ""
+
+
+## The first mission a new player opens, whichever it is, says how to hold a part
+## and how to leave, for the laptop or for the headset. Unbox the PC and Install
+## the RAM, where people start, always do.
+func _test_a_new_player_is_told_the_controls() -> void:
+	var saves := root.get_node("SaveService")
+	var had := _new_save(saves)
+	var silent := []
+	var cut := []
+	for id in manager.registry.missions:
+		var mission := await _fresh(load(manager.registry.mission(id).scene).instantiate())
+		var said: String = mission.panel.text()
+		if not ("let go" in said and "Esc" in said) or "grip" in said:
+			silent.append("%s: %s" % [id, said])
+		if mission.panel.overflows():
+			cut.append(id)
+	check("whichever mission a new player opens first says how to use the mouse, and that Esc leaves", silent.is_empty(), silent)
+	check("and it still fits every panel", cut.is_empty(), cut)
+	saves.record_task_result("setup_pc.unbox", 100, 30, 1)
+	var told := []
+	for id in ["setup_pc.unbox", "build_computer.install_ram", "setup_pc.go_online"]:
+		var mission := await _fresh(load(manager.registry.mission(id).scene).instantiate())
+		told.append("let go" in mission.panel.text())
+	check("after that only the two first missions still do", told == [true, true, false], told)
+	saves.profile = saves.new_profile()
+	var rig := HeadsetRig.new(self)
+	rig.start()
+	var worn := await _fresh(Unbox.instantiate())
+	check("in the headset it's the grip, and B or Y to leave", "grip" in worn.panel.text() and "B or Y" in worn.panel.text()
+		and not "Esc" in worn.panel.text(), worn.panel.text())
+	await _fresh(Node3D.new())
+	rig.stop()
+	saves.profile = had
 
 
 func _seconds_said(mission: Node) -> int:

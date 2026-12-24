@@ -1,5 +1,7 @@
 {
   "messages": {
+    "controls_laptop": "To move a part, press on it, drag it to its place and let go. Esc goes back to the menu.",
+    "controls_headset": "To move a part, hold the grip near it, carry it to its place and let go. B or Y goes back to the menu.",
     "installed": "Yes! The {part} goes in the {slot}.",
     "installed_role": "Yes! {role}",
     "next_step": "Yes! On to the next step.",
@@ -81,9 +83,9 @@
           "practice": true,
           "scene": "res://scenes/workbench.tscn",
           "intro": [
-            "Laptop: press on the RAM stick, drag it over the RAM slot and let go.",
-            "Headset: hold the grip near the RAM stick, move it over the slot and let go. B or Y goes back to the menu."
+            "This motherboard has no memory (RAM) yet. Put the RAM stick in its slot."
           ],
+          "teach_controls": true,
           "success": [
             "RAM installed! Memory holds what the CPU is working on right now."
           ],
@@ -814,6 +816,7 @@
             "A new PC comes as four things: the tower, a monitor, a keyboard and a mouse.",
             "Lift each one out of the box and put it on its marked spot on the desk."
           ],
+          "teach_controls": true,
           "success": [
             "Unboxed! The tower does the computing, the monitor shows the output, and the keyboard and mouse are how you give it input."
           ],

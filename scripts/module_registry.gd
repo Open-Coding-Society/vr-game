@@ -36,6 +36,8 @@ const GOAL_KINDS := ["connected", "reach", "delivered", "cut_then_restore", "sur
 ## data/modules.json's "messages" can reword any of them; {names} in braces
 ## are filled in. A mission's own text (intro, hints, roles) stays with it.
 const MESSAGE_DEFAULTS := {
+	"controls_laptop": "To move a part, press on it, drag it to its place and let go. Esc goes back to the menu.",
+	"controls_headset": "To move a part, hold the grip near it, carry it to its place and let go. B or Y goes back to the menu.",
 	"installed": "Yes! The {part} goes in the {slot}.",
 	"installed_role": "Yes! {role}",
 	"next_step": "Yes! On to the next step.",
@@ -305,6 +307,8 @@ func _read_mission(module_id: String, module_title: String, m, category := "comp
 	if m.has("goal_hint") and not _is_text(m.goal_hint):
 		errors.append("%s.goal_hint: must be text" % full_id)
 	_read_cloud(full_id, m)
+	if m.has("teach_controls") and typeof(m.teach_controls) != TYPE_BOOL:
+		errors.append("%s.teach_controls: must be true or false" % full_id)
 	# Phase 5: touching a "sensitive" part without the wrist strap on costs a
 	# mistake, so the mission needs somewhere to wear the strap.
 	if m.has("needs_strap") and typeof(m.needs_strap) != TYPE_BOOL:
@@ -339,6 +343,7 @@ func _read_mission(module_id: String, module_title: String, m, category := "comp
 	copy.image = str(m.get("image", "task_" + m.id))
 	copy.practice = bool(m.get("practice", false))
 	copy.catalog_parts = bool(m.get("catalog_parts", false))
+	copy.teach_controls = bool(m.get("teach_controls", false))
 	copy.needs_strap = bool(m.get("needs_strap", false))
 	copy.scoring = {"full": int(scoring.full), "per_mistake": int(scoring.per_mistake),
 		"balanced_bonus": int(scoring.get("balanced_bonus", 0))}
