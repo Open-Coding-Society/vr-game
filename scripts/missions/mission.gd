@@ -51,6 +51,8 @@ var _result_lines := PackedStringArray()
 var _next_line := ""
 ## The success panel's numbers: [[name, value], ...] (score, time, mistakes).
 var _result_stats: Array = []
+## How many stars this run earned, or -1 with "Stars and streak" on Hide.
+var _result_stars := InfoPanel.NO_STARS
 var _save_message := ""
 
 @onready var panel: InfoPanel = $InfoPanel
@@ -302,6 +304,10 @@ func _next_step_for(part: GrabbablePart) -> SnapZone:
 
 
 func _on_module_completed(_module_id: String, score: int, duration_s: int) -> void:
+	# Read before the boot plays: a save from another device can come in while
+	# it does.
+	var act := _act_just_finished()
+	var time_name := _time_name(duration_s)
 	if config.get("on_complete", "") == "boot":
 		var screen := _monitor_screen()
 		if screen:
@@ -313,18 +319,53 @@ func _on_module_completed(_module_id: String, score: int, duration_s: int) -> vo
 	# mistakes, what the mission taught, anything the mission adds (a
 	# bonus), then where the game goes next, and last the saving status.
 	_result_lines = PackedStringArray([say("result_score", {"score": score, "time": _clock(duration_s), "mistakes": manager.mistakes})])
-	_result_stats = [[say("stat_score"), str(score)], [say("stat_time"), _clock(duration_s)], [say("stat_mistakes"), str(manager.mistakes)]]
+	_result_stats = [[say("stat_score"), str(score)], [time_name, _clock(duration_s)], [say("stat_mistakes"), str(manager.mistakes)]]
 	_result_lines.append_array(PackedStringArray(config.success))
 	_result_lines.append_array(_result_extras())
 	next_mission = manager.next_mission_id(mission_id)
 	var stay := reading_seconds(_result_lines, manager.advance_delay_s)
 	if manager.return_scene != "":
-		_next_line = say("back_to", {"label": manager.return_label, "seconds": roundi(stay)})
+		_next_line = say("back_to" if act.is_empty() else "back_to_act",
+			{"label": manager.return_label, "seconds": roundi(stay), "number": act.get("number", 0)})
 		get_tree().create_timer(stay).timeout.connect(_return_to_menu)
 	elif next_mission != "" and manager.auto_advance:
 		_next_line = say("next_mission", {"title": manager.registry.mission(next_mission).title, "seconds": roundi(stay)})
 		get_tree().create_timer(stay).timeout.connect(_open_next)
+	_result_stars = Progress.stars({"best_score": score}) if _rewards_shown() else InfoPanel.NO_STARS
 	_show_result()
+	result_shown.emit(maxi(0, _result_stars), not act.is_empty())
+
+
+## "Stars and streak" in Settings: the stars, the best time and an act's end
+## show unless the player hides them.
+func _rewards_shown() -> bool:
+	var saves := get_node_or_null("/root/SaveService")
+	return saves == null or saves.setting("rewards", "show") != "hide"
+
+
+## The name under the time: the player's own best to beat, from before this
+## run, or that this is it. Just "Time" on a first run.
+func _time_name(duration_s: int) -> String:
+	var saves := get_node_or_null("/root/SaveService")
+	var best := int(saves.last_before.get("best_time_s", 0)) if saves and _rewards_shown() else 0
+	if best <= 0:
+		return say("stat_time")
+	return say("stat_time_new_best") if duration_s < best else say("stat_time_best", {"time": _clock(best)})
+
+
+## The act of the story that this run finished: every task of it is done now, and
+## this one wasn't before. {} for any other run.
+func _act_just_finished() -> Dictionary:
+	var saves := get_node_or_null("/root/SaveService")
+	if saves == null or not _rewards_shown() or manager.play_mode != "story" or not saves.last_before.is_empty():
+		return {}
+	var map = StoryMap.load_from(manager.registry)
+	var in_chapter: Array = map.chapter(manager.story_chapter).get("acts", [])
+	for act in Progress.acts(map, saves.profile):
+		if act.done and act.chapter == manager.story_chapter \
+				and in_chapter[act.number - 1].tasks.any(func(task) -> bool: return task.id == mission_id):
+			return act
+	return {}
 
 
 ## How long the success panel stays up (seconds): 4, plus a third of a second
@@ -452,7 +493,7 @@ func _show_result() -> void:
 	if not config.practice:
 		footer.append(_save_message if _save_message != "" else say("saving"))
 	panel.set_tone(panel.TONE_DONE)
-	panel.show_result(say("result_title"), _result_lines, _result_stats, footer)
+	panel.show_result(say("result_title"), _result_lines, _result_stats, footer, _result_stars)
 
 
 ## One line per slot, ticked once its part is in, then any feedback.

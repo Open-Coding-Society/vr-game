@@ -92,10 +92,13 @@ const MESSAGE_DEFAULTS := {
 	"result_score": "Score: {score}   Time: {time}   Mistakes: {mistakes}",
 	"stat_score": "Score",
 	"stat_time": "Time",
+	"stat_time_best": "Time (best {time})",
+	"stat_time_new_best": "Time, your best yet",
 	"stat_mistakes": "Mistakes",
 	"bonus": "{why}: +{points}",
 	"bonus_missed": "{how} for {points} more points.",
 	"back_to": "Back to {label} in {seconds} seconds",
+	"back_to_act": "Act {number} complete. Back to {label} in {seconds} seconds",
 	"next_mission": "Next: {title} in {seconds} seconds",
 	"saving": "Saving your score...",
 }

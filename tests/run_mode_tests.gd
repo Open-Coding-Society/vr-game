@@ -97,7 +97,8 @@ func _tests() -> Array:
 		_test_names_can_be_read_at_the_end, _test_hints_start_with_what_to_do,
 		_test_opening_a_pc_is_taught_safely, _test_missed_challenge_can_be_tried_again,
 		_test_build_results_fit_the_panel,
-		_test_the_pc_wakes_up, _test_reduce_motion_keeps_the_fans_still, _test_only_the_build_wakes_up, _test_the_word_power_is_the_button]
+		_test_the_pc_wakes_up, _test_reduce_motion_keeps_the_fans_still, _test_only_the_build_wakes_up, _test_the_word_power_is_the_button,
+		_test_success_panel_has_stars, _test_success_panel_has_your_best_time, _test_success_panel_says_an_act_is_complete]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1927,13 +1928,20 @@ func _test_success_panel_fits_every_mission() -> void:
 	var short := []
 	var seen := 0
 	var size := func(panel) -> int: return panel._body_label.get_theme_font_size("font_size")
+	var saves := root.get_node("SaveService")
+	var had: Dictionary = saves.profile.duplicate(true)
+	_finish_the_story(saves)
 	for id in manager.registry.missions:
 		var shown := []
-		for mode in [["Free Play", "free_play", ""], ["Story Mode", "story", "irl"]]:
+		# In Free Play with a best time to show, or just beaten. In Story Mode as
+		# the task that finishes its act, which has the longest last line.
+		for mode in [["Free Play", "free_play", "", {"best_time_s": 700}], ["Free Play", "free_play", "", {"best_time_s": 800}],
+				["Story Mode", "story", "cloud" if id.begins_with("cloud_") else "irl", {}]]:
 			manager.return_scene = Mission.MENU_SCENE
 			manager.return_label = mode[0]
 			manager.play_mode = mode[1]
 			manager.story_chapter = mode[2]
+			saves.last_before = mode[3]
 			var mission := await _fresh(load(manager.registry.mission(id).scene).instantiate())
 			var panel = mission.panel
 			var screen: Node = mission._monitor_screen()
@@ -1958,7 +1966,11 @@ func _test_success_panel_fits_every_mission() -> void:
 					if size.call(panel) < panel.BODY_SIZE_MIN:
 						small.append(what)
 				shown = Array(panel.body_lines())
-				var back: Array = shown.filter(func(l) -> bool: return l.begins_with("Back to " + mode[0]))
+				if panel.stars_showing() != 3 or (mode[1] == "free_play") != (panel.stat_texts()[1][0] != "Time"):
+					cut.append("%s: no stars or best time %s" % [id, panel.stat_texts()])
+				var back: Array = shown.filter(func(l) -> bool: return "Back to " + mode[0] in l)
+				if (mode[1] == "story" and not id.begins_with("build_challenges.")) != back.any(func(l) -> bool: return l.begins_with("Act ")):
+					cut.append("%s in %s: the act's line %s" % [id, mode[0], back])
 				if back.is_empty() or not (mission.config.practice or shown.has(SAVE_LINES[-1])) or not shown.has(str(mission.config.success[-1])):
 					cut.append("%s: a line is missing %s" % [id, shown])
 					continue
@@ -1967,14 +1979,117 @@ func _test_success_panel_fits_every_mission() -> void:
 				var stays := int(back[0].get_slice(" in ", 1))
 				if stays < maxi(6, floori(4.0 + words / 3.0)):
 					short.append("%s: %d s for %d words" % [id, stays, words])
-	check("all 30 missions' success screens fit their panels, in both modes, with every bonus and saving line", cut.is_empty() and seen >= 30 * 2 * (1 + SAVE_LINES.size()),
+	check("all 30 missions' success screens fit their panels, in both modes, with every bonus and saving line", cut.is_empty() and seen >= 30 * 3 * (1 + SAVE_LINES.size()),
 		[seen, cut])
 	check("and no words are smaller than the smallest readable size", small.is_empty(), small)
 	check("and each stays up long enough to read, 6 seconds or more", short.is_empty(), short)
+	saves.profile = had
+	saves.last_before = {}
 	manager.return_scene = ""
 	manager.return_label = ""
 	manager.play_mode = ""
 	manager.story_chapter = ""
+
+
+## A save with every Story task done, for the panel's "Act 2 complete".
+func _finish_the_story(saves: Node) -> void:
+	for chapter in saves.chapter_tasks():
+		if not saves.profile.story.has(chapter):
+			saves.profile.story[chapter] = saves.new_chapter()
+		saves.profile.story[chapter].completed = saves.chapter_tasks()[chapter]
+
+
+## Plays Unbox the PC from the menu in this mode, with this many mistakes, in
+## `seconds`. Gives back the mission and what it told the sounds.
+func _play_unbox(mode: String, mistakes := 0, seconds := 41) -> Array:
+	manager.scene_opener = func(_path: String) -> void: pass
+	manager.return_scene = Mission.MENU_SCENE
+	manager.return_label = "Story Mode" if mode == "story" else "Free Play"
+	manager.play_mode = mode
+	manager.story_chapter = "irl" if mode == "story" else ""
+	var clock := [0]
+	manager.now_ms = func() -> int: return clock[0]
+	var mission := await _fresh(Unbox.instantiate())
+	var heard := []
+	if mission.has_signal("result_shown"):
+		mission.connect("result_shown", func(stars: int, act_done: bool) -> void: heard.append([stars, act_done]))
+	manager.note_grab()
+	for i in mistakes:
+		manager.note_mistake()
+	clock[0] = seconds * 1000
+	await _drag_all(mission, [["Tower", "Desk/TowerSpot"], ["Monitor", "Desk/MonitorSpot"],
+		["Keyboard", "Desk/KeyboardSpot"], ["Mouse", "Desk/MouseSpot"]])
+	return [mission, heard]
+
+
+func _back_from_play() -> void:
+	manager.return_scene = ""
+	manager.return_label = ""
+	manager.play_mode = ""
+	manager.story_chapter = ""
+	manager.now_ms = Time.get_ticks_msec
+
+
+## A save of its own for one test. Gives back the one there was.
+func _new_save(saves: Node) -> Dictionary:
+	var had: Dictionary = saves.profile
+	saves.profile = saves.new_profile()
+	return had
+
+
+func _test_success_panel_has_stars() -> void:
+	var saves := root.get_node("SaveService")
+	var had := _new_save(saves)
+	for t in [[0, 3], [1, 2], [2, 2], [3, 1], [12, 1]]:
+		var played := await _play_unbox("free_play", t[0])
+		var panel = played[0].panel
+		check("%d mistakes: %d of 3 stars beside the title" % t, panel.stars_showing() == t[1] and played[1] == [[t[1], false]],
+			[panel.stars_showing(), played[1]])
+		check("and the title still fits", panel.title_width() <= panel.title_room(), [panel.title_width(), panel.title_room()])
+	var mission: Node = (await _play_unbox("free_play"))[0]
+	mission._on_report_finished(true, "Score saved.", "setup_pc.unbox")
+	check("they stay when the saving line comes in", mission.panel.stars_showing() == 3, mission.panel.stars_showing())
+	mission.panel.show_steps("Unbox the PC", PackedStringArray(["[  ] tower spot"]))
+	check("and are gone from anything that isn't a result", mission.panel.stars_showing() == mission.panel.NO_STARS)
+	saves.set_setting("rewards", "hide")
+	var hidden := await _play_unbox("free_play", 0, 30)
+	check("with Stars and streak hidden: no stars, and just Time", hidden[0].panel.stars_showing() == hidden[0].panel.NO_STARS
+		and hidden[0].panel.stat_texts()[1] == ["Time", "0:30"] and hidden[1] == [[0, false]], [hidden[0].panel.stat_texts(), hidden[1]])
+	saves.profile = had
+	_back_from_play()
+
+
+func _test_success_panel_has_your_best_time() -> void:
+	var saves := root.get_node("SaveService")
+	var had := _new_save(saves)
+	# [mode, seconds, what's under the time]
+	for t in [["free_play", 41, "Time"], ["free_play", 55, "Time (best 0:41)"], ["free_play", 41, "Time (best 0:41)"],
+			["free_play", 30, "Time, your best yet"], ["story", 50, "Time"], ["story", 45, "Time, your best yet"], ["free_play", 31, "Time (best 0:30)"]]:
+		var played := await _play_unbox(t[0], 0, t[1])
+		check("%s in %d s says \"%s\"" % t, played[0].panel.stat_texts()[1] == [t[2], "0:%02d" % t[1]], played[0].panel.stat_texts())
+	saves.profile = had
+	_back_from_play()
+
+
+func _test_success_panel_says_an_act_is_complete() -> void:
+	var saves := root.get_node("SaveService")
+	var had := _new_save(saves)
+	var last_line := func(mission: Node) -> String: return mission.panel.footer_lines()[0]
+	var played := await _play_unbox("story")
+	check("the first of four tasks doesn't finish the act", last_line.call(played[0]).begins_with("Back to Story Mode in ") and played[1] == [[3, false]],
+		[last_line.call(played[0]), played[1]])
+	saves.profile = saves.new_profile()
+	for id in ["setup_pc.connect_peripherals", "setup_pc.power_on", "setup_pc.go_online"]:
+		saves.record_task_result(id, 100, 30, 1, "story", "irl")
+	played = await _play_unbox("free_play")
+	check("nor does the last one in Free Play", last_line.call(played[0]).begins_with("Back to Free Play in ") and played[1] == [[3, false]], last_line.call(played[0]))
+	played = await _play_unbox("story", 3)
+	check("the last one in Story Mode does, and the panel says so", last_line.call(played[0]).begins_with("Act 1 complete. Back to Story Mode in ")
+		and played[1] == [[1, true]], [last_line.call(played[0]), played[1]])
+	played = await _play_unbox("story")
+	check("playing it again doesn't say it again", last_line.call(played[0]).begins_with("Back to Story Mode in ") and played[1] == [[3, false]], last_line.call(played[0]))
+	saves.profile = had
+	_back_from_play()
 
 
 ## Fills in what a finished run would have for the missions that add lines of
