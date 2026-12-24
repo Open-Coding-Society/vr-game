@@ -363,11 +363,20 @@ static func merge(local: Dictionary, remote: Dictionary, account_first := false)
 				done.append(id)
 		var first: Dictionary = b if account_first else a
 		var other: Dictionary = a if account_first else b
-		out.story[chapter] = {
+		out.story[chapter] = _joined(other, first, {
 			"current": first.current if first.current != "" else other.current,
 			"completed": done,
 			"results": _merge_results(a.results, b.results, account_first),
-		}
+		})
+	return out
+
+
+## Two copies of one thing as the fields worked out from both. A newer game may
+## keep more in it: those are the ones on `second`, else on `first`.
+static func _joined(first: Dictionary, second: Dictionary, fields: Dictionary) -> Dictionary:
+	var out := first.duplicate(true)
+	out.merge(second.duplicate(true), true)
+	out.merge(fields, true)
 	return out
 
 
@@ -395,7 +404,8 @@ static func _since(side: Dictionary, results: Dictionary, mode: String, merged: 
 ## This side's chapter, the same way: steps and their results from before a
 ## reset go, and with none left, so does its place on the roadmap.
 static func _chapter_since(side: Dictionary, chapter: Dictionary, merged: Dictionary) -> Dictionary:
-	var out := {"current": str(chapter.get("current", "")), "completed": chapter.get("completed", []), "results": chapter.get("results", {})}
+	var out := chapter.duplicate()
+	out.merge({"current": str(chapter.get("current", "")), "completed": chapter.get("completed", []), "results": chapter.get("results", {})}, true)
 	if _reset(side, "story") == _reset(merged, "story"):
 		return out
 	out.results = _since(side, out.results, "story", merged)
@@ -452,14 +462,14 @@ static func _merge_results(a: Dictionary, b: Dictionary, account_first := false)
 		var when := [str(x.get("completed_at", "")), str(y.get("completed_at", ""))]
 		var newer: Dictionary = y if when[1] > when[0] or (account_first and when[1] == when[0]) else x
 		var times := [int(x.get("best_time_s", 0)), int(y.get("best_time_s", 0))].filter(func(t) -> bool: return t > 0)
-		out[id] = {
+		out[id] = _joined(x if is_same(newer, y) else y, newer, {
 			"best_score": maxi(int(x.get("best_score", 0)), int(y.get("best_score", 0))),
 			"last_score": int(newer.get("last_score", 0)),
 			"attempts": maxi(int(x.get("attempts", 0)), int(y.get("attempts", 0))),
 			"completions": maxi(int(x.get("completions", 0)), int(y.get("completions", 0))),
 			"best_time_s": times.min() if not times.is_empty() else 0,
 			"completed_at": str(newer.get("completed_at", "")),
-		}
+		})
 	return out
 
 
