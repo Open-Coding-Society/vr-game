@@ -64,9 +64,12 @@ var _name_shown := false
 ## Slots whose places are this close together (meters) are one spot: the steps
 ## at the CPU, or two ports side by side.
 const SAME_SPOT := 0.008
-## A slot turns a part away only when it was let go this close to it (meters).
-## Further off, the part just touches it with an edge: that's a drop on nothing.
+## A slot only judges a part let go this close to it (meters): a hand's reach,
+## or the little a pointer can be off. Further off, the part just touches it
+## with an edge, and that's a drop on nothing, or on another part of the board.
 const NEAR := 0.03
+const NEAR_POINTER := 0.01
+var _near := NEAR
 
 
 func _ready() -> void:
@@ -159,6 +162,7 @@ func move_middle(to: Vector3) -> void:
 func drop(at = null, over: Array = []) -> void:
 	if not is_held:
 		return
+	_near = NEAR if at == null else NEAR_POINTER
 	if at == null:
 		_look_under()
 	else:
@@ -172,6 +176,12 @@ func drop(at = null, over: Array = []) -> void:
 		if at != null:
 			move_middle(at)
 		home_transform = global_transform
+		return
+	if is_on_other_place(let_go_at):
+		var own := _own_slot()
+		if own:
+			own.turn_away(self)
+		return_home()
 		return
 	var zone := zone_for_drop()
 	if zone and _is_back_where_it_was(zone):
@@ -216,6 +226,59 @@ func _is_back_where_it_was(zone: Area3D) -> bool:
 		return (z == zone or z.accepts == part_type) and z.gap_for(self, was) == 0.0)
 
 
+## The board model's sockets that are easily taken for another part's slot: the
+## kind of part each is for, and half its size around the model's own marker.
+const SOCKETS := {
+	"snap_cpu": [&"cpu", Vector3(0.03, 0.012, 0.03)],
+	"snap_pcie_x16_1": [&"gpu", Vector3(0.048, 0.012, 0.006)],
+	"snap_pcie_x16_2": [&"gpu", Vector3(0.048, 0.012, 0.006)],
+}
+## What goes in a board's sockets.
+const BOARD_PARTS: Array[StringName] = [&"cpu", &"gpu", &"ram", &"storage"]
+## A plug that stays in its port (scripts/parts/fixed_plug.gd), +Y out of it.
+const STUCK_PLUG := AABB(Vector3(-0.006, -0.004, -0.005), Vector3(0.012, 0.016, 0.01))
+## A slot this near a socket (meters) is that socket's own.
+const SAME_SOCKET := 0.01
+
+
+## The places around that are plainly for something else and have no slot in
+## this scene: [[where, box], ...]. A drop on one isn't about the slot beside it.
+func other_places() -> Array:
+	var out := []
+	if free_placement or not is_inside_tree():
+		return out
+	for cable in get_tree().get_nodes_in_group(&"cables"):
+		for path: NodePath in [cable.fixed_end, cable.fixed_end_b]:
+			var plug := (cable.get_node_or_null(path) if not path.is_empty() else null) as Node3D
+			if plug and "part_type" in plug and not plug.has_method("grab") and plug.is_visible_in_tree():
+				out.append([plug.global_transform, STUCK_PLUG])
+	if part_type in BOARD_PARTS:
+		var scene: Node = owner if owner else get_parent()
+		for socket_name in SOCKETS:
+			var row: Array = SOCKETS[socket_name]
+			if row[0] == part_type:
+				continue
+			for socket: Node3D in scene.find_children(socket_name, "Node3D", true, false):
+				if socket.is_visible_in_tree() and not is_ancestor_of(socket) and not _has_slot(socket.global_position):
+					out.append([socket.global_transform, AABB(-row[1], row[1] * 2.0)])
+	return out
+
+
+func is_on_other_place(point: Vector3) -> bool:
+	return other_places().any(func(p) -> bool: return p[1].grow(0.001).has_point(p[0].affine_inverse() * point))
+
+
+func _has_slot(place: Vector3) -> bool:
+	return get_tree().get_nodes_in_group(&"snap_zones").any(func(z) -> bool:
+		return z.is_listening() and z.snap_transform().origin.distance_to(place) < SAME_SOCKET)
+
+
+## The nearest slot still open for this kind of part, or null.
+func _own_slot() -> Area3D:
+	return _nearest(get_tree().get_nodes_in_group(&"snap_zones").filter(func(z) -> bool:
+		return z.is_listening() and z.accepts == part_type and not z.working and not z.is_filled()))
+
+
 ## The one zone that decides about this drop, or null when over none: the one
 ## whose place the part is nearest to, among those it was let go right on (or,
 ## on none, those it touches). When several share a spot (Phase 5's steps at
@@ -223,12 +286,13 @@ func _is_back_where_it_was(zone: Area3D) -> bool:
 ## kind of part but not yet (it says what comes first).
 func zone_for_drop() -> Area3D:
 	if is_held:
+		_near = NEAR
 		_look_under()
 	var pool := zones_under.filter(func(z) -> bool: return not z.is_step_over())
 	var on := pool.filter(func(z) -> bool: return z.gap_for(self, let_go_at) == 0.0)
 	var open_steps := on.filter(func(z) -> bool: return z.is_unlocked() and (z.swappable or not z.is_filled()))
 	if on.is_empty():
-		pool = pool.filter(func(z) -> bool: return z.can_take(self) or z.gap_for(self, let_go_at) <= NEAR)
+		pool = pool.filter(func(z) -> bool: return z.gap_for(self, let_go_at) <= _near)
 	else:
 		pool = on
 		# A step that's done or isn't open yet has no say over one that is open
@@ -306,6 +370,9 @@ func move_home(at: Transform3D) -> void:
 ## Called by the SnapZone that accepted the part.
 func install(zone: Node3D, at: Transform3D) -> void:
 	global_transform = at
+	# In its slot it's one piece with what the slot is on. A kinematic body
+	# would be put back where the physics last saw it as that is carried away.
+	freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 	var tag := get_node_or_null("Name") as Label3D
 	if tag:
 		# In its slot the part speaks for itself: its name would pile up on
@@ -334,6 +401,7 @@ func _leave_zone() -> void:
 	var zone := installed_zone
 	is_installed = false
 	installed_zone = null
+	freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 	var tag := get_node_or_null("Name") as Label3D
 	if tag and _name_shown:
 		tag.visible = true

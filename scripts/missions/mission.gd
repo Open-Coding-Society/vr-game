@@ -76,6 +76,7 @@ func _ready() -> void:
 	PartLights.off(self)
 	_apply_monitor_text()
 	$Room.grabber.part_grabbed.connect(_on_part_grabbed)
+	$Room.grabber.part_dropped.connect(_on_part_dropped)
 	$Room.back_button.pressed.connect(leave_early)
 	for zone in zones:
 		zone.snapped.connect(_on_snapped)
@@ -187,7 +188,20 @@ func _let_it_be_pressed(zone: SnapZone) -> void:
 				return)
 
 
+## The panel still shows the last mistake.
+var _shows_mistake := false
+## Something was said since the last part was picked up.
+var _spoke := false
+
+
+## A part let go on nothing: the last mistake was about another drop, so it goes.
+func _on_part_dropped(_part: GrabbablePart) -> void:
+	if _shows_mistake and not _spoke and manager.state == manager.State.ACTIVE:
+		_show_checklist("")
+
+
 func _on_part_grabbed(part: GrabbablePart) -> void:
+	_spoke = false
 	var was_intro: bool = manager.state == manager.State.INTRO
 	manager.note_grab()
 	if config.needs_strap and sensitive_parts.has(part) and not is_strap_on():
@@ -300,7 +314,7 @@ func _on_probed(zone: SnapZone, meter: GrabbablePart) -> void:
 		meter.show_reading(reading.reads)
 	if reading.has("beeps") and _monitor_screen():
 		_monitor_screen().beep(StringName(reading.beeps))
-	_show_checklist(say("probe", {"slot": zone.display_name, "reads": reading.reads, "means": reading.means}))
+	_show_checklist(say("probe", {"slot": reading.get("name", zone.display_name), "reads": reading.reads, "means": reading.means}))
 
 
 func _empty_dependents(zone: SnapZone, seen: Array) -> void:
@@ -321,8 +335,23 @@ func _on_blocked(zone: SnapZone, part: GrabbablePart) -> void:
 	if step == null or zone.missing_prerequisites().has(step):
 		step = zone
 	var first := [step.display_name] if step != zone and step.is_unlocked() else \
-		step.missing_prerequisites().map(func(z) -> String: return z.display_name)
+		_to_do_first(step).map(func(z) -> String: return z.display_name)
 	_show_checklist(say("too_early", {"first": name_list(first), "hint": step.hint}), true)
+
+
+## The steps `zone` still waits for. When none of them can be done yet either,
+## the ones before those: not "drive screw back in" to a player who hasn't taken
+## it out.
+func _to_do_first(zone: SnapZone) -> Array:
+	var missing: Array = zone.missing_prerequisites()
+	if missing.any(func(z) -> bool: return z.is_unlocked()):
+		return missing
+	var out := []
+	for need in missing:
+		for step in _to_do_first(need):
+			if not out.has(step):
+				out.append(step)
+	return out
 
 
 ## The first slot still to fill that takes this kind of part, or null.
@@ -555,6 +584,8 @@ func _footer() -> PackedStringArray:
 ## A slot still waiting on another says so. `missed` marks the feedback as
 ## a mistake: the panel shows it for a moment with its icon (Phase 7).
 func _show_checklist(feedback: String, missed := false) -> void:
+	_spoke = true
+	_shows_mistake = missed
 	panel.show_steps(config.title, _status_lines(), feedback, missed, _current_hint())
 
 

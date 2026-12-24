@@ -37,7 +37,13 @@ var duration_s := 0
 ## Tries the student needed: 1 plus the mistakes. The API's `attempts` field.
 var attempts := 1
 ## Overridable clock (milliseconds), so tests can control time.
-var now_ms: Callable = Time.get_ticks_msec
+var now_ms: Callable = play_ms
+## The computer's own clock, which play_ms() is made from. Tests swap it too.
+var ticks_ms: Callable = Time.get_ticks_msec
+## Longer than this between two frames (ms), the laptop slept or was closed.
+const LONGEST_FRAME_MS := 5000
+var _last_tick_ms := -1
+var _asleep_ms := 0
 ## After a mission ends, open the next one in the registry's order on its own.
 ## Tests turn this off.
 var auto_advance := true
@@ -65,6 +71,20 @@ var _started_ms := 0
 ## background, the headset off), and since when.
 var _breaks := {}
 var _break_ms := 0
+
+
+func _process(_delta: float) -> void:
+	play_ms()
+
+
+## The computer's clock without the time it was asleep: ticks go on then, but
+## no frames are drawn and nobody plays.
+func play_ms() -> int:
+	var tick: int = ticks_ms.call()
+	if _last_tick_ms >= 0 and tick - _last_tick_ms > LONGEST_FRAME_MS:
+		_asleep_ms += tick - _last_tick_ms
+	_last_tick_ms = tick
+	return tick - _asleep_ms
 
 
 func _ready() -> void:
