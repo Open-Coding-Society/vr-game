@@ -79,6 +79,8 @@ const FLOOR_TINT := Color(0.84, 0.83, 0.82)
 const SHADOW_WIDTH := 0.06
 ## Nor do thin mats and pads (meters).
 const SHADOW_THICKNESS := 0.004
+## The tool board's desk clamps are everything on its frame up to here (meters).
+const CLAMPS_TOP := 0.03
 
 ## Where the camera looks: the middle of the work area on the table.
 @export var focus := Vector3(0, TABLE_TOP, -0.1)
@@ -283,10 +285,30 @@ static func casts_worth_drawing(thing: GeometryInstance3D) -> bool:
 	return sides[1] >= SHADOW_WIDTH and sides[0] >= SHADOW_THICKNESS
 
 
-## The tool board hangs on the wall: its desk clamps are hidden.
+## The tool board hangs on the wall: its shelf brackets are hidden, and the
+## clamps that would hold it to a desk are cut off the bottom of its frame.
 func _wall_mount_tool_board() -> void:
-	for clamp in find_children("tool_rack_brackets", "Node3D", true, false):
-		clamp.visible = false
+	for bracket in find_children("tool_rack_brackets", "Node3D", true, false):
+		bracket.visible = false
+	for frame: MeshInstance3D in find_children("tool_rack_frame", "MeshInstance3D", true, false):
+		if not _kept.has("tool_board"):
+			_kept.tool_board = _without_clamps(frame.mesh)
+		frame.mesh = _kept.tool_board
+
+
+static func _without_clamps(mesh: Mesh) -> ArrayMesh:
+	var arrays := mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var corners: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var kept := PackedInt32Array()
+	for i in range(0, corners.size(), 3):
+		if (points[corners[i]].y + points[corners[i + 1]].y + points[corners[i + 2]].y) / 3.0 > CLAMPS_TOP:
+			kept.append_array([corners[i], corners[i + 1], corners[i + 2]])
+	arrays[Mesh.ARRAY_INDEX] = kept
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	out.surface_set_material(0, mesh.surface_get_material(0))
+	return out
 
 
 ## The window's panes get a glass material, so the sky shows through.
