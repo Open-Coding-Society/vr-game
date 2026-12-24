@@ -188,6 +188,10 @@ const INFO_PROGRESS_WIDTH := 170
 const INFO_ACT_SIZE := SIZE_SMALL
 const INFO_NOTE_SIZE := SIZE_SMALL
 const INFO_NOTE_MIN := 24
+## The success screen's last lines, the biggest first, and how much smaller than
+## the words above they are at least.
+const INFO_FOOTER_SIZES := [30, 28, 26, INFO_NOTE_MIN]
+const INFO_FOOTER_LESS := 1
 const INFO_STAT_SIZE := SIZE_HEADING
 ## The success screen's numbers when its words need the room, and the size
 ## the words shrink to before that happens.

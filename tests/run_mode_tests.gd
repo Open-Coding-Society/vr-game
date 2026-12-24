@@ -45,6 +45,8 @@ func _run() -> void:
 	var saves := root.get_node_or_null("SaveService")
 	if saves:
 		saves.use_backend(preload("res://scripts/save/local_save_backend.gd").new("user://test_ocsvr_save.json"))
+		# Nor does a best time from the last run count in this one.
+		saves.profile = saves.new_profile()
 	manager = root.get_node_or_null("TrainingManager")
 	if manager == null:
 		manager = TrainingManagerScript.new()
@@ -85,7 +87,7 @@ func _tests() -> Array:
 		_test_a_memory_kit_fills_two_slots,
 		_test_panel_draws_real_steps, _test_panel_title_row, _test_panel_hint_box, _test_panel_miss_fades,
 		_test_panel_success_screen, _test_success_panel_fits_every_mission, _test_success_panel_can_be_left_at_once,
-		_test_success_panel_counts_down, _test_a_new_player_is_told_the_controls,
+		_test_success_panel_counts_down, _test_a_new_player_is_told_the_controls, _test_the_last_lines_are_big_enough_to_read,
 		_test_panel_notes_keep_their_brackets, _test_no_title_is_cut, _test_panel_long_checklists_fit,
 		_test_panel_draws_only_when_it_changes, _test_panel_keeps_its_rows, _test_panel_corners_are_clear,
 		_test_parts_have_prices_and_numbers, _test_build_stats_come_from_the_parts, _test_challenges_judge_builds,
@@ -1277,10 +1279,11 @@ func _test_the_word_power_is_the_button() -> void:
 		var word := button.get_node("Label") as Label3D
 		var box := word.get_aabb()
 		for x in [0.05, 0.5, 0.95]:
-			var at: Vector3 = word.global_transform * (box.position + box.size * Vector3(x, 0.5, 0.5))
-			var on: Array = mission.zones.filter(func(z: SnapZone) -> bool: return z.gap_to(at) == 0.0)
-			check("%s: %d%% along the word Power is the button's, and only the button's" % [id, x * 100], on == [button],
-				[button.gap_to(at), on.map(func(z) -> String: return z.name)])
+			for y in [0.1, 0.5, 0.9]:
+				var at: Vector3 = word.global_transform * (box.position + box.size * Vector3(x, y, 0.5))
+				var on: Array = mission.zones.filter(func(z: SnapZone) -> bool: return z.gap_to(at) == 0.0)
+				check("%s: %d%% along the word Power and %d%% up is the button's, and only the button's" % [id, x * 100, y * 100], on == [button],
+					[button.gap_to(at), on.map(func(z) -> String: return z.name)])
 
 
 ## Clicks where `at` is seen, with real mouse events.
@@ -2274,6 +2277,32 @@ func _test_success_panel_counts_down() -> void:
 		check("down to 1 second, in good English", opened.is_empty() and "in 1 second" in mission.panel.text() and not "1 seconds" in mission.panel.text(), mission.panel.text())
 	manager.advance_delay_s = usual
 	manager.auto_advance = false
+	manager.return_scene = ""
+	manager.return_label = ""
+
+
+## Where the game goes next and the saving were in 24 pixel text on every success
+## panel, 10 pixels on a laptop's screen, also with half the panel empty.
+func _test_the_last_lines_are_big_enough_to_read() -> void:
+	manager.scene_opener = func(_path: String) -> void: pass
+	manager.return_scene = Mission.MENU_SCENE
+	manager.return_label = "Free Play"
+	var small := []
+	for id in manager.registry.missions:
+		var mission := await _fresh(load(manager.registry.mission(id).scene).instantiate())
+		var screen: Node = mission._monitor_screen()
+		if screen:
+			screen.line_seconds = 0.0
+		manager.note_grab()
+		_give_result(mission, true)
+		await mission._on_module_completed(id, 100, 125)
+		mission._save_message = "Score saved to Ada's progress."
+		mission._show_result()
+		await _settle(2)
+		var footer: Label = mission.panel.find_child("Footer", true, false)
+		if footer.get_theme_font_size("font_size") < 26 or mission.panel.overflows():
+			small.append("%s: %d" % [id, footer.get_theme_font_size("font_size")])
+	check("the success panel's last lines are easy to read in every mission", small.is_empty(), small)
 	manager.return_scene = ""
 	manager.return_label = ""
 
