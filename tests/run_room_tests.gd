@@ -25,6 +25,9 @@ const PLAY_SPACE := AABB(Vector3(-0.8, 0.0, -0.5), Vector3(1.6, 2.4, 2.2))
 const DRAWS_MOST := 13
 const TRIANGLES_MOST := 70000
 
+const ScriptErrors := preload("res://tests/script_errors.gd")
+
+var _errors := ScriptErrors.watch()
 var _failures: Array[String] = []
 var manager: Node
 var saves: Node
@@ -51,6 +54,7 @@ func _run() -> void:
 		saves.reset_free_play()
 		saves.set_setting(LabExtras.SETTING, "show")
 		await test.call()
+	_errors.add_to(_failures)
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
 	quit(0 if _failures.is_empty() else 1)
 

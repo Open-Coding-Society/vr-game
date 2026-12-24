@@ -19,6 +19,9 @@ const MISSION := "build_computer.identify_components"
 const OTHER_MISSION := "build_computer.execute_task"
 const LOGIN_OK := {"code": 200, "headers": ["Content-Type: application/json", "Set-Cookie: jwt_python_flask=TOKEN123; Expires=Thu, 26 Nov 2026 00:00:00 GMT; HttpOnly; Path=/"], "body": {"message": "ok"}}
 
+const ScriptErrors := preload("res://tests/script_errors.gd")
+
+var _errors := ScriptErrors.watch()
 var _failures: Array[String] = []
 var manager: Node
 var reporter: Node
@@ -78,10 +81,13 @@ func _run() -> void:
 			_test_odd_user_ids_save_on_this_device, _test_the_sync_tries_again_by_itself,
 			_test_a_run_out_login_keeps_playing, _test_bob_signs_in_after_adas_login_ran_out, _test_sign_in_pressed_twice,
 			_test_a_late_answer_about_the_old_login, _test_the_login_is_not_sent_on,
+			_test_a_web_page_is_not_an_answer, _test_a_wrong_clock_does_not_win, _test_an_older_game_keeps_new_fields,
+			_test_a_full_device_keeps_your_settings, _test_a_desk_left_behind_is_always_said, _test_a_late_score_is_not_the_replays,
 			_test_unsent_scores_go_later, _test_a_score_is_never_sent_twice, _test_a_score_survives_quitting,
 			_test_scores_wait_for_the_learner]:
 		_reset()
 		await test.call()
+	_errors.add_to(_failures)
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
 	quit(0 if _failures.is_empty() else 1)
 
@@ -99,6 +105,7 @@ func _reset() -> void:
 	reports.clear()
 	delay = 0.0
 	reporter.api.token = ""
+	reporter.api.transport = _fake_server
 	reporter.api.base_url = "http://test.local:8587"
 	reporter.uid = "hop"
 	reporter.password = "test-password"
@@ -1769,4 +1776,193 @@ func _test_scores_wait_for_the_learner() -> void:
 		_read_json("user://test_ocsvr_scores_ada.json").get("results", []).size())
 	school_says = ""
 	account.sign_out()
+	await _account()
+
+
+# --- what the critic of the merged code found -----------------------------------
+
+## Something else answers at the server's address: a web page (null, not JSON),
+## as school Wi-Fi's sign-in page does. That's no answer about the score, the
+## saved game or the login, so nothing is given up because of it.
+var _web_page := ""
+var _web_code := 200
+
+
+func _web_page_server(method: int, url: String, headers: PackedStringArray, text: String) -> Dictionary:
+	if _web_page != "" and url.contains(_web_page):
+		return _answer(_web_code, null)
+	return await _school_server(method, url, headers, text)
+
+
+func _test_a_web_page_is_not_an_answer() -> void:
+	var account: Node
+	for path in ["/api/sessions/start", "/api/sessions/complete"]:
+		for code in [200, 400, 403, 404]:
+			account = await _school()
+			account.api.transport = _web_page_server
+			await _school_in()
+			_web_page = path
+			_web_code = code
+			await _play_and_wait()
+			_web_page = ""
+			var said: Array = reports.duplicate()
+			var kept: int = reporter._waiting("ada").size()
+			await _play_and_wait(OTHER_MISSION)
+			await _until(func() -> bool: return reporter._waiting("ada").is_empty(), 1.0)
+			check("%s answers %d with a web page: the score is kept and sent later" % [path, code], kept == 1
+				and school_scores.filter(func(s) -> bool: return s[1] == MISSION).size() == 1 and said[0][1].contains("kept on this device"),
+				[kept, said, school_scores])
+	account = await _school()
+	account.api.transport = _web_page_server
+	await _ada_with_progress()
+	_web_page = "/api/"
+	for code in [200, 401, 403, 404]:
+		_web_code = code
+		root.get_node("SaveService").record_task_result("setup_pc.power_on", 60, 5, 1)
+		await _settled()
+		check("a web page with code %d doesn't sign anybody out, and the save is tried again" % code, account.is_signed_in()
+			and not root.get_node("SaveService").cloud._retry.is_stopped(), root.get_node("SaveService").cloud.status)
+	account.sign_out()
+	var why: String = await account.sign_in("ada", "pw")
+	check("signing in through one says what's in the way", why.contains("Wi-Fi") and not account.is_signed_in(), why)
+	_web_page = ""
+	await _account()
+
+
+## Headset A's clock was a year ahead for one save. What's changed after that,
+## on any headset that has seen it, is still newer.
+func _test_a_wrong_clock_does_not_win() -> void:
+	await _school()
+	var saves := root.get_node("SaveService")
+	await _school_in()
+	saves.save_world_layout(_desk(1))
+	saves.profile.open_world.saved_at = "2099-01-01T10:00:00.000Z"
+	saves.profile.reset_at.free_play = "2099-01-01T10:00:00.000Z"
+	saves.save_profile()
+	await _settled()
+	school_t += 5
+	var there := await _second_headset()
+	await _school_in("ada", there)
+	school_t += 5
+	there[0].save_world_layout(_desk(5))
+	await _settled(there)
+	school_t += 5
+	saves.set_setting("comfort", "seated")
+	saves.record_task_result(MISSION, 95, 50, 1)
+	await _settled()
+	check("a newer desk wins over one saved with the clock a year ahead", _on_server("ada").open_world.layout.size() == 5
+		and saves.load_world_layout().size() == 5, _on_server("ada").open_world.layout.size())
+	# The same for a reset: the second one, with the clock right again, counts.
+	school_t += 5
+	await there[0].cloud.sync_now()
+	await _settled(there)
+	school_t += 5
+	there[0].reset_free_play()
+	await _settled(there)
+	school_t += 5
+	saves.set_setting("comfort", "standing")
+	await _settled()
+	check("and so does a reset", _on_server("ada").free_play.is_empty() and saves.profile.free_play.is_empty(), saves.profile.free_play.keys())
+	await _put_away(there)
+	# The clock goes back (a flat battery) while offline.
+	saves.profile.updated_at = "2099-01-02T00:00:00.000Z"
+	saves.profile.open_world.saved_at = "2099-01-02T00:00:00.000Z"
+	saves.write()
+	school.ada = {"version": 2, "data": JSON.stringify(saves.profile), "t": school_t}
+	saves.cloud._remember("ada", _school_time(school_t), saves.profile.updated_at)
+	school_says = "down"
+	saves.save_world_layout(_desk(7))
+	await _settled()
+	school_says = ""
+	school_t += 5
+	await _start_again()
+	check("a desk built offline with the clock set back isn't replaced", saves.load_world_layout().size() == 7
+		and _on_server("ada").open_world.layout.size() == 7, [saves.load_world_layout().size(), _on_server("ada").open_world.layout.size()])
+	await _account()
+
+
+## A newer game keeps more in a result or a chapter. An older one that only
+## syncs must send it back whole.
+func _test_an_older_game_keeps_new_fields() -> void:
+	await _school()
+	var saves := root.get_node("SaveService")
+	await _ada_with_progress()
+	var newer := _on_server("ada")
+	newer.updated_at = "2999-01-01T00:00:00.000Z"
+	newer.free_play[MISSION].hints_used = 2
+	newer.story.irl.finale = true
+	newer.story.irl.results["setup_pc.unbox"].hints_used = 1
+	school.ada = {"version": 3, "data": JSON.stringify(newer), "t": school_t}
+	school_t += 5
+	# Something here the account doesn't have, so the joined save goes up.
+	saves.record_task_result("setup_pc.power_on", 60, 5, 1)
+	await _settled()
+	var now := _on_server("ada")
+	check("the joined save goes up", now.free_play.has("setup_pc.power_on"), now.free_play.keys())
+	check("a newer game's fields in a result, a chapter and a Story result are kept", now.free_play[MISSION].get("hints_used") == 2
+		and now.story.irl.get("finale") == true and now.story.irl.results["setup_pc.unbox"].get("hints_used") == 1, [now.free_play[MISSION], now.story.irl])
+	await _account()
+
+
+## The device can't save, but the account can: a setting chosen meanwhile stays
+## chosen.
+func _test_a_full_device_keeps_your_settings() -> void:
+	await _school()
+	var saves := root.get_node("SaveService")
+	await _ada_with_progress()
+	saves.backend.path = "user://no_such_folder/save.json"
+	for choice in ["seated", "standing", "seated"]:
+		school_t += 5
+		saves.set_setting("comfort", choice)
+		await _settled()
+		check("with a full device, %s stays chosen" % choice, saves.setting("comfort") == choice and _on_server("ada").settings.comfort == choice,
+			[saves.setting("comfort"), _on_server("ada").settings.comfort])
+	await saves.cloud.sync_now()
+	check("and the page still says this device couldn't keep it", saves.cloud.status.contains("this device couldn't"), saves.cloud.status)
+	await _account()
+
+
+## A desk that couldn't go up is said every time, not only on the day.
+func _test_a_desk_left_behind_is_always_said() -> void:
+	await _school()
+	var saves := root.get_node("SaveService")
+	await _school_in()
+	saves.save_world_layout(_desk(4000))
+	await _settled()
+	check("a desk too big to send is said", saves.cloud.status.contains("desk is too big") and _on_server("ada").open_world.layout.is_empty(), saves.cloud.status)
+	school_t += 5
+	await _start_again()
+	check("and still is the next time the game starts", saves.cloud.status.contains("desk is too big"), saves.cloud.status)
+	await _account()
+
+
+## The same mission played again before the server has answered about the first
+## time: that answer isn't about this run.
+func _test_a_late_score_is_not_the_replays() -> void:
+	await _school()
+	await _school_in()
+	manager.auto_advance = false
+	var first: Node = IdentifyComponents.instantiate()
+	root.add_child(first)
+	await process_frame
+	await process_frame
+	manager.note_grab()
+	delay = 0.4
+	manager.complete()
+	first.queue_free()
+	await process_frame
+	var again: Node = IdentifyComponents.instantiate()
+	root.add_child(again)
+	await _until(func() -> bool: return not school_scores.is_empty() and not reports.is_empty())
+	await process_frame
+	check("the first run's score doesn't show on the second's panel", school_scores.size() == 1 and again._save_message == "", again._save_message)
+	school_says = "down"
+	manager.note_grab()
+	manager.complete()
+	await _until(func() -> bool: return again._save_message != "")
+	check("which says what happened to its own", again._save_message.contains("kept on this device"), again._save_message)
+	school_says = ""
+	delay = 0.0
+	again.queue_free()
+	await process_frame
 	await _account()

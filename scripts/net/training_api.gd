@@ -31,7 +31,9 @@ func sign_in(uid: String, password: String) -> String:
 	if reply.code != 200:
 		return _why(reply, "Sign-in failed")
 	token = _jwt_from(reply.headers)
-	return "" if token != "" else "Sign-in worked but the server sent no login cookie"
+	if token != "":
+		return ""
+	return _why(reply, "Sign-in failed") if _is_web_page(reply) else "Sign-in worked but the server sent no login cookie"
 
 
 ## Starts a session for the signed-in learner. Returns the server's session
@@ -60,11 +62,7 @@ func who_am_i() -> Dictionary:
 ## {learner_id, schema_version, data, updated_at}, or {"error", "code"} (404
 ## when there's none yet).
 func get_profile() -> Dictionary:
-	var reply: Dictionary = await _send(HTTPClient.METHOD_GET, "/api/vr/profile", {})
-	var out := _result(reply)
-	if reply.code == 404 and typeof(reply.body) != TYPE_DICTIONARY:
-		out.code = 0  # some other page's 404 (school Wi-Fi), not "no saved game yet"
-	return out
+	return _result(await _send(HTTPClient.METHOD_GET, "/api/vr/profile", {}))
 
 
 ## Saves the game (PUT /api/vr/profile). `seen` is the updated_at of the copy
@@ -91,20 +89,31 @@ func _send(method: int, path: String, body: Dictionary, signed := true) -> Dicti
 	if with != "":
 		headers.append("Authorization: Bearer " + with)
 	var reply: Dictionary = await transport.call(method, base_url.trim_suffix("/") + path, headers, payload)
-	if reply.code == 401 and with != "":
+	if reply.code == 401 and with != "" and not _is_web_page(reply):
 		refused.emit(with)
 	return reply
 
 
+## True when something other than the API answered: a web page, such as school
+## Wi-Fi's sign-in page. The API always answers in JSON, whatever it says, so
+## this says nothing about the login, the score or the saved game. (A failing
+## server's 5xx page is a failing server either way.)
+static func _is_web_page(reply: Dictionary) -> bool:
+	return reply.code > 0 and reply.code < 500 and typeof(reply.body) != TYPE_DICTIONARY
+
+
+## The API's answer, or {"error": why, "code"}. Code 0 is no answer from it.
 func _result(reply: Dictionary) -> Dictionary:
 	if reply.code in [200, 201] and typeof(reply.body) == TYPE_DICTIONARY:
 		return reply.body
-	return {"error": _why(reply, "Request failed"), "code": reply.code}
+	return {"error": _why(reply, "Request failed"), "code": 0 if _is_web_page(reply) else reply.code}
 
 
 func _why(reply: Dictionary, what: String) -> String:
 	if reply.code == 0:
 		return "Can't reach the server at %s" % base_url
+	if _is_web_page(reply):
+		return "A web page answered, not the server. This Wi-Fi may need you to sign in to it first"
 	var message = reply.body.get("message") if typeof(reply.body) == TYPE_DICTIONARY else null
 	return "%s (HTTP %d)%s" % [what, reply.code, ": " + str(message) if message else ""]
 

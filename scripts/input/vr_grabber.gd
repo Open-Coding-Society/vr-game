@@ -144,22 +144,30 @@ func release() -> void:
 	var part := _let_go()
 	# What the slot it's over says about it, to feel it in the hand.
 	var said := [""]
-	var right := func(_zone, _part) -> void: said[0] = "right"
+	var right := func(_zone, _part) -> void: said[0] = "right" if said[0] != "mistake" else said[0]
 	var wrong := func(_zone, _part) -> void: said[0] = "wrong"
 	var zone := part.zone_for_drop()
 	if zone:
 		zone.snapped.connect(right)
 		for turned_away in [zone.rejected, zone.blocked, zone.refused]:
 			turned_away.connect(wrong)
+	# A mission can count a mistake after the slot took the part: the power
+	# button of a build that misses its challenge.
+	var manager := get_node_or_null("/root/TrainingManager")
+	var mistake := func(_count: int) -> void: said[0] = "mistake"
+	if manager:
+		manager.mistake_noted.connect(mistake)
 	part.drop()
 	part_dropped.emit(part)
+	if manager:
+		manager.mistake_noted.disconnect(mistake)
 	if zone and is_instance_valid(zone):
 		zone.snapped.disconnect(right)
 		for turned_away in [zone.rejected, zone.blocked, zone.refused]:
 			turned_away.disconnect(wrong)
 	if said[0] == "right":
 		_buzz(hand, FEEL_RIGHT)
-	elif said[0] == "wrong":
+	elif said[0] != "":
 		_buzz(hand, FEEL_WRONG, true)
 
 

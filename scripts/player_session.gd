@@ -12,6 +12,8 @@ extends Node
 ##   camera motion), and on a lined-up real desk the desk decides instead.
 ## - In the headset, how often the game steps: as often as the headset draws,
 ##   so a part in the hand doesn't stutter.
+## - On a laptop, how wide the view is: a window narrower than 16:9 still shows
+##   the whole desk.
 ## - Breaks: the headset taken off, the Meta menu open or the app in the
 ##   background stop the mission's clock, and Open World's desk is saved, as it
 ##   is when the window closes or another one is in front. The app may never come back from any of them.
@@ -23,6 +25,11 @@ const SPOT := &"standing_spot"
 ## Quest headsets draw 72 a second unless told otherwise.
 const DEFAULT_RATE := 72.0
 
+## The window shape the scenes are laid out for, and the meta a camera's own view
+## angle is kept in.
+const LAID_OUT_FOR := 16.0 / 9.0
+const OWN_FOV := &"own_fov"
+
 var _xr: XRInterface = null
 
 
@@ -30,6 +37,7 @@ func _ready() -> void:
 	# A break can come while the tree is paused too.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().scene_changed.connect(_place_new_player)
+	get_tree().root.size_changed.connect(_show_the_whole_desk)
 	follow_headset()
 
 
@@ -76,6 +84,27 @@ func _match_refresh_rate() -> void:
 func _process(_delta: float) -> void:
 	if _xr:
 		_place_new_player()
+	else:
+		_show_the_whole_desk()
+
+
+## Keeps the 16:9 width in view in a narrower window (half a screen, an old
+## projector), by looking wider: a camera's angle is its height, so ports at the
+## sides fell off the window and a mission couldn't be finished.
+func _show_the_whole_desk() -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or camera is XRCamera3D:
+		return
+	var window := get_viewport().get_visible_rect().size
+	var narrower := LAID_OUT_FOR * window.y / maxf(window.x, 1.0)
+	if not camera.has_meta(OWN_FOV):
+		if narrower <= 1.0:
+			return
+		camera.set_meta(OWN_FOV, camera.fov)
+	var own: float = camera.get_meta(OWN_FOV)
+	var fov := own if narrower <= 1.0 else rad_to_deg(2.0 * atan(tan(deg_to_rad(own) / 2.0) * narrower))
+	if not is_equal_approx(camera.fov, fov):
+		camera.fov = fov
 
 
 ## Places the player once per scene, as soon as the head is tracked.
