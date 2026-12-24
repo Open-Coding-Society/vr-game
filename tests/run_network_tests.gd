@@ -1067,9 +1067,10 @@ func _run_flow(flow: Node, done: Callable, seconds := 30.0, dt := 0.05) -> void:
 func _test_packet_is_cheap() -> void:
 	var packet: Node = load("res://scenes/network/packet.tscn").instantiate()
 	check("packet: a plain Node3D with no physics", packet.get_class() == "Node3D" and packet.find_children("*", "PhysicsBody3D", true, false).is_empty())
-	var mesh := packet.get_node("Mesh") as MeshInstance3D
-	check("packet: a small white cube", mesh.mesh is BoxMesh and (mesh.mesh as BoxMesh).size.x <= 0.02
-		and ((mesh.mesh as BoxMesh).material as StandardMaterial3D).albedo_color == Color.WHITE)
+	var looks := packet.find_children("*", "MeshInstance3D", true, false)
+	check("packet: the same envelope as in the Cloud missions, one small mesh", looks.size() == 1
+		and packet.get_node("Mesh/Model").scene_file_path == "res://models/cloud/cloud_packet.glb"
+		and (looks[0].mesh.get_aabb().size * packet.get_node("Mesh/Model").scale).length() < 0.05, looks)
 	packet.free()
 
 

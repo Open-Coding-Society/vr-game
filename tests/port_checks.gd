@@ -331,8 +331,10 @@ static func wires_through_things(scene: Node3D, desk := 0.9) -> Array:
 	var wrong := []
 	var cables := scene.find_children("*", "Node3D", true, false).filter(func(n) -> bool: return n.has_method("wire_point") and n.get_node("Wire").is_visible_in_tree())
 	var things := []
+	# Packets ride the wires, so they don't count.
+	var flow := scene.get_node_or_null("PacketFlow")
 	for mesh: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
-		if mesh.mesh == null or not mesh.is_visible_in_tree() or scene.get_node("Room").is_ancestor_of(mesh) \
+		if mesh.mesh == null or not mesh.is_visible_in_tree() or scene.get_node("Room").is_ancestor_of(mesh) or (flow and flow.is_ancestor_of(mesh)) \
 				or cables.any(func(c) -> bool: return c.is_ancestor_of(mesh)) or mesh.get_parent().has_method("show_desktop"):
 			continue
 		things.append([mesh, (mesh.global_transform * mesh.get_aabb()).grow(0.002), null])
