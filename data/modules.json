@@ -241,7 +241,7 @@
           "difficulty": "Intermediate",
           "scene": "res://scenes/build_computer/execute_task.tscn",
           "intro": [
-            "Open a photo. The photo file (the glowing cube) starts on the SSD.",
+            "Open a photo. The photo file (the small print of it) starts on the SSD.",
             "Carry it the way data really moves: into memory, through the processor, and onto the screen."
           ],
           "success": [

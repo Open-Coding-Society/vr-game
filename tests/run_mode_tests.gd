@@ -96,7 +96,8 @@ func _tests() -> Array:
 		_test_names_can_be_read_at_the_end, _test_hints_start_with_what_to_do,
 		_test_opening_a_pc_is_taught_safely, _test_missed_challenge_can_be_tried_again,
 		_test_build_results_fit_the_panel,
-		_test_wires_hang_by_their_length, _test_desk_wires_go_round_things, _test_wires_stay_off_the_keyboard]
+		_test_wires_hang_by_their_length, _test_desk_wires_go_round_things, _test_wires_stay_off_the_keyboard,
+		_test_sorted_jobs_keep_their_names, _test_a_held_shelf_part_can_be_read]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -2576,7 +2577,8 @@ func _test_names_can_be_read_at_the_end() -> void:
 		var rects := []
 		for pair in row[1]:
 			var tag: Label3D = mission.get_node(pair[0] + "/Name")
-			if tag.is_visible_in_tree():
+			# A card's name is flat on it (_test_sorted_jobs_keep_their_names).
+			if tag.is_visible_in_tree() and tag.billboard != BaseMaterial3D.BILLBOARD_DISABLED:
 				rects.append([tag.text, _label_rect(camera, tag)])
 		var clashes := []
 		for i in rects.size():
@@ -2705,3 +2707,55 @@ func _test_wires_stay_off_the_keyboard() -> void:
 					if mesh.get_aabb().intersects_segment(into * at, into * (at + (at - eye).normalized())) != null:
 						over[cable.name] = true
 		check("%s: no wire hangs across the keyboard" % mission.name, over.is_empty() and looked > 0, "%s %d" % [over.keys(), looked])
+
+
+## Which job went where is the lesson: sorted, the jobs were four yellow cubes
+## with no names, on top of the pads' titles.
+func _test_sorted_jobs_keep_their_names() -> void:
+	var mission := await _act_2_3("add_capacity")
+	await _drag_all(mission, [["Gpu", "GpuSlot"], ["GameRules", "CpuJobs"], ["Password", "CpuJobs"], ["Pixels", "GpuJobs"], ["TrainAi", "GpuJobs"]])
+	check("the jobs are sorted", manager.state == manager.State.SUCCESS, manager.state)
+	var eye: Vector3 = mission.get_node("Room/Camera3D").global_position
+	var hidden := []
+	for job in ["GameRules", "Password", "Pixels", "TrainAi"]:
+		if not mission.get_node(job + "/Name").is_visible_in_tree():
+			hidden.append(job)
+	check("each sorted job still says which one it is", hidden.is_empty(), hidden)
+	var flat := []
+	for path in ["GameRules/Name", "Password/Name", "Pixels/Name", "TrainAi/Name", "CpuJobs/Label", "GpuJobs/Label"]:
+		var tag: Label3D = mission.get_node(path)
+		flat.append([path, _flat_label_rect(tag)])
+	var clashes := []
+	for i in flat.size():
+		for j in range(i + 1, flat.size()):
+			if flat[i][1].intersects(flat[j][1]):
+				clashes.append("%s / %s" % [flat[i][0], flat[j][0]])
+	check("no job's name and no pad's title lie on each other", clashes.is_empty(), clashes)
+	var out := PortChecks.labels_out_of_sight(mission, eye)
+	check("and nothing covers them", out.is_empty(), "; ".join(out))
+
+
+## Where a label lying on the desk is, from above (meters).
+func _flat_label_rect(tag: Label3D) -> Rect2:
+	var text := ThemeDB.fallback_font.get_multiline_string_size(tag.text, HORIZONTAL_ALIGNMENT_CENTER, tag.width if tag.autowrap_mode else -1, tag.font_size) * tag.pixel_size
+	return Rect2(Vector2(tag.global_position.x, tag.global_position.z) - text / 2.0, text)
+
+
+## The shelf's names are dark, for its cream boards; in the hand they were dark
+## on the dark case, just when the player compares them with the slot.
+func _test_a_held_shelf_part_can_be_read() -> void:
+	var mission := await _build_mission()
+	var wrong := []
+	for part: GrabbablePart in mission.parts:
+		if part.spec.is_empty():
+			continue
+		var tag: Label3D = part.get_node("Name")
+		var before := [tag.modulate, tag.outline_size]
+		part.grab()
+		if tag.modulate.get_luminance() < 0.8 or tag.outline_size < 6:
+			wrong.append("%s held: %s, outline %d" % [part.spec.name, tag.modulate, tag.outline_size])
+		part.drop()
+		await _settle()
+		if not part.is_installed and before != [tag.modulate, tag.outline_size]:
+			wrong.append("%s back on the shelf: %s" % [part.spec.name, tag.modulate])
+	check("a shelf part's name is light with an outline while it's held, and as before on the shelf", wrong.is_empty(), "%d: %s" % [wrong.size(), "; ".join(wrong.slice(0, 4))])

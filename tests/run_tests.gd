@@ -893,7 +893,8 @@ func _test_add_capacity_routes_jobs() -> void:
 	await _place(mission, "Password", _on(mission, "CpuJobs"))
 	var a: Vector3 = mission.get_node("GameRules").global_position
 	var b: Vector3 = mission.get_node("Password").global_position
-	check("two jobs in one queue sit side by side, 5 cm apart", is_equal_approx(a.distance_to(b), 0.05), str(a.distance_to(b)))
+	var card: AABB = mission.get_node("GameRules/Mesh").mesh.get_aabb()
+	check("two jobs in one queue lie side by side, not on each other", is_equal_approx(a.y, b.y) and absf(a.x - b.x) > card.size.x and a.distance_to(b) < card.size.x + 0.01, str(a.distance_to(b)))
 	await _place(mission, "Pixels", _on(mission, "GpuJobs"))
 	await _place(mission, "TrainAi", _on(mission, "GpuJobs"))
 	manager.module_completed.disconnect(on_done)

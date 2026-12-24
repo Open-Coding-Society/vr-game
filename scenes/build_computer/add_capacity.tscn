@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://models/cpu/cpu_visual.tscn" id="v_cpu"]
 [ext_resource type="PackedScene" path="res://models/ram/ram_visual.tscn" id="v_ram"]
 [ext_resource type="PackedScene" path="res://models/gpu/gpu_visual.tscn" id="v_gpu"]
+[ext_resource type="Shader" path="res://scenes/parts/pad.gdshader" id="pad_shader"]
 
 [sub_resource type="BoxShape3D" id="R1"]
 size = Vector3(0.305, 0.004, 0.244)
@@ -16,86 +17,39 @@ size = Vector3(0.305, 0.004, 0.244)
 [sub_resource type="BoxShape3D" id="R2"]
 size = Vector3(0.2, 0.12, 0.05)
 
-[sub_resource type="StandardMaterial3D" id="R3"]
-albedo_color = Color(0.25, 0.35, 0.55, 1)
-roughness = 0.6
-
-[sub_resource type="BoxMesh" id="R4"]
-material = SubResource("R3")
-size = Vector3(0.12, 0.002, 0.08)
-
-[sub_resource type="BoxShape3D" id="R5"]
-size = Vector3(0.14, 0.12, 0.1)
-
-[sub_resource type="StandardMaterial3D" id="R6"]
-albedo_color = Color(0.45, 0.3, 0.2, 1)
-roughness = 0.6
-
-[sub_resource type="BoxMesh" id="R7"]
-material = SubResource("R6")
-size = Vector3(0.12, 0.002, 0.08)
-
-[sub_resource type="BoxShape3D" id="R8"]
-size = Vector3(0.14, 0.12, 0.1)
-
 [sub_resource type="BoxShape3D" id="R9"]
 size = Vector3(0.106, 0.034, 0.17)
 
-[sub_resource type="StandardMaterial3D" id="R10"]
-albedo_color = Color(0.95, 0.75, 0.2, 1)
-roughness = 0.6
-emission_enabled = true
-emission = Color(0.95, 0.75, 0.2, 1)
-emission_energy_multiplier = 0.6
+[sub_resource type="ShaderMaterial" id="Pad_cpu"]
+shader = ExtResource("pad_shader")
+shader_parameter/size = Vector2(0.19, 0.115)
 
-[sub_resource type="BoxMesh" id="R11"]
-material = SubResource("R10")
-size = Vector3(0.035, 0.035, 0.035)
+[sub_resource type="PlaneMesh" id="Pad_cpu_mesh"]
+material = SubResource("Pad_cpu")
+size = Vector2(0.19, 0.115)
 
-[sub_resource type="BoxShape3D" id="R12"]
-size = Vector3(0.035, 0.035, 0.035)
+[sub_resource type="ShaderMaterial" id="Pad_gpu"]
+shader = ExtResource("pad_shader")
+shader_parameter/size = Vector2(0.19, 0.115)
+shader_parameter/color = Color(1, 0.72, 0.45, 1)
 
-[sub_resource type="StandardMaterial3D" id="R13"]
-albedo_color = Color(0.95, 0.75, 0.2, 1)
-roughness = 0.6
-emission_enabled = true
-emission = Color(0.95, 0.75, 0.2, 1)
-emission_energy_multiplier = 0.6
+[sub_resource type="PlaneMesh" id="Pad_gpu_mesh"]
+material = SubResource("Pad_gpu")
+size = Vector2(0.19, 0.115)
 
-[sub_resource type="BoxMesh" id="R14"]
-material = SubResource("R13")
-size = Vector3(0.035, 0.035, 0.035)
+[sub_resource type="BoxShape3D" id="Pad_area"]
+size = Vector3(0.19, 0.12, 0.115)
 
-[sub_resource type="BoxShape3D" id="R15"]
-size = Vector3(0.035, 0.035, 0.035)
+[sub_resource type="StandardMaterial3D" id="Card_mat"]
+albedo_color = Color(0.98, 0.82, 0.36, 1)
+roughness = 0.7
 
-[sub_resource type="StandardMaterial3D" id="R16"]
-albedo_color = Color(0.95, 0.75, 0.2, 1)
-roughness = 0.6
-emission_enabled = true
-emission = Color(0.95, 0.75, 0.2, 1)
-emission_energy_multiplier = 0.6
+[sub_resource type="BoxMesh" id="Card_mesh"]
+material = SubResource("Card_mat")
+size = Vector3(0.084, 0.006, 0.056)
 
-[sub_resource type="BoxMesh" id="R17"]
-material = SubResource("R16")
-size = Vector3(0.035, 0.035, 0.035)
-
-[sub_resource type="BoxShape3D" id="R18"]
-size = Vector3(0.035, 0.035, 0.035)
-
-[sub_resource type="StandardMaterial3D" id="R19"]
-albedo_color = Color(0.95, 0.75, 0.2, 1)
-roughness = 0.6
-emission_enabled = true
-emission = Color(0.95, 0.75, 0.2, 1)
-emission_energy_multiplier = 0.6
-
-[sub_resource type="BoxMesh" id="R20"]
-material = SubResource("R19")
-size = Vector3(0.035, 0.035, 0.035)
-
-[sub_resource type="BoxShape3D" id="R21"]
-size = Vector3(0.035, 0.035, 0.035)
+[sub_resource type="BoxShape3D" id="Card_shape"]
+size = Vector3(0.084, 0.02, 0.056)
 
 [node name="AddCapacity" type="Node3D"]
 script = ExtResource("1_mission")
@@ -130,44 +84,46 @@ shape = SubResource("R2")
 transform = Transform3D(0, 0, -1, 1, 0, 0, 0, -1, 0, -0.00378, 0.044712, 0.003034)
 
 [node name="CpuJobs" type="Area3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.12, 0.9, -0.12)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.115, 0.9, -0.11)
 script = ExtResource("4_zone")
+stack_spacing = 0.09
 
 [node name="Mesh" type="MeshInstance3D" parent="CpuJobs"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.001, 0)
-mesh = SubResource("R4")
+mesh = SubResource("Pad_cpu_mesh")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="CpuJobs"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
-shape = SubResource("R5")
+shape = SubResource("Pad_area")
 
 [node name="SnapPoint" type="Marker3D" parent="CpuJobs"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.025, 0.002, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.045, 0.002, -0.021)
 
 [node name="Label" type="Label3D" parent="CpuJobs"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.003, 0)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.003, 0.036)
 pixel_size = 0.0005
 text = "CPU jobs"
 font_size = 48
 outline_size = 8
 
 [node name="GpuJobs" type="Area3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.32, 0.9, -0.12)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.325, 0.9, -0.11)
 script = ExtResource("4_zone")
+stack_spacing = 0.09
 
 [node name="Mesh" type="MeshInstance3D" parent="GpuJobs"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.001, 0)
-mesh = SubResource("R7")
+mesh = SubResource("Pad_gpu_mesh")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="GpuJobs"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
-shape = SubResource("R8")
+shape = SubResource("Pad_area")
 
 [node name="SnapPoint" type="Marker3D" parent="GpuJobs"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.025, 0.002, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.045, 0.002, -0.021)
 
 [node name="Label" type="Label3D" parent="GpuJobs"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.003, 0)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.003, 0.036)
 pixel_size = 0.0005
 text = "GPU jobs"
 font_size = 48
@@ -194,78 +150,90 @@ outline_size = 10
 [node name="Pixels" type="RigidBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.45, 0.9, 0.24)
 script = ExtResource("3_part")
+keeps_its_name = true
 
 [node name="Mesh" type="MeshInstance3D" parent="Pixels"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0175, 0)
-mesh = SubResource("R11")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.003, 0)
+mesh = SubResource("Card_mesh")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Pixels"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0175, 0)
-shape = SubResource("R12")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0)
+shape = SubResource("Card_shape")
 
 [node name="Name" type="Label3D" parent="Pixels"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.065, 0)
-billboard = 1
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0065, 0)
 pixel_size = 0.0004
-font_size = 48
-outline_size = 10
+modulate = Color(0.07, 0.09, 0.13, 1)
+font_size = 30
+outline_size = 0
+autowrap_mode = 3
+width = 205.0
 
 [node name="GameRules" type="RigidBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 0.9, 0.24)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.34, 0.9, 0.24)
 script = ExtResource("3_part")
+keeps_its_name = true
 
 [node name="Mesh" type="MeshInstance3D" parent="GameRules"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0175, 0)
-mesh = SubResource("R14")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.003, 0)
+mesh = SubResource("Card_mesh")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="GameRules"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0175, 0)
-shape = SubResource("R15")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0)
+shape = SubResource("Card_shape")
 
 [node name="Name" type="Label3D" parent="GameRules"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.065, 0)
-billboard = 1
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0065, 0)
 pixel_size = 0.0004
-font_size = 48
-outline_size = 10
+modulate = Color(0.07, 0.09, 0.13, 1)
+font_size = 30
+outline_size = 0
+autowrap_mode = 3
+width = 205.0
 
 [node name="TrainAi" type="RigidBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.15, 0.9, 0.24)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.23, 0.9, 0.24)
 script = ExtResource("3_part")
+keeps_its_name = true
 
 [node name="Mesh" type="MeshInstance3D" parent="TrainAi"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0175, 0)
-mesh = SubResource("R17")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.003, 0)
+mesh = SubResource("Card_mesh")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="TrainAi"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0175, 0)
-shape = SubResource("R18")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0)
+shape = SubResource("Card_shape")
 
 [node name="Name" type="Label3D" parent="TrainAi"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
-billboard = 1
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0065, 0)
 pixel_size = 0.0004
-font_size = 48
-outline_size = 10
+modulate = Color(0.07, 0.09, 0.13, 1)
+font_size = 30
+outline_size = 0
+autowrap_mode = 3
+width = 205.0
 
 [node name="Password" type="RigidBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 0.9, 0.24)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.12, 0.9, 0.24)
 script = ExtResource("3_part")
+keeps_its_name = true
 
 [node name="Mesh" type="MeshInstance3D" parent="Password"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0175, 0)
-mesh = SubResource("R20")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.003, 0)
+mesh = SubResource("Card_mesh")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Password"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0175, 0)
-shape = SubResource("R21")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0)
+shape = SubResource("Card_shape")
 
 [node name="Name" type="Label3D" parent="Password"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
-billboard = 1
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0065, 0)
 pixel_size = 0.0004
-font_size = 48
-outline_size = 10
+modulate = Color(0.07, 0.09, 0.13, 1)
+font_size = 30
+outline_size = 0
+autowrap_mode = 3
+width = 205.0
 
 [node name="InfoPanel" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.9063, 0.4226, 0, -0.4226, 0.9063, 0, 1.12, -0.32)
