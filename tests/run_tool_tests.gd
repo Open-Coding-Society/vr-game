@@ -1143,6 +1143,8 @@ func _test_open_world_saves_on_the_way_out() -> void:
 		world.spawn("cpu_mid")
 		await _settle()
 		out[1].call()
+		if out[0] == "going to another window":
+			await process_frame  # the mouse puts its part back first; the others save at once
 		check("%s saves the Open World desk" % out[0], saves.load_world_layout().size() == 1, saves.load_world_layout().size())
 		root.propagate_notification(Node.NOTIFICATION_APPLICATION_RESUMED)
 	saves.save_world_layout([])
