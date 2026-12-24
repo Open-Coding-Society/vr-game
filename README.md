@@ -55,6 +55,7 @@ The work follows the team build plan (`OCSVR_Training_Plan.md` section 5 in the 
 | `scripts/parts/fan_spin.gd`, `part_lights.gd` | A PC that comes on: its fans turn and its LEDs light. Only pieces that are a mesh of their own can (`KEEP` in `tools/model_import.gd`) |
 | `scripts/parts/link_light.gd` | A status light that comes on when the slots it watches are filled |
 | `scripts/missions/build_pc_mission.gd` | What only Build your own PC does, on top of `mission.gd`: the reason on the monitor, the balanced bonus, the build on the results card |
+| `scripts/story/finale.gd` | The three endings of Story Mode: what they share. `finale_irl.gd`, `finale_cloud.gd` and `finale_trip.gd` are one each, their words are in `data/finales.json`, their scenes in `scenes/story/` |
 | `tests/run_tests.gd` | Headless checks (below) |
 | `tests/run_mode_tests.gd` | Headless checks for the cables, Set up a pre-built PC and Build your own PC |
 | `scripts/audio/sfx.gd` | **The `Sfx` autoload**: the sound effects (a part clicking in, a cable plugging in, a wrong move, a task finished, menu clicks, the PC booting and its fans), made in code at start-up, so there are no audio files. It listens to the SnapZone, MonitorScreen, TrainingManager and button signals, so nothing else calls it. Settings' "Sound volume" slider (`scripts/ui/volume_row.gd`) sets its bus |
@@ -145,6 +146,7 @@ godot --headless --script res://tests/run_network_tests.gd     # Build a Network
 godot --headless --script res://tests/run_tool_tests.gd        # tools, the tool rack, Swap in an SSD, Reseat the cooler
 godot --headless --script res://tests/run_open_world_tests.gd  # Open World: spawning, placing, the saved desk
 godot --headless --script res://tests/run_sound_tests.gd       # the sound effects, their hooks and the volume setting
+godot --headless --script res://tests/run_finale_tests.gd      # the three endings
 godot --headless --script res://tests/run_perf_tests.gd        # light enough for the Quest: textures, lights, draw calls
 godot --headless --script res://tools/e2e_menu_flow.gd         # the menus to every mode and back, with real scene changes
 ```

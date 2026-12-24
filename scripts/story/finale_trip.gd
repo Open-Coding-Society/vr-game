@@ -26,8 +26,8 @@ const TAKEN_AWAY := ["BackWall", "WallJack", "PartsShelf", "ToolBoard", "RackCor
 const SKYLINE_AHEAD := 75.0
 ## A packet far away is drawn bigger, so it can still be followed.
 const NEAR_M := 1.0
-const GROWS := 0.75
-const NUMBER_SIZE := 1.6
+const GROWS := 0.95
+const NUMBER_SIZE := 0.00048
 ## The ceiling's panels, off for the evening.
 const EVENING := Color(0.16, 0.2, 0.28)
 ## With Reduce motion on, a packet is at one stop and then at the next.
@@ -227,7 +227,8 @@ func step(delta: float) -> void:
 			p.node.scale = Vector3.ONE  # packet_flow.gd turns it, and that's all
 			var size := pow(maxf(eye.global_position.distance_to(p.node.global_position) / NEAR_M, 1.0), GROWS)
 			p.node.get_node("Mesh").scale = Vector3.ONE * size
-			p.node.get_node("Label").scale = Vector3.ONE * size * NUMBER_SIZE
+			# A label that faces the player doesn't grow with its scale.
+			p.node.get_node("Label").pixel_size = NUMBER_SIZE * size
 			p.node.get_node("Label").position.y = 0.055 * size
 
 

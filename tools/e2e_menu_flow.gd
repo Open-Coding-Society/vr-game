@@ -4,7 +4,8 @@ extends SceneTree
 ## mission -> finish it -> back on the Free Play page. Then Story Mode -> IRL
 ## -> the roadmap's first task -> finish it -> back on the roadmap with the
 ## next task open. Then Free Play again -> Build your own PC -> build a PC
-## that works -> back on Free Play. Exit 0 when it all works.
+## that works -> back on Free Play. Then a task of the later acts and of the
+## Cloud, Open World, Settings, and the three endings. Exit 0 when it all works.
 ##
 ##   godot --path . --script res://tools/e2e_menu_flow.gd
 
@@ -152,6 +153,145 @@ func _act_leg(menu: Node, manager: Node, saves: Node, act_label: String, task: S
 	check("%s: and it was saved in Story Mode" % act_label, saves.is_story_done("irl", task))
 
 
+## Presses the mouse button down or lets it go at a place in the scene, or in
+## between moves it there with the button down.
+func _mouse(camera: Camera3D, at: Vector3, down = null) -> void:
+	var event: InputEventMouse = InputEventMouseMotion.new() if down == null else InputEventMouseButton.new()
+	event.position = camera.unproject_position(at)
+	if down == null:
+		event.button_mask = MOUSE_BUTTON_MASK_LEFT
+	else:
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = down
+	root.push_input(event)
+	await physics_frame
+
+
+func _click_at(camera: Camera3D, at: Vector3) -> void:
+	await _mouse(camera, at, true)
+	if is_instance_valid(camera):  # the click may have left the scene
+		await _mouse(camera, at, false)
+
+
+func _drag_to(camera: Camera3D, from: Vector3, to: Vector3) -> void:
+	await _mouse(camera, from, true)
+	for i in 10:
+		await _mouse(camera, from.lerp(to, (i + 1) / 10.0))
+	await _mouse(camera, to, false)
+
+
+## The Cloud: Follow a packet from the path, sent by hand, back on the path with
+## the next task open.
+func _cloud_leg(menu: Node, manager: Node, saves: Node) -> void:
+	menu.show_page("story")
+	await _wait()
+	await _click(menu, "Chapter_cloud")
+	await _wait()
+	check("cloud: its path is open", menu.page == "roadmap" and menu.find_button("Play_cloud_internet_follow_a_packet") != null, menu.page)
+	await _click(menu, "Play_cloud_internet_follow_a_packet")
+	await _wait(20)
+	var mission := current_scene
+	check("cloud: it opens Follow a packet", mission.scene_file_path == "res://scenes/cloud/follow_a_packet.tscn", mission.scene_file_path)
+	if mission.scene_file_path != "res://scenes/cloud/follow_a_packet.tscn":
+		return
+	mission.flow.speed = 3.0
+	mission.flow.pause_s = 0.05
+	await _drag_to(mission.get_node("Room").camera, mission.get_node("Packet").middle() + Vector3(0, 0.02, 0),
+		mission.get_node("Laptop/Outbox").snap_transform().origin)
+	check("cloud: dragging the packet to the Outbox sends it", not mission.flow.messages.is_empty())
+	await _until(func() -> bool: return manager.state == manager.State.SUCCESS, 20.0)
+	check("cloud: it arrives and that finishes the task", manager.state == manager.State.SUCCESS, manager.state)
+	await create_timer(1.5).timeout
+	await _wait(10)
+	check("cloud: then the game is back on the path, with the next task open", current_scene.scene_file_path == "res://scenes/menus/menu.tscn"
+		and current_scene.page == "roadmap" and current_scene.find_button("Play_cloud_internet_addresses_dns") != null, current_scene.scene_file_path)
+	check("cloud: and it was saved in the Cloud's story", saves.is_story_done("cloud", "cloud_internet.follow_a_packet"))
+
+
+func _until(done: Callable, seconds: float) -> void:
+	var stop := Time.get_ticks_msec() + int(seconds * 1000)
+	while not done.call() and Time.get_ticks_msec() < stop:
+		await process_frame
+
+
+## The three endings, from the menu and back, as a player's mouse does it: IRL's
+## played to its end, the Cloud's skipped, the last one left half way, then
+## played on with its credits.
+func _endings_leg(menu: Node, manager: Node, saves: Node) -> void:
+	var map = StoryMap.load_from(manager.registry)
+	for chapter in ["irl", "cloud"]:
+		for t in map.tasks_of(chapter):
+			if t.mission != "" and not saves.is_story_done(chapter, t.id) and t.id != "build_network.pi_cluster":
+				saves.record_task_result(t.id, 100, 30, 1, "story", chapter)
+	menu.show_page("roadmap", "irl")
+	await _wait()
+	check("endings: IRL's is locked with one task to go", menu.find_button("Play_finale") == null)
+	saves.record_task_result("build_network.pi_cluster", 100, 30, 1, "story", "irl")
+	menu.show_page("roadmap", "irl")
+	await _wait(12)
+	check("endings: with it done the path opens at the ending", menu.find_button("Play_finale") != null and _is_seen(menu, "Play_finale"))
+	await _click(menu, "Play_finale")
+	await _wait(20)
+	var scene := current_scene
+	check("endings: it opens Switch it all on", scene.scene_file_path == "res://scenes/story/finale_irl.tscn", scene.scene_file_path)
+	await _click_at(scene.room.camera, scene.switch_spot.global_position)
+	check("endings: a click on the power strip starts it", scene.state == scene.State.PLAYING)
+	await _until(func() -> bool: return scene.state == scene.State.OVER, 20.0)
+	check("endings: and it plays to its end", scene.state == scene.State.OVER and saves.activity("seen") == ["finale_irl"], saves.activity("seen"))
+	await _click_at(scene.room.camera, scene.room.back_button.global_position)
+	await _wait(12)
+	menu = current_scene
+	check("endings: with both chapters done, Back to menu goes to the Story Mode page", menu.scene_file_path == "res://scenes/menus/menu.tscn" and menu.page == "story",
+		menu.scene_file_path)
+	menu.show_page("roadmap", "cloud")
+	await _wait(12)
+	(menu.screen.ui_root.find_child("Roadmap", true, false) as ScrollContainer).ensure_control_visible(menu.find_button("Play_finale"))
+	await _wait()
+	await _click(menu, "Play_finale")
+	await _wait(20)
+	scene = current_scene
+	check("endings: the Cloud's path opens Let it break", scene.scene_file_path == "res://scenes/story/finale_cloud.tscn", scene.scene_file_path)
+	await _drag_to(scene.room.camera, scene.packet.middle() + Vector3(0, 0.02, 0), scene.outbox.snap_transform().origin)
+	check("endings: dragging the packet to the Outbox starts it", scene.state == scene.State.PLAYING)
+	await _until(func() -> bool: return scene.broken, 15.0)
+	check("endings: a link breaks", scene.broken)
+	await _click_at(scene.room.camera, scene.screen.control_to_world(scene.find_button("Skip")))
+	check("endings: Skip goes to the end", scene.state == scene.State.OVER and scene.cloud.towers_lit == 10)
+	await _click_at(scene.room.camera, scene.room.back_button.global_position)
+	await _wait(12)
+	menu = current_scene
+	await _click(menu, "Chapter_bridge")
+	await _wait(20)
+	scene = current_scene
+	check("endings: the last card opens The whole trip", scene.scene_file_path == "res://scenes/story/finale_trip.tscn", scene.scene_file_path)
+	await _click_at(scene.room.camera, scene.enter_key.global_position)
+	await _until(func() -> bool: return scene.reached.has("router_a"), 15.0)
+	check("endings: Enter sends the packet out into the Cloud", scene.reached.has("router_a"), scene.reached)
+	await _click_at(scene.room.camera, scene.room.back_button.global_position)
+	await _wait(12)
+	menu = current_scene
+	check("endings: left half way, it's back on Story Mode and not watched", menu.scene_file_path == "res://scenes/menus/menu.tscn" and menu.page == "story"
+		and not saves.activity("seen").has("finale_trip"), saves.activity("seen"))
+	await _click(menu, "Chapter_bridge")
+	await _wait(20)
+	scene = current_scene
+	scene.flow.speed = 2.0
+	await _click_at(scene.room.camera, scene.enter_key.global_position)
+	await _until(func() -> bool: return scene.state == scene.State.OVER, 60.0)
+	check("endings: played to its end, the whole page is there", scene.state == scene.State.OVER and scene.page.shown() == 4 and saves.activity("seen").has("finale_trip"))
+	await _click_at(scene.room.camera, scene.screen.control_to_world(scene.find_button("Credits")))
+	check("endings: Credits opens the credits", scene.credits_screen != null)
+	await _click_at(scene.room.camera, scene.room.back_button.global_position)
+	await _wait(12)
+	check("endings: and Back to menu is the menu", current_scene.scene_file_path == "res://scenes/menus/menu.tscn" and current_scene.page == "story")
+
+
+## True when a button on the path is in the part of it that shows.
+func _is_seen(menu: Node, button: String) -> bool:
+	var scroll: Control = menu.screen.ui_root.find_child("Roadmap", true, false)
+	return scroll.get_global_rect().encloses(menu.find_button(button).get_global_rect())
+
+
 ## Back to menu in the middle of a mission: back on the page it came from,
 ## and nothing saved for it.
 func _leave_early_leg(menu: Node, manager: Node, saves: Node) -> void:
@@ -294,8 +434,10 @@ func _run() -> void:
 		["CableA/EndA", "Server1/Device/Eth0"], ["CableA/EndB", "SwitchUnit/Device/Port1"],
 		["CableB/EndA", "Server2/Device/Eth0"], ["CableB/EndB", "SwitchUnit/Device/Port2"],
 		["CableC/EndA", "Server3/Device/Eth0"], ["CableC/EndB", "SwitchUnit/Device/Port3"]])
+	await _cloud_leg(current_scene, manager, saves)
 	await _open_world_leg(current_scene, manager, saves)
 	await _settings_leg(current_scene, manager, saves)
+	await _endings_leg(current_scene, manager, saves)
 	print("\n%s" % ("E2E PASSED" if _failures == 0 else "%d FAILED" % _failures))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_e2e_save.json"))
 	quit(0 if _failures == 0 else 1)

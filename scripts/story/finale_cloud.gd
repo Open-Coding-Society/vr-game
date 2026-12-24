@@ -17,6 +17,8 @@ const SERVER := "server"
 const BREAKS := ["router_b", "server"]
 const BREAKS_AT := 0.5
 const TOWERS := 10
+## The one packet there is, bigger than in the tasks: all eyes are on it.
+const PACKET_SIZE := 1.6
 ## How long the skyline stands lit before the panel speaks (seconds).
 const REST_S := 1.6
 ## With Reduce motion on, a packet is at one tower and then at the next.
@@ -100,6 +102,7 @@ func step(delta: float) -> void:
 			finish()
 		return
 	for p in flow.live:
+		p.node.get_node("Mesh").scale = Vector3.ONE * PACKET_SIZE
 		if p.from == SENDER and not broken and _is_half_way(p):
 			_set_broken(true)
 			sound(&"link_down", _broken_link)
