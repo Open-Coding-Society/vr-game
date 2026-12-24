@@ -978,18 +978,32 @@ func _test_vr_open_world_trigger_does_one_thing() -> void:
 			part.move_home(Transform3D(Basis(), Vector3(x, 0.9, z)))
 			rig.put(rig.right, rig.aimed(Vector3(x, 0.94, z + 0.04), Vector3(-x * 0.5, 0, -1)))
 			await _settle(2)
-			var before: int = world.items().size()
 			await _press(rig.right, "trigger_click")
 			# The front corner is over the tool rack: a tool there will do.
 			if hands.held == null:
 				missed.append([x, z])
 			await _let_go(rig.right, "trigger_click")
-			if world.items().size() != before:
-				also.append([x, z])
-				world.undo_spawn()
-				await _settle()
 	check("a trigger pull on a part picks it up", missed.is_empty(), missed)
-	check("and never presses the panel behind it too", also.is_empty(), also)
+	# With a tile of the spawn panel right behind the part.
+	var tiles: Array = world.screen.ui_root.find_children("Spawn_*", "Button", true, false).slice(0, 4)
+	for tile: Button in tiles:
+		var on: Vector3 = world.screen.control_to_world(tile)
+		var hand: Vector3 = on + world.screen.global_basis.z * 0.4
+		rig.put(rig.right, rig.aimed(hand, on - hand))
+		part.move_home(Transform3D(Basis(), hand))
+		await _settle(2)
+		var had: int = world.items().size()
+		await _press(rig.right, "trigger_click")
+		var took: bool = hands.held == part
+		await _let_go(rig.right, "trigger_click")
+		if world.items().size() != had or not took:
+			also.append([tile.name, took, world.items().size() - had])
+			if world.items().size() > had:
+				world.undo()
+			await _settle()
+	check("and never presses the panel behind it too", tiles.size() == 4 and also.is_empty(), also)
+	part.move_home(Transform3D(Basis(), Vector3(0, 0.9, 0.1)))
+	await _settle()
 	# Away from every part, the trigger is the panel's.
 	var button: Button = world.screen.ui_root.find_children("Spawn_*", "Button", true, false)[0]
 	var spot: Vector3 = world.screen.control_to_world(button)
