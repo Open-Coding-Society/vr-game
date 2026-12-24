@@ -2432,6 +2432,7 @@ func _test_pictures_keep_their_edges() -> void:
 
 ## On a laptop the panel fills most of the window, so its text can be read.
 func _test_menu_fills_the_laptop_window() -> void:
+	var window := _laptop_window()
 	var menu := await _menu()
 	var camera: Camera3D = menu.get_node("Camera3D")
 	var away: float = camera.global_position.distance_to(menu.screen.global_position)
@@ -2439,6 +2440,7 @@ func _test_menu_fills_the_laptop_window() -> void:
 	check("the menu panel is 75% to 90% of the window's height", share >= 0.75 and share <= 0.9, share)
 	# 4 by 3 is the narrowest window anyone is likely to use.
 	check("and its sides still show in a 4 by 3 window", menu.screen.size.x / (2.0 * away * tan(deg_to_rad(camera.fov) / 2.0) * 4.0 / 3.0) <= 1.0)
+	root.size = window
 	menu.queue_free()
 	await process_frame
 

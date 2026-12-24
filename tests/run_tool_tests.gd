@@ -1134,6 +1134,7 @@ func _test_vr_headset_off_stops_the_clock() -> void:
 func _test_open_world_saves_on_the_way_out() -> void:
 	var saves := root.get_node("SaveService")
 	for out in [["closing the window", func() -> void: root.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)],
+			["going to another window", func() -> void: root.get_node("PlayerSession").notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)],
 			["pausing the app", func() -> void: root.propagate_notification(Node.NOTIFICATION_APPLICATION_PAUSED)],
 			["opening the Quest's menu", func() -> void: rig.xr.session_visible.emit()],
 			["taking the headset off", func() -> void: rig.xr.user_presence_changed.emit(false)]]:
