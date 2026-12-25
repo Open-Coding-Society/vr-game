@@ -325,7 +325,9 @@ func _sign_in_form() -> Control:
 	uid_field.focus_entered.connect(func() -> void: keyboard.target = uid_field)
 	password_field.focus_entered.connect(func() -> void: keyboard.target = password_field)
 	row.add_child(keyboard)
-	first.call_deferred("grab_focus")
+	(func() -> void:
+		if first.is_inside_tree():  # not when the page has changed since
+			first.grab_focus()).call_deferred()
 	# Enter goes on to the password, then signs in.
 	uid_field.text_submitted.connect(func(_text: String) -> void: password_field.edit())
 	password_field.text_submitted.connect(func(_text: String) -> void: sign_in_with(uid_field.text, password_field.text))
@@ -534,6 +536,7 @@ func _fill_progress(line: Label, account: Node) -> void:
 
 func sign_out() -> void:
 	var account := get_node_or_null("/root/OcsAccount")
+	var shown := screen.ui_root.get_child(0) if page == "login" and screen.ui_root.get_child_count() > 0 else null
 	if account:
 		account.sign_out()
 	show_page("login")

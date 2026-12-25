@@ -93,7 +93,7 @@ func _tests() -> Array:
 		_test_bench_stands_clear_of_the_menu, _test_bench_is_light,
 		_test_play_locally_is_never_somebody_elses, _test_enter_signs_in,
 		_test_play_locally_calls_off_a_sign_in, _test_a_late_answer_keeps_what_you_type,
-		_test_one_of_every_setting, _test_no_connection_says_what_to_do, _test_menus_say_mission, _test_nothing_assigned_shows_nothing, _test_the_assigned_line_starts_it,
+		_test_one_of_every_setting, _test_signing_out_draws_the_form_once, _test_no_connection_says_what_to_do, _test_menus_say_mission, _test_nothing_assigned_shows_nothing, _test_the_assigned_line_starts_it,
 		_test_assigned_pages_fit, _test_the_last_of_a_hundred_can_be_played, _test_news_does_not_take_a_press_away,
 		_test_signing_out_takes_the_list_away]
 
@@ -3168,6 +3168,8 @@ func _test_days_line() -> void:
 func _test_continue() -> void:
 	var saves := root.get_node("SaveService")
 	var manager := root.get_node("TrainingManager")
+	var seen: Array = saves.profile.activity.seen
+	saves.profile.activity.seen = []
 	_clear_progress(saves)
 	saves.record_task_result("build_computer.install_ram", 100, 30, 1)
 	var menu := await _menu()
@@ -3190,7 +3192,18 @@ func _test_continue() -> void:
 	check("it's the chapter played last", menu.next_story_step().get("chapter") == "cloud", menu.next_story_step())
 	await create_timer(0.01).timeout
 	_finish(menu, "irl", 22)
-	check("with that one finished, the other goes on", menu.next_story_step().get("chapter") == "cloud", menu.next_story_step())
+	menu.show_page("modes")
+	await process_frame
+	button = menu.find_button("ContinueButton")
+	check("with that one finished, its ending is next, as the success panel says", button != null and button.text == "Continue: Switch it all on",
+		button.text if button else null)
+	_opened.clear()
+	await _click(menu, "ContinueButton")
+	check("it opens the ending, which comes back to the path", _opened == ["res://scenes/story/finale_irl.tscn"] and manager.return_page == "roadmap:irl"
+		and manager.play_mode == "", [_opened, manager.return_page, manager.play_mode])
+	_forget_mission(manager)
+	saves.mark("seen", "finale_irl")
+	check("watched, the other chapter goes on", menu.next_story_step().get("chapter") == "cloud" and menu.next_story_step().task.has("mission"), menu.next_story_step())
 	var too_wide := []
 	for chapter in menu.story.chapters:
 		for task in menu.story.tasks_of(chapter.id):
@@ -3201,7 +3214,21 @@ func _test_continue() -> void:
 	_finish(menu, "cloud", 5)
 	menu.show_page("modes")
 	await process_frame
-	check("with both chapters done it's gone", menu.find_button("ContinueButton") == null)
+	var offered := []
+	for watched in ["finale_cloud", "finale_trip"]:
+		button = menu.find_button("ContinueButton")
+		offered.append(button.text if button else "")
+		_opened.clear()
+		await _click(menu, "ContinueButton")
+		offered.append_array(_opened + [manager.return_page])
+		_forget_mission(manager)
+		saves.mark("seen", watched)
+		menu.show_page("modes")
+		await process_frame
+	check("with both chapters done the endings are left, the whole trip last", offered == ["Continue: Let it break", "res://scenes/story/finale_cloud.tscn", "roadmap:cloud",
+		"Continue: The whole trip", "res://scenes/story/finale_trip.tscn", "story"], offered)
+	check("and with them watched it's gone", menu.find_button("ContinueButton") == null)
+	saves.profile.activity.seen = seen
 	_clear_progress(saves)
 	menu.queue_free()
 	await process_frame
@@ -3672,6 +3699,46 @@ func _test_a_late_answer_keeps_what_you_type() -> void:
 	check("a page they left doesn't bring the old reason back", _label_text(menu, "LoginProblem") == "", _label_text(menu, "LoginProblem"))
 	menu.queue_free()
 	root.size = window
+	await process_frame
+	_login_test_files()
+
+
+## Collects what the engine complains about.
+class Complaints extends Logger:
+	var said: Array[String] = []
+	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String, _editor: bool, type: int, _traces: Array[ScriptBacktrace]) -> void:
+		if type == ERROR_TYPE_ERROR:
+			said.append(rationale if rationale != "" else code)
+
+
+## Signing out drew the page twice, and the first one's field was asked for the
+## keyboard when it was gone already.
+func _test_signing_out_draws_the_form_once() -> void:
+	var account := await _login_test_setup()
+	var menu := await _menu()
+	menu.show_page("login")
+	_menu_replies = _sign_in_replies([])
+	await menu.sign_in_with("ada", "right")
+	await process_frame
+	var complaints := Complaints.new()
+	OS.add_logger(complaints)
+	var drawn := [0]
+	var count := func(_page: Node) -> void: drawn[0] += 1
+	menu.screen.ui_root.child_entered_tree.connect(count)
+	await _click(menu, "SignOutButton")
+	for i in 3:
+		await process_frame
+	check("signing out draws the form once", drawn[0] == 1 and _find(menu, "SignInForm") != null, drawn[0])
+	menu.show_page("login")
+	menu.show_page("home")
+	menu.show_page("login")
+	for i in 3:
+		await process_frame
+	OS.remove_logger(complaints)
+	check("and no field that's gone is asked for the keyboard", complaints.said.is_empty(), complaints.said)
+	check("the form still takes keys at once", _find(menu, "UidField").has_focus())
+	account.sign_out()
+	menu.queue_free()
 	await process_frame
 	_login_test_files()
 
