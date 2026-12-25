@@ -15,8 +15,9 @@ extends Node
 ##   updated_at    when it was last saved
 ##   learner_uid   the OCS account it belongs to, or null when playing locally
 ##   free_play     task id -> {best_score, last_score, attempts, completions,
-##                 best_time_s, completed_at}: results from Free Play only; the
-##                 same ids the training API uses
+##                 best_time_s, completed_at, hints}: results from Free Play
+##                 only; the same ids the training API uses. hints adds up the
+##                 "I'm stuck" presses, like attempts
 ##   story         chapter ("irl" / "cloud" / "bridge") -> {current, completed,
 ##                 results}: the task the roadmap is on, the tasks finished in
 ##                 Story (in order), and their results (same fields as above)
@@ -288,7 +289,7 @@ func write() -> bool:
 ## completions. A Story result also marks the task done in its chapter. Either
 ## way, today is a day they played. Saves straight away.
 func record_task_result(task_id: String, score: int, duration_s: int, attempts: int,
-		mode := MODE_FREE_PLAY, chapter := "") -> void:
+		mode := MODE_FREE_PLAY, chapter := "", hints := 0) -> void:
 	var tasks: Dictionary = profile.free_play
 	if mode == MODE_STORY and chapter != "":
 		var progress := _chapter(chapter)
@@ -300,6 +301,7 @@ func record_task_result(task_id: String, score: int, duration_s: int, attempts: 
 	entry.best_score = maxi(int(entry.best_score), score)
 	entry.last_score = score
 	entry.attempts = int(entry.attempts) + attempts
+	entry.hints = int(entry.get("hints", 0)) + hints
 	entry.completions = int(entry.completions) + 1
 	entry.best_time_s = duration_s if int(entry.best_time_s) == 0 else mini(int(entry.best_time_s), duration_s)
 	entry.completed_at = _next_stamp()
@@ -471,4 +473,4 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 	var attempts: int = manager.attempts if manager else 1
 	var mode: String = manager.play_mode if manager and manager.play_mode != "" else MODE_FREE_PLAY
 	var chapter: String = manager.story_chapter if manager else ""
-	record_task_result(module_id, score, duration_s, attempts, mode, chapter)
+	record_task_result(module_id, score, duration_s, attempts, mode, chapter, manager.hints if manager else 0)

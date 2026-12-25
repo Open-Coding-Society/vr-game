@@ -481,6 +481,7 @@ static func _merge_results(a: Dictionary, b: Dictionary, account_first := false)
 			"best_score": maxi(int(x.get("best_score", 0)), int(y.get("best_score", 0))),
 			"last_score": int(newer.get("last_score", 0)),
 			"attempts": maxi(int(x.get("attempts", 0)), int(y.get("attempts", 0))),
+			"hints": maxi(int(x.get("hints", 0)), int(y.get("hints", 0))),
 			"completions": maxi(int(x.get("completions", 0)), int(y.get("completions", 0))),
 			"best_time_s": times.min() if not times.is_empty() else 0,
 			"completed_at": str(newer.get("completed_at", "")),

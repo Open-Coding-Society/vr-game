@@ -429,6 +429,7 @@
             "RamProblem": {
               "accepts": "ram",
               "name": "Problem 1: beeps, no picture",
+              "stuck": "Swap the dead RAM stick for the spare one.",
               "hint": "Swap in the spare RAM stick: beeps with no picture mean the start-up memory test is failing.",
               "role": "The new RAM passes the memory test: one short beep. The computer starts... but now the screen says \"No boot device found\".",
               "screen": [
@@ -451,6 +452,7 @@
             "DriveProblem": {
               "accepts": "storage",
               "name": "Problem 2: \"No boot device found\"",
+              "stuck": "Swap the dead SSD for the spare one.",
               "requires": [
                 "RamProblem"
               ],
@@ -601,6 +603,7 @@
                 "Case/PsuBay"
               ],
               "name": "power button",
+              "stuck": "Press the power button with the finger.",
               "hint": "Press the power button once every part is in. Click it, touch it in the headset, or drop the finger on it.",
               "role": "Power on!"
             }
@@ -645,6 +648,7 @@
             "Wrist": {
               "accepts": "wrist_strap",
               "name": "put on the wrist strap",
+              "stuck": "Put on the anti-static wrist strap.",
               "hint": "Put the wrist strap on your wrist: it keeps static away from the parts.",
               "role": "The strap is on: static from your body now goes to ground instead of into the parts."
             },
@@ -652,6 +656,7 @@
               "tool": "screwdriver",
               "capacity": 4,
               "name": "side panel screws out",
+              "stuck": "Undo the four side panel screws with the screwdriver.",
               "hint": "Use the screwdriver on the four screws that hold the side panel on.",
               "role": "The screws are out, so the side panel is loose. Keep them together: you need all four again."
             },
@@ -662,6 +667,7 @@
                 "Case/PanelScrews"
               ],
               "name": "side panel off",
+              "stuck": "Take the side panel off and set it down.",
               "hint": "Lift the side panel off and put it down on its blue pad, out of the way.",
               "role": "The case is open. The old SSD is the flat box near the front, held by one screw."
             },
@@ -671,6 +677,7 @@
                 "PanelSpot"
               ],
               "name": "drive screw out",
+              "stuck": "Undo the screw that holds the drive.",
               "hint": "Use the screwdriver on the one screw that holds the old SSD.",
               "role": "The old SSD is loose now. One small screw was all that held it."
             },
@@ -680,6 +687,7 @@
                 "Case/DriveScrew"
               ],
               "name": "old SSD out",
+              "stuck": "Take the old SSD out and put it in the tray.",
               "hint": "Put the old SSD on the pad for old parts.",
               "role": "The old SSD is out. Your files are still on it too, so keep it safe or erase it."
             },
@@ -689,6 +697,7 @@
                 "OldTray"
               ],
               "name": "new SSD in",
+              "stuck": "Put the new SSD in the drive bay.",
               "hint": "Put the new SSD where the old one was.",
               "role": "The new SSD is in. Storage keeps your files even with the power off."
             },
@@ -698,6 +707,7 @@
                 "Case/DriveBay"
               ],
               "name": "drive screw back in",
+              "stuck": "Screw the new drive down with the screwdriver.",
               "hint": "Use the screwdriver to screw the new SSD down, so it can't shake loose.",
               "role": "The new SSD can't shake loose now."
             },
@@ -707,6 +717,7 @@
                 "Case/ScrewDown"
               ],
               "name": "side panel back on",
+              "stuck": "Put the side panel back on the case.",
               "hint": "Put the side panel back on the case last, once the new SSD is screwed down.",
               "role": "The case is closed again."
             }
@@ -751,6 +762,7 @@
               "tool": "screwdriver",
               "capacity": 2,
               "name": "cooler screws out",
+              "stuck": "Undo the two cooler screws with the screwdriver.",
               "hint": "Use the screwdriver on the two screws that hold the cooler down on the CPU.",
               "role": "The cooler is loose. Its screws are what presses it onto the CPU."
             },
@@ -761,6 +773,7 @@
                 "CoolerScrews"
               ],
               "name": "cooler off",
+              "stuck": "Lift the cooler off and set it down.",
               "hint": "Lift the cooler off and put it down on its blue pad while you work on the CPU.",
               "role": "The cooler is off. The old paste on the CPU is dry and crumbly."
             },
@@ -770,6 +783,7 @@
                 "CoolerSpot"
               ],
               "name": "old paste wiped off",
+              "stuck": "Wipe the old paste off the CPU with the cloth.",
               "hint": "Wipe the old, dried paste off the top of the CPU with the cloth.",
               "role": "Clean. The old paste has to come off, or the new paste can't spread thin."
             },
@@ -779,6 +793,7 @@
                 "WipePaste"
               ],
               "name": "new paste on",
+              "stuck": "Put a dot of new thermal paste on the CPU.",
               "hint": "Put a pea-sized dot of thermal paste in the middle of the CPU.",
               "role": "A pea-sized dot is enough: the cooler presses it into a thin, even layer."
             },
@@ -788,6 +803,7 @@
                 "NewPaste"
               ],
               "name": "cooler back on",
+              "stuck": "Put the cooler back on the CPU.",
               "hint": "Put the cooler back on top of the CPU, once the new paste is on.",
               "role": "The cooler is back on, and it presses the new paste flat."
             },
@@ -798,6 +814,7 @@
                 "CoolerBack"
               ],
               "name": "cooler screws back in",
+              "stuck": "Screw the cooler back down with the screwdriver.",
               "hint": "Use the screwdriver to screw the cooler down, so it presses on the CPU.",
               "role": "The screws press the cooler flat onto the CPU, so heat can flow into it."
             },
@@ -807,6 +824,7 @@
                 "CoolerFasten"
               ],
               "name": "fan plugged into CPU_FAN",
+              "stuck": "Plug the cooler's fan into the CPU_FAN header.",
               "hint": "Plug the cooler's fan into the CPU_FAN header on the board, so the board can speed it up when the CPU gets hot.",
               "role": "The fan is plugged in: the board now spins it faster as the CPU warms up."
             }

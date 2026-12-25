@@ -572,7 +572,7 @@ func _read_slots(full_id: String, slots, part_types: Array) -> void:
 			errors.append('%s: slots need %d "%s" part(s) but only %d have that type' % [full_id, filled[type], type, part_types.count(type)])
 
 
-## Optional slot fields: role (text), pass_through, working, swappable,
+## Optional slot fields: role and stuck (text), pass_through, working, swappable,
 ## removable and optional (true/false), compat (a rule in scripts/parts/compatibility.gd) and requires
 ## (other slots of this mission that must be filled first, with no loops).
 ## "screen" is what the monitor shows when the part goes in, and "beeps" what the
@@ -585,6 +585,8 @@ func _read_slot_options(full_id: String, slots: Dictionary, part_types: Array) -
 			continue
 		if slot.has("role") and typeof(slot.role) != TYPE_STRING:
 			errors.append('%s: slot "%s" role must be text' % [full_id, path])
+		if slot.has("stuck") and not _is_text(slot.stuck):
+			errors.append('%s: slot "%s" stuck must be text' % [full_id, path])
 		if slot.has("tool") and (slot.get("pass_through", false) or slot.get("swappable", false) or slot.get("removable", false)):
 			errors.append('%s: slot "%s" is a tool step, so it can\'t also be pass_through, swappable or removable' % [full_id, path])
 		for flag in ["pass_through", "working", "swappable", "removable", "optional"]:

@@ -472,3 +472,99 @@ func _result_extras() -> PackedStringArray:
 	elif config.scoring.balanced_bonus > 0:
 		out.append(say("bonus_missed", {"how": "Pick parts all within one tier of each other", "points": config.scoring.balanced_bonus}))
 	return out
+
+
+# --- "I'm stuck" ---------------------------------------------------------------
+
+## The last build plan_build() worked out, and the parts that were in then.
+var _plan := {}
+var _plan_for := "none"
+
+
+## A hint names a part from a build that works out: it starts, and it meets the
+## challenge (or is balanced, for the bonus). With no such build left, the
+## cheapest part that fits.
+func hint_part(zone: SnapZone, fits: Array) -> GrabbablePart:
+	var planned = plan_build().get(zone)
+	if planned in fits:
+		return planned
+	var by_price := _cheapest_first(fits.filter(func(p) -> bool: return zone.compat_problem(p) == ""))
+	return by_price[0] if not by_price.is_empty() else super.hint_part(zone, fits)
+
+
+## With every part in, a power button that would turn the finger away is no
+## help to someone who's stuck: say what's wrong, and which part to swap.
+func stuck_step() -> Dictionary:
+	for zone in goals:
+		if zone.is_filled() or not zone.is_unlocked():
+			continue
+		var problem := Compatibility.check("power", {}, build_specs()) if zone.compat == &"power" else ""
+		if problem == "":
+			break
+		var swap := _swap_that_powers_on()
+		var part: GrabbablePart = swap.get("part")
+		return {"id": "power:%s:%d" % [problem, part.get_instance_id() if part else 0], "key": "power_swap" if part else "power_problem", "why": "psu",
+			"targets": [part, swap.zone] if part else [],
+			"values": {"problem": problem, "part": part.display_name, "side": StuckHints.side_of(part),
+				"slot": StuckHints.the(swap.zone.display_name), "old": swap.zone.installed_part.display_name} if part else {"problem": problem}}
+	return super.stuck_step()
+
+
+## The cheapest whole build that keeps the parts already in, starts, and meets
+## the mission's goal: slot -> part for every slot still empty ({} for none).
+func plan_build() -> Dictionary:
+	var slots := goals.filter(func(z) -> bool: return z.compat != &"power")
+	var now := str(slots.map(func(z): return z.installed_part.get_instance_id() if z.installed_part else 0))
+	if now != _plan_for:
+		_plan_for = now
+		_plan = {}
+		var empty := slots.filter(func(z) -> bool: return not z.is_filled())
+		_fill(empty, 0, build_specs(), {})
+	return _plan
+
+
+## Tries every part for slot `at` and the ones after it, cheapest first, and
+## stops at the first build that works out.
+func _fill(slots: Array, at: int, specs: Array, chosen: Dictionary) -> bool:
+	if config.has("challenge") and BuildStats.price(specs) > int(config.challenge.get("budget", 0)):
+		return false
+	if at == slots.size():
+		if Compatibility.check("power", {}, specs) == "" and _meets_goal(specs):
+			_plan = chosen.duplicate()
+			return true
+		return false
+	var zone: SnapZone = slots[at]
+	for part in _cheapest_first(parts.filter(func(p) -> bool: return p.part_type == zone.accepts and not p.is_installed)):
+		if zone.compat != &"" and Compatibility.check(zone.compat, part.spec, specs) != "":
+			continue
+		chosen[zone] = part
+		if _fill(slots, at + 1, specs + [part.spec], chosen):
+			return true
+		chosen.erase(zone)
+	return false
+
+
+func _meets_goal(specs: Array) -> bool:
+	return BuildStats.judge(specs, config.challenge).passed if config.has("challenge") else Compatibility.is_balanced(specs)
+
+
+## The one part to swap so the finished build starts, best a swap that keeps
+## the goal too: {zone, part}, or {} when no single swap does it.
+func _swap_that_powers_on() -> Dictionary:
+	var second := {}
+	for type in [&"psu", &"gpu", &"cpu"]:
+		for zone in goals.filter(func(z) -> bool: return z.accepts == type and z.is_filled()):
+			var others := build_specs().filter(func(spec) -> bool: return spec.get("type", "") != String(type))
+			for part in _cheapest_first(parts.filter(func(p) -> bool: return p.part_type == type and not p.is_installed)):
+				if zone.compat_problem(part) != "" or Compatibility.check("power", {}, others + [part.spec]) != "":
+					continue
+				if _meets_goal(others + [part.spec]):
+					return {"zone": zone, "part": part}
+				if second.is_empty():
+					second = {"zone": zone, "part": part}
+	return second
+
+
+func _cheapest_first(some: Array) -> Array:
+	some.sort_custom(func(a, b) -> bool: return a.spec.get("price", 0) < b.spec.get("price", 0))
+	return some

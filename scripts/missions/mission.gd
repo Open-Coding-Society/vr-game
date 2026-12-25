@@ -14,6 +14,9 @@ extends Node3D
 const SnapZone := preload("res://scripts/snap_zone.gd")
 const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const InfoPanel := preload("res://scripts/ui/info_panel.gd")
+const StuckHints := preload("res://scripts/missions/stuck_hints.gd")
+const HintButton := preload("res://scripts/ui/hint_button.gd")
+const HintPulse := preload("res://scripts/ui/hint_pulse.gd")
 const FanSpin := preload("res://scripts/parts/fan_spin.gd")
 const PartLights := preload("res://scripts/parts/part_lights.gd")
 const PressButton := preload("res://scripts/input/press_button.gd")
@@ -55,6 +58,9 @@ var _result_stats: Array = []
 ## How many stars this run earned, or -1 with "Stars and streak" on Hide.
 var _result_stars := InfoPanel.NO_STARS
 var _save_message := ""
+## The "I'm stuck" button beside the panel, and its hints so far.
+var hint_button: HintButton
+var stuck := StuckHints.new()
 
 @onready var panel: InfoPanel = $InfoPanel
 @onready var manager: Node = get_node("/root/TrainingManager")
@@ -97,6 +103,7 @@ func _ready() -> void:
 	if config.teach_controls or _is_new_player():
 		intro.append(say("controls_headset" if $Room.in_vr else "controls_laptop"))
 	panel.show_text(config.title, intro)
+	_add_hint_button()
 
 
 ## True until the player has finished a mission: whichever they open first says
@@ -620,7 +627,15 @@ func _is_sent() -> bool:
 func _show_checklist(feedback: String, missed := false) -> void:
 	_spoke = true
 	_shows_mistake = missed
-	panel.show_steps(config.title, _status_lines(), feedback, missed, _current_hint())
+	panel.show_steps(config.title, _status_lines(), feedback, missed, _panel_hint())
+
+
+## The hint box: the "I'm stuck" hint while the player is still on its step,
+## else the step's own hint.
+func _panel_hint() -> String:
+	if stuck.level > 0 and not stuck.is_for(stuck_step()):
+		stuck.clear()
+	return stuck.text if stuck.level > 0 else _current_hint()
 
 
 ## The hint for the step the player is on: the first slot still to fill that
@@ -660,6 +675,62 @@ static func name_list(names: Array, most := 3) -> String:
 	if names.size() <= most:
 		return ", ".join(names)
 	return "%s and %d more" % [", ".join(names.slice(0, most - 1)), names.size() - most + 1]
+
+
+# --- "I'm stuck" ---------------------------------------------------------------
+
+## How far from the panel's edge the "I'm stuck" button sits (meters).
+const HINT_GAP := 0.02
+
+
+## Puts the "I'm stuck" button just right of the panel, halfway down, so the
+## clock on the wall shows over it. When a mission has moved Back to menu there
+## it's just left of the panel, level with its top: that's over the PC's tower.
+func _add_hint_button() -> void:
+	hint_button = HintButton.new()
+	hint_button.name = "HintButton"
+	panel.add_child(hint_button)
+	var room := $Room
+	var back: Vector3 = panel.to_local(room.back_button.global_position)
+	var side := -1.0 if back.x > 0.0 and absf(back.y) < panel.size.y else 1.0
+	hint_button.position = Vector3(side * (panel.size.x / 2.0 + HINT_GAP + HintButton.SIZE.x / 2.0),
+		panel.size.y / 2.0 - HintButton.SIZE.y / 2.0 if side < 0.0 else 0.0, 0.0)
+	hint_button.setup(room.camera, [room.get_node("XROrigin3D/LeftHand"), room.get_node("XROrigin3D/RightHand")] if room.in_vr else [],
+		room.grabber if room.in_vr else null)
+	hint_button.pressed.connect(ask_hint)
+
+
+## "I'm stuck": the next hint for the step the player is on, in the panel's
+## hint box. From the second press on, the part and the slot glow. Each press
+## is counted (TrainingManager.hints). Returns the hint ("" when the mission
+## isn't being played).
+func ask_hint() -> String:
+	if manager.state != manager.State.INTRO and manager.state != manager.State.ACTIVE:
+		return ""
+	var step := stuck_step()
+	var text := stuck.next(step)
+	manager.note_hint()
+	if stuck.level >= 2:
+		HintPulse.show_on(step.get("targets", []), self)
+	_show_checklist("")
+	return text
+
+
+## The step the player is on, for the "I'm stuck" hints (the fields are in
+## scripts/missions/stuck_hints.gd): the first slot still to fill that can be
+## filled now, with the part for it. The network and Cloud scripts add their
+## goals' steps.
+func stuck_step() -> Dictionary:
+	for zone in goals:
+		if not zone.is_filled() and zone.is_unlocked():
+			return StuckHints.slot_step(self, zone)
+	return StuckHints.generic_step(self)
+
+
+## Which of the parts that fit a slot a hint names (Build your own PC picks one
+## that works out for the whole build). Null when none is free.
+func hint_part(_zone: SnapZone, fits: Array) -> GrabbablePart:
+	return fits[0] if not fits.is_empty() else null
 
 
 func _problem(text: String) -> void:
