@@ -29,6 +29,8 @@ var transport: Callable = _http_transport
 ## Signs in and keeps the token. Returns "" on success, or why it failed.
 func sign_in(uid: String, password: String) -> String:
 	var reply: Dictionary = await _send(HTTPClient.METHOD_POST, "/api/authenticate", {"uid": uid, "password": password}, false)
+	if reply.code == 401 and not _is_web_page(reply):
+		return "Wrong user ID or password. Try again."
 	if reply.code != 200:
 		return _why(reply, "Sign-in failed")
 	token = _jwt_from(reply.headers)
@@ -133,7 +135,15 @@ func _why(reply: Dictionary, what: String) -> String:
 	if _is_web_page(reply):
 		return "A web page answered, not the server. This Wi-Fi may need you to sign in to it first"
 	var message = reply.body.get("message") if typeof(reply.body) == TYPE_DICTIONARY else null
-	return "%s (HTTP %d)%s" % [what, reply.code, ": " + str(message) if message else ""]
+	# What a student reads never has a code in it. This line is for us.
+	print("%s: HTTP %d %s" % [what, reply.code, str(message) if message else ""])
+	if reply.code >= 500:
+		return "The OCS server had a problem. Try again in a few minutes."
+	if reply.code == 429:
+		return "The OCS server is busy. Try again in a minute."
+	if message:
+		return str(message).rstrip(".! ") + "."
+	return "The OCS server said no. Try again later."
 
 
 ## The JWT from a Set-Cookie header (any cookie whose name starts with "jwt").
