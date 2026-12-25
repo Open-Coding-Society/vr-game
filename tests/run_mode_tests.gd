@@ -107,7 +107,7 @@ func _tests() -> Array:
 		_test_the_pc_wakes_up, _test_reduce_motion_keeps_the_fans_still, _test_only_the_build_wakes_up,
 		_test_the_word_power_is_the_button, _test_a_click_presses_the_power_button,
 		_test_the_power_buttons_text_says_click, _test_success_panel_has_stars,
-		_test_success_panel_has_your_best_time, _test_success_panel_says_an_act_is_complete,
+		_test_success_panel_has_your_best_time, _test_success_panel_says_an_act_is_complete, _test_success_panel_leads_to_the_ending,
 		_test_wires_hang_by_their_length, _test_desk_wires_go_round_things, _test_wires_stay_off_the_keyboard,
 		_test_sorted_jobs_keep_their_names, _test_a_held_shelf_part_can_be_read]
 
@@ -2118,13 +2118,21 @@ func _test_success_panel_fits_every_mission() -> void:
 	var size := func(panel) -> int: return panel._body_label.get_theme_font_size("font_size")
 	var saves := root.get_node("SaveService")
 	var had: Dictionary = saves.profile.duplicate(true)
-	_finish_the_story(saves)
+	var story_map = Mission.StoryMap.load_from(manager.registry)
 	for id in manager.registry.missions:
 		var shown := []
 		# In Free Play with a best time to show, or just beaten. In Story Mode as
-		# the task that finishes its act, which has the longest last line.
+		# the task that finishes its act, which has the longest last line, and as
+		# the one that finishes its chapter.
 		for mode in [["Free Play", "free_play", "", {"best_time_s": 700}], ["Free Play", "free_play", "", {"best_time_s": 800}],
-				["Story Mode", "story", "cloud" if id.begins_with("cloud_") else "irl", {}]]:
+				["Story Mode", "story", "cloud" if id.begins_with("cloud_") else "irl", {}, "act"],
+				["Story Mode", "story", "cloud" if id.begins_with("cloud_") else "irl", {}, "chapter"]]:
+			_finish_the_story(saves)
+			if str(mode[-1]) == "act":
+				# A task of another act is still to do.
+				var other: Array = story_map.chapter(mode[2]).acts.filter(func(act) -> bool:
+					return act.tasks[0].mission != "" and not act.tasks.any(func(task) -> bool: return task.id == id))
+				saves.profile.story[mode[2]].completed.erase(other[0].tasks[0].id)
 			manager.return_scene = Mission.MENU_SCENE
 			manager.return_label = mode[0]
 			manager.play_mode = mode[1]
@@ -2157,8 +2165,9 @@ func _test_success_panel_fits_every_mission() -> void:
 				if panel.stars_showing() != 3 or (mode[1] == "free_play") != (panel.stat_texts()[1][0] != "Time"):
 					cut.append("%s: no stars or best time %s" % [id, panel.stat_texts()])
 				var back: Array = shown.filter(func(l) -> bool: return "Back to " + mode[0] in l)
-				if (mode[1] == "story" and not id.begins_with("build_challenges.")) != back.any(func(l) -> bool: return l.begins_with("Act ")):
-					cut.append("%s in %s: the act's line %s" % [id, mode[0], back])
+				if (mode[1] == "story" and not id.begins_with("build_challenges.")) != back.any(func(l) -> bool:
+						return " complete. Next: " in l if str(mode[-1]) == "chapter" else l.begins_with("Act ")):
+					cut.append("%s in %s: the act's or the ending's line %s" % [id, mode[0], back])
 				if back.is_empty() or not (mission.config.practice or shown.has(SAVE_LINES[-1])) or not shown.has(str(mission.config.success[-1])):
 					cut.append("%s: a line is missing %s" % [id, shown])
 					continue
@@ -2276,6 +2285,30 @@ func _test_success_panel_says_an_act_is_complete() -> void:
 		and played[1] == [[1, true]], [last_line.call(played[0]), played[1]])
 	played = await _play_unbox("story")
 	check("playing it again doesn't say it again", last_line.call(played[0]).begins_with("Back to Story Mode in ") and played[1] == [[3, false]], last_line.call(played[0]))
+	saves.profile = had
+	_back_from_play()
+
+
+## The run that finishes a chapter says that its ending is open, and which one.
+func _test_success_panel_leads_to_the_ending() -> void:
+	var saves := root.get_node("SaveService")
+	var had := _new_save(saves)
+	var tasks: Array = saves.chapter_tasks().irl.filter(func(id: String) -> bool: return id != "setup_pc.unbox" and not manager.registry.mission(id).is_empty())
+	var last_line := func(mission: Node) -> String: return mission.panel.footer_lines()[0]
+	for id in tasks.slice(1):
+		saves.record_task_result(id, 100, 30, 1, "story", "irl")
+	var played := await _play_unbox("story")
+	check("with one task left there's no word of an ending", last_line.call(played[0]).begins_with("Back to Story Mode in "), last_line.call(played[0]))
+	saves.profile.story.irl.completed.erase("setup_pc.unbox")
+	saves.profile.story.irl.results.erase("setup_pc.unbox")
+	saves.record_task_result(tasks[0], 100, 30, 1, "story", "irl")
+	saves.set_setting("rewards", "hide")
+	played = await _play_unbox("story")
+	check("the last task of the chapter leads to its ending, stars hidden or not",
+		last_line.call(played[0]).begins_with("IRL complete. Next: Switch it all on. Back to Story Mode in "), last_line.call(played[0]))
+	saves.set_setting("rewards", "show")
+	played = await _play_unbox("story")
+	check("playing it again doesn't say it again", last_line.call(played[0]).begins_with("Back to Story Mode in "), last_line.call(played[0]))
 	saves.profile = had
 	_back_from_play()
 

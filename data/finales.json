@@ -1,0 +1,80 @@
+{
+  "_comment": "The three endings (scripts/story/finale.gd): what they say and in which order. Each opens from the Story Mode page that data/story.json names. {braces} are filled in by the game with the player's own numbers, or with what is really on the desk. A \"beat\" is one thing that comes on (IRL): its line on the monitor, by id in finale_irl.gd. \"laptop\" and \"headset\" are the same step for the two ways to play.",
+  "words": {
+    "skip": "Skip",
+    "again": "Play again",
+    "credits": "Credits",
+    "close": "Back",
+    "tasks_one": "task done",
+    "tasks": "tasks done",
+    "stars": "stars of {all}",
+    "stars_line": "{have} of {all} stars",
+    "days_one": "day played",
+    "days": "days played",
+    "started": "Started {date}",
+    "trip_open": "Still to come, on the Story Mode page: The whole trip."
+  },
+  "finale_irl": {
+    "title": "Switch it all on",
+    "wait": "You connected all of this. Switch it on.",
+    "how": {
+      "laptop": "Click the switch on the power strip.",
+      "headset": "Touch the switch on the power strip and pull the trigger."
+    },
+    "playing": "Nothing left to do. Watch it come on.",
+    "beat_s": 1.5,
+    "rest_s": 1.8,
+    "beats": [
+      {"id": "power", "line": "Power: on. Devices first, the wall last."},
+      {"id": "cooling", "line": "Fan: 1,250 RPM. CPU: 45 °C. That's your thermal paste."},
+      {"id": "memory", "line": "Memory: OK. You clicked it in."},
+      {"id": "drive", "line": "Drive: found. You swapped it in."},
+      {"id": "network", "line": "Network: {computers} computers online, through one switch and one router."},
+      {"id": "cluster", "line": "Cluster: {pis} Raspberry Pis, one job."}
+    ],
+    "end": "You connected every part of this.",
+    "next": "This cable goes somewhere. The Cloud chapter follows it.",
+    "next_done": "This cable goes somewhere. You have been there."
+  },
+  "finale_cloud": {
+    "title": "Let it break",
+    "wait": "Send one packet, then keep your hands still.",
+    "how": {
+      "laptop": "Drag the packet to your laptop's Outbox.",
+      "headset": "Pick up the packet and let go of it over your laptop's Outbox."
+    },
+    "playing": "Hands still.",
+    "end": "A link broke. The message still got through. You built it that way."
+  },
+  "finale_trip": {
+    "title": "The whole trip",
+    "wait": "Ask for one web page, and follow it.",
+    "how": {
+      "laptop": "Press Enter, or click the Enter key.",
+      "headset": "Touch the Enter key and pull the trigger."
+    },
+    "ask": "First your PC asks DNS: where is {address}?",
+    "known": "It's at {ip}. Now your PC asks that server.",
+    "answer": "The page comes back in {packets} packets.",
+    "end": "You started with one PC on a desk. This is where its cable goes.",
+    "status": {
+      "ask": "Looking up {address}...",
+      "known": "Found it: {ip}. Asking for the page...",
+      "answer": "Waiting for the page...",
+      "some": "Packets here: {here}",
+      "gap": "Packets here: {here}. Waiting for {missing}.",
+      "all": "Packets here: {here}. All in order now."
+    },
+    "page": {
+      "address": "ocs.cloud",
+      "headline": "This page made {stops} stops to reach you. You can name every one.",
+      "makers": "Made by students at Open Coding Society"
+    },
+    "credits": {
+      "makers": "Made by students at Open Coding Society.",
+      "others": "Some 3D models are by these artists, on Sketchfab:",
+      "row": "{part}: {model} by {author}",
+      "license": "License: CC BY 4.0, creativecommons.org/licenses/by/4.0. We scaled and turned them to fit the game. The links are in CREDITS.md, in the game's repository."
+    }
+  }
+}

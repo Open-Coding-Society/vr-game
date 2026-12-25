@@ -61,6 +61,7 @@ $GODOT --headless --script res://tests/run_open_world_tests.gd
 $GODOT --headless --script res://tests/run_cloud_tests.gd
 $GODOT --headless --script res://tests/run_room_tests.gd
 $GODOT --headless --script res://tests/run_sound_tests.gd
+$GODOT --headless --script res://tests/run_finale_tests.gd
 $GODOT --headless --script res://tests/run_perf_tests.gd
 $GODOT --headless --script res://tools/e2e_menu_flow.gd
 ```
@@ -80,6 +81,7 @@ $GODOT = "C:\Godot\Godot_v4.7.2-stable_win64_console.exe"
 & $GODOT --headless --script res://tests/run_cloud_tests.gd
 & $GODOT --headless --script res://tests/run_room_tests.gd
 & $GODOT --headless --script res://tests/run_sound_tests.gd
+& $GODOT --headless --script res://tests/run_finale_tests.gd
 & $GODOT --headless --script res://tests/run_perf_tests.gd
 & $GODOT --headless --script res://tools/e2e_menu_flow.gd
 ```

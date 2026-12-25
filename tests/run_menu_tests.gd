@@ -1294,7 +1294,7 @@ func _test_roadmap_is_a_winding_path() -> void:
 			inside = false
 		if i > 0 and step.position.y <= (steps[i - 1] as Control).position.y:
 			going_down = false
-	check("every task is a step on the path", steps.size() == menu.story.chapter("irl").acts.reduce(
+	check("every task and the ending is a step on the path", steps.size() == 1 + menu.story.chapter("irl").acts.reduce(
 		func(n, act) -> int: return n + act.tasks.size(), 0), steps.size())
 	check("the path winds: its steps sit at several places across", xs.size() >= 3, xs.keys())
 	check("every step stays inside the page", inside)

@@ -3,7 +3,7 @@ extends SceneTree
 ## and after a change to models, lights or scenes, on the same computer. Needs
 ## a real window:
 ##
-##   godot --path . --script res://tools/measure_scenes.gd [-- <mission ids, "menu", "open_world" or "all">]
+##   godot --path . --script res://tools/measure_scenes.gd [-- <mission ids, "menu", "open_world", an ending ("finale_trip") or "all">]
 ##
 ## One line per scene:
 ## - load: from asking for the scene to its second frame. In the headset the
@@ -54,6 +54,8 @@ func _run() -> void:
 
 func _measure(id: String) -> void:
 	var path: String = {"menu": "res://scenes/menus/menu.tscn", "open_world": "res://scenes/open_world/open_world.tscn"}.get(id, "")
+	if id.begins_with("finale_"):
+		path = "res://scenes/story/%s.tscn" % id
 	if path == "":
 		path = _manager.registry.mission(id).scene
 	var start := Time.get_ticks_usec()

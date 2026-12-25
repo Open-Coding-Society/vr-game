@@ -191,7 +191,7 @@ How the panel works for a mission script:
 Where Phase 7 differs from its plan:
 - **Long checklists fold rather than scroll:** the panel isn't something you point at, so a scroll bar would have nothing to drag it.
 - **The Cloud tasks' pictures** (`task_cloud_*`) weren't ready in this phase; they came in with Phase 9's menu images.
-- **The full playthrough:** the plan asked for every Cloud task in `tools/e2e_menu_flow.gd`. Phase 7 didn't add them; `run_cloud_tests.gd` plays all five from their scenes, not from the menu.
+- **The full playthrough:** the plan asked for every Cloud task in `tools/e2e_menu_flow.gd`. The e2e run plays Follow a packet from the Cloud's path, by hand, and comes back to it with the next task open. The other four aren't in it; `run_cloud_tests.gd` plays all five from their scenes.
 
 How the rest of the Cloud chapter could work, for whoever does it next (Acts 3 to 9 are "planned" in `data/story.json`):
 - **Act 3, Data:** flip a row of glowing switches to make a number in binary, then squeeze a picture's blocks into a small box two ways: lossless gives every block back, lossy doesn't.
@@ -201,6 +201,23 @@ How the rest of the Cloud chapter could work, for whoever does it next (Acts 3 t
 - **Act 7, Deploy:** move the app from the laptop to a server tower, point a DNS name at its address, and lock the link with an HTTPS certificate so the packets can't be read on the way.
 - **Act 8, Computing in the world:** sort message cards into safe and phishing, balance a lopsided set of training photos until the model is fair, and choose which license lets you use a picture.
 - **Act 9, Undecidable and CPT:** try to build a checker that says whether any program ever stops, and find the program it gets wrong; then match pieces of a sample program to the CPT's list, procedure and algorithm.
+
+## The three endings (December polish)
+
+A chapter's path ends with an ending, and Story Mode's third card, the Bridge, is the game's own. They open from the menu when they are earned (`data/story.json`), and the last task's success panel says so ("IRL complete. Next: Switch it all on."). An ending has no score and starts nothing by itself: the player does one thing, and then it plays. It can be left, skipped and played again.
+
+| Ending | The one thing | What happens |
+|---|---|---|
+| **Switch it all on** (IRL) | The switch on the power strip | Everything from the chapter comes on, one thing at a time, and the monitor says what the player had to do with it. Then the light on the wall jack blinks: the cable goes somewhere |
+| **Let it break** (Cloud) | One packet in the Outbox | A link breaks while the packet is on its way. It turns, goes round, and the answer lights the skyline as it comes home. Nothing is asked of the player: that is what fault tolerance is |
+| **The whole trip** (the Bridge) | The Enter key | The back wall is gone and the Cloud is there. One web page is followed all the way: the question to DNS, the request, and the answer in four packets that come out of order. Nothing has a name until a packet gets there. The credits are here too |
+
+- **Files:** `scripts/story/finale.gd` is what they share, with one small script each (`finale_irl.gd`, `finale_cloud.gd`, `finale_trip.gd`), the web page (`finale_page.gd`), and a road through the Cloud (`cloud_road.gd`). Every word is in `data/finales.json`.
+- **The numbers are counted, not typed:** tasks, stars, days and the first day come from the save; the computers on the desk and the page's stops from the `NetworkGraph` of what is really there.
+- **The credits are `CREDITS.md`,** read by the game (it's in the export's `include_filter`). A model added there under "3D models (CC BY 4.0)" is in the game's credits too.
+- **They aren't missions:** they never call `TrainingManager.begin()`, and only save that they were watched (`activity.seen`).
+- **On a real desk** the player's own room stays: no dimmed light, and only the trip's towers stand behind the desk. With Reduce motion the light changes at once and packets go from stop to stop.
+- **Checked by** `tests/run_finale_tests.gd` and the end of `tools/e2e_menu_flow.gd`. `tools/screenshot_finales.gd` takes the pictures in `docs/polish/`. The heaviest view of the trip is 85 draw calls (`tools/measure_scenes.gd`). Nobody has seen them in a headset yet.
 
 ## Phase 16 steps
 

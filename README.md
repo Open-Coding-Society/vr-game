@@ -56,6 +56,7 @@ The work follows the team build plan (`OCSVR_Training_Plan.md` section 5 in the 
 | `scripts/parts/fan_spin.gd`, `part_lights.gd` | A PC that comes on: its fans turn and its LEDs light. Only pieces that are a mesh of their own can (`KEEP` in `tools/model_import.gd`) |
 | `scripts/parts/link_light.gd` | A status light that comes on when the slots it watches are filled |
 | `scripts/missions/build_pc_mission.gd` | What only Build your own PC does, on top of `mission.gd`: the reason on the monitor, the balanced bonus, the build on the results card |
+| `scripts/story/finale.gd` | The three endings of Story Mode: what they share. `finale_irl.gd`, `finale_cloud.gd` and `finale_trip.gd` are one each, their words are in `data/finales.json`, their scenes in `scenes/story/` |
 | `tests/run_tests.gd` | Headless checks (below) |
 | `tests/run_mode_tests.gd` | Headless checks for the cables, Set up a pre-built PC and Build your own PC |
 | `scripts/audio/sfx.gd` | **The `Sfx` autoload**: the sound effects (each kind of part going in, pulling out, a mistake, a task or an act finished, menu clicks, the PC booting and its fans, packets as notes), made in code at start-up, so there are no audio files. It listens to signals the game already has, so missions need no sound code: a new kind of part needs a line in `PART_SOUNDS`. Only what the player does is heard. Settings' "Sound volume" slider (`scripts/ui/volume_row.gd`) sets its bus. `docs/polish/sounds.png` shows them all, and `tools/export_sounds.gd` writes them as `.wav` files to listen to |
@@ -152,6 +153,7 @@ godot --headless --script res://tests/run_open_world_tests.gd  # Open World: spa
 godot --headless --script res://tests/run_cloud_tests.gd       # Story Mode Cloud: servers, routes, packets, shared jobs
 godot --headless --script res://tests/run_room_tests.gd        # the lab: the shelf, the clock, what fills up as you play
 godot --headless --script res://tests/run_sound_tests.gd       # the sound effects, what plays them, and the volume setting
+godot --headless --script res://tests/run_finale_tests.gd      # the three endings
 godot --headless --script res://tests/run_perf_tests.gd        # light enough for the Quest: textures, lights, draw calls
 godot --headless --script res://tools/e2e_menu_flow.gd         # the menus to every mode and back, with real scene changes
 ```
