@@ -2670,7 +2670,15 @@ func _test_free_play_keeps_its_tiles() -> void:
 var _menu_replies: Array = []
 
 
-func _menu_server(_method: int, _url: String, _headers: PackedStringArray, _body: String) -> Dictionary:
+## What the fake server says has been assigned: {code, body}. An older server's
+## answer (404) unless a test sets it.
+var _assigned_reply := {}
+
+
+func _menu_server(_method: int, url: String, _headers: PackedStringArray, _body: String) -> Dictionary:
+	if url.ends_with("/api/vr/assignments"):
+		var assigned: Dictionary = _assigned_reply if not _assigned_reply.is_empty() else {"code": 404, "body": {"message": "none"}}
+		return {"code": assigned.code, "headers": PackedStringArray(), "body": assigned.body}
 	var reply: Dictionary = _menu_replies.pop_front() if not _menu_replies.is_empty() else {"code": 404, "headers": [], "body": {"message": "none"}}
 	return {"code": reply.code, "headers": PackedStringArray(reply.headers), "body": reply.body}
 

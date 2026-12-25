@@ -47,6 +47,7 @@ func _ready() -> void:
 	apply_comfort()
 	apply_background()
 	_listen_to_the_account()
+	_listen_to_the_assignments()
 	var manager_for_story := _manager()
 	story = StoryMap.load_from(manager_for_story.registry if manager_for_story else null)
 	for problem in story.errors:
@@ -68,7 +69,9 @@ func _ready() -> void:
 		show_page(bits[0], bits[1] if bits.size() > 1 else "")
 		_back_from_mission = false
 		if page == "free_play":
-			_back_to_task(_last_free_play)
+			_back_to_task("Task_" + _last_free_play.replace(".", "_"))
+		elif page == "assigned":
+			_back_to_task(_last_assigned)
 	else:
 		show_page("home")
 
@@ -87,6 +90,7 @@ func show_page(name: String, arg := "") -> void:
 		place_bench(name)
 	if _show_kept_page(name, arg):
 		_page_arg = arg
+		_update_rail()
 		_show_account_note()
 		return
 	for child in screen.ui_root.get_children():
@@ -110,6 +114,8 @@ func show_page(name: String, arg := "") -> void:
 			content = _story_page()
 		"roadmap":
 			content = _roadmap_page(arg if arg != "" else "irl")
+		"assigned":
+			content = _assigned_page()
 		"settings":
 			content = _settings_page()
 		"desk_lineup":
@@ -131,7 +137,9 @@ func show_page(name: String, arg := "") -> void:
 		frame.add_child(content)
 	screen.ui_root.add_child(frame)
 	_show_account_note()
-	MenuTheme.page_enter(frame)
+	# The same page with news on it is simply there: only a new one comes in.
+	if not _redrawing:
+		MenuTheme.page_enter(frame)
 
 
 ## Free Play's pages by tab: {layer, made_from}. A tab has up to 25 tiles, the
@@ -192,8 +200,8 @@ func launch_task(full_id: String, return_page: String, label: String, mode := "f
 static var _last_free_play := ""
 
 
-func _back_to_task(full_id: String) -> void:
-	var button := find_button("Task_" + full_id.replace(".", "_"))
+func _back_to_task(button_name: String) -> void:
+	var button := find_button(button_name)
 	var list := screen.ui_root.find_child("TaskList", true, false) as ScrollContainer
 	if button == null or list == null:
 		return
@@ -525,6 +533,9 @@ func _modes_page() -> Control:
 			func(): play_step(next.chapter, next.task))
 		go_on.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		column.add_child(go_on)
+	var assigned := _assigned_line(next.is_empty())
+	if assigned:
+		column.add_child(assigned)
 	var cards := HBoxContainer.new()
 	cards.add_theme_constant_override("separation", MenuTheme.SPACE_LG)
 	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -537,6 +548,182 @@ func _modes_page() -> Control:
 		"Your own desk and room, with every part and tool.", [], open_world))
 	column.add_child(cards)
 	return column
+
+
+# --------------------------------------------------------------- assigned missions
+
+## The signed-in learner's assigned missions (scripts/net/assignments.gd).
+func _assignments() -> Node:
+	var account := get_node_or_null("/root/OcsAccount")
+	return account.assignments if account else null
+
+
+func _listen_to_the_assignments() -> void:
+	var assignments := _assignments()
+	if assignments == null:
+		return
+	assignments.menu_opened(self)
+	assignments.changed.connect(_on_assignments_changed)
+	assignments.minute.connect(_say_due_dates)
+	tree_exiting.connect(func() -> void: assignments.menu_closed(self))
+
+
+## The list changed while the menu is open: the rail gets its item, or loses it,
+## and a page that shows the list is drawn again.
+func _on_assignments_changed() -> void:
+	_update_rail()
+	if page in ["modes", "assigned"]:
+		_redrawing = true
+		_draw_again()
+		_redrawing = false
+
+
+var _redrawing := false
+
+
+## The due dates on the page again: "Due in 2 hours" gets shorter.
+func _say_due_dates() -> void:
+	for line in screen.ui_root.find_children("Due*", "Label", true, false):
+		if line.has_meta("due"):
+			line.text = line.get_meta("due").call()
+
+
+## A line whose words follow the clock (_say_due_dates).
+func _due_label(words: Callable, size: int, color := MenuTheme.TEXT) -> Label:
+	var line := MenuTheme.label(words.call(), size, color)
+	line.name = "DueLine"
+	line.set_meta("due", words)
+	return line
+
+
+## Choose how to play: the assigned mission to do next, or null for none. `main`
+## makes its Start the page's main button, when Continue isn't there to be it.
+func _assigned_line(main: bool) -> Control:
+	var assignments := _assignments()
+	var item: Dictionary = assignments.next_up() if assignments else {}
+	if item.is_empty():
+		return null
+	var strip := PanelContainer.new()
+	strip.name = "AssignedLine"
+	var look := MenuTheme.box(MenuTheme.SURFACE, MenuTheme.BORDER, MenuTheme.RADIUS, MenuTheme.SPACE_SM)
+	look.content_margin_left = MenuTheme.SPACE_LG
+	strip.add_theme_stylebox_override("panel", look)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
+	var words := _due_label(assignments.next_text.bind(item), MenuTheme.SIZE_BODY)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(words)
+	var text: String = assignments.say("start")
+	var start := _button("AssignedStart", MenuTheme.primary_button(text) if main else MenuTheme.secondary_button(text), start_assigned.bind(item))
+	start.custom_minimum_size = Vector2(ASSIGNED_START_WIDTH, MenuTheme.BUTTON_HEIGHT_SMALL)
+	start.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(start)
+	strip.add_child(row)
+	return strip
+
+
+const ASSIGNED_START_WIDTH := 200
+## A row's picture, in the shape of the task pictures (460 x 300), and the room
+## on its right for the status and the scores.
+const ASSIGNED_IMAGE := Vector2(214, 140)
+const ASSIGNED_SIDE_WIDTH := 290
+
+
+## What teachers assigned, one row each: what to do first at the top, what's
+## finished at the end.
+func _assigned_page() -> Control:
+	var assignments := _assignments()
+	var column := _page_column(assignments.say("page"), "modes")
+	column.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
+	if assignments.is_old():
+		var from := _due_label(assignments.checked_text, MenuTheme.SIZE_SMALL, MenuTheme.WORLD_NOTE_COLOR)
+		from.name = "DueChecked"
+		column.add_child(from)
+	if assignments.items.is_empty():
+		var none := MenuTheme.label(assignments.say("none"), MenuTheme.SIZE_BODY, MenuTheme.MUTED)
+		none.name = "EmptyList"
+		column.add_child(none)
+		return column
+	var scroll := MenuTheme.scroll()
+	scroll.name = "TaskList"
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
+	for item in assignments.items:
+		list.add_child(_assigned_row(item, assignments))
+	scroll.add_child(list)
+	column.add_child(scroll)
+	return column
+
+
+## One assigned mission: its picture, name, class, due date and the teacher's
+## note, then how it's going and the scores. The whole row starts it, like a
+## Free Play tile.
+func _assigned_row(item: Dictionary, assignments: Node) -> Control:
+	var task: Dictionary = _manager().registry.mission(item.mission_id)
+	var finished: bool = assignments.is_finished(item)
+	var card := PanelContainer.new()
+	card.name = "AssignedCard_%d" % item.id
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override("panel", MenuTheme.box(MenuTheme.SURFACE, MenuTheme.BORDER, MenuTheme.RADIUS, MenuTheme.SPACE_MD))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
+	var picture := MenuTheme.image(task.image, ASSIGNED_IMAGE)
+	picture.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	row.add_child(picture)
+	var about := VBoxContainer.new()
+	about.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	about.add_theme_constant_override("separation", MenuTheme.SPACE_XS)
+	about.add_child(MenuTheme.label(assignments.title_of(item), MenuTheme.SIZE_BODY + 4))
+	about.add_child(_due_label(assignments.due_text.bind(item), MenuTheme.SIZE_SMALL, MenuTheme.MUTED if finished else MenuTheme.TEXT))
+	for words in [item["class_name"], item.note]:
+		if words != "":
+			about.add_child(MenuTheme.label(words, MenuTheme.SIZE_SMALL, MenuTheme.MUTED))
+	row.add_child(about)
+	var side := VBoxContainer.new()
+	side.custom_minimum_size = Vector2(ASSIGNED_SIDE_WIDTH, 0)
+	side.add_theme_constant_override("separation", MenuTheme.SPACE_XS)
+	var status: String = assignments.status_text(item)
+	var chip := MenuTheme.done_tag(status) if finished else MenuTheme.tag(status, MenuTheme.TAG_FILL, MenuTheme.TEXT)
+	chip.name = "Status"
+	side.add_child(chip)
+	var scores := []
+	if finished and assignments.is_waiting(item):
+		scores.append(assignments.say("waiting"))
+	if item.best_score >= 0:
+		scores.append(assignments.say("best", {"score": item.best_score}))
+	if item.min_score > 0:
+		scores.append(assignments.say("needed", {"score": item.min_score}))
+	for words in scores:
+		side.add_child(_nowrap(MenuTheme.label(words, MenuTheme.SIZE_SMALL, MenuTheme.MUTED)))
+	var push := Control.new()
+	push.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side.add_child(push)
+	side.add_child(MenuTheme.link(assignments.say("play_again" if finished else "try_again" if item.status == "below" else "start")))
+	for part in side.get_children():
+		part.size_flags_horizontal = Control.SIZE_SHRINK_END
+	row.add_child(side)
+	_ignore_mouse(row)
+	card.add_child(row)
+	var layer := MenuTheme.click_layer(_assigned_button(item))
+	layer.pressed.connect(start_assigned.bind(item))
+	card.add_child(layer)
+	return card
+
+
+static func _assigned_button(item: Dictionary) -> String:
+	return "Assigned_%d" % item.id
+
+
+## Opens an assigned mission as Free Play does, and comes back to the page.
+func start_assigned(item: Dictionary) -> void:
+	_last_assigned = _assigned_button(item)
+	launch_task(item.mission_id, "assigned", _assignments().say("page"))
+
+
+## The row the last assigned mission was started from (static: see _last_free_play).
+static var _last_assigned := ""
 
 
 ## The step Continue starts: the next one in the chapter they played last, or in
@@ -1346,7 +1533,7 @@ const HEADER_SIDE := 230
 ## screen and Log in) have no rail.
 const RAIL_SECTION := {
 	"modes": "home", "free_play": "free_play", "story": "story", "roadmap": "story",
-	"settings": "settings", "desk_lineup": "settings", "coming_soon": "story",
+	"assigned": "assigned", "settings": "settings", "desk_lineup": "settings", "coming_soon": "story",
 }
 
 
@@ -1367,7 +1554,30 @@ func _rail(section: String) -> Control:
 		var b := MenuTheme.nav_item("Nav_" + item[0], item[1], item[0] == section)
 		b.pressed.connect(item[2])
 		rail.add_child(b)
+	_put_assigned_in(rail, section == "assigned")
 	return rail
+
+
+## The rail's "Assigned", over Settings: there while something is assigned.
+func _put_assigned_in(rail: Node, selected := false) -> void:
+	var there := rail.find_child("Nav_assigned", true, false)
+	var assignments := _assignments()
+	var wanted: bool = assignments != null and not assignments.items.is_empty()
+	if wanted and there == null:
+		var b := MenuTheme.nav_item("Nav_assigned", assignments.say("page"), selected)
+		b.pressed.connect(func(): show_page("assigned"))
+		rail.add_child(b)
+		rail.move_child(b, rail.find_child("Nav_settings", true, false).get_index())
+	elif there and not wanted:
+		rail.remove_child(there)
+		there.queue_free()
+
+
+## The rail of the page that's showing, when the list came in or went away.
+func _update_rail() -> void:
+	var rail := screen.ui_root.find_child("Rail", true, false)
+	if rail:
+		_put_assigned_in(rail, page == "assigned")
 
 
 ## How wide the nav rail is (pixels on the menu screen).
