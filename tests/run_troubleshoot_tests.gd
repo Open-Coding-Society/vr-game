@@ -37,6 +37,9 @@ const PC_FAULTS := {
 		"screen": "No signal", "fix": ["HdmiCable/EndB", "Monitor/HdmiIn"]},
 }
 
+const ScriptErrors := preload("res://tests/script_errors.gd")
+
+var _errors := ScriptErrors.watch()
 var _failures: Array[String] = []
 var manager: Node
 var saves: Node
@@ -62,6 +65,7 @@ func _run() -> void:
 		manager.return_scene = ""
 		manager.play_mode = ""
 		await test.call()
+	_errors.add_to(_failures)
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
 	quit(0 if _failures.is_empty() else 1)
 
