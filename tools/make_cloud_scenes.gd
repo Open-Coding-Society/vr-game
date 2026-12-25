@@ -112,6 +112,9 @@ func _tower(node_name: String, model: PackedScene, height: float, kind: String, 
 	_shape(device, Vector3(BODY, height, BODY), Vector3(0, height / 2.0, 0))
 	var tag := _label(device, "Label", title, Vector3(0, height + 0.055, 0), 44)
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	if kind == "router":
+		# At its foot: over the tower, it prints on the panel for a seated player.
+		tag.position = Vector3(0, 0.02, 0.075)
 	var address := _label(device, "Address", "", Vector3(0, height + 0.025, 0), 44)
 	address.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	address.modulate = CloudStyle.CYAN
@@ -317,9 +320,7 @@ func _split_job() -> Array:
 	for s in servers:
 		var device := _place(root, s[0], "tower", s[1], s[2], s[3])
 		device.kind = "server"
-		# Its name goes to its foot: the jobs pile up where it would float.
 		root.set_editable_instance(device, true)
-		(device.get_node("Label") as Node3D).position = Vector3(0, 0.02, 0.075)
 		# Jobs stack on the tower's top; the drop area reaches down to the
 		# platform, so a job carried low over the tower still lands.
 		var top := 1.83 * S
