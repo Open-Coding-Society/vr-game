@@ -11,6 +11,7 @@
 [ext_resource type="PackedScene" path="res://models/ssd_m2/ssd_m2_visual.tscn" id="v_ssd_m2"]
 [ext_resource type="PackedScene" path="res://scenes/setup_pc/props/monitor.tscn" id="v_monitor"]
 [ext_resource type="Script" path="res://scripts/parts/monitor_screen.gd" id="6_screen"]
+[ext_resource type="Texture2D" path="res://scenes/build_computer/photo.png" id="photo"]
 
 [sub_resource type="BoxShape3D" id="R1"]
 size = Vector3(0.305, 0.004, 0.244)
@@ -24,19 +25,24 @@ size = Vector3(0.044, 0.12, 0.042)
 [sub_resource type="BoxShape3D" id="R6"]
 size = Vector3(0.42, 0.34, 0.56)
 
-[sub_resource type="StandardMaterial3D" id="R7"]
-albedo_color = Color(0.95, 0.75, 0.2, 1)
+[sub_resource type="StandardMaterial3D" id="Print_paper"]
+albedo_color = Color(0.96, 0.96, 0.94, 1)
 roughness = 0.6
-emission_enabled = true
-emission = Color(0.95, 0.75, 0.2, 1)
-emission_energy_multiplier = 0.6
 
-[sub_resource type="BoxMesh" id="R8"]
-material = SubResource("R7")
-size = Vector3(0.035, 0.035, 0.035)
+[sub_resource type="BoxMesh" id="Print"]
+material = SubResource("Print_paper")
+size = Vector3(0.062, 0.004, 0.0375)
+
+[sub_resource type="StandardMaterial3D" id="Print_photo"]
+albedo_texture = ExtResource("photo")
+roughness = 0.4
+
+[sub_resource type="PlaneMesh" id="Print_picture"]
+material = SubResource("Print_photo")
+size = Vector2(0.056, 0.0315)
 
 [sub_resource type="BoxShape3D" id="R9"]
-size = Vector3(0.035, 0.035, 0.035)
+size = Vector3(0.062, 0.02, 0.0375)
 
 [node name="ExecuteTask" type="Node3D"]
 script = ExtResource("1_mission")
@@ -107,15 +113,19 @@ shape = SubResource("R6")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.03, 0.02)
 
 [node name="PhotoFile" type="RigidBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.027386, 0.905975, -0.058463)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.027386, 0.93, -0.058463)
 script = ExtResource("3_part")
 
 [node name="Mesh" type="MeshInstance3D" parent="PhotoFile"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0175, 0)
-mesh = SubResource("R8")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.002, 0)
+mesh = SubResource("Print")
+
+[node name="Picture" type="MeshInstance3D" parent="PhotoFile"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0045, 0)
+mesh = SubResource("Print_picture")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="PhotoFile"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0175, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0)
 shape = SubResource("R9")
 
 [node name="Name" type="Label3D" parent="PhotoFile"]

@@ -33,6 +33,10 @@ signal removed(part, zone)
 ## text of its Name label and its tier's colour, and `spec` holds its specs.
 @export var variant: String = ""
 
+## For a part whose name is what tells it from the others (a job's card): the
+## name stays on when it's in its slot.
+@export var keeps_its_name := false
+
 ## Open World: a dropped part stays where it was let go. No slot judges it
 ## and it doesn't go back home; the scene sets it down (open_world.gd).
 @export var free_placement := false
@@ -40,7 +44,11 @@ signal removed(part, zone)
 ## The part's catalog entry ({} for a part with no variant).
 var spec: Dictionary = {}
 
-var is_held := false
+var is_held := false:
+	set(value):
+		if value != is_held:
+			is_held = value
+			_light_name(value)
 var is_installed := false
 ## The SnapZone the part is installed in (null when it isn't).
 var installed_zone: Area3D = null
@@ -58,6 +66,8 @@ var _pulled_from: Area3D = null
 ## click on a plug doesn't unplug it.
 var waits_for_pull := false
 var _pulled_place := -1
+## The name's own colour and outline, while the part is held.
+var _name_look := []
 ## Whether its name showed before it went into a slot.
 var _name_shown := false
 
@@ -130,6 +140,23 @@ func grab() -> bool:
 		pull()
 	waits_for_pull = false
 	return true
+
+
+## A name printed dark on something light (the shelf's boards) can't be read over
+## a dark case, so in the hand it's white with a black outline. A card's name
+## goes with its card and stays as it is.
+func _light_name(held: bool) -> void:
+	var tag := get_node_or_null("Name") as Label3D
+	if tag == null or keeps_its_name:
+		return
+	if held and tag.modulate.get_luminance() < 0.3:
+		_name_look = [tag.modulate, tag.outline_size]
+		tag.modulate = Color.WHITE
+		tag.outline_size = 10
+	elif not held and not _name_look.is_empty():
+		tag.modulate = _name_look[0]
+		tag.outline_size = _name_look[1]
+		_name_look = []
 
 
 ## Pulled out of a removable slot: the slot is empty again.
@@ -374,7 +401,7 @@ func install(zone: Node3D, at: Transform3D) -> void:
 	# would be put back where the physics last saw it as that is carried away.
 	freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 	var tag := get_node_or_null("Name") as Label3D
-	if tag:
+	if tag and not keeps_its_name:
 		# In its slot the part speaks for itself: its name would pile up on
 		# the slot's and its neighbours'.
 		_name_shown = tag.visible
@@ -403,7 +430,7 @@ func _leave_zone() -> void:
 	installed_zone = null
 	freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 	var tag := get_node_or_null("Name") as Label3D
-	if tag and _name_shown:
+	if tag and _name_shown and not keeps_its_name:
 		tag.visible = true
 	if zone:
 		removed.emit(self, zone)

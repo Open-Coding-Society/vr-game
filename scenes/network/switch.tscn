@@ -46,5 +46,5 @@ end_a_position = Vector3(0.2, 0.9, 0.26)
 end_b_position = Vector3(0.28, 0.9, 0.26)
 
 [node name="InfoPanel" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.9063, 0.4226, 0, -0.4226, 0.9063, -0.02, 1.12, -0.32)
+transform = Transform3D(1, 0, 0, 0, 0.9063, 0.4226, 0, -0.4226, 0.9063, -0.02, 1.16, -0.32)
 script = ExtResource("3_panel")

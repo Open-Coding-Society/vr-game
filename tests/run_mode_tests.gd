@@ -71,7 +71,7 @@ func _tests() -> Array:
 		_test_connect_perfect_run, _test_connect_wrong_ports, _test_long_title_fits_the_panel,
 		_test_cable_fixed_at_both_ends, _test_registry_checks_on_complete, _test_monitor_screen_boot,
 		_test_power_wall_goes_last, _test_power_on_boots, _test_boot_needs_a_monitor_screen,
-		_test_go_online, _test_go_online_other_way_round,
+		_test_go_online, _test_go_online_other_way_round, _test_pads_are_drawn_under_the_names, _test_no_plain_box_stands_in_for_a_model,
 		_test_parts_catalog_loads, _test_parts_catalog_catches_mistakes, _test_rule_cpu_socket,
 		_test_rule_ram_type, _test_rule_storage_slot, _test_rule_gpu_plug, _test_rule_enough_power,
 		_test_rules_by_name, _test_matching_builds_pass, _test_every_build_matches_the_facts, _test_balanced_builds,
@@ -104,9 +104,12 @@ func _tests() -> Array:
 		_test_names_can_be_read_at_the_end, _test_hints_start_with_what_to_do,
 		_test_opening_a_pc_is_taught_safely, _test_missed_challenge_can_be_tried_again,
 		_test_build_results_fit_the_panel,
-		_test_the_pc_wakes_up, _test_reduce_motion_keeps_the_fans_still, _test_only_the_build_wakes_up, _test_the_word_power_is_the_button,
-		_test_a_click_presses_the_power_button, _test_the_power_buttons_text_says_click,
-		_test_success_panel_has_stars, _test_success_panel_has_your_best_time, _test_success_panel_says_an_act_is_complete]
+		_test_the_pc_wakes_up, _test_reduce_motion_keeps_the_fans_still, _test_only_the_build_wakes_up,
+		_test_the_word_power_is_the_button, _test_a_click_presses_the_power_button,
+		_test_the_power_buttons_text_says_click, _test_success_panel_has_stars,
+		_test_success_panel_has_your_best_time, _test_success_panel_says_an_act_is_complete,
+		_test_wires_hang_by_their_length, _test_desk_wires_go_round_things, _test_wires_stay_off_the_keyboard,
+		_test_sorted_jobs_keep_their_names, _test_a_held_shelf_part_can_be_read]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -700,6 +703,8 @@ func _test_go_online() -> void:
 	var light = mission.get_node("Router/Lan1Light")
 	check("the PC is on, and says it has no network", screen.is_on and screen.text() == "Desktop\nNetwork: not connected", screen.text())
 	check("the router's link light starts dark", not light.is_lit and not light.material_override.emission_enabled)
+	var from_port: float = light.global_position.distance_to(mission.get_node("Router/Lan1").global_position)
+	check("and it's at its port, not up on the lid", from_port < 0.02, "%.0f mm" % (from_port * 1000.0))
 	await _drag(mission, "EthernetCable/EndA", _over(mission, "Tower/Ethernet"))
 	check("one end in is no link yet: the light stays dark and the PC is still offline",
 		not light.is_lit and "not connected" in screen.text() and manager.state == manager.State.ACTIVE, screen.text())
@@ -710,6 +715,46 @@ func _test_go_online() -> void:
 	check("the monitor shows Connected", screen.text() == "Connected\nThis PC is on the network.", screen.text())
 	check("and the mission is complete at full score",
 		manager.state == manager.State.SUCCESS and manager.score == 100 and "Connected! The cable links the PC to the router" in mission.panel.text(), mission.panel.text())
+
+
+## A plain box more than 10 cm by 10 cm stood in for the case, the rack and the
+## monitors, next to detailed models. What's left on purpose is named here.
+func _test_no_plain_box_stands_in_for_a_model() -> void:
+	const FINE := ["Room/", "CloudSpace/Platform/", "Laptop/Mesh/",  # Cloud's floor and laptop, drawn in its own style
+		"Box/Floor",  # the open carton: models/ocs/shipping_box is a closed one
+		"SwitchUnit/Mesh/Bracket",  # the thin shelf the switch is on
+		"Case/", "Shelf/"]  # Build your own PC
+	var boxes := []
+	for module in manager.registry.modules:
+		for id in module.mission_ids:
+			var mission := await _fresh(load(manager.registry.mission(id).scene).instantiate())
+			for look: MeshInstance3D in mission.find_children("*", "MeshInstance3D", true, false):
+				var path := str(mission.get_path_to(look))
+				if not look.mesh is BoxMesh or not look.is_visible_in_tree() or FINE.any(func(start: String) -> bool: return path.begins_with(start)):
+					continue
+				var size: Vector3 = look.mesh.size * look.global_basis.get_scale()
+				var sides := [size.x, size.y, size.z]
+				sides.sort()
+				if sides[1] > 0.1:
+					boxes.append("%s: %s" % [id, path])
+	check("no plain box stands in for a model we have", boxes.is_empty(), "; ".join(boxes))
+
+
+## The pads and the tool mat are see-through. Drawn after a name that hangs over
+## them, they dimmed it ("Screwdriver" was grey on the mat).
+func _test_pads_are_drawn_under_the_names() -> void:
+	var over := []
+	var seen := 0
+	for module in manager.registry.modules:
+		for id in module.mission_ids:
+			var mission := await _fresh(load(manager.registry.mission(id).scene).instantiate())
+			for look: MeshInstance3D in mission.find_children("*", "MeshInstance3D", true, false):
+				var paint := look.get_active_material(0) as ShaderMaterial if look.mesh and look.mesh.get_surface_count() > 0 else null
+				if paint and paint.shader and paint.shader.resource_path == "res://scenes/parts/pad.gdshader":
+					seen += 1
+					if paint.render_priority >= 0:
+						over.append("%s: %s" % [id, mission.get_path_to(look)])
+	check("every pad is drawn before the names on it", over.is_empty() and seen > 10, "%d of %d: %s" % [over.size(), seen, "; ".join(over)])
 
 
 func _test_go_online_other_way_round() -> void:
@@ -1851,13 +1896,13 @@ func _test_part_tags_say_what_fits() -> void:
 
 
 ## "The long slot" is also what the white graphics card slot looks like, so the
-## hints say where: memory left of the CPU, the graphics card behind it.
+## hints say where: memory left of the processor (the CPU), the graphics card behind it.
 func _test_the_long_slots_are_told_by_place() -> void:
 	for row in [["build_computer.install_ram", "Motherboard/RamSlot", ""], ["build_computer.identify_components", "Motherboard/RamSlot", "Motherboard/CpuSocket"]]:
 		var bench := await _fresh(load(manager.registry.mission(row[0]).scene).instantiate())
 		var ram: Vector3 = _over(bench, row[1])
 		var cpu: Vector3 = _over(bench, row[2]) if row[2] != "" else (bench.find_child("snap_cpu", true, false) as Node3D).global_position
-		check("%s: the hint says left of the CPU, and that's where it is" % row[0], "left of the CPU" in bench.get_node(row[1]).hint and ram.x < cpu.x - 0.02,
+		check("%s: the hint says left of the processor, and that's where it is" % row[0], ("left of the processor" in bench.get_node(row[1]).hint or "left of the CPU" in bench.get_node(row[1]).hint) and ram.x < cpu.x - 0.02,
 			[bench.get_node(row[1]).hint, ram, cpu])
 	var mission := await _build_mission()
 	for tier in ["starter", "mid", "high"]:
@@ -3056,7 +3101,8 @@ func _test_names_can_be_read_at_the_end() -> void:
 		var rects := []
 		for pair in row[1]:
 			var tag: Label3D = mission.get_node(pair[0] + "/Name")
-			if tag.is_visible_in_tree():
+			# A card's name is flat on it (_test_sorted_jobs_keep_their_names).
+			if tag.is_visible_in_tree() and tag.billboard != BaseMaterial3D.BILLBOARD_DISABLED:
 				rects.append([tag.text, _label_rect(camera, tag)])
 		var clashes := []
 		for i in rects.size():
@@ -3107,3 +3153,133 @@ func _test_opening_a_pc_is_taught_safely() -> void:
 		check("%s says the PC is off and unplugged" % id, "off and unplugged" in " ".join(registry.mission(id).intro), registry.mission(id).intro)
 	check("Swap in an SSD says the files were copied first", "copied" in " ".join(registry.mission("build_computer.swap_ssd").intro),
 		registry.mission("build_computer.swap_ssd").intro)
+
+
+## A long cable hangs, also between two ports at the same height, and lies on
+## the desk where it would hang below it. Points along it are evenly spaced, so
+## a packet keeps its speed round a bend.
+func _test_wires_hang_by_their_length() -> void:
+	for row in [["high up", 0.4, true], ["just over the desk", 0.03, false]]:
+		var bench := Node3D.new()
+		bench.name = "Bench"
+		var desk := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		shape.shape = BoxShape3D.new()
+		shape.shape.size = Vector3(2, 0.1, 2)
+		desk.add_child(shape)
+		desk.position.y = -0.05
+		bench.add_child(desk)
+		var cable := Cable.instantiate()
+		bench.add_child(cable)
+		await _fresh(bench)
+		var ports := [_port(bench, "A", "hdmi", Vector3(-0.25, row[1], 0)), _port(bench, "B", "hdmi", Vector3(0.25, row[1], 0))]
+		for port in ports:  # facing the player, as a device's jacks do
+			port.rotation_degrees.x = 90
+		await _settle()
+		for i in 2:
+			var end: GrabbablePart = cable.get_node(["EndA", "EndB"][i])
+			end.part_type = &"hdmi"
+			ports[i].judge(end)
+		await create_timer(0.6).timeout
+		var ends: Array = cable.wire_ends()
+		var lowest := INF
+		var steps := []
+		for i in 100:
+			lowest = minf(lowest, cable.wire_point(i / 100.0).y)
+			steps.append(cable.wire_point(i / 100.0).distance_to(cable.wire_point((i + 1) / 100.0)))
+		check("%s: the wire never goes under the desk" % row[0], lowest > 0.0, lowest)
+		if row[2]:
+			check("%s: 50 cm of cable hangs at least 2 cm" % row[0], ends[0].y - lowest >= 0.02, "%.0f mm" % ((ends[0].y - lowest) * 1000.0))
+		check("%s: points along the wire are evenly spaced" % row[0], steps.max() < steps.min() * 1.25, [steps.min(), steps.max()])
+
+
+## The desk's own cables: round the router and the keyboard, not through them.
+func _test_desk_wires_go_round_things() -> void:
+	for row in [
+		[ConnectPeripherals, [["HdmiCable/EndA", "Tower/GpuHdmi"], ["HdmiCable/EndB", "Monitor/HdmiIn"], ["KeyboardCable/EndB", "Tower/Usb1"], ["MouseCable/EndB", "Tower/Usb2"]]],
+		[PowerOn, [["TowerPower/EndA", "Tower/PowerIn"], ["MonitorPower/EndA", "Monitor/PowerIn"], ["TowerPower/EndB", "Wall/Socket"], ["MonitorPower/EndB", "Wall/Socket"]]],
+		[GoOnline, [["EthernetCable/EndA", "Tower/Ethernet"], ["EthernetCable/EndB", "Router/Lan1"]]],
+		[load("res://scenes/build_computer/assemble_system.tscn"), [["Motherboard", "MotherboardTray"], ["Psu", "PsuBay"], ["Ssd", "DriveBay"], ["PowerCable", "PowerSocket"]]],
+	]:
+		var mission := await _fresh(row[0].instantiate())
+		await _drag_all(mission, row[1])
+		await create_timer(1.0).timeout
+		var through := PortChecks.wires_through_things(mission)
+		check("%s: no wire goes through anything" % mission.name, through.is_empty() and row[1].all(func(pair) -> bool: return mission.get_node(pair[0]).is_installed), "; ".join(through))
+
+
+## The screen's, the mouse's and the tower's wires hung across the keys, as the
+## player sees them.
+func _test_wires_stay_off_the_keyboard() -> void:
+	for row in [[ConnectPeripherals, [["HdmiCable/EndA", "Tower/GpuHdmi"], ["HdmiCable/EndB", "Monitor/HdmiIn"], ["MouseCable/EndB", "Tower/Usb2"]]], [GoOnline, []]]:
+		var mission := await _fresh(row[0].instantiate())
+		await _drag_all(mission, row[1])
+		await create_timer(0.6).timeout
+		var eye: Vector3 = mission.get_node("Room/Camera3D").global_position
+		var over := {}
+		var looked := 0
+		for mesh: MeshInstance3D in mission.get_node("Keyboard").find_children("*", "MeshInstance3D", true, false):
+			if not mesh.is_visible_in_tree():
+				continue
+			looked += 1
+			var into := mesh.global_transform.affine_inverse()
+			for cable in mission.find_children("*Cable", "Node3D", true, false) + mission.find_children("*Power", "Node3D", true, false):
+				if not cable.has_method("wire_point") or cable.name == &"KeyboardCable" or not cable.get_node("Wire").visible:
+					continue
+				for i in 101:
+					var at: Vector3 = cable.wire_point(i / 100.0)
+					if mesh.get_aabb().intersects_segment(into * at, into * (at + (at - eye).normalized())) != null:
+						over[cable.name] = true
+		check("%s: no wire hangs across the keyboard" % mission.name, over.is_empty() and looked > 0, "%s %d" % [over.keys(), looked])
+
+
+## Which job went where is the lesson: sorted, the jobs were four yellow cubes
+## with no names, on top of the pads' titles.
+func _test_sorted_jobs_keep_their_names() -> void:
+	var mission := await _act_2_3("add_capacity")
+	await _drag_all(mission, [["Gpu", "GpuSlot"], ["GameRules", "CpuJobs"], ["Password", "CpuJobs"], ["Pixels", "GpuJobs"], ["TrainAi", "GpuJobs"]])
+	check("the jobs are sorted", manager.state == manager.State.SUCCESS, manager.state)
+	var eye: Vector3 = mission.get_node("Room/Camera3D").global_position
+	var hidden := []
+	for job in ["GameRules", "Password", "Pixels", "TrainAi"]:
+		if not mission.get_node(job + "/Name").is_visible_in_tree():
+			hidden.append(job)
+	check("each sorted job still says which one it is", hidden.is_empty(), hidden)
+	var flat := []
+	for path in ["GameRules/Name", "Password/Name", "Pixels/Name", "TrainAi/Name", "CpuJobs/Label", "GpuJobs/Label"]:
+		var tag: Label3D = mission.get_node(path)
+		flat.append([path, _flat_label_rect(tag)])
+	var clashes := []
+	for i in flat.size():
+		for j in range(i + 1, flat.size()):
+			if flat[i][1].intersects(flat[j][1]):
+				clashes.append("%s / %s" % [flat[i][0], flat[j][0]])
+	check("no job's name and no pad's title lie on each other", clashes.is_empty(), clashes)
+	var out := PortChecks.labels_out_of_sight(mission, eye)
+	check("and nothing covers them", out.is_empty(), "; ".join(out))
+
+
+## Where a label lying on the desk is, from above (meters).
+func _flat_label_rect(tag: Label3D) -> Rect2:
+	var text := ThemeDB.fallback_font.get_multiline_string_size(tag.text, HORIZONTAL_ALIGNMENT_CENTER, tag.width if tag.autowrap_mode else -1, tag.font_size) * tag.pixel_size
+	return Rect2(Vector2(tag.global_position.x, tag.global_position.z) - text / 2.0, text)
+
+
+## The shelf's names are dark, for its cream boards; in the hand they were dark
+## on the dark case, just when the player compares them with the slot.
+func _test_a_held_shelf_part_can_be_read() -> void:
+	var mission := await _build_mission()
+	var wrong := []
+	for part: GrabbablePart in mission.parts:
+		if part.spec.is_empty():
+			continue
+		var tag: Label3D = part.get_node("Name")
+		var before := [tag.modulate, tag.outline_size]
+		part.grab()
+		if tag.modulate.get_luminance() < 0.8 or tag.outline_size < 6:
+			wrong.append("%s held: %s, outline %d" % [part.spec.name, tag.modulate, tag.outline_size])
+		part.drop()
+		await _settle()
+		if not part.is_installed and before != [tag.modulate, tag.outline_size]:
+			wrong.append("%s back on the shelf: %s" % [part.spec.name, tag.modulate])
+	check("a shelf part's name is light with an outline while it's held, and as before on the shelf", wrong.is_empty(), "%d: %s" % [wrong.size(), "; ".join(wrong.slice(0, 4))])

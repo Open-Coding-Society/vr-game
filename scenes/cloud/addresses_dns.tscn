@@ -82,10 +82,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.002, 0)
 mesh = SubResource("BoxMesh_o844p")
 
 [node name="Tag" type="Label3D" parent="Laptop/Outbox" unique_id=76330954]
-transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.005, 0.038)
+transform = Transform3D(1, 0, 0, 0, 0.642788, 0.766044, 0, -0.766044, 0.642788, 0, 0.013, 0.042)
 pixel_size = 0.0004
 text = "Outbox"
-font_size = 36
+font_size = 48
 outline_size = 8
 
 [node name="Dns" type="StaticBody3D" parent="." unique_id=464904956 instance=ExtResource("10_n7vpg")]
@@ -111,10 +111,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.002, 0)
 mesh = SubResource("BoxMesh_4e4dy")
 
 [node name="Tag" type="Label3D" parent="Dns/Lookup" unique_id=463351165]
-transform = Transform3D(1, 0, 0, 0, -4.371139e-08, 1, 0, -1, -4.371139e-08, 0, 0.005, 0.038)
+transform = Transform3D(1, 0, 0, 0, 0.642788, 0.766044, 0, -0.766044, 0.642788, 0, 0.013, 0.042)
 pixel_size = 0.0004
 text = "Look up"
-font_size = 36
+font_size = 48
 outline_size = 8
 
 [node name="RouterA" type="StaticBody3D" parent="." unique_id=1148527576 instance=ExtResource("11_pym4x")]
@@ -208,14 +208,14 @@ shape = SubResource("BoxShape3D_0kc7e")
 transform = Transform3D(0.3, 0, 0, 0, 0.3, 0, 0, 0, 0.3, 0, 0, 0)
 
 [node name="Name" type="Label3D" parent="Packet" unique_id=1228271417]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.115, 0)
 pixel_size = 0.0004
 billboard = 1
 font_size = 40
 outline_size = 8
 
 [node name="Address" type="Label3D" parent="Packet" unique_id=1051263121]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.068, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.072, 0)
 pixel_size = 0.0004
 billboard = 1
 modulate = Color(0.33333334, 0.83137256, 0.93333334, 1)

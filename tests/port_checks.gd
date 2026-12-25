@@ -276,3 +276,86 @@ static func _behind_is_panel(panel: Node3D, eye: Vector3, point: Vector3) -> boo
 		return false
 	var on: Vector3 = panel.global_transform.affine_inverse() * hit
 	return absf(on.x) < panel.size.x / 2.0 and absf(on.y) < panel.size.y / 2.0
+
+
+## Pairs of words that print over each other from the player's camera: more
+## than a quarter of the smaller one is covered.
+static func labels_on_each_other(scene: Node, camera: Camera3D) -> PackedStringArray:
+	var wrong := PackedStringArray()
+	var shown := []
+	for tag: Label3D in scene.find_children("*", "Label3D", true, false):
+		if tag.text.strip_edges() == "" or not tag.is_visible_in_tree() or not camera.is_position_in_frustum(tag.global_position):
+			continue
+		var at := tag.global_transform
+		if tag.billboard != BaseMaterial3D.BILLBOARD_DISABLED:
+			at.basis = camera.global_basis.orthonormalized()
+		# The words themselves: a label's own box is a cube when it turns to
+		# the camera. A line counts room above and below its letters.
+		var font: Font = tag.font if tag.font else ThemeDB.fallback_font
+		var text := font.get_multiline_string_size(tag.text, tag.horizontal_alignment, tag.width if tag.autowrap_mode else -1, tag.font_size) * tag.pixel_size
+		text.y -= 0.3 * tag.font_size * tag.pixel_size
+		var on_screen := Rect2(camera.unproject_position(at.origin), Vector2.ZERO)
+		for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			on_screen = on_screen.expand(camera.unproject_position(at * Vector3(corner.x * text.x / 2.0, corner.y * text.y / 2.0, 0)))
+		shown.append([tag, on_screen])
+	for i in shown.size():
+		for j in range(i + 1, shown.size()):
+			var both: float = shown[i][1].intersection(shown[j][1]).get_area()
+			if both > 0.25 * minf(shown[i][1].get_area(), shown[j][1].get_area()):
+				wrong.append("%s \"%s\" on %s \"%s\"" % [scene.get_path_to(shown[i][0]), shown[i][0].text.replace("\n", " "), scene.get_path_to(shown[j][0]), shown[j][0].text.replace("\n", " ")])
+	return wrong
+
+
+## Words too small to read from the player's camera: their capitals are under
+## `least` pixels high on a 1280 x 720 laptop screen.
+static func labels_too_small(scene: Node, camera: Camera3D, least: float) -> PackedStringArray:
+	var wrong := PackedStringArray()
+	for tag: Label3D in scene.find_children("*", "Label3D", true, false):
+		if tag.text.strip_edges() == "" or not tag.is_visible_in_tree() or not camera.is_position_in_frustum(tag.global_position):
+			continue
+		var up := tag.global_basis.y
+		if tag.billboard != BaseMaterial3D.BILLBOARD_DISABLED:
+			up = camera.global_basis.y
+		var capital := up * tag.font_size * tag.pixel_size * 0.72
+		var pixels := camera.unproject_position(tag.global_position + capital).distance_to(camera.unproject_position(tag.global_position))
+		pixels *= 720.0 / camera.get_viewport().get_visible_rect().size.y
+		if pixels < least:
+			wrong.append("%s \"%s\": %.1f px" % [scene.get_path_to(tag), tag.text.replace("\n", " "), pixels])
+	return wrong
+
+
+## Where a cable's wire goes through something you can see: every wire in the
+## scene against the triangles of every mesh, but for the first and last
+## 1.5 cm, which are in the plugs and their ports. Also a wire under the desk.
+static func wires_through_things(scene: Node3D, desk := 0.9) -> Array:
+	var wrong := []
+	var cables := scene.find_children("*", "Node3D", true, false).filter(func(n) -> bool: return n.has_method("wire_point") and n.get_node("Wire").is_visible_in_tree())
+	var things := []
+	# Packets ride the wires, so they don't count.
+	var flow := scene.get_node_or_null("PacketFlow")
+	for mesh: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		if mesh.mesh == null or not mesh.is_visible_in_tree() or scene.get_node("Room").is_ancestor_of(mesh) or (flow and flow.is_ancestor_of(mesh)) \
+				or cables.any(func(c) -> bool: return c.is_ancestor_of(mesh)) or mesh.get_parent().has_method("show_desktop"):
+			continue
+		things.append([mesh, (mesh.global_transform * mesh.get_aabb()).grow(0.002), null])
+	for cable in cables:
+		var points: Array[Vector3] = []
+		for i in 101:
+			points.append(cable.wire_point(i / 100.0))
+		var hit := {}
+		for i in 100:
+			if points[i].distance_to(points[0]) < 0.015 or points[i + 1].distance_to(points[100]) < 0.015:
+				continue
+			if points[i].y < desk - 0.001:
+				hit["the desk"] = true
+			for thing in things:
+				if thing[1].intersects_segment(points[i], points[i + 1]) == null:
+					continue
+				if thing[2] == null:
+					thing[2] = thing[0].mesh.generate_triangle_mesh()
+				var into: Transform3D = thing[0].global_transform.affine_inverse()
+				if thing[2] and thing[2].intersect_segment(into * points[i], into * points[i + 1]):
+					hit[str(scene.get_path_to(thing[0]))] = true
+		for what in hit:
+			wrong.append("%s through %s" % [scene.get_path_to(cable), what])
+	return wrong
