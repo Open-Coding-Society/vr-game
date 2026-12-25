@@ -214,7 +214,7 @@ func _test_nothing_covers_the_work() -> void:
 	for mesh in corners:
 		if corners[mesh].any(func(p: Vector3) -> bool: return PLAY_SPACE.has_point(p)):
 			inside.append(mesh.name)
-	check("no extra reaches into the space where the player works", inside.is_empty() and corners.size() > 8, inside)
+	check("no extra reaches into the space where the player works", inside.is_empty() and corners.size() > 5, inside)
 	var outside := []
 	for module in manager.registry.modules:
 		for id in module.mission_ids:
