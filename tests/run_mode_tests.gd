@@ -105,7 +105,7 @@ func _tests() -> Array:
 		_test_opening_a_pc_is_taught_safely, _test_missed_challenge_can_be_tried_again,
 		_test_build_results_fit_the_panel,
 		_test_the_pc_wakes_up, _test_reduce_motion_keeps_the_fans_still, _test_only_the_build_wakes_up,
-		_test_the_word_power_is_the_button, _test_a_click_presses_the_power_button,
+		_test_the_word_power_is_the_button, _test_the_power_strip_has_one_name, _test_a_click_presses_the_power_button,
 		_test_the_power_buttons_text_says_click, _test_success_panel_has_stars,
 		_test_success_panel_has_your_best_time, _test_success_panel_says_an_act_is_complete, _test_success_panel_leads_to_the_ending,
 		_test_wires_hang_by_their_length, _test_desk_wires_go_round_things, _test_wires_stay_off_the_keyboard,
@@ -1320,6 +1320,14 @@ func _fit_all(mission: Node3D, tier: String, tiers := {}) -> void:
 
 func _press_power(mission: Node3D) -> void:
 	await _drag(mission, "Finger", _over(mission, "Case/PowerButton"))
+
+
+## What the plugs go in is a strip on the desk, called the same on its label and
+## in the hints.
+func _test_the_power_strip_has_one_name() -> void:
+	for scene in [PowerOn, GoOnline]:
+		var mission := await _fresh(scene.instantiate())
+		check("%s: the power strip's label says so" % mission.name, mission.get_node("Wall/Label").text == "Power strip", mission.get_node("Wall/Label").text)
 
 
 ## The word Power beside the button is part of the button: a finger let go on it
