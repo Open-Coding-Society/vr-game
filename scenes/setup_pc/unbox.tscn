@@ -165,7 +165,7 @@ mesh = SubResource("Pad_Desk_TowerSpot_Mesh_mesh")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.003, 0)
 pixel_size = 0.0005
 text = "Tower"
-font_size = 48
+font_size = 56
 outline_size = 8
 
 [node name="MonitorSpot" type="Area3D" parent="Desk"]
@@ -187,7 +187,7 @@ mesh = SubResource("Pad_Desk_MonitorSpot_Mesh_mesh")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.003, 0)
 pixel_size = 0.0005
 text = "Monitor"
-font_size = 48
+font_size = 56
 outline_size = 8
 
 [node name="KeyboardSpot" type="Area3D" parent="Desk"]
@@ -231,7 +231,7 @@ mesh = SubResource("Pad_Desk_MouseSpot_Mesh_mesh")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.003, 0)
 pixel_size = 0.0005
 text = "Mouse"
-font_size = 32
+font_size = 44
 outline_size = 8
 
 [node name="Tower" type="RigidBody3D" parent="."]
