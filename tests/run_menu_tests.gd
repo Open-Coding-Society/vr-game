@@ -92,7 +92,7 @@ func _tests() -> Array:
 		_test_endings_open_when_built, _test_bench_follows_the_save, _test_bench_data,
 		_test_bench_stands_clear_of_the_menu, _test_bench_is_light,
 		_test_play_locally_is_never_somebody_elses, _test_enter_signs_in,
-		_test_play_locally_calls_off_a_sign_in, 
+		_test_play_locally_calls_off_a_sign_in, _test_a_late_answer_keeps_what_you_type,
 		_test_one_of_every_setting, _test_nothing_assigned_shows_nothing, _test_the_assigned_line_starts_it,
 		_test_assigned_pages_fit, _test_the_last_of_a_hundred_can_be_played, _test_news_does_not_take_a_press_away,
 		_test_signing_out_takes_the_list_away]
@@ -3626,6 +3626,50 @@ func _test_play_locally_calls_off_a_sign_in() -> void:
 	menu.show_page("login")
 	check("and signing in can be tried again", not menu.find_button("SignInButton").disabled)
 	account.sign_out()
+	menu.queue_free()
+	root.size = window
+	await process_frame
+	_login_test_files()
+
+
+## The answer to a sign-in can take seconds. Only the message and the button change
+## then: what they've typed meanwhile stays, and a page they left forgets it.
+func _test_a_late_answer_keeps_what_you_type() -> void:
+	var window := _laptop_window()
+	var account := await _login_test_setup()
+	var menu := await _menu()
+	menu.show_page("login")
+	for i in 3:
+		await process_frame
+	var refused := [{"code": 401, "headers": [], "body": {"message": "Invalid user id or password"}}]
+	_menu_replies = refused.duplicate()
+	_hold_login = true
+	await _type("ada\nwrong\n")
+	var uid_field := menu.screen.ui_root.find_child("UidField", true, false) as LineEdit
+	var password := menu.screen.ui_root.find_child("PasswordField", true, false) as LineEdit
+	uid_field.text = "ada-lovelace"
+	password.text = "new one"
+	_hold_login = false
+	await _until(func() -> bool: return not account.signing_in)
+	for i in 3:
+		await process_frame
+	check("a late answer says why", _label_text(menu, "LoginProblem").contains("Invalid user id"), _label_text(menu, "LoginProblem"))
+	var left := menu.screen.ui_root.find_child("UidField", true, false) as LineEdit
+	var left_password := menu.screen.ui_root.find_child("PasswordField", true, false) as LineEdit
+	check("and keeps what was typed while it was on its way", [left.text, left_password.text] == ["ada-lovelace", "new one"], [left.text, left_password.text.length()])
+	check("Sign in can be pressed again", not menu.find_button("SignInButton").disabled and menu.find_button("SignInButton").text == "Sign in")
+	# Asked again, then off to another page before the answer.
+	_menu_replies = refused.duplicate()
+	_hold_login = true
+	await _mouse_click(menu, "SignInButton")
+	check("the old reason goes while it asks again", _label_text(menu, "LoginProblem") == "", _label_text(menu, "LoginProblem"))
+	menu.show_page("home")
+	_hold_login = false
+	await _until(func() -> bool: return not account.signing_in)
+	menu.show_page("login")
+	for i in 3:
+		await process_frame
+	check("a page they left doesn't bring the old reason back", _label_text(menu, "LoginProblem") == "", _label_text(menu, "LoginProblem"))
 	menu.queue_free()
 	root.size = window
 	await process_frame
