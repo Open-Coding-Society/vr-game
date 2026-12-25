@@ -86,7 +86,7 @@ $GODOT = "C:\Godot\Godot_v4.7.2-stable_win64_console.exe"
 & $GODOT --headless --script res://tools/e2e_menu_flow.gd
 ```
 
-Each of the twelve suites should end with **`ALL PASSED`**, and the last one, which plays the game through its menus with real scene changes, with **`E2E PASSED`**. Read that line, not just the exit code: Godot exits with 0 even when a test script fails to load. A few `ERROR` lines are expected; they come from tests that feed in bad data on purpose.
+Each of the thirteen suites should end with **`ALL PASSED`**, and the last one, which plays the game through its menus with real scene changes, with **`E2E PASSED`**. Read that line, not just the exit code: Godot exits with 0 even when a test script fails to load. A few `ERROR` lines are expected; they come from tests that feed in bad data on purpose.
 
 ### 5. Working on it
 
