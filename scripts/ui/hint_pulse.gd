@@ -36,8 +36,7 @@ const SCRIPT_PATH := "res://scripts/ui/hint_pulse.gd"
 static func show_on(targets: Array, parent: Node) -> Array:
 	if parent == null or not parent.is_inside_tree():
 		return []
-	for old in parent.get_tree().get_nodes_in_group(GROUP):
-		old.queue_free()
+	clear(parent.get_tree())
 	var part: Node3D = null
 	for target in targets:
 		if target is Node3D and target.get("part_type") != null and part == null:
@@ -53,6 +52,12 @@ static func show_on(targets: Array, parent: Node) -> Array:
 				glow.fit(target)
 			out.append(glow)
 	return out
+
+
+## Takes the glows away: the step they were for is done.
+static func clear(tree: SceneTree) -> void:
+	for old in tree.get_nodes_in_group(GROUP):
+		old.queue_free()
 
 
 func _ready() -> void:

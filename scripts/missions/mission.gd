@@ -372,6 +372,9 @@ func _next_step_for(part: GrabbablePart) -> SnapZone:
 
 
 func _on_module_completed(_module_id: String, score: int, duration_s: int) -> void:
+	# There's nothing left to be stuck on.
+	hint_button.queue_free()
+	HintPulse.clear(get_tree())
 	# Read before the boot plays: a save from another device can come in while
 	# it does.
 	var act := _act_just_finished()
@@ -635,6 +638,7 @@ func _show_checklist(feedback: String, missed := false) -> void:
 func _panel_hint() -> String:
 	if stuck.level > 0 and not stuck.is_for(stuck_step()):
 		stuck.clear()
+		HintPulse.clear(get_tree())
 	return stuck.text if stuck.level > 0 else _current_hint()
 
 

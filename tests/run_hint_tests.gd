@@ -202,6 +202,7 @@ func _test_hint_follows_the_step() -> void:
 	mission.ask_hint()
 	await _drag(mission, "Cpu", "Motherboard/CpuSocket")
 	check("the CPU is in", mission.get_node("Motherboard/CpuSocket").is_filled())
+	check("the glow goes with the step", root.get_tree().get_nodes_in_group(HintPulse.GROUP).is_empty())
 	check("once the step is done, its hint goes and the next step's own hint shows",
 		mission.panel.hint == mission.get_node("Motherboard/RamSlot").hint and mission.stuck.level == 0, mission.panel.hint)
 	var next: String = mission.ask_hint()
@@ -934,8 +935,13 @@ func _test_button_by_pointing() -> void:
 
 func _test_no_hint_after_the_end() -> void:
 	var mission := await _mission("build_computer.install_ram")
+	check("the button is there from the start", mission.find_child("HintButton", true, false) != null)
+	mission.ask_hint()
+	mission.ask_hint()
 	await _drag(mission, "RamStick", "Motherboard/RamSlot")
 	check("install RAM: finished", manager.state == manager.State.SUCCESS)
+	check("at the end the button goes: it has nothing left to say", mission.find_child("HintButton", true, false) == null)
+	check("and so does the glow", root.get_tree().get_nodes_in_group(HintPulse.GROUP).is_empty())
 	var hints: int = manager.hints
 	check("after the end there's no hint and nothing is counted", mission.ask_hint() == "" and manager.hints == hints)
 
