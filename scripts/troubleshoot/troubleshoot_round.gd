@@ -141,6 +141,8 @@ func intro_lines() -> PackedStringArray:
 	var out := PackedStringArray(["Symptom: " + text("symptom")])
 	out.append_array(PackedStringArray(mission.config.intro))
 	out.append("Fix it within %s for %d more points." % [clock_text(par_s()), speed_bonus()])
+	if mission.config.teach_controls or mission._is_new_player():
+		out.append(mission.say("controls_headset" if mission.get_node("Room").in_vr else "controls_laptop"))
 	return out
 
 

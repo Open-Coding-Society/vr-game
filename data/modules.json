@@ -4431,7 +4431,7 @@
             "Case/PowerButton": {
               "accepts": "finger",
               "name": "power button",
-              "hint": "Press the power button with the finger to test the PC.",
+              "hint": "Press the power button to test the PC. Click it, touch it in the headset, or drop the finger on it.",
               "role": "Power on!"
             },
             "Monitor/HdmiIn": {

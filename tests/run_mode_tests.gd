@@ -2175,7 +2175,7 @@ func _test_success_panel_fits_every_mission() -> void:
 				if panel.stars_showing() != 3 or (mode[1] == "free_play") != (panel.stat_texts()[1][0] != "Time"):
 					cut.append("%s: no stars or best time %s" % [id, panel.stat_texts()])
 				var back: Array = shown.filter(func(l) -> bool: return "Back to " + mode[0] in l)
-				if (mode[1] == "story" and not id.begins_with("build_challenges.")) != back.any(func(l) -> bool:
+				if (mode[1] == "story" and not id.get_slice(".", 0) in ["build_challenges", "troubleshoot"]) != back.any(func(l) -> bool:
 						return " complete. Next: " in l if str(mode[-1]) == "chapter" else l.begins_with("Act ")):
 					cut.append("%s in %s: the act's or the ending's line %s" % [id, mode[0], back])
 				if back.is_empty() or not (mission.config.practice or shown.has(SAVE_LINES[-1])) or not shown.has(str(mission.config.success[-1])):
@@ -3391,8 +3391,8 @@ func _test_a_filled_slots_mark_goes_away() -> void:
 	var seen := 0
 	for module in ModuleRegistry.load_from().modules:
 		for id in module.mission_ids:
-			if id.begins_with("build_challenges.") or id == "build_computer.build_your_own":
-				continue  # below, with parts that fit each other
+			if id.begins_with("build_challenges.") or id in ["build_computer.build_your_own", "troubleshoot.pc"]:
+				continue  # below, with parts that fit each other; Fix the PC is that desk, already built
 			var mission := await _fresh(load(manager.registry.mission(id).scene).instantiate())
 			manager.note_grab()
 			for zone: SnapZone in mission.zones:

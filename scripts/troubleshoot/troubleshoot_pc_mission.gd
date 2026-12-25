@@ -34,6 +34,8 @@ const PLUGS := {"pc_power": ["PcPower/EndB", WALL], "monitor_power": ["MonitorPo
 ## there: below them it would be over the next row of the shelf.
 const LOOSE_RAM := Vector3(0.16, 0.002, 0.173)
 const LOOSE_TAG := {"position": Vector3(0.0, 0.05, 0.0), "modulate": Color.WHITE, "outline_modulate": Color.BLACK, "outline_size": 10}
+## It's further from the player there than on the shelf, so it's bigger.
+const LOOSE_TAG_BIGGER := 1.35
 
 ## Set before the scene is added (tests): the seed, and a fault to use
 ## instead of the seed's. -1 and "" pick at random.
@@ -96,6 +98,7 @@ func _lay_out_the_ram(part: GrabbablePart) -> void:
 	if tag:
 		for look in LOOSE_TAG:
 			tag.set(look, LOOSE_TAG[look])
+		tag.font_size = roundi(tag.font_size * LOOSE_TAG_BIGGER)
 
 
 ## Applies the round's fault to the working PC.
