@@ -771,6 +771,10 @@ func _first_slot_step() -> Dictionary:
 			var slot: Dictionary = config.slots.get(str(get_path_to(zone)), {})
 			var entry: Dictionary = config.parts.get(str(get_path_to(step.targets[0])), {}) if step.targets.size() > 1 else {}
 			if slot.get("lookup", false):
+				# Its tray turns the packet away while the server is cut off.
+				var join := _join_step([str(_trip().get("from", ""))], str(zone.get_parent().get("device_id")))
+				if not join.is_empty():
+					return join
 				step.key = "lookup"
 				step.why = "dns"
 			elif entry.has("to"):

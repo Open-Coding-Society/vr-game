@@ -85,6 +85,7 @@ func _tests() -> Array:
 		_test_following_every_build_hint_scores_full, _test_hint_before_a_power_button_that_fails,
 		_test_hint_on_a_build_that_misses_its_challenge, _test_hints_get_every_build_to_its_challenge,
 		_test_hint_follows_a_swapped_board, _test_interrupt_hint_sees_the_other_cable, _test_packet_hint_sees_a_missing_link,
+		_test_dns_hint_joins_the_server_first,
 		_test_a_trigger_that_grabs_is_no_hint,
 		_test_second_hint_glows, _test_slot_glow_sits_on_the_slot, _test_glow_without_motion, _test_button_beside_the_panel,
 		_test_button_clear_of_back_to_menu, _test_button_by_mouse_and_key, _test_button_by_pointing, _test_no_hint_after_the_end,
@@ -494,6 +495,42 @@ func _test_packet_hint_sees_a_missing_link() -> void:
 			break
 	var key: String = mission.stuck_step().key
 	check("with a link out, the hint is the link, not the packet", broken and key in ["plug_other_end", "plug_free", "plug_port", "check_cable"], [broken, key])
+
+
+## Puts a plug in a port, pulling it out of the one it's in first, all at once.
+func _plug(end: GrabbablePart, port: Node3D) -> void:
+	if end.is_installed:
+		end.installed_zone.remove(end)
+	port.judge(end)
+
+
+## A network mission whose packets and cut test take no time.
+func _network(id: String) -> Node3D:
+	var mission := await _mission(id)
+	mission.cut_step_s = 0.0
+	if mission.flow:
+		mission.flow.set_process(false)
+	manager.note_grab()
+	return mission
+
+
+func _say_all(mission: Node3D) -> Array:
+	return [mission.ask_hint(), mission.ask_hint(), mission.ask_hint()]
+
+
+## The DNS server is cut off, so its tray would turn the packet away: its link first.
+func _test_dns_hint_joins_the_server_first() -> void:
+	var mission := await _network("cloud_internet.addresses_dns")
+	var end: GrabbablePart = mission.get_node("Link2/EndB")
+	var port: Node3D = end.installed_zone
+	port.remove(end)
+	var says := _say_all(mission)
+	var step: Dictionary = mission.stuck_step()
+	check("DNS: with the server's link out, the hint is the link, not the tray", not "tray" in says[1]
+		and step.targets == [end, port], says)
+	if step.targets[0] == end:
+		_plug(end, step.targets[1])
+	check("DNS: and once it's in, the tray", mission.stuck_step().key == "lookup", mission.stuck_step().key)
 
 
 ## In the headset one trigger pull does one thing: if it picked a part up, it
