@@ -594,7 +594,7 @@ func _headset_tests() -> Array:
 		_test_vr_hand_presses_the_power_button, _test_vr_player_is_told_the_controls,
 		_test_vr_back_button_in_every_mission, _test_vr_hands_feel_it,
 		_test_vr_physics_keeps_up_with_the_headset, _test_vr_player_is_put_at_the_desk,
-		_test_vr_a_missed_challenge_feels_wrong,
+		_test_vr_a_missed_challenge_feels_wrong, _test_vr_power_supply_comes_out_by_its_name,
 		_test_vr_real_desk_stays_on_the_desk, _test_vr_open_world_trigger_does_one_thing, _test_vr_open_world_by_the_shell,
 		_test_vr_a_moved_board_keeps_its_parts,
 		_test_clock_stops_while_paused, _test_vr_headset_off_stops_the_clock, _test_open_world_saves_on_the_way_out,
@@ -950,7 +950,7 @@ func _test_vr_hands_feel_it() -> void:
 	await _let_go(rig.right)
 	await create_timer(0.25).timeout
 	check("a wrong drop gives two", manager.mistakes == 1 and rig.xr.pulses.size() == 2, [manager.mistakes, rig.xr.pulses])
-	check("one after the other, not at once", rig.xr.pulses.size() == 2 and rig.xr.pulses[1][3] - rig.xr.pulses[0][3] >= 60, rig.xr.pulses)
+	check("one after the other, not at once", rig.xr.pulses.size() == 2 and rig.xr.pulses[1][3] - rig.xr.pulses[0][3] >= Vibration.TWICE_S * 1000.0 - 1.0 and Vibration.TWICE_S >= 0.06, rig.xr.pulses)
 	var saves := root.get_node("SaveService")
 	await _reach(rig.right, mission.get_node("NewSsd").global_position)
 	rig.xr.pulses.clear()
@@ -964,6 +964,26 @@ func _test_vr_hands_feel_it() -> void:
 	await create_timer(0.25).timeout
 	check("with Vibration off there's nothing to feel", rig.xr.pulses.is_empty() and manager.mistakes == 3, [rig.xr.pulses, manager.mistakes])
 	saves.set_setting("vibration", "on")
+	await _headset_off()
+
+
+## In the case the power supply is behind the shroud. Its name is on the shroud,
+## and that's where a hand finds it.
+func _test_vr_power_supply_comes_out_by_its_name() -> void:
+	for tier in ["Starter", "Mid", "High"]:
+		var mission := await _in_headset(load("res://scenes/build_pc/build_your_own.tscn"))
+		manager.note_grab()
+		var bay: SnapZone = mission.get_node("Case/PsuBay")
+		var psu: GrabbablePart = mission.get_node("Shelf/%s/Psu" % tier)
+		bay.judge(psu)
+		await _settle()
+		await _reach(rig.right, bay.get_node("Label").global_position)
+		await _press(rig.right)
+		var held = mission.get_node("Room").grabber.held
+		check("%s: a hand on the name Power supply takes it out, and the mark is back" % psu.display_name, held == psu and not psu.is_installed
+			and bay.get_node("Mesh").visible, held)
+		await _reach(rig.right, Vector3(0.45, 1.3, 0.3))
+		await _let_go(rig.right)
 	await _headset_off()
 
 

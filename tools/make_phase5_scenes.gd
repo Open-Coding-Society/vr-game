@@ -409,7 +409,7 @@ func _rack_unit(root: Node3D, node_name: String, kind: String, device_id: String
 		# The switch isn't as deep as a server: it's on a thin shelf of the
 		# same width, so its ports are level with theirs.
 		_box(mesh, "Bracket", look.bracket, Vector3(0, look.bracket.y / 2.0, 0.0136), Color(0.36, 0.36, 0.35))
-	var tag := _label(unit, "Name", title, Vector3(0.026 if kind == "server" else 0.0, 0.166 if kind == "server" else 0.125, look.face), 48)
+	var tag := _label(unit, "Name", title, Vector3(0.03, 0.166, look.face) if kind == "server" else Vector3(0, 0.068, 0.0156), 42 if kind == "server" else 54)
 	var device := StaticBody3D.new()
 	device.set_script(NetworkDevice)
 	device.name = "Device"
@@ -427,7 +427,7 @@ func _rack_unit(root: Node3D, node_name: String, kind: String, device_id: String
 		light.set_script(LinkLight)
 		# Its name on the side that faces the player, just below the port.
 		var port_tag := _label(port, "Tag", "LAN" if kind == "server" else port_name.trim_prefix("Port"),
-			Vector3(0.006 if kind == "server" else 0.0, -0.014, look.face - spot.z), 42 if kind == "server" else 44)
+			Vector3(0.014 if kind == "server" else 0.0, -0.014, look.face - spot.z), 42 if kind == "server" else 44)
 		port_tag.outline_size = 10
 	return unit
 

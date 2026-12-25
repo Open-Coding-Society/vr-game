@@ -23,6 +23,9 @@ class FakeOpenXR extends XRInterfaceExtension:
 	## Every vibration asked for: [tracker, amplitude, duration, when it's felt
 	## (ms)]. As on a Quest, a delay is ignored: it's felt at once.
 	var pulses := []
+	## The game's own time (ms), the sum of its frames: what its timers count. The
+	## clock on the wall runs ahead of it, or behind, when the laptop is busy.
+	var game_ms := 0.0
 	func get_display_refresh_rate() -> float: return refresh_rate
 	func _get_name() -> StringName: return &"OpenXR"
 	func _get_capabilities() -> int: return 0
@@ -40,7 +43,7 @@ class FakeOpenXR extends XRInterfaceExtension:
 	func _pre_draw_viewport(_target: RID) -> bool: return false
 	func _get_supported_environment_blend_modes() -> PackedInt32Array: return PackedInt32Array([XRInterface.XR_ENV_BLEND_MODE_OPAQUE])
 	func _trigger_haptic_pulse(_action: String, tracker: StringName, _frequency: float, amplitude: float, duration: float, _delay: float) -> void:
-		pulses.append([tracker, amplitude, duration, Time.get_ticks_msec()])
+		pulses.append([tracker, amplitude, duration, game_ms])
 
 var tree: SceneTree
 var xr: FakeOpenXR
@@ -60,6 +63,7 @@ func start() -> void:
 		XRServer.remove_interface(_real)
 	xr = FakeOpenXR.new()
 	XRServer.add_interface(xr)
+	tree.process_frame.connect(_count_time)
 	left = _controller(&"left_hand", XRPositionalTracker.TRACKER_HAND_LEFT)
 	right = _controller(&"right_hand", XRPositionalTracker.TRACKER_HAND_RIGHT)
 	head = XRPositionalTracker.new()
@@ -71,8 +75,14 @@ func start() -> void:
 		session.follow_headset()
 
 
+func _count_time() -> void:
+	xr.game_ms += tree.root.get_process_delta_time() * 1000.0
+
+
 ## Takes the headset away: what comes after runs as a laptop again.
 func stop() -> void:
+	if tree.process_frame.is_connected(_count_time):
+		tree.process_frame.disconnect(_count_time)
 	for t in [left, right, head]:
 		XRServer.remove_tracker(t)
 	XRServer.primary_interface = null

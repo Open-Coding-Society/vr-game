@@ -40,6 +40,7 @@ func _ready() -> void:
 func follow_hands(the_hands: Array, the_grabber: Node) -> void:
 	hands.assign(the_hands)
 	grabber = the_grabber
+	uses_mark = false
 	for pad_part in ["Mesh", "Label"]:
 		var node := get_node_or_null(pad_part) as Node3D
 		if node:

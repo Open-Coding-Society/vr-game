@@ -34,28 +34,35 @@ const ON_BOARD := {
 ## from the CPU and the other in the fourth, as four-slot boards ask for, or
 ## in the slot left over on a board with two.
 const SECOND_STICK := ["snap_ram_4", "snap_ram_1"]
-## The catch box over each slot on the board (meters): the socket, the
-## memory slots side by side (plus their spread), the PCIe slot, the M.2
-## card. Sized to the real slots so no two overlap.
+## The catch box over each slot on the board (meters, for a board at 0.7 of its
+## real size): the socket, the memory slots side by side (plus their spread),
+## the PCIe slot, the M.2 card. Sized to the real slots so no two overlap.
 const CATCH := {
-	"Case/CpuSocket": Vector3(0.07, 0.12, 0.07),
-	"Case/RamSlots": Vector3(0.02, 0.12, 0.11),
-	"Case/GpuSlot": Vector3(0.2, 0.12, 0.04),
-	"M2Catch": Vector3(0.07, 0.12, 0.04),
+	"Case/CpuSocket": Vector3(0.06, 0.12, 0.06),
+	"Case/RamSlots": Vector3(0.018, 0.12, 0.096),
+	"Case/GpuSlot": Vector3(0.175, 0.12, 0.036),
+	"M2Catch": Vector3(0.06, 0.12, 0.036),
 }
-## A catch box's middle sits this far above its slot, so a part held just
-## over the board is caught.
+## A catch box's middle sits this far out from its slot, so a part held just
+## over the board is caught. The case leans back, and the boxes lean with it.
 const CATCH_RISE := 0.05
 ## How far along the M.2 card its middle is from the socket (model meters).
 const M2_HALF := 0.04
 ## Where an M.2 drive goes on the board; the storage slot catches it there too.
 const M2_SNAPS := ["snap_m2_1", "snap_m2"]
-## The GTX 1070's water cooler hangs on a hose beside the card. Seated in this
-## open case it would land in the motherboards on the stand, so it's hidden
-## while the card is in.
+## The GTX 1070's water cooler hangs on a hose beside the card. It would lie over
+## the drive next to it on the shelf and go through the case's front, so here
+## the card is without it.
 const LOOSE_COOLER := ["*_tubes", "*_radiator", "*_radiator_fan"]
 const STORAGE := "Case/StorageBay"
 const TRAY := "Case/BoardTray"
+const PSU_BAY := "Case/PsuBay"
+const CASE_MODEL := "Case/OcsModel"
+## An M.2 drive is a dark stick on a dark board, off the pad it was dropped on:
+## this name floats over it while it's in.
+const M2_NAME := "SSD"
+const M2_NAME_RISE := 0.035
+const M2_NAME_FONT := 48
 
 ## Each on-board slot's place before any board came (zone -> transform).
 var _slot_home := {}
@@ -85,8 +92,12 @@ func _ready() -> void:
 		_bay_point = bay.get_node("SnapPoint").transform
 	var tray := get_node_or_null(TRAY)
 	if tray:
-		tray.snapped.connect(func(_z, board) -> void: fit_slots_to(board))
+		tray.snapped.connect(func(_z, board) -> void:
+			_put_on_standoffs(board)
+			fit_slots_to(board))
 	for part in parts:
+		if part.part_type == &"gpu":
+			_hide_loose_cooler(part)
 		part.installed.connect(_seat_on_board)
 		part.installed.connect(_tidy_labels)
 		part.removed.connect(_back_to_shelf_look)
@@ -127,7 +138,7 @@ func _screen_off() -> void:
 ## Under a part's name, its tag says what decides whether it fits (the socket,
 ## the memory type, the watts: the registry's "tag_facts"), unless the name says
 ## so already. A challenge needs prices, so there it's followed by the price. A
-## motherboard's tag is one long line on the board's edge, on a plate as wide.
+## motherboard's tag stands at the board's edge, on a plate of its own.
 func _fill_tags() -> void:
 	var facts: Dictionary = config.says.tag_facts
 	for part in parts:
@@ -144,19 +155,19 @@ func _fill_tags() -> void:
 		if said.is_empty():
 			continue
 		var plate := tag.get_node_or_null("Plate") as MeshInstance3D
-		tag.text = "%s%s%s" % [part.spec.name, " · " if plate else "\n", " · ".join(said)]
+		tag.text = part.spec.name + "\n" + " · ".join(said)
 		if plate:
 			tag.width = BOARD_TAG_WIDTH
 			tag.font_size = BOARD_TAG_FONT
-			var words := ThemeDB.fallback_font.get_string_size(tag.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tag.font_size).x * tag.pixel_size
+			var words := ThemeDB.fallback_font.get_multiline_string_size(tag.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tag.font_size).x * tag.pixel_size
 			plate.scale.x = maxf(1.0, (words + PLATE_EDGE) / plate.mesh.get_aabb().size.x)
 
 
-## A motherboard's tag: its longest line's width and text size (font pixels),
+## A motherboard's tag: the most its lines can take and its text size (font pixels),
 ## and how far its plate reaches past the words, both ends together (meters).
-const BOARD_TAG_WIDTH := 900.0
+const BOARD_TAG_WIDTH := 460.0
 const BOARD_TAG_FONT := 36
-const PLATE_EDGE := 0.02
+const PLATE_EDGE := 0.01
 
 
 ## Moves the on-board slots onto `board`'s model: each slot's SnapPoint on
@@ -186,7 +197,8 @@ func fit_slots_to(board: Node3D) -> void:
 				middle += slot.global_position / slots.size()
 				spread = maxf(spread, slot.global_position.distance_to(slots[0].global_position))
 			size.x += spread
-		_set_catch(zone.get_node("CollisionShape3D"), middle, size)
+		_set_catch(zone.get_node("CollisionShape3D"), middle, size, model)
+		zone.uses_mark = false
 		var mark := zone.get_node_or_null("Mesh") as Node3D
 		if mark:
 			# The board model shows the real slot now.
@@ -209,7 +221,7 @@ func fit_slots_to(board: Node3D) -> void:
 		if catch:
 			catch.disabled = _m2_at == null
 			if _m2_at != null:
-				_set_catch(catch, _m2_at.origin + _m2_at.basis.x * M2_HALF * _board_scale, CATCH["M2Catch"])
+				_set_catch(catch, _m2_at.origin + _m2_at.basis.x * M2_HALF * _board_scale, CATCH["M2Catch"], model)
 
 
 func _show_m2_cover(board_model: Node, on: bool) -> void:
@@ -218,13 +230,18 @@ func _show_m2_cover(board_model: Node, on: bool) -> void:
 		cover.visible = on
 
 
-## Gives a slot's catch box its own size and puts its middle over `middle`.
-## (A copy of the shape: the scene's shape is shared by every copy of it.)
-func _set_catch(shape: CollisionShape3D, middle: Vector3, size: Vector3) -> void:
+## Gives a slot's catch box its own size and puts its middle out from `middle`,
+## square to the board. (A copy of the shape: the scene's shape is shared by
+## every copy of it.)
+func _set_catch(shape: CollisionShape3D, middle: Vector3, size: Vector3, board: Node3D) -> void:
+	var turn := board.global_basis.orthonormalized()
+	# Straight above a slot that leans is a little further back along the board.
+	var up := turn.inverse() * Vector3.UP
+	var drift := CATCH_RISE * up.z / up.y
 	var box := BoxShape3D.new()
-	box.size = size
+	box.size = size + Vector3(0, 0, absf(drift))
 	shape.shape = box
-	shape.global_transform = Transform3D(Basis(), middle + Vector3(0, CATCH_RISE, 0))
+	shape.global_transform = Transform3D(turn, middle + turn.y * CATCH_RISE + turn.z * drift / 2.0)
 
 
 ## A drive is let go: an M.2 drive takes the board's M.2 slot, a SATA drive
@@ -240,18 +257,32 @@ func _aim_storage(part: GrabbablePart) -> void:
 		point.transform = _bay_point
 
 
-## A part snapped onto the board: its OCS model at the board's scale, with no
-## turn of its own, so it stands exactly on the slot.
+## The case's standoffs for the starter board are a little further back than the
+## other two boards', so its ports line up with the case's back too.
+func _put_on_standoffs(board: GrabbablePart) -> void:
+	var case := get_node_or_null(CASE_MODEL) as Node3D
+	var standoffs := _first_empty(case, ["snap_" + board.variant]) if case else null
+	if standoffs:
+		board.global_transform = Transform3D(standoffs.global_basis.orthonormalized(), standoffs.global_position)
+
+
+## A part snapped onto the board or into the power supply's bay: its OCS model
+## with no turn of its own, so it stands exactly on the slot.
 func _seat_on_board(part: GrabbablePart, zone: Node3D) -> void:
-	var on_board: bool = ON_BOARD.has(String(get_path_to(zone))) or (String(get_path_to(zone)) == STORAGE and part.spec.get("bus", "") == "m2" and _m2_at != null)
+	var slot := String(get_path_to(zone))
+	var is_m2: bool = slot == STORAGE and part.spec.get("bus", "") == "m2" and _m2_at != null
 	var model := part.get_node_or_null("OcsModel") as Node3D
-	if not on_board or model == null:
+	if model == null or not (is_m2 or slot == PSU_BAY or ON_BOARD.has(slot)):
 		return
 	if not model.has_meta("shelf_pose"):
 		model.set_meta("shelf_pose", model.transform)
-	model.transform = Transform3D(Basis().scaled(Vector3.ONE * _board_scale), Vector3.ZERO)
-	if part.part_type == &"gpu":
-		_show_loose_cooler(model, false)
+	var shelf: Transform3D = model.get_meta("shelf_pose")
+	model.transform = Transform3D(Basis().scaled(shelf.basis.get_scale()), Vector3.ZERO)
+	# What the player takes hold of turns with what they see.
+	var grip := part.get_node("CollisionShape3D") as CollisionShape3D
+	if not grip.has_meta("shelf_pose"):
+		grip.set_meta("shelf_pose", grip.transform)
+	grip.transform = model.transform * shelf.affine_inverse() * grip.get_meta("shelf_pose")
 	if part.part_type == &"ram":
 		_seat_second_stick(part, model)
 
@@ -272,23 +303,21 @@ func _seat_second_stick(part: GrabbablePart, stick: Node3D) -> void:
 	second.global_transform = Transform3D(slot.global_basis.orthonormalized().scaled_local(Vector3.ONE * _board_scale), slot.global_position)
 
 
-func _show_loose_cooler(card: Node, on: bool) -> void:
+func _hide_loose_cooler(card: Node) -> void:
 	for piece in LOOSE_COOLER:
 		var found := card.find_child(piece, true, false) as Node3D
 		if found:
-			found.visible = on
+			found.visible = false
 
 
 ## In its slot, a part's tag would lie sideways or upside down across the other
-## parts, so it's hidden until the part comes out again, and so is the label
-## of the slot it fills.
+## parts, so it's hidden until the part comes out again. (The slot sees to its
+## own name and mark.)
 func _tidy_labels(part: GrabbablePart, zone: Node3D) -> void:
 	var tag := part.get_node_or_null("Name") as Node3D
 	if tag:
 		tag.visible = not part.is_installed
-	var label := zone.get_node_or_null("Label") as Node3D
-	if label and not ON_BOARD.has(String(get_path_to(zone))):
-		label.visible = not zone.is_filled()
+	_name_the_m2(part, part.is_installed and String(get_path_to(zone)) == STORAGE and part.spec.get("bus", "") == "m2")
 
 
 ## A part left its slot (sent home): its shelf look again, and for a board
@@ -297,12 +326,31 @@ func _back_to_shelf_look(part: GrabbablePart, _zone) -> void:
 	var model := part.get_node_or_null("OcsModel") as Node3D
 	if model and model.has_meta("shelf_pose"):
 		model.transform = model.get_meta("shelf_pose")
-	if model and part.part_type == &"gpu":
-		_show_loose_cooler(model, true)
+		part.get_node("CollisionShape3D").transform = part.get_node("CollisionShape3D").get_meta("shelf_pose")
 	if part.has_node("SecondStick"):
 		part.get_node("SecondStick").visible = false
 	if model and part.part_type == &"motherboard":
 		_show_m2_cover(model, true)
+
+
+## Turns a seated M.2 drive's tag into its floating name, or back again.
+func _name_the_m2(part: GrabbablePart, on: bool) -> void:
+	var tag := part.get_node_or_null("Name") as Label3D
+	if tag == null or on == tag.has_meta("shelf_tag"):
+		return
+	var now := {"text": M2_NAME, "font_size": M2_NAME_FONT, "modulate": Color.WHITE, "outline_size": 10,
+		"billboard": BaseMaterial3D.BILLBOARD_ENABLED, "position": Vector3(M2_HALF * _board_scale, M2_NAME_RISE, 0), "visible": true}
+	if on:
+		var before := {}
+		for look in now:
+			before[look] = tag.get(look)
+		tag.set_meta("shelf_tag", before)
+	else:
+		now = tag.get_meta("shelf_tag")
+		now.visible = true
+		tag.remove_meta("shelf_tag")
+	for look in now:
+		tag.set(look, now[look])
 
 
 func _first_empty(model: Node, names: Array) -> Node3D:

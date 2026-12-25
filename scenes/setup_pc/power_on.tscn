@@ -91,20 +91,20 @@ script = ExtResource("p_turning_monitor")
 [node name="Shape" parent="Monitor" instance=ExtResource("4_monitor")]
 
 [node name="Keyboard" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.04, 0.9, -0.1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.06, 0.9, 0.02)
 
 [node name="Shape" parent="Keyboard" instance=ExtResource("5_keyboard")]
 
 [node name="CableOut" type="Marker3D" parent="Keyboard"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.18, 0.012, 0)
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, -0.167, 0.012, 0)
 
 [node name="Mouse" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.21, 0.9, -0.1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.305, 0.9, 0.02)
 
 [node name="Shape" parent="Mouse" instance=ExtResource("6_mouse")]
 
 [node name="CableOut" type="Marker3D" parent="Mouse"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.012, -0.05)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.012, -0.05)
 
 [node name="HdmiPlug" type="Node3D" parent="Tower"]
 transform = Transform3D(-1, 0, 0, 0, 0, 1, 0, 1, 0, -0.037971, 0.142679, 0.147096)
@@ -193,8 +193,8 @@ end_b_position = Vector3(-0.14, 0.9, 0.16)
 end_a_position = Vector3(-0.3, 0.9, 0.14)
 
 [node name="MonitorPower" parent="." instance=ExtResource("7_cable")]
-end_b_position = Vector3(0.42, 0.9, 0.2)
-end_a_position = Vector3(0.36, 0.9, 0.02)
+end_b_position = Vector3(0.47, 0.9, 0.23)
+end_a_position = Vector3(0.42, 0.9, 0.08)
 
 [node name="InfoPanel" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.9063, 0.4226, 0, -0.4226, 0.9063, -0.02, 1.12, -0.32)
@@ -218,10 +218,10 @@ transform = Transform3D(0.016971, 0, 0.016971, 0, 0.0016, 0, -0.012728, 0, 0.012
 mesh = SubResource("Rim_mesh_port")
 
 [node name="Label" type="Label3D" parent="Tower/PowerIn"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0.055, 0.004, 0)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0.062, 0.004, 0)
 pixel_size = 0.0004
 text = "Power"
-font_size = 40
+font_size = 48
 outline_size = 10
 
 [node name="PowerIn" type="Area3D" parent="Monitor"]
@@ -275,7 +275,7 @@ font_size = 44
 outline_size = 10
 
 [node name="Finger" type="RigidBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.12, 0.9, 0.08)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.03, 0.9, 0.17)
 script = ExtResource("p_grabbable_part")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Finger"]
