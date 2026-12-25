@@ -2291,6 +2291,16 @@ func _test_no_answer_keeps_the_last_list() -> void:
 		await list.ask()
 		check("%d from the server itself: nothing is assigned, and nothing is wrong" % code, list.items.is_empty() and not list.is_old()
 			and account.is_signed_in() and not FileAccess.file_exists("user://test_ocsvr_assigned_ada.json"), list.items)
+	# A server without the route answers 404 with a web page. Over https that can
+	# only be the server; over http it can be the school's Wi-Fi.
+	for address in [["https://test.local:8587", []], ["http://test.local:8587", [1]]]:
+		assigned.ada = _list([_work(1)])
+		await list.ask()
+		assigned.ada = {"code": 404, "body": null}
+		account.api.base_url = address[0]
+		await list.ask()
+		check("a 404 page over %s: %s" % [address[0].get_slice(":", 0), "nothing is assigned" if address[1].is_empty() else "the last list stays"],
+			_ids(list) == address[1] and list.is_old() != address[1].is_empty(), [_ids(list), list.is_old()])
 	assigned.ada = _list([_work(3)])
 	await list.ask()
 	check("and it's asked again the next time", _ids(list) == [3])
@@ -2425,6 +2435,10 @@ func _test_a_damaged_list_never_stops_the_game() -> void:
 	await list.ask()
 	t = Time.get_ticks_msec() - t
 	check("a huge list is cut to 100, with what's still to do first", list.items.size() == 100 and list.items[0].id == 201 and t < 1000, [list.items.size(), t])
+	check("and it's known that there are more", list.get("more") == true)
+	assigned.ada = _list(many.slice(0, 100))
+	await list.ask()
+	check("a hundred are all there are", list.items.size() == 100 and list.get("more") == false)
 	# The file on this device, damaged.
 	for bad in ["", "{", "[]", '{"learner": "ada", "assignments": {"a": 1}}', '{"learner": "ada", "ahead": "x", "server_time": 4, "assignments": [5, null]}']:
 		account.sign_out()
