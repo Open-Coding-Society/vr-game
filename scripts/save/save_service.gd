@@ -34,7 +34,9 @@ extends Node
 ##   activity      {days, notes, seen}: sorted lists of the dates a task was
 ##                 finished (the player's own calendar, the newest 400), the lab
 ##                 notes found, and the endings watched ("finale_irl"). What they
-##                 add up to is in scripts/progress/progress.gd
+##                 add up to is in scripts/progress/progress.gd. An older save's
+##                 days are worked out from when its missions were finished, and
+##                 then it has a list worked_out as well
 ##   settings      {input, comfort, pointer_hand}, plus reduce_motion and
 ##                 reduce_transparency ("on" or "off") once they are set
 
@@ -150,6 +152,7 @@ static func upgrade(data: Dictionary, chapter_tasks := {}) -> Dictionary:
 		out.story[chapter].results = _clean_results(out.story[chapter].results)
 	for list in Progress.LISTS:
 		out.activity[list] = Progress.tidy(list, out.activity[list])
+	out.activity = Progress.with_days(out.activity, out)
 	out.schema_version = maxi(SCHEMA_VERSION, version)
 	return out
 
