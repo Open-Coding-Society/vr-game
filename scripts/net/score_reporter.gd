@@ -52,6 +52,8 @@ const CloudSync := preload("res://scripts/save/cloud_sync.gd")
 ## Emitted after each report: ok, plus a line for the student. `module_id` is ""
 ## when that mission is being played again, so the line isn't about this run.
 signal report_finished(ok: bool, message: String, module_id: String)
+## The server has a result: one just played, or one that waited on this device.
+signal result_saved(learner: String, module_id: String)
 
 var api: TrainingApi
 var uid := ""
@@ -238,6 +240,7 @@ func _send(who: Dictionary, key: String, result: Dictionary) -> Dictionary:
 	if reply.has("error"):
 		return _not_sent(who, key, reply)
 	_cross_off(who.learner, key)
+	result_saved.emit(who.learner, str(result.module))
 	return {"learner": reply.get("learner_id", who.learner)}
 
 
@@ -291,6 +294,14 @@ func _waiting(whose: String) -> Array:
 		for field in ["score", "duration_s", "attempts"]:
 			item.result[field] = int(item.result.get(field, 0))  # JSON reads them as floats
 	return items
+
+
+## The missions a learner has results waiting for, as keys.
+func waiting_missions(whose: String) -> Dictionary:
+	var out := {}
+	for item in _waiting(whose):
+		out[str(item.result.module)] = true
+	return out
 
 
 ## Puts a result on the list, or updates it there (its session).

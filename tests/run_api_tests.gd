@@ -106,6 +106,10 @@ func _reset() -> void:
 	replies.clear()
 	reports.clear()
 	delay = 0.0
+	asked.clear()
+	assigned.clear()
+	assigned_else = {"code": 404, "body": {"message": "Not Found"}}
+	assigned_delay = 0.0
 	reporter.api.token = ""
 	reporter.api.transport = _fake_server
 	reporter.api.base_url = "http://test.local:8587"
@@ -119,11 +123,35 @@ func _reset() -> void:
 
 ## The fake transport: records the request, returns the next scripted reply.
 func _fake_server(method: int, url: String, headers: PackedStringArray, body: String) -> Dictionary:
+	if url.ends_with("/api/vr/assignments"):
+		return await _assignments_server(headers)
 	requests.append({"method": method, "path": url.replace("http://test.local:8587", ""), "headers": headers, "body": JSON.parse_string(body), "raw": body})
 	if delay > 0.0:
 		await create_timer(delay).timeout
 	var reply: Dictionary = replies.pop_front() if not replies.is_empty() else {"code": 500, "headers": [], "body": null}
 	return {"code": reply.code, "headers": PackedStringArray(reply.headers), "body": reply.body}
+
+
+## GET /api/vr/assignments on both fake servers, apart from the scripted replies:
+## who asked (their logins), and what each gets. A learner who isn't in
+## `assigned` gets `assigned_else`, an older server's 404 to begin with.
+var asked: Array = []
+var assigned := {}
+var assigned_else := {"code": 404, "body": {"message": "Not Found"}}
+var assigned_delay := 0.0
+
+
+func _assignments_server(headers: PackedStringArray) -> Dictionary:
+	var token := ""
+	for h in headers:
+		if h.begins_with("Authorization: Bearer "):
+			token = h.trim_prefix("Authorization: Bearer ")
+	asked.append(token)
+	# What it answers is settled when it's asked, however late that comes.
+	var reply: Dictionary = assigned.get(token.trim_prefix("T-"), assigned_else)
+	if assigned_delay > 0.0:
+		await create_timer(assigned_delay).timeout
+	return {"code": reply.code, "headers": PackedStringArray(), "body": reply.body}
 
 
 func _session(extra := {}) -> Dictionary:
@@ -338,6 +366,7 @@ const TEST_SYNC := "user://test_ocsvr_sync_%s.cfg"
 func _account() -> Node:
 	var account := root.get_node("OcsAccount")
 	account.account_path = TEST_ACCOUNT
+	account.assignments.list_path_format = "user://test_ocsvr_assigned_%s.json"
 	account.api.transport = _fake_server
 	account.api.base_url = "http://test.local:8587"
 	var saves := root.get_node("SaveService")
@@ -855,6 +884,8 @@ func _on_server(uid: String) -> Dictionary:
 
 
 func _school_server(method: int, url: String, headers: PackedStringArray, text: String) -> Dictionary:
+	if url.ends_with("/api/vr/assignments"):
+		return await _assignments_server(headers)
 	var path := url.replace("http://test.local:8587", "")
 	var token := ""
 	for h in headers:
@@ -957,6 +988,7 @@ func _second_headset() -> Array:
 	var account: Node = Account.new()
 	account.account_path = "user://test_ocsvr_b_account.cfg"
 	root.add_child(account)
+	account.assignments.list_path_format = "user://test_ocsvr_b_assigned_%s.json"
 	var saves: Node = SaveServiceScript.new()
 	# Its own files from the start: with the first headset signed in, it would
 	# open that learner's save among the real ones, and sync it.

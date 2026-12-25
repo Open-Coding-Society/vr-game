@@ -1,0 +1,31 @@
+{
+  "_comment": "What the game says about missions a teacher assigned (scripts/net/assignments.gd reads this). Words in {braces} are filled in. The mission's own name comes from modules.json; the class name and the note come from the teacher.",
+  "texts": {
+    "page": "Assigned",
+    "next": "Assigned: {title}.",
+    "next_due": "Assigned: {title}. {due}.",
+    "none": "Nothing is assigned to you right now.",
+    "start": "Start",
+    "try_again": "Try again",
+    "play_again": "Play again",
+    "todo": "To do",
+    "started": "Started",
+    "below": "Below {needed}: try again",
+    "done": "Done",
+    "late": "Done late",
+    "waiting": "Waiting to send",
+    "best": "Best score {score}",
+    "needed": "Needs {score}",
+    "no_due": "No due date",
+    "due": "Due {day} {clock}",
+    "due_soon": "Due in {left}, at {clock}",
+    "was_due": "Was due {day} {clock}",
+    "still_open": "Was due {day} {clock}. You can still do it.",
+    "today": "today",
+    "tomorrow": "tomorrow",
+    "yesterday": "yesterday",
+    "checked": "Last checked {when}. This page updates when the game can reach your OCS account.",
+    "teacher_sees": "Your teacher can see this result.",
+    "teacher_asked": "Your teacher asked for {needed}. You got {score}."
+  }
+}

@@ -16,12 +16,15 @@ extends Node
 
 const TrainingApi := preload("res://scripts/net/training_api.gd")
 const ScoreReporterScript := preload("res://scripts/net/score_reporter.gd")
+const Assignments := preload("res://scripts/net/assignments.gd")
 const ACCOUNT_PATH := "user://ocsvr_account.cfg"
 
 ## Signed in or out, or the login ran out.
 signal changed
 
 var api: TrainingApi
+## What teachers assigned to whoever is signed in, a child node.
+var assignments: Assignments
 ## The signed-in account's uid and name ("" when signed out).
 var uid := ""
 var display_name := ""
@@ -43,6 +46,9 @@ func _ready() -> void:
 	add_child(api)
 	api.base_url = ScoreReporterScript.server_url()
 	api.refused.connect(_on_refused)
+	assignments = Assignments.new()
+	assignments.name = "Assignments"
+	add_child(assignments)
 	restore()
 
 
