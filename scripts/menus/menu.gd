@@ -406,7 +406,9 @@ func _draw_again() -> void:
 	_remember_settings_scroll()
 	var list := screen.ui_root.find_child("TaskList", true, false) as ScrollContainer
 	var at := list.scroll_vertical if list else 0
+	_rows_above = floori(at / float(ROW_LEAST))
 	show_page(page, _page_arg)
+	_rows_above = 0
 	list = screen.ui_root.find_child("TaskList", true, false) as ScrollContainer
 	if list and at > 0:
 		await get_tree().process_frame
@@ -534,27 +536,45 @@ func _modes_page() -> Control:
 		go_on.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		column.add_child(go_on)
 	var assigned := _assigned_line(next.is_empty())
-	var image_height := MenuTheme.CARD_IMAGE_HEIGHT
 	if assigned:
 		column.add_child(assigned)
-		# Continue and the cards' pictures give up some height, so what's on the
-		# cards still fits.
 		if not next.is_empty():
 			column.find_child("ContinueButton", false, false).custom_minimum_size.y = MenuTheme.BUTTON_HEIGHT_SMALL
 		column.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
-		image_height = ASSIGNED_CARD_IMAGE
 	var cards := HBoxContainer.new()
+	cards.name = "ModeCards"
 	cards.add_theme_constant_override("separation", MenuTheme.SPACE_LG)
 	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	cards.add_child(_card("FreePlayCard", "mode_free_play", "Free Play",
-		"Pick any Computer or Cloud mission and start it.", [], func(): show_page("free_play", "computer"), "Open", image_height))
+		"Pick any Computer or Cloud mission and start it.", [], func(): show_page("free_play", "computer")))
 	cards.add_child(_card("StoryCard", "mode_story", "Story Mode",
 		"Follow a roadmap, from plugging in a PC to building rigs, or into the cloud.", [],
-		func(): show_page("story"), "Open", image_height))
+		func(): show_page("story")))
 	cards.add_child(_card("OpenWorldCard", "mode_open_world", "Open World",
-		"Your own desk and room, with every part and tool.", [], open_world, "Open", image_height))
+		"Your own desk and room, with every part and tool.", [], open_world))
 	column.add_child(cards)
+	cards.resized.connect(_fit_cards.bind(cards))
 	return column
+
+
+## The lines over the cards (Continue, what's assigned, a note about the account)
+## take their room: the pictures are then as tall as leaves everything on the
+## cards inside them, all three alike.
+func _fit_cards(cards: Control) -> void:
+	# The words wrap to the cards' new width first.
+	await get_tree().process_frame
+	if not is_instance_valid(cards) or not cards.is_inside_tree():
+		return
+	var tall := float(MenuTheme.CARD_IMAGE_HEIGHT)
+	var pictures := []
+	for card in cards.get_children():
+		var inside := card.get_child(0) as VBoxContainer
+		var picture := inside.get_child(0) as Control
+		pictures.append(picture)
+		var words := inside.get_combined_minimum_size().y - picture.custom_minimum_size.y
+		tall = minf(tall, card.size.y - 2.0 * MenuTheme.SPACE_MD - words)
+	for picture in pictures:
+		picture.custom_minimum_size.y = maxf(0.0, floorf(tall))
 
 
 # --------------------------------------------------------------- assigned missions
@@ -576,18 +596,29 @@ func _listen_to_the_assignments() -> void:
 
 
 ## The list changed while the menu is open: the rail gets its item, or loses it,
-## and a page that shows the list is drawn again.
+## and a page that shows the list has the news. With a button held down it waits:
+## the press is for what's there now. (Not for a list that's gone: signed out.)
 func _on_assignments_changed() -> void:
+	if _news_waits:
+		return
+	while screen.is_held() and not _assignments().items.is_empty():
+		_news_waits = true
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+	_news_waits = false
 	_update_rail()
-	if page in ["modes", "assigned"]:
-		var list := screen.ui_root.find_child("TaskList", true, false) as ScrollContainer
-		_rows_above = floori(list.scroll_vertical / float(ROW_LEAST)) if list else 0
+	if page == "assigned" and _update_assigned_page():
+		return
+	if page == "assigned" or (page == "modes" and _assignments().next_up() != _on_the_line):
 		_redrawing = true
 		_draw_again()
 		_redrawing = false
-		_rows_above = 0
 
 
+var _news_waits := false
+## The mission Choose how to play has on its line, or {}.
+var _on_the_line := {}
 var _redrawing := false
 
 
@@ -611,6 +642,7 @@ func _due_label(words: Callable, size: int, color := MenuTheme.TEXT) -> Label:
 func _assigned_line(main: bool) -> Control:
 	var assignments := _assignments()
 	var item: Dictionary = assignments.next_up() if assignments else {}
+	_on_the_line = item
 	if item.is_empty():
 		return null
 	var strip := PanelContainer.new()
@@ -634,9 +666,6 @@ func _assigned_line(main: bool) -> Control:
 
 
 const ASSIGNED_START_WIDTH := 200
-## How tall the pictures on Choose how to play are with that line over them:
-## Continue and a note about the account can be there too.
-const ASSIGNED_CARD_IMAGE := 180
 ## A row's picture, in the shape of the task pictures (460 x 300), and the room
 ## on its right for the status and the scores.
 const ASSIGNED_IMAGE := Vector2(214, 140)
@@ -649,10 +678,7 @@ func _assigned_page() -> Control:
 	var assignments := _assignments()
 	var column := _page_column(assignments.say("page"), "modes")
 	column.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
-	if assignments.is_old():
-		var from := _due_label(assignments.checked_text, MenuTheme.SIZE_SMALL, MenuTheme.WORLD_NOTE_COLOR)
-		from.name = "DueChecked"
-		column.add_child(from)
+	_say_when_checked(column)
 	if assignments.items.is_empty():
 		var none := MenuTheme.label(assignments.say("none"), MenuTheme.SIZE_BODY, MenuTheme.MUTED)
 		none.name = "EmptyList"
@@ -667,14 +693,43 @@ func _assigned_page() -> Control:
 	var above := _rows_above
 	if _back_from_mission:
 		above = maxi(0, assignments.items.find_custom(func(i) -> bool: return _assigned_button(i) == _last_assigned))
-	var first := above + ROWS_AT_ONCE
-	for item in assignments.items.slice(0, first):
-		list.add_child(_assigned_row(item, assignments))
+	_place_rows(list, above + ROWS_AT_ONCE)
 	scroll.add_child(list)
 	column.add_child(scroll)
-	if assignments.items.size() > first:
-		_add_rows(list, assignments.items.slice(first), assignments)
+	_add_rows(list)
 	return column
+
+
+## The page as it is, with the news in it: only the rows that changed are made
+## again, so the list stays where it is. False when the page has no list yet, or
+## none any more.
+func _update_assigned_page() -> bool:
+	var scroll := screen.ui_root.find_child("TaskList", true, false)
+	if scroll == null or _assignments().items.is_empty():
+		return false
+	_say_when_checked(scroll.get_parent())
+	var list := scroll.get_child(0)
+	_place_rows(list, maxi(list.get_child_count(), ROWS_AT_ONCE))
+	_add_rows(list)
+	return true
+
+
+## Over the list, when it's from an earlier time: when, and what to do about it.
+func _say_when_checked(column: Node) -> void:
+	var assignments := _assignments()
+	var line := column.find_child("DueChecked", false, false) as Label
+	if line and not assignments.is_old():
+		column.remove_child(line)
+		line.queue_free()
+	elif line:
+		line.text = assignments.checked_text()
+	elif assignments.is_old():
+		line = _due_label(assignments.checked_text, MenuTheme.SIZE_SMALL, MenuTheme.WORLD_NOTE_COLOR)
+		line.name = "DueChecked"
+		column.add_child(line)
+		var list := column.find_child("TaskList", false, false)
+		if list:
+			column.move_child(line, list.get_index())
 
 
 ## A row takes a few milliseconds to make, so a long list is made a few rows a
@@ -686,14 +741,48 @@ const ROW_LEAST := 200
 var _rows_above := 0
 
 
-func _add_rows(list: Node, items: Array, assignments: Node) -> void:
-	while not items.is_empty():
+## The rest of the list's rows, unless they're being made already.
+func _add_rows(list: Node) -> void:
+	var items: Array = _assignments().items
+	if list.has_meta("adding") or list.get_child_count() >= items.size():
+		return
+	list.set_meta("adding", true)
+	while list.get_child_count() < items.size():
 		await get_tree().process_frame
 		if not is_instance_valid(list) or not list.is_inside_tree():
 			return
-		for item in items.slice(0, ROWS_A_FRAME):
-			list.add_child(_assigned_row(item, assignments))
-		items = items.slice(ROWS_A_FRAME)
+		items = _assignments().items
+		for item in items.slice(list.get_child_count(), list.get_child_count() + ROWS_A_FRAME):
+			list.add_child(_assigned_row(item, _assignments()))
+	list.remove_meta("adding")
+
+
+## Makes the list's rows the first `count` assigned missions, in order. A row that
+## still says what's true is kept.
+func _place_rows(list: Node, count: int) -> void:
+	var assignments := _assignments()
+	var items: Array = assignments.items.slice(0, count)
+	var wanted := items.map(func(item) -> String: return _row_says(item, assignments))
+	var there := {}
+	for row in list.get_children():
+		var says: String = row.get_meta("says")
+		if says in wanted and not there.has(says):
+			there[says] = row
+		else:
+			list.remove_child(row)
+			row.queue_free()
+	for i in items.size():
+		var row: Node = there.get(wanted[i])
+		if row == null:
+			row = _assigned_row(items[i], assignments)
+			list.add_child(row)
+		there.erase(wanted[i])
+		list.move_child(row, i)
+
+
+## Everything a row shows that can change, apart from the due date's words.
+func _row_says(item: Dictionary, assignments: Node) -> String:
+	return str([item, assignments.status_text(item), assignments.action_text(item), assignments.is_waiting(item)])
 
 
 ## One assigned mission: its picture, name, class, due date and the teacher's
@@ -704,6 +793,7 @@ func _assigned_row(item: Dictionary, assignments: Node) -> Control:
 	var finished: bool = assignments.is_finished(item)
 	var card := PanelContainer.new()
 	card.name = "AssignedCard_%d" % item.id
+	card.set_meta("says", _row_says(item, assignments))
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.add_theme_stylebox_override("panel", MenuTheme.box(MenuTheme.SURFACE, MenuTheme.BORDER, MenuTheme.RADIUS, MenuTheme.SPACE_MD))
 	var row := HBoxContainer.new()
@@ -739,8 +829,7 @@ func _assigned_row(item: Dictionary, assignments: Node) -> Control:
 	var push := Control.new()
 	push.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	side.add_child(push)
-	side.add_child(MenuTheme.link(assignments.say("play_again" if finished or assignments.is_waiting(item)
-		else "try_again" if item.status == "below" else "start")))
+	side.add_child(MenuTheme.link(assignments.action_text(item)))
 	for part in side.get_children():
 		part.size_flags_horizontal = Control.SIZE_SHRINK_END
 	row.add_child(side)
@@ -1632,7 +1721,7 @@ func _button(button_name: String, button: Button, on_press: Callable) -> Button:
 
 ## A big clickable tile: image, title, description, then either an action
 ## link ("Open  >") or tags such as "Locked" along the bottom.
-func _card(card_name: String, image_name: String, title: String, text: String, tags: Array, on_press: Callable, action := "Open", image_height := MenuTheme.CARD_IMAGE_HEIGHT) -> Button:
+func _card(card_name: String, image_name: String, title: String, text: String, tags: Array, on_press: Callable, action := "Open") -> Button:
 	var footer: Control
 	if tags.is_empty():
 		footer = MenuTheme.link(action)
@@ -1641,7 +1730,7 @@ func _card(card_name: String, image_name: String, title: String, text: String, t
 		footer.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
 		for t in tags:
 			footer.add_child(MenuTheme.tag(t))
-	var card := MenuTheme.tile(card_name, image_name, title, text, footer, image_height)
+	var card := MenuTheme.tile(card_name, image_name, title, text, footer, MenuTheme.CARD_IMAGE_HEIGHT)
 	card.pressed.connect(on_press)
 	return card
 

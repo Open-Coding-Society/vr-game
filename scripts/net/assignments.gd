@@ -179,6 +179,13 @@ func status_text(item: Dictionary) -> String:
 	return say(item.status, {"needed": item.min_score})
 
 
+## What pressing it does: "Start", "Try again" or "Play again".
+func action_text(item: Dictionary) -> String:
+	if is_finished(item) or is_as_good_as_done(item):
+		return say("play_again")
+	return say("try_again" if item.status == "below" or status_text(item) in [say("waiting"), say("sent")] else "start")
+
+
 ## When it's due, on the player's own clock and by the server's idea of now.
 ## `kindly` adds that work past its date can still be done, while it isn't done and
 ## no result is on its way to finish it.
