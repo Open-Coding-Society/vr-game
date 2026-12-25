@@ -84,7 +84,8 @@ func _run() -> void:
 			_test_a_late_answer_about_the_old_login, _test_the_login_is_not_sent_on,
 			_test_a_web_page_is_not_an_answer, _test_a_wrong_clock_does_not_win, _test_an_older_game_keeps_new_fields,
 			_test_a_full_device_keeps_your_settings, _test_a_desk_left_behind_is_always_said, _test_a_late_score_is_not_the_replays,
-			_test_unsent_scores_go_later, _test_a_score_is_never_sent_twice, _test_a_score_survives_quitting,
+			_test_unsent_scores_go_later, _test_a_score_is_never_sent_twice, _test_a_score_sent_while_an_older_one_goes,
+			_test_a_score_survives_quitting,
 			_test_scores_wait_for_the_learner, _test_a_result_says_when_it_was_played, _test_a_corrected_clock_is_no_lost_time, _test_an_offline_mission_counts_after_a_restart,
 			_test_an_old_waiting_list_still_goes, _test_a_silent_server_is_said_soon,
 			_test_the_list_comes_with_a_sign_in, _test_the_menu_asks_once_a_minute, _test_a_saved_result_asks_again,
@@ -1913,6 +1914,35 @@ func _test_a_score_is_never_sent_twice() -> void:
 	await _play_and_wait(OTHER_MISSION)
 	await _until(func() -> bool: return school_scores.size() >= 2, 1.0)
 	check("so is one whose mission started offline", school_scores.filter(func(s) -> bool: return s[1] == MISSION).size() == 1, school_scores)
+	await _account()
+
+
+## An older score is going out when a mission that began offline ends. The
+## mission sends its own score meanwhile, so the list mustn't send it again.
+func _test_a_score_sent_while_an_older_one_goes() -> void:
+	var account := await _school()
+	await _school_in("ada")
+	school_says = "down"
+	await _play_and_wait()
+	manager.begin(OTHER_MISSION)
+	await process_frame
+	manager.note_grab()
+	school_says = ""
+	# Every answer takes a moment, and the older one's comes after all the others.
+	var usual: Callable = account.api.transport
+	account.api.transport = func(method: int, url: String, headers: PackedStringArray, body: String) -> Dictionary:
+		var is_older := url.ends_with("/api/sessions/start") and body.contains(MISSION)
+		await create_timer(0.4 if is_older else 0.04).timeout
+		return await usual.call(method, url, headers, body)
+	manager.complete()
+	reporter.send_waiting()
+	await _until(func() -> bool: return school_scores.size() >= 2, 2.0)
+	await create_timer(0.3).timeout
+	var modules := school_scores.map(func(s) -> String: return s[1])
+	modules.sort()
+	check("a mission that ends while an older score goes out is saved once", modules == [OTHER_MISSION, MISSION], school_scores)
+	account.api.transport = usual
+	await _settled()
 	await _account()
 
 

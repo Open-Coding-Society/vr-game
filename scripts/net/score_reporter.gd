@@ -305,11 +305,17 @@ func send_waiting() -> void:
 	if _emptying or whose == "" or _waiting(whose).is_empty():
 		return
 	_emptying = true
-	for item in _waiting(whose):
-		if _sending.has(item.key):
-			continue
+	for key in _waiting(whose).map(func(i) -> String: return i.key):
 		var who := await _signed_in()
-		if who.learner != whose or (await _send(who, item.key, item.result)).get("later", false):
+		if who.learner != whose:
+			break
+		# As it's on the list now: while an older one went out, the mission that
+		# has just ended can have sent this one itself, or given it its session.
+		var waiting := _waiting(whose)
+		var at := waiting.find_custom(func(i) -> bool: return i.key == key)
+		if at < 0 or _sending.has(key):
+			continue
+		if (await _send(who, key, waiting[at].result)).get("later", false):
 			break
 	_emptying = false
 	# Somebody else signed in meanwhile: theirs next.
