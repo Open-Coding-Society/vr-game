@@ -13,6 +13,9 @@ extends Node3D
 ## Draw the UI on a frosted-glass panel (Phase 6). Off, the UI floats on its
 ## own, as a screen with its own background would.
 @export var glass := true
+## False for a screen that changes only when it's used, or when its script says
+## so with wake() (Open World's panels): at rest it isn't drawn at all.
+@export var draws_at_rest := true
 
 const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
 const GlassShader := preload("res://scripts/ui/glass_panel.gdshader")
@@ -96,8 +99,8 @@ func _ready() -> void:
 ## drawing it is most of what a menu costs. After anything that moves on it (a
 ## page, the pointer, a click, scrolling) it's drawn every frame for AWAKE_MS,
 ## longer than any fade or slide. Then it's drawn every REST_S, for a blinking
-## caret or a line that changes when the server answers, and not at all while
-## it's hidden.
+## caret or a line that changes when the server answers (not with
+## `draws_at_rest` off), and not at all while it's hidden.
 const AWAKE_MS := 700
 const REST_S := 0.2
 var _awake_until_ms := 0
@@ -115,7 +118,7 @@ func _process(delta: float) -> void:
 		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	else:
 		_rested_s += delta
-		if _rested_s >= REST_S or viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS:
+		if (draws_at_rest and _rested_s >= REST_S) or viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS:
 			_rested_s = 0.0
 			viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
@@ -166,16 +169,19 @@ func control_to_world(control: Control) -> Vector3:
 	return pixel_to_world(control.get_global_rect().get_center())
 
 
-## The pointer moved over the screen.
+## The pointer moved over the screen. A hand is never quite still, so only what
+## can change the picture wakes it: another control under the pointer, or
+## something being dragged.
 func pointer_move(pixel: Vector2) -> void:
-	if pixel != _last_pixel:
-		wake()
+	var was := viewport.gui_get_hovered_control()
 	var e := InputEventMouseMotion.new()
 	e.position = pixel
 	e.global_position = pixel
 	e.relative = pixel - _last_pixel
 	_last_pixel = pixel
 	viewport.push_input(e, true)
+	if _button_down or viewport.gui_get_hovered_control() != was:
+		wake()
 
 
 ## One more layer of controls, hidden until show_layer(): a page can stay on

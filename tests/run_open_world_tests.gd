@@ -78,7 +78,9 @@ func _run() -> void:
 			_test_both_multimeters_work, _test_the_meter_beeps, _test_no_memory_beeps, _test_fans_and_lights_follow_the_power,
 			_test_the_loop_note, _test_a_note_isnt_lost, _test_an_old_reading_goes, _test_labels_stay_in_the_window,
 			_test_the_two_ways_note, _test_the_router_and_cluster_notes, _test_the_graphics_card_notes,
-			_test_a_loaded_desk_shows_no_note, _test_the_note_count]:
+			_test_a_loaded_desk_shows_no_note, _test_the_note_count,
+			# A light desk for the Quest
+			_test_panels_draw_only_when_they_change]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -2436,3 +2438,42 @@ func _test_the_note_count() -> void:
 	check("with Stars and streak hidden, so is the count", not hidden.tools_screen.ui_root.find_child("LabNotes", true, false).visible)
 	saves.set_setting("rewards", "show")
 	_forget_notes()
+
+
+# --- A light desk for the Quest ---------------------------------------------------
+## A panel that says the same as before isn't drawn again: not a few times a
+## second, not for a hand that isn't quite still, not for a monitor that's on.
+func _test_panels_draw_only_when_they_change() -> void:
+	var world := await _world()
+	var pc = world.place("net_pc", Transform3D(Basis(), Vector3(0, 0.9, 0.1)))
+	await create_timer(1.0).timeout
+	var shown = world.device_of(pc).screen()
+	var views := {"spawn panel": world.screen.viewport, "desk panel": world.tools_screen.viewport, "PC's monitor": shown._viewport}
+	# Drawn, a view asked to draw once is asked again: mark each, and look for it.
+	var drawn := func(seconds: float) -> Array:
+		var out := []
+		for id in views:
+			views[id].render_target_update_mode = SubViewport.UPDATE_DISABLED
+		var until := Time.get_ticks_msec() + int(seconds * 1000)
+		while Time.get_ticks_msec() < until:
+			await process_frame
+			for id in views:
+				if views[id].render_target_update_mode != SubViewport.UPDATE_DISABLED and not id in out:
+					out.append(id)
+		return out
+	check("left alone, no panel is drawn", await drawn.call(0.5) == [], await drawn.call(0.5))
+	var tile: Button = world.find_button("PowerOn")
+	var on: Vector2 = tile.get_global_rect().get_center()
+	world.tools_screen.pointer_move(on)
+	check("the pointer coming onto a button is drawn", "desk panel" in await drawn.call(0.1))
+	await create_timer(0.9).timeout
+	world.tools_screen.pointer_move(on + Vector2(2, 1))
+	check("a hand that shakes a little on it isn't", await drawn.call(0.1) == [])
+	world.check_network()
+	check("the desk panel is drawn when it says something new", "desk panel" in await drawn.call(0.1))
+	await create_timer(0.9).timeout
+	var other = world.place("net_mac_mini", Transform3D(Basis(), Vector3(0.3, 0.9, 0.1)))
+	var cable = world.place("cable_ethernet", Transform3D(Basis(), Vector3(0, 0.9, 0.25)))
+	world.try_install(cable.get_meta("ends")[0], world.device_of(pc).ports()[0])
+	world.try_install(cable.get_meta("ends")[1], world.device_of(other).ports()[0])
+	check("and a PC's monitor when it reaches another device", "PC's monitor" in await drawn.call(0.2) and "Mac mini" in "\n".join(shown.lines), shown.lines)

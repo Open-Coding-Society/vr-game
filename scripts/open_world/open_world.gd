@@ -212,7 +212,9 @@ func _ready() -> void:
 	room.back_button.position = $BackButtonSpot.position
 	menus = WorldMenus.new(catalog, func(id: String) -> void: spawn(id))
 	menus.category_shown.connect(_load_ahead)
-	_draw_only_when_seen(monitor)
+	monitor.draw_only_changes()
+	for panel in [screen, tools_screen]:
+		panel.draws_at_rest = false
 	menus.build_spawn(screen.ui_root)
 	var actions := {"undo": undo, "away": put_away, "save": save_now, "power": power_on_all, "network": check_network, "back": leave}
 	for id in actions:
@@ -252,6 +254,7 @@ func build_wrist_menu(hand: Node3D) -> void:
 	wrist_screen.name = "WristMenu"
 	wrist_screen.size = WRIST_SIZE
 	wrist_screen.pixels_per_meter = WRIST_PIXELS
+	wrist_screen.draws_at_rest = false
 	wrist_screen.transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(WRIST_TILT), 0, 0)), WRIST_SPOT)
 	hand.add_child(wrist_screen)
 	menus.build_wrist(wrist_screen.ui_root)
@@ -545,9 +548,12 @@ func ask_to_clear() -> void:
 		_say("This takes %s off the desk. Press again to clear it." % ("all %d items" % count if count > 1 else "the one item"))
 		_clear_asked = CLEAR_SECONDS
 		menus.ask_to_clear(true)
+		tools_screen.wake()
 
 
 func _stop_asking() -> void:
+	if _clear_asked != 0.0:
+		tools_screen.wake()
 	_clear_asked = 0.0
 	menus.ask_to_clear(false)
 
@@ -1237,20 +1243,13 @@ func _jack_is_off_wan() -> bool:
 	return false
 
 
-## A screen that's off most of the time (the desk monitor, a PC's screen)
-## only redraws while it shows, to keep the Quest at 72 fps.
-func _draw_only_when_seen(panel: Node) -> void:
-	for v in panel.find_children("*", "SubViewport", true, false):
-		v.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
-
-
 ## A device item is numbered by kind ("PC 2"), so pings can tell them apart.
 func _number_device(part: GrabbablePart) -> void:
 	if part.part_type != &"device":
 		return
 	var shown = device_of(part).screen() if device_of(part) else null
 	if shown:
-		_draw_only_when_seen(shown)
+		shown.draw_only_changes()
 	var same := devices().filter(func(d) -> bool: return d.get_meta("item") == part.get_meta("item"))
 	part.display_name = "%s %d" % [catalog.item(part.get_meta("item")).name, same.size()]
 	var nd := device_of(part)
@@ -1346,6 +1345,7 @@ func _count_notes() -> void:
 	var had: Array = saves.activity("notes") if saves else []
 	var found := lab_notes.filter(func(note) -> bool: return note.id in had).size()
 	menus.count_notes(found, lab_notes.size(), saves == null or saves.setting("rewards", "show") == "show")
+	tools_screen.wake()
 
 
 # ---------------------------------------------------------------- saving
@@ -1744,6 +1744,7 @@ func _hide_note() -> void:
 func _say(text: String) -> void:
 	if menus:
 		menus.say(text)
+		tools_screen.wake()
 
 
 ## Gives an item a grab box around its look (or the boxes its data gives,
