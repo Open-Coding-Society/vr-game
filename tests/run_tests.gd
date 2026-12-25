@@ -513,6 +513,11 @@ func _drop_on_every_slot(full_id: String) -> Array:
 		mission.goals.append(never)
 	if "finished" in mission:
 		mission.finished = true
+	# A monitor that turns round once it has power would take the plug with it
+	# just as the check pulls it out.
+	for node in mission.find_children("*", "Node3D", true, false):
+		if "is_turned" in node:
+			node.is_turned = true
 	# This is about where the finger lands, not about a build that wins.
 	mission.config = mission.config.duplicate()
 	mission.config.erase("challenge")

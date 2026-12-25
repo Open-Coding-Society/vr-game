@@ -45,6 +45,9 @@ func _ready() -> void:
 	for pair in config.get("broken", []):
 		for port in pair:
 			_show_port(port, "cut")
+	for zone in zones:
+		if config.slots.get(str(get_path_to(zone)), {}).get("lookup", false):
+			zone.gate = _lookup_problem.bind(zone)
 	if flow:
 		flow.packet_hopped.connect(_on_packet_hopped)
 		flow.packet_arrived.connect(_on_cloud_packet_arrived)
@@ -138,6 +141,16 @@ func _sent(part: Node) -> void:
 
 func _trip() -> Dictionary:
 	return config.get("goal", {}).get("followed", super())
+
+
+## Why a DNS server can't be asked now ("" when it can): the question goes over
+## the network too, so whoever sends the packet needs a way to it.
+func _lookup_problem(_packet, zone: SnapZone) -> String:
+	var asks := str(_trip().get("from", ""))
+	var dns: String = zone.get_parent().device_id
+	if asks == "" or not graph.path(asks, dns).is_empty():
+		return ""
+	return _no_way_note({"from": asks, "to": dns})
 
 
 ## DNS answers: the packet now carries the server's address.
@@ -244,11 +257,16 @@ func _status_lines() -> PackedStringArray:
 	return out
 
 
-## With a path made, the stream does the rest.
+## With a path made, the stream does the rest. The goal's own hint counts on the
+## links that were in at the start, so one of those that's out comes first.
 func _current_hint() -> String:
 	var want: Dictionary = config.get("goal", {}).get("rerouted", {})
-	if not want.is_empty() and not graph.path(str(want.from), str(want.to)).is_empty():
+	if want.is_empty():
+		return super()
+	if _stream_has_a_way():
 		return ""
+	if cables.any(func(c) -> bool: return not c.start_ports.is_empty() and not c.is_plugged()):
+		return say("fix_loose")
 	return super()
 
 

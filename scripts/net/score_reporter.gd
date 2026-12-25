@@ -94,6 +94,9 @@ var _emptying := false
 var _ended := {}
 ## The server doesn't use a time played longer ago than this.
 const LONGEST_AGO_S := 30 * 86400.0
+## The longest time a mission can take, for the server (DURATION_MAX_S there):
+## it refuses the whole score over that, e.g. for one left open for two days.
+const LONGEST_RUN_S := 86400
 
 
 func _ready() -> void:
@@ -184,7 +187,7 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 		if _is_practice():
 			return
 		# SaveService has the score, so this never reads as lost progress.
-		report_finished.emit(false, "Score saved on this device. Sign in to keep it in your OCS account too.", module_id)
+		report_finished.emit(false, "Score saved on this device. Sign in before you play to save scores to your OCS account.", module_id)
 		return
 	# Everything about this mission is read now: by the time the server has
 	# answered, the player can be in the next one.
@@ -192,7 +195,7 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 	var whose := learner()
 	var ended: float = now.call()
 	var result := {
-		"module": module_id, "score": score, "duration_s": duration_s,
+		"module": module_id, "score": score, "duration_s": mini(duration_s, LONGEST_RUN_S),
 		"attempts": _manager.attempts, "device": device_name(),
 		# Phase 9: which mode it was played in.
 		"mode": _manager.play_mode if _manager.play_mode != "" else "free_play",
@@ -305,11 +308,17 @@ func send_waiting() -> void:
 	if _emptying or whose == "" or _waiting(whose).is_empty():
 		return
 	_emptying = true
-	for item in _waiting(whose):
-		if _sending.has(item.key):
-			continue
+	for key in _waiting(whose).map(func(i) -> String: return i.key):
 		var who := await _signed_in()
-		if who.learner != whose or (await _send(who, item.key, item.result)).get("later", false):
+		if who.learner != whose:
+			break
+		# As it's on the list now: while an older one went out, the mission that
+		# has just ended can have sent this one itself, or given it its session.
+		var waiting := _waiting(whose)
+		var at := waiting.find_custom(func(i) -> bool: return i.key == key)
+		if at < 0 or _sending.has(key):
+			continue
+		if (await _send(who, key, waiting[at].result)).get("later", false):
 			break
 	_emptying = false
 	# Somebody else signed in meanwhile: theirs next.

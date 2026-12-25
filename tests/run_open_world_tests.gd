@@ -77,6 +77,7 @@ func _run() -> void:
 			_test_small_parts_come_out_of_a_board, _test_undo_plugs_it_back_in, _test_every_slots_part_comes_out, _test_wan_isnt_the_home_network, _test_a_taken_lan_port_isnt_wan, _test_drops_say_something, _test_a_new_case_leaves_the_tiles_in_sight, _test_a_new_item_hides_none, _test_a_sync_waits_for_the_hand, _test_a_moved_case_keeps_its_parts, _test_a_pc_lists_a_big_network,
 			# Small surprises: the multimeter, the PC's sounds, fans and lights, lab notes
 			_test_the_meter_reads_a_build, _test_the_meter_never_reads_wall_power, _test_the_meter_on_nothing,
+			_test_the_hum_stops_without_power, _test_undo_a_cpu_under_its_cooler, _test_devices_have_their_own_numbers, _test_drawn_once_when_the_fans_start,
 			_test_both_multimeters_work, _test_the_meter_beeps, _test_no_memory_beeps, _test_fans_and_lights_follow_the_power,
 			_test_the_loop_note, _test_a_note_isnt_lost, _test_an_old_reading_goes, _test_labels_stay_in_the_window,
 			_test_the_two_ways_note, _test_the_router_and_cluster_notes, _test_the_graphics_card_notes,
@@ -2106,6 +2107,8 @@ class FakeSfx extends Node:
 	var played := []
 	func play(id, at = null, _pitch = 1.0, _db = 0.0) -> void:
 		played.append([str(id), at])
+	func fans_stopped() -> void:
+		pass
 
 
 func _test_no_memory_beeps() -> void:
@@ -2174,6 +2177,54 @@ func _test_fans_and_lights_follow_the_power() -> void:
 	check("pull the cord and all of it stops", on.call().is_empty(), on.call())
 	if world._fans:
 		await _test_the_fans_turn()
+
+
+func _test_undo_a_cpu_under_its_cooler() -> void:
+	var world := await _world()
+	var board = world.spawn("board_mid")
+	var cooler = world.spawn("cooler_mid")
+	var cpu = world.spawn("cpu_mid")
+	await _settle()
+	await _drop_on(world, cpu, _port(board, "cpu_1"))
+	await _drop_on(world, cooler, _port(board, "cooler_1"))
+	check("a CPU under its cooler", cpu.is_installed and cooler.is_installed)
+	world.undo()
+	await _settle()
+	check("undo the CPU and the cooler on it comes off, on the desk", world.items().size() == 2 and not cooler.is_installed
+		and _port(board, "cooler_1").installed_parts.is_empty(), [world.items().size(), cooler.is_installed])
+	var other = world.spawn("cpu_mid")
+	await _settle()
+	await _drop_on(world, other, _port(board, "cpu_1"))
+	check("and the socket takes a new CPU", other.is_installed, world.menus.status.text)
+
+
+func _test_devices_have_their_own_numbers() -> void:
+	var world := await _world()
+	var first = world.spawn("net_pc")
+	world.spawn("net_pc")
+	await _settle()
+	world.remove_item(first)
+	await _settle()
+	for i in 2:
+		world.spawn("net_pc")
+		await _settle()
+	var names: Array = world.devices().map(func(d) -> String: return d.display_name)
+	names.sort()
+	check("with one put away, no two PCs share a number", names.size() == 3 and names[0].ends_with(" 1") and names[1].ends_with(" 2") and names[2].ends_with(" 3"), names)
+
+
+## The monitor stays on to say what's wrong, so that isn't what stops the hum.
+func _test_the_hum_stops_without_power() -> void:
+	var sfx := root.get_node("Sfx")
+	sfx._finish_building()
+	var world := await _world()
+	var b := await _build(world)
+	await _settle()
+	check("a running PC hums", sfx._hum.stream != null)
+	world.remove_item(b.atx24)
+	await _settle()
+	check("with the motherboard's power cable out, the monitor says so and nothing hums", world.monitor.is_on and sfx._hum.stream == null,
+		[world.monitor.is_on, sfx._hum.stream])
 
 
 ## With fan_spin.gd and part_lights.gd in the game.
@@ -2556,6 +2607,22 @@ func _test_everything_is_drawn_once() -> void:
 		and world.drawing._in_small.filter(func(t) -> bool: return world.items_node.is_ancestor_of(t.of)).is_empty())
 
 
+## Its fans leave the graphics card's joined pieces as they start to turn.
+func _test_drawn_once_when_the_fans_start() -> void:
+	var world := await _world()
+	var b := await _build(world, {}, ["mains"])
+	await _all_joined(world)
+	check("a PC that's off is drawn once", _drawn_wrong(world) == [], _drawn_wrong(world))
+	var cord = world.place("cable_power", _spot(0.0, 0.28))
+	await _settle()
+	await _plug(world, cord, _port(b.strip, "outlet_1"), _port(b.psu, "ac_1"))
+	await _all_joined(world)
+	check("switched on, with no still copy over the fans", b.gpu.get_meta("has_power", false) and _drawn_wrong(world) == [], _drawn_wrong(world))
+	world.remove_item(cord)
+	await _all_joined(world)
+	check("and off again", _drawn_wrong(world) == [], _drawn_wrong(world))
+
+
 func _all_joined(world: Node3D) -> void:
 	await _settle()
 	for i in 400:
@@ -2582,6 +2649,9 @@ func _drawn_wrong(world: Node3D) -> Array:
 		if known.is_empty():
 			out.append([part.name, "", "not known"])
 			continue
+		for node in part.get_children():
+			if String(node.name).begins_with("Joined") and node.visible and not known.groups.any(func(g) -> bool: return g.node == node):
+				out.append([part.name, node.name, "left over"])
 		for mesh: MeshInstance3D in part.find_children("*", "MeshInstance3D", true, false):
 			var on: Node = mesh.get_parent()
 			while on != part and not on is RigidBody3D:
