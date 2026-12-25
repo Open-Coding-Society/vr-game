@@ -63,6 +63,8 @@ var password := ""
 ## Retry settings for completing a session.
 var max_tries := 3
 var retry_wait_s := 1.0
+## How long the panel may say it's still saving (see _say_if_slow).
+var slow_after_s := 3.0
 ## Where the scores still to send wait, per learner, and how many at most (the
 ## oldest go first; the save on this device has every result anyway).
 var queue_path_format := "user://ocsvr_scores_%s.json"
@@ -199,6 +201,7 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 	_ended[key] = _ticks()
 	_sending[key] = true
 	_write_down(whose, key, result)
+	_say_if_slow(key, module_id, run)
 	while run.get("starting", false):
 		await _start_done
 	if run.get("session_id", "") != "" and run.learner == whose:
@@ -225,6 +228,15 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 	else:
 		report_finished.emit(true, "Score saved to %s's progress." % out.learner, module_id)
 		send_waiting()
+
+
+## No answer yet after slow_after_s: the panel says the score is safe here,
+## instead of "Saving your score..." until the player has left. When the server
+## does answer, that takes its place.
+func _say_if_slow(key: String, module_id: String, run: Dictionary) -> void:
+	await get_tree().create_timer(slow_after_s).timeout
+	if _sending.has(key) and is_same(run, _run):
+		report_finished.emit(false, "Score kept on this device. It's sent as soon as the server answers.", module_id)
 
 
 ## Sends one result once, starting a session first if it has none. Crossed off

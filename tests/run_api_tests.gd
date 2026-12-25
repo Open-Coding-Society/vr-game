@@ -86,7 +86,7 @@ func _run() -> void:
 			_test_a_full_device_keeps_your_settings, _test_a_desk_left_behind_is_always_said, _test_a_late_score_is_not_the_replays,
 			_test_unsent_scores_go_later, _test_a_score_is_never_sent_twice, _test_a_score_survives_quitting,
 			_test_scores_wait_for_the_learner, _test_a_result_says_when_it_was_played, _test_a_corrected_clock_is_no_lost_time,
-			_test_an_old_waiting_list_still_goes,
+			_test_an_old_waiting_list_still_goes, _test_a_silent_server_is_said_soon,
 			_test_the_list_comes_with_a_sign_in, _test_the_menu_asks_once_a_minute, _test_a_saved_result_asks_again,
 			_test_no_answer_keeps_the_last_list, _test_a_late_list_is_thrown_away, _test_a_damaged_list_never_stops_the_game,
 			_test_due_dates_in_words, _test_the_panel_says_the_teacher_sees_it]:
@@ -1756,6 +1756,23 @@ func _play_and_wait(id := MISSION) -> void:
 	await _play(id)
 	await _until(func() -> bool: return not reports.is_empty())
 	await _settled()
+
+
+## The server doesn't answer at all: the panel says the score is safe before
+## the player leaves, not only once every try has run out.
+func _test_a_silent_server_is_said_soon() -> void:
+	await _school()
+	await _school_in("ada")
+	reporter.slow_after_s = 0.1
+	delay = 0.6
+	_play(MISSION)
+	await create_timer(0.3).timeout
+	check("no answer yet: the panel already says the score is kept on this device",
+		reports.size() == 1 and not reports[0][0] and reports[0][1].begins_with("Score kept on this device"), reports)
+	delay = 0.0
+	await _until(func() -> bool: return reports.size() >= 2, 5.0)
+	check("then the server answers, and it says it's saved", reports.size() == 2 and reports[1][0] and "Score saved" in reports[1][1], reports)
+	reporter.slow_after_s = 3.0
 
 
 ## A score that can't be sent is kept on this device and sent later, once, to
