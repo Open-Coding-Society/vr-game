@@ -183,7 +183,7 @@ Two gotchas:
 
 ## D. Building for the Quest
 
-Building the Android app needs the export templates, Java 17, the Android SDK and a debug keystore. Follow the team Drive guide for your computer (`OCS VR/OCSVR_Godot_Setup_macOS.md` or `OCSVR_Godot_Setup_Windows.md`); the Mac one was tested on Nov 18. The OpenXR settings, the Quest plugin and the "Quest" export preset are being added to this repo by Aryan's side.
+Building the Android app needs the export templates, Java 17, the Android SDK and a debug keystore. Follow the team Drive guide for your computer (`OCS VR/OCSVR_Godot_Setup_macOS.md` or `OCSVR_Godot_Setup_Windows.md`); the Mac one was tested on Nov 18. The OpenXR settings, the Quest plugin and the "Quest" export preset are already in this repo.
 
 ---
 

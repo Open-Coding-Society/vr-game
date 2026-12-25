@@ -1,6 +1,6 @@
 # Credits
 
-The 3D models and textures in `models/` are made by other people and used under their licenses. **CC BY 4.0** models need this credit wherever the game is shown or shared, so keep this file up to date when a model is added or replaced. The game's own credits (at the end of The whole trip) are the table below, read from this file.
+Most 3D models in the game are made by the OCS VR team (see "Made by the OCS VR team"). The older ones in the first table are made by other people and used under their licenses. **CC BY 4.0** models need this credit wherever the game is shown or shared, so keep this file up to date when a model is added or replaced. The game's own credits (at the end of The whole trip) are the table below, read from this file.
 
 ## 3D models (CC BY 4.0)
 
