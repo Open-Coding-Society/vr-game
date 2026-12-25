@@ -80,7 +80,7 @@ func _run() -> void:
 			_test_the_two_ways_note, _test_the_router_and_cluster_notes, _test_the_graphics_card_notes,
 			_test_a_loaded_desk_shows_no_note, _test_the_note_count,
 			# A light desk for the Quest
-			_test_panels_draw_only_when_they_change]:
+			_test_panels_draw_only_when_they_change, _test_everything_is_drawn_once]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -2477,3 +2477,108 @@ func _test_panels_draw_only_when_they_change() -> void:
 	world.try_install(cable.get_meta("ends")[0], world.device_of(pc).ports()[0])
 	world.try_install(cable.get_meta("ends")[1], world.device_of(other).ports()[0])
 	check("and a PC's monitor when it reaches another device", "PC's monitor" in await drawn.call(0.2) and "Mac mini" in "\n".join(shown.lines), shown.lines)
+
+
+## The desk's things are drawn together (scripts/open_world/desk_drawing.gd).
+## Whatever happens on it, everything there is to see is drawn once, where it is.
+func _test_everything_is_drawn_once() -> void:
+	var world := await _world()
+	check("an empty desk", _drawn_wrong(world) == [], _drawn_wrong(world))
+	var b := await _build(world, {"gpu": "gpu_high", "ram": "ram_high", "psu": "psu_high", "board": "board_high", "cpu": "cpu_high"})
+	world.try_install(world.place("cooler_high", _spot(-0.4, 0.2)), _port(b.board, "cooler_1"))
+	await _settle()
+	check("a PC on the desk, before its pieces are joined", _drawn_wrong(world) == [], _drawn_wrong(world))
+	await _all_joined(world)
+	check("and once they are", _drawn_wrong(world) == [], _drawn_wrong(world))
+	check("its monitor shows its picture", world.monitor.model_screen.layers != 0 and world.monitor.model_screen.material_override != null)
+	var case = world.place("case", _spot(-0.35, -0.1))
+	world.try_install(b.board, _port(case, "board_1"))
+	world.try_install(b.psu, _port(case, "psu_1"))
+	await _all_joined(world)
+	check("in its case, with its radiator moved", _drawn_wrong(world) == [], _drawn_wrong(world))
+	check("only the case has a shadow, not what's in it", world.items().filter(func(n) -> bool: return n is RigidBody3D and _has_shadow(world, n)) == [case])
+	var drive = world.place("storage_high", _spot(0.0, 0.25))
+	world.try_install(drive, _port(b.board, "m2_2"))
+	await _all_joined(world)
+	check("a drive under the heatsink", _drawn_wrong(world) == [], _drawn_wrong(world))
+	var pcs := [world.place("net_pc", _spot(0.2, -0.1)), world.place("net_pc", _spot(0.45, -0.1))]
+	var cable = world.place("cable_ethernet", _spot(0.0, 0.28))
+	await _plug(world, cable, world.device_of(pcs[0]).ports()[0], world.device_of(pcs[1]).ports()[0])
+	await _all_joined(world)
+	check("two PCs and a cable between them", _drawn_wrong(world) == [], _drawn_wrong(world))
+	var lit := PackedColorArray(world.drawing._known[pcs[0]].small.colors)
+	pcs[0].global_position += Vector3(0.0, 0.0, 0.2)
+	await process_frame
+	await process_frame
+	check("they're drawn where they're moved to, in the same frame", _drawn_wrong(world) == [], _drawn_wrong(world))
+	world.remove_item(cable)
+	await _all_joined(world)
+	check("a link light that went out is painted dark", _drawn_wrong(world) == [] and lit != PackedColorArray(world.drawing._known[pcs[0]].small.colors))
+	world._last_held = case
+	world.put_away()
+	await _all_joined(world)
+	check("the PC in its case put away", _drawn_wrong(world) == [], _drawn_wrong(world))
+	world.undo()
+	await _all_joined(world)
+	check("and back again", _drawn_wrong(world) == [] and world.items().size() > 12, _drawn_wrong(world))
+	world.clear_desk()
+	await _settle()
+	check("a cleared desk leaves nothing drawn", _drawn_wrong(world) == [] and world.drawing._repeated.is_empty()
+		and world.drawing._in_small.filter(func(t) -> bool: return world.items_node.is_ancestor_of(t.of)).is_empty())
+
+
+func _all_joined(world: Node3D) -> void:
+	await _settle()
+	for i in 400:
+		if not world.drawing.is_joining():
+			break
+		await process_frame
+	await process_frame
+
+
+## Every mesh of the desk's things that isn't drawn just once, where it is:
+## [the thing, the mesh, what's wrong].
+func _drawn_wrong(world: Node3D) -> Array:
+	var out := []
+	var drawing = world.drawing
+	var parts := [world.get_node("Monitor")] + world.get_node("ToolRack").find_children("*", "RigidBody3D", false, false)
+	for n in world.items():
+		parts.append_array(n.get_meta("ends") if n.has_meta("ends") else [n])
+		if n.has_meta("ends"):
+			var wires: Array = drawing._in_small.filter(func(t) -> bool: return t.of == n)
+			if wires.size() != 1 or wires[0].points_now != n.wire_points or n.wire.mesh.get_surface_count() > 0:
+				out.append([n.name, "Wire", wires.size()])
+	for part in parts:
+		var known: Dictionary = drawing._known.get(part, {})
+		if known.is_empty():
+			out.append([part.name, "", "not known"])
+			continue
+		for mesh: MeshInstance3D in part.find_children("*", "MeshInstance3D", true, false):
+			var on: Node = mesh.get_parent()
+			while on != part and not on is RigidBody3D:
+				on = on.get_parent()
+			if on != part or mesh.mesh == null or String(mesh.name).begins_with("Joined"):
+				continue
+			var times := 0
+			if mesh.is_visible_in_tree() and mesh.layers != 0:
+				times += 1
+			if mesh in known.plain:
+				for small in drawing._in_small:
+					if small == known.small and small.at.is_equal_approx(part.global_transform):
+						times += 1
+			for group in known.groups:
+				if group.node and group.node.visible and group.pieces.any(func(row) -> bool: return row[0] == mesh):
+					times += _times_repeated(drawing, group.node) + (1 if group.node.layers != 0 else 0)
+			times += _times_repeated(drawing, mesh)
+			if times != (1 if mesh.is_visible_in_tree() else 0):
+				out.append([part.name, mesh.name, times])
+	return out
+
+
+func _times_repeated(drawing: Node, piece: Node3D) -> int:
+	return drawing._repeated.filter(func(row) -> bool: return row[0] == piece and row[3].is_equal_approx(piece.global_transform)).size()
+
+
+func _has_shadow(world: Node3D, part: Node3D) -> bool:
+	return world.drawing._known[part].groups.any(func(g) -> bool: return ([g.node] if g.node else []).any(func(n) -> bool: return n.cast_shadow != 0)) \
+		or world.drawing._pieces(part).any(func(m) -> bool: return m.cast_shadow != 0)

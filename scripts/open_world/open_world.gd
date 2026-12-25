@@ -37,6 +37,7 @@ const Radiator := preload("res://scripts/open_world/radiator.gd")
 const DeskSpace := preload("res://scripts/open_world/desk_space.gd")
 const DeskLabel := preload("res://scripts/open_world/desk_label.gd")
 const Meter := preload("res://scripts/open_world/meter.gd")
+const DeskDrawing := preload("res://scripts/open_world/desk_drawing.gd")
 const LabNotes := preload("res://scripts/open_world/lab_notes.gd")
 const NetworkGraph := preload("res://scripts/network/network_graph.gd")
 const NetworkDevice := preload("res://scripts/network/network_device.gd")
@@ -55,10 +56,9 @@ const SPAWN_SMALL_AT := Vector3(-0.05, TABLE_TOP, 0.22)
 const SPAWN_BIG_AT := Vector3(0.42, TABLE_TOP, 0.16)
 const SPAWN_TALL_AT := Vector3(-0.25, TABLE_TOP, -0.19)
 const SPAWN_BIG := 0.02
-## The most items the desk takes. Measured on a laptop: the empty room is 178
-## draw calls, 40 mixed items make it 645, and Meta's guide for a simple scene
-## on a Quest 3 at 72 fps is 700 to 1,000. A bigger desk from an older version
-## still loads whole.
+## The most items the desk takes. Our budget is 150 draw calls: with 40 mixed
+## items there are about 100 in view (desk_drawing.gd). A bigger desk from an
+## older version still loads whole.
 const MAX_ITEMS := 40
 ## Let go this close to where it was picked up (meters), a part was only
 ## clicked: it's put back.
@@ -145,6 +145,9 @@ var note_label: Label3D
 var lab_notes: Array = LabNotes.load_all()
 var _notes_due: Array = []
 var _note_up: Array = []
+
+## Draws the items in few draw calls.
+var drawing: DeskDrawing
 
 ## How many times the desk has been worked out (tests: a loaded desk is once).
 var refreshes := 0
@@ -234,6 +237,9 @@ func _ready() -> void:
 	note_label.name = "NoteLabel"
 	note_label.visible = false
 	add_child(note_label)
+	drawing = DeskDrawing.new()
+	drawing.name = "DeskDrawing"
+	add_child(drawing)
 	_note_fixtures()
 	# The rack's tools have no slots here: over a CPU socket the screwdriver is
 	# no mistake, it just goes back (_on_part_dropped).
@@ -242,6 +248,7 @@ func _ready() -> void:
 		tool.set_meta("rack_home", tool.home_transform)
 	_count_notes()
 	load_layout()
+	monitor.visibility_changed.connect(_draw_desk)  # its little light
 	if saves:
 		saves.profile_changed.connect(_on_profile_changed)
 
@@ -463,6 +470,7 @@ func _mount_radiators() -> void:
 		if id != n.get_meta("in_case", 0):
 			n.set_meta("in_case", id)
 			Radiator.mount(n, data, case)
+			drawing.forget(n)
 			_measure(n)
 
 
@@ -1083,6 +1091,7 @@ func _wake_parts() -> void:
 		var look: Node = n.get_node("Mesh")
 		if _fans:
 			_fans.call("start" if on else "stop", look)
+			drawing.forget(n)
 		if _leds:
 			_leds.call("on" if on else "off", look)
 
@@ -1288,9 +1297,15 @@ func _changed() -> void:
 		hover_label.text = describe(hovered)
 	_update_power()
 	_wake_parts()
+	_draw_desk()
 	if _by_player:
 		_look_for_notes()
 	_by_player = false
+
+
+func _draw_desk() -> void:
+	if is_inside_tree():
+		drawing.work_out([$Monitor] + $ToolRack.find_children("*", "RigidBody3D", false, false) + items())
 
 
 ## Starts each PC that was plugged in just now, or whose build changed (it
