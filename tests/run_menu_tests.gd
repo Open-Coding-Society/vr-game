@@ -92,7 +92,8 @@ func _tests() -> Array:
 		_test_endings_open_when_built, _test_bench_follows_the_save, _test_bench_data,
 		_test_bench_stands_clear_of_the_menu, _test_bench_is_light,
 		_test_play_locally_is_never_somebody_elses, _test_enter_signs_in,
-		_test_play_locally_calls_off_a_sign_in, _test_nothing_assigned_shows_nothing, _test_the_assigned_line_starts_it,
+		_test_play_locally_calls_off_a_sign_in, 
+		_test_nothing_assigned_shows_nothing, _test_the_assigned_line_starts_it,
 		_test_assigned_pages_fit, _test_the_last_of_a_hundred_can_be_played, _test_news_does_not_take_a_press_away,
 		_test_signing_out_takes_the_list_away]
 
@@ -1835,6 +1836,9 @@ func _real_right(width := 1.5) -> Vector3:
 
 
 func _test_desk_anchor_math() -> void:
+	var close: String = DeskAnchor.problem(Vector3(0, 0.9, 0), Vector3(0.1, 0.9, 0))
+	check("corners too close together: it asks for the front ones, like every other step", "front left corner" in close and "front right" in close
+		and not "far" in close, close)
 	var right := _real_right()
 	var o := DeskAnchor.origin_for(REAL_LEFT, right)
 	check("the real desk's front corners land on the virtual desk's", _near(o * REAL_LEFT, DeskAnchor.FRONT_LEFT, 0.001)
@@ -2494,10 +2498,16 @@ func _test_done_marks_are_drawn() -> void:
 	await process_frame
 	var note: Node = menu.screen.ui_root.find_child("SavedNote", true, false)
 	check("the Saved note has one too", note != null and note.find_child("Tick", true, false) != null)
+	var slider := menu.screen.ui_root.find_child("VolumeSlider", true, false) as HSlider
+	var volume: float = slider.value
+	slider.value = 40
+	var volume_note: Node = menu.screen.ui_root.find_child("SettingRow_volume", true, false).find_child("SavedNote", true, false)
+	check("and the volume's", volume_note != null and volume_note.find_child("Tick", true, false) != null)
 	for l in menu.screen.ui_root.find_children("*", "Label", true, false):
 		if "✔" in l.text:
 			typed.append(l.text)
 	check("no page types a tick", typed.is_empty(), typed)
+	slider.value = volume
 	_clear_progress(saves)
 	menu.queue_free()
 	await process_frame

@@ -39,7 +39,7 @@ const SETTING := "desk_anchor"
 static func problem(left: Vector3, right: Vector3) -> String:
 	var flat := Vector2(right.x - left.x, right.z - left.z).length()
 	if flat < MIN_WIDTH:
-		return "The two corners are only %d cm apart. Touch the far left corner, then the far right one." % roundi(flat * 100)
+		return "The two corners are only %d cm apart. Touch the front left corner, then the front right one." % roundi(flat * 100)
 	if flat > MAX_WIDTH:
 		return "The two corners are %.1f m apart. Touch the two front corners of one desk." % flat
 	if absf(left.y - right.y) > MAX_TILT:
