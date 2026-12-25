@@ -412,6 +412,19 @@ func _test_dns_says_the_packet_is_stuck() -> void:
 
 
 # --- Act 1, task 3: Route around a broken path ----------------------------------
+## The question to a DNS server goes over the network too.
+func _test_dns_needs_a_way_to_the_dns_server() -> void:
+	var mission := await _mission(DNS)
+	await _hand(mission, "Link2/EndA", Vector3(0.0, 1.0, 0.4))
+	await _hand_plug(mission, "Packet", "Dns/Lookup")
+	check("dns: with its link out, the DNS server gives no answer", mission.looked_up.is_empty() and not _panel_text(mission).contains("is at 10.0.0.2"), mission.panel.lines)
+	check("dns: the panel says why, and it's no mistake", _panel_text(mission).contains("no way through from your laptop to the DNS server")
+		and manager.mistakes == 0, [mission.panel.lines, manager.mistakes])
+	await _hand_plug(mission, "Link2/EndA", "RouterA/Port4")
+	await _hand_plug(mission, "Packet", "Dns/Lookup")
+	check("dns: with the link back it answers", _panel_text(mission).contains("is at 10.0.0.2"), mission.panel.lines)
+
+
 
 func _test_routing_broken_ports_take_nothing() -> void:
 	var mission := await _mission(ROUTING)
