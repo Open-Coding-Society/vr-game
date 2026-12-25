@@ -22,7 +22,7 @@ The team builds the game **one person at a time**, in this order (the build orde
 | 13 | Jake | Menu images from renders of the 3D models (#18) | Done; merged into `main` (#80) |
 | 14 | Chetan + one more Claude | Bug fixes across the game (#16) | Waiting |
 | 15 | Aryan + team | Test the whole game in VR (#19) | Waiting |
-| **16** | **Jake** | **Save course progress through the Flask backend, and real login (#20)** | **This branch (`phase-16-backend-saves`), with vr-backend's VR profile API** |
+| 16 | Jake | Save course progress through the Flask backend, and real login (#20) | Done; merged into `main` (#81), with vr-backend's VR profile API |
 
 The numbers from 6 on follow the GitHub issues, renumbered on Nov 29 and 30.
 
@@ -66,7 +66,7 @@ Where Phase 2 differs from its plan:
 - **Link light:** it comes on when both ends of the network cable are in, not the router end alone.
 - **Wall socket:** it is a power strip on the desk, since the room's wall is out of reach.
 - **Power cable ends:** the plan's one `power` plug type is two here, `power_plug` for the end that goes into a device and `wall_plug` for the other, so the ends can't be mixed up. The monitor has its own power slot, `Monitor/PowerIn`.
-- **Storage rule:** all three motherboards in the catalog have an M.2 slot, so "This board has no M.2 slot for that drive." can't come up in play yet. The rule is written and tested for the day a board without one is added.
+- **Storage rule:** the ASRock H110's M.2 slot is SATA only (`"m2_nvme": false` in the catalog), so it turns the two NVMe drives away: "This board's M.2 slot only takes SATA drives, not NVMe." All three motherboards have an M.2 slot, so "This board has no M.2 slot for that drive." can't come up in play yet.
 - **Free Play order:** the new tasks are listed after the six that were there, so the list's first task is unchanged.
 - **Commits:** steps 1 to 6 are one commit each. From step 7 on there is one commit per change, and so for the fixes after review.
 
@@ -111,7 +111,7 @@ From `OCSVR_Phase5_Plan.md` in the team Drive (Aaditya, vr-game issue #15): fill
 | 2 | **Tool system:** `scripts/tools/tool.gd`, a `GrabbablePart` with a `tool_type`. A slot's `"tool"` in the registry makes it a tool step: it takes only that tool, one use per drop, `capacity` uses, a `Fasteners` (or `Fastens`) child showing screws come out (or go in); bare hands get the hint. `"needs_strap"` and parts marked `"sensitive"`: touching one without the wrist strap is a mistake and the part stays put. | `run_tool_tests.gd` |
 | 3 | **Tool rack** (`scenes/tools/tool_rack.tscn`): one of each tool, one size; a dropped tool floats back to its place. The wrist strap is worn by dropping it on a wrist slot. | `run_tool_tests.gd` |
 | 4 | **Swap in an SSD** (`build_computer.swap_ssd`): strap on, four panel screws, panel off, drive screw, old SSD out, new SSD in, screw it down, panel back on. A 2.5" SATA SSD, since the starter board's M.2 is SATA only. | `run_tool_tests.gd`, `run_tests.gd` |
-| 5 | **Reseat the cooler** (`build_computer.cooler_paste`): unscrew it, put it down, wipe the old paste (the cloth), new paste, cooler back, screw it down, fan into `CPU_FAN`; the monitor goes from 95 °C to 45 °C. | `run_tool_tests.gd`, `run_tests.gd` |
+| 5 | **Reseat the cooler** (`build_computer.cooler_paste`): unscrew it, put it down, wipe the old paste (the cloth), new paste, cooler back, screw it down, fan into `CPU_FAN`; it was at 95 °C and starts again at 45 °C. | `run_tool_tests.gd`, `run_tests.gd` |
 | 6 | **Story and Free Play:** Act 2's two planned tasks play the new missions; both are in Free Play; their images are in `docs/IMAGES_NEEDED.md`. | `run_menu_tests.gd`, `e2e_menu_flow.gd` |
 | 7 | **The multimeter in Diagnose a failure:** dropping it on a part shows a reading on its own display and what it means on the panel (a slot's `"probe"`, and `"probe_fixed"` after a swap). Not a mistake; the old way still works. Each tool is its own scene now. | `run_tests.gd` |
 | 8 | **Open World v1** (`scenes/open_world/open_world.tscn`): your desk, the tool rack, a spawn panel with every catalog part and network device, parts that stay where they're put (`free_placement`), Clear the desk, and the layout saved through `SaveService` when you leave and loaded when you come back. No Transfer to Cloud yet. | `run_open_world_tests.gd`, `run_save_tests.gd` |
@@ -122,8 +122,8 @@ From `OCSVR_Phase5_Plan.md` in the team Drive (Aaditya, vr-game issue #15): fill
 
 Where Phase 5 differs from its plan:
 - **Back to menu** is a plate beside the info panel, not on it (`info_panel.gd` isn't restyled; that's Phase 7). The three Act 1 scenes and Diagnose a failure place it where their tower or monitor doesn't hide it.
-- **The server rack lies on its back**, as the case in Swap in an SSD lies on its side: the laptop's mouse carries parts at one height, so ports stacked one above another couldn't be told apart. Each machine carries its own network port into the rack, and the ports wait until all four bays are full.
-- **Settings has two settings, not three:** Comfort and the menu pointer's hand. No volume while the game has no sound, and no hands/controllers switch until hand tracking is built ("only settings that work").
+- **The server rack lies on its front**, as the case in Swap in an SSD lies on its side: every machine's network ports, which are on its back, then face up where the player sees them. Each machine carries its own network port into the rack, and the ports wait until all four bays are full.
+- **Settings has two settings, not three:** Comfort and the menu pointer's hand. No volume while the game has no sound (it came with the sounds, Dec 2026), and no hands/controllers switch until hand tracking is built ("only settings that work").
 - **The cooler has two screws** each way, not four, so it isn't eight trips with the screwdriver.
 - **The Pi cluster needs all four Pis** (`min_machines` 4): it's the cluster, so 3 tiles each also earns the even-spread bonus.
 - **A slot's tool step takes uses, not installs:** a tool never stays in a slot, so one screwdriver does every screw step. The wrist strap is the one tool that stays (on the wrist slot).
@@ -172,12 +172,12 @@ From `OCSVR_Phase7_Plan.md` in the team Drive and issue #39. Aaditya's phase. Pa
 
 | # | Step | Checked by |
 |---|---|---|
-| 1 | **Cloud mode** (#61): the Cloud space (`scenes/cloud/cloud_world.tscn`) and 5 tasks in 2 chapters. The Internet: Follow a packet, Addresses and DNS, Routing. Parallel Computing: Rebuild the route, Split the job. They're in Story Mode's Cloud chapter and Free Play's Cloud tab, each with Back to menu. | `run_cloud_tests.gd`, `tools/e2e_menu_flow.gd` |
+| 1 | **Cloud mode** (#61): the Cloud space (`scenes/cloud/cloud_world.tscn`) and 5 tasks in 2 chapters. The Internet: Follow a packet, IP addresses and DNS, Route around a broken path. Parallel Computing: Rebuild a route when a link fails, Split a job across servers. They're in Story Mode's Cloud chapter and Free Play's Cloud tab, each with Back to menu. | `run_cloud_tests.gd` |
 | 2 | **The adjustable desk** (#61, `To_Aaditya_24`): the team's ESD desk, and a headset-only **Desk height** setting (80 to 110 cm). The worktop stays at `Room.TABLE_TOP`; the floor, the desk's legs and the player move. | `run_menu_tests.gd` |
 | 3 | **The OCS models in the missions** (#61, `tools/apply_ocs_models.gd`), each fitted into the space the old look took, and `tools/check_overlaps.gd` to find models that run into each other | `run_tests.gd`, `run_mode_tests.gd` |
 | 4 | **The title row:** the task's picture (its menu image) and its act's name over the title, with the steps' count ("2 of 4") and a bar on the right. A long title is still drawn smaller to fit. | `run_mode_tests.gd`: the act, the picture, the title's room |
 | 5 | **Real steps:** the checklist is drawn as steps. A done step has a green tick, the step you're on is highlighted, and the rest are dimmed, with "after: ..." in a smaller line under a step that waits on others. The marks are drawn, not font characters, so they look the same on the Quest. | Steps' states, names and notes; the count; plain text stays plain |
-| 6 | **The hint box:** the current step's hint is in a quiet box right under that step, not mixed into the list | `run_mode_tests.gd` with Unbox the PC |
+| 6 | **The hint box:** the current step's hint is in a quiet box right under that step, not mixed into the list. A mission with a goal (Build a Network and the Cloud) shows its own `goal_hint` there, added after Phase 7: until then those 14 had no hint. | `run_mode_tests.gd` with Unbox the PC; `run_network_tests.gd` for the 14 |
 | 7 | **Misses fade:** a wrong part, a step done too early, a missing tool or the wrist strap shows as a miss with its icon under the steps for 4 seconds, then fades. The steps stay up, and the hint box steps aside while the miss is up (the miss already says the hint). | The miss and its icon, the steps and hint while it's up, the fade, a right part isn't a miss |
 | 8 | **The success screen** in Phase 5's order: the title, the score, time and mistakes as three numbers, what the mission taught, any bonus, where next, and the saving status. The words are in `data/modules.json` (`stat_score`, `stat_time`, `stat_mistakes`). | The numbers, the order, no steps or count |
 | 9 | **Long checklists fit:** the steps are drawn smaller to fit, down to 26 px (about 1.3 cm on a mission panel, readable at arm's length). If that's still too tall, the done steps fold into one "N done" row, and then the last steps into "N more". The current step always stays. | 10, 18 and 30 steps fit the panel, measured after the layout |
@@ -190,7 +190,34 @@ How the panel works for a mission script:
 
 Where Phase 7 differs from its plan:
 - **Long checklists fold rather than scroll:** the panel isn't something you point at, so a scroll bar would have nothing to drag it.
-- **The Cloud tasks' pictures** (`task_cloud_*`) aren't in `ui/images/` yet, so their title row shows the placeholder picture. Linking the menu images is Phase 9.
+- **The Cloud tasks' pictures** (`task_cloud_*`) weren't ready in this phase; they came in with Phase 9's menu images.
+- **The full playthrough:** the plan asked for every Cloud task in `tools/e2e_menu_flow.gd`. The e2e run plays Follow a packet from the Cloud's path, by hand, and comes back to it with the next task open. The other four aren't in it; `run_cloud_tests.gd` plays all five from their scenes.
+
+How the rest of the Cloud chapter could work, for whoever does it next (Acts 3 to 9 are "planned" in `data/story.json`):
+- **Act 3, Data:** flip a row of glowing switches to make a number in binary, then squeeze a picture's blocks into a small box two ways: lossless gives every block back, lossy doesn't.
+- **Act 4, Programming:** put instruction blocks on a track for a robot to follow: labelled boxes are variables, a fork in the track is a condition, a ring is a loop, and a track you save and use again is a procedure.
+- **Act 5, Frontend to backend:** carry a request from a screen tower through the API to the backend and bring the answer back; the login task adds a token (JWT) that the API's gate checks.
+- **Act 6, Data storage:** sort records into the right table and columns in a data store, then pull out only the rows that a query card asks for.
+- **Act 7, Deploy:** move the app from the laptop to a server tower, point a DNS name at its address, and lock the link with an HTTPS certificate so the packets can't be read on the way.
+- **Act 8, Computing in the world:** sort message cards into safe and phishing, balance a lopsided set of training photos until the model is fair, and choose which license lets you use a picture.
+- **Act 9, Undecidable and CPT:** try to build a checker that says whether any program ever stops, and find the program it gets wrong; then match pieces of a sample program to the CPT's list, procedure and algorithm.
+
+## The three endings (December polish)
+
+A chapter's path ends with an ending, and Story Mode's third card, the Bridge, is the game's own. They open from the menu when they are earned (`data/story.json`), and the last task's success panel says so ("IRL complete. Next: Switch it all on."). An ending has no score and starts nothing by itself: the player does one thing, and then it plays. It can be left, skipped and played again.
+
+| Ending | The one thing | What happens |
+|---|---|---|
+| **Switch it all on** (IRL) | The switch on the power strip | Everything from the chapter comes on, one thing at a time, and the monitor says what the player had to do with it. Then the light on the wall jack blinks: the cable goes somewhere |
+| **Let it break** (Cloud) | One packet in the Outbox | A link breaks while the packet is on its way. It turns, goes round, and the answer lights the skyline as it comes home. Nothing is asked of the player: that is what fault tolerance is |
+| **The whole trip** (the Bridge) | The Enter key | The back wall is gone and the Cloud is there. One web page is followed all the way: the question to DNS, the request, and the answer in four packets that come out of order. Nothing has a name until a packet gets there. The credits are here too |
+
+- **Files:** `scripts/story/finale.gd` is what they share, with one small script each (`finale_irl.gd`, `finale_cloud.gd`, `finale_trip.gd`), the web page (`finale_page.gd`), and a road through the Cloud (`cloud_road.gd`). Every word is in `data/finales.json`.
+- **The numbers are counted, not typed:** tasks, stars, days and the first day come from the save; the computers on the desk and the page's stops from the `NetworkGraph` of what is really there.
+- **The credits are `CREDITS.md`,** read by the game (it's in the export's `include_filter`). A model added there under "3D models (CC BY 4.0)" is in the game's credits too.
+- **They aren't missions:** they never call `TrainingManager.begin()`, and only save that they were watched (`activity.seen`).
+- **On a real desk** the player's own room stays: no dimmed light, and only the trip's towers stand behind the desk. With Reduce motion the light changes at once and packets go from stop to stop.
+- **Checked by** `tests/run_finale_tests.gd` and the end of `tools/e2e_menu_flow.gd`. `tools/screenshot_finales.gd` takes the pictures in `docs/polish/`. The heaviest view of the trip is 85 draw calls (`tools/measure_scenes.gd`). Nobody has seen them in a headset yet.
 
 ## Phase 16 steps
 
@@ -198,11 +225,22 @@ Issue #20 (the guide is #7). Jake's phase, built by Aryan's OCS VR chat with Jak
 
 | # | Step | Checked by |
 |---|---|---|
-| 1 | **Real OCS login:** the `OcsAccount` autoload (`scripts/net/ocs_account.gd`) signs in with `/api/authenticate`, then `/api/id` for the uid and name. It keeps the login token (never the password) on the device, so the next start is signed in, and a kept login the server no longer takes signs out. | `run_api_tests.gd`: sign-in, a refused one, an expired kept login |
+| 1 | **Real OCS login:** the `OcsAccount` autoload (`scripts/net/ocs_account.gd`) signs in with `/api/authenticate`, then `/api/id` for the uid and name. It keeps the login token (never the password) on the device, so the next start is signed in. A login the server no longer takes (they last a week) is dropped, but the learner keeps playing in their own save. | `run_api_tests.gd`: sign-in, a refused one, pressed twice, a late answer, a login that ran out |
 | 2 | **The Log in page:** user ID and password fields, Sign in, the reason a sign-in failed, and Play locally. An on-screen keyboard (`scripts/ui/onscreen_keyboard.gd`) types in the headset, with Shift, symbols and Delete, and a laptop's real keyboard types too. Signed in, it shows who, the save's sync status, their OCS progress (`GET /api/learners/<uid>/progress`), Play and Sign out, and the header says "Signed in: <uid>". | `run_menu_tests.gd`: the form, a refused and a good sign-in, the header, Sign out; the keyboard's keys, Delete, Shift, the password field, symbols |
-| 3 | **Scores go to the signed-in player:** `ScoreReporter` uses the signed-in account (its token, no second sign-in). The configured test account is only used when nobody is signed in. | `run_api_tests.gd` |
-| 4 | **The saved game on the backend:** `SaveService`'s cloud sync (`scripts/save/cloud_sync.gd`) keeps the device's save in step with `/api/vr/profile`. Signing in switches to that learner's own save on the device; the first time, it starts from the save made without an account, so nothing played before signing in is lost. Each save is then sent up. Only the server changed: take its save. Only this device: send ours. Both (two devices): merge them. Merging keeps every task with its best score, fastest time and newest last score, and every Story step done on either side; the roadmap's place, settings and desk are this device's. A 409 (a newer save came in) merges it and sends again. Offline: keep playing, sync later. Sign out goes back to playing without an account. | `run_api_tests.gd`: the first sync, a new device, two devices, a save going up, the 409, offline, sign out, the merge |
-| 5 | **From the headset:** `adb reverse tcp:8587 tcp:8587` for a laptop's backend, then the deployed one (`vr-backend.opencodingsociety.com`, once it's live) through `OCSVR_API_URL` or `user://ocsvr_api.cfg` | By hand (#45) |
+| 3 | **Scores go to the signed-in player:** `ScoreReporter` uses the signed-in account (its token, no second sign-in). The configured test account is only used when nobody is signed in, and again after Sign out (the player's login is never copied into it). | `run_api_tests.gd`: scores on the player's login; the configured account again after Sign out |
+| 4 | **The saved game on the backend:** `SaveService`'s cloud sync (`scripts/save/cloud_sync.gd`) keeps the device's save in step with `/api/vr/profile`. Signing in switches to that learner's own save on the device; the first account on a device also gets what was played there without one. Each save is then sent up. Only the server changed: take its save. Only this device: send ours. Both (two devices): merge them. Merging keeps every task with its best score, fastest time and newest last score, every Story step done on either side, and the desk changed last; the roadmap's place and settings are this device's. Taking the account's save keeps this device's desk line-up (`desk_anchor`, points in this headset's tracking space). A 409 (a newer save came in) merges it and sends again. Offline: keep playing, sync later. The game plays on while a request is out: a save made meanwhile goes up next and is never overwritten, and a reply that comes after Sign out is dropped. A 401 or 403 (a guest account) says the account can't save online, not that it can't be reached. Sign out goes back to playing without an account. | `run_api_tests.gd`: the first sync, a new device, two devices, a save going up, the 409, offline, sign out, the merge; with a slow fake server, a save made during the upload or the download, and signing out during either; the desk line-up; 401 and 403 |
+| 5 | **From the headset:** `adb reverse tcp:8587 tcp:8587` for a laptop's backend, then the deployed one (`vr-backend.opencodingsociety.com`, live now) through `OCSVR_API_URL` or `user://ocsvr_api.cfg` | By hand (#45) |
+
+What the polish pass (Dec 23) decided, so that progress is never lost and never ends up with somebody else. All of it is in `run_api_tests.gd` and `run_save_tests.gd`:
+- **Playing without an account:** what was played goes into the first account that signs in on that device, once. Then that save starts fresh (a copy stays beside it as `.moved`). Later accounts don't get it, and what a later guest plays stays in the guest save. A device that already had an account on it counts as done.
+- **An account that already has a save** keeps its own settings and place in the Story, and its own desk if it has one. It only gains results. The desk line-up is still each headset's own.
+- **The Open World desk** is stamped when it changes (`open_world.saved_at`), and the newest wins. A desk with no stamp loses to one with. The server takes 256 KB, and 28 KB of it is kept free for progress: a desk too big for that stays on the device, and the rest of the save still goes up.
+- **A reset** is stamped too (`reset_at`), so results from before it don't come back from another device.
+- **Days played, lab notes and endings watched** (`activity` in the save: `days`, `notes`, `seen`) are joined from every device, sorted, each once, with the newest 400 days. Days are dates on the player's own calendar. Reset Story also forgets the endings watched (`finale_*`), on every device. Stars, acts and days in a row aren't saved: `scripts/progress/progress.gd` works them out.
+- **Sound and vibration** belong to the device, like the desk line-up, so they never come from another one.
+- **A login that ran out:** what the learner played stays in their own save on the device and goes up after they sign in again. Home and the header offer "Sign in again: <their user ID>". "Play locally" always means the save without an account, so on a shared headset the next player's scores never count as theirs.
+- **A save that's missing, damaged or older** than the last sync is never sent over the account's; the two are merged. The save before the last one is kept as `.bak`.
+- **Scores that can't be sent** wait on the device, per learner (`user://ocsvr_scores_<uid>.json`, the newest 200), and go when the server can be reached and that learner is signed in. They're always sent with a session, so none is counted twice.
 
 ## Phase 13 steps
 
@@ -215,7 +253,7 @@ What was left: the three Build Challenges (Phase 9) shared Build your own PC's p
 | # | Step | Checked by |
 |---|---|---|
 | 1 | **`tools/make_task_images.gd`** renders a task picture from the OCS models in the finished art's look: the parts in a 3/4 view on the menus' cream tile, softly lit, with one bronze accent (here a price tag) and no text. It's framed automatically and rendered at twice the size, then scaled down for clean edges. | |
-| 2 | **The Build Challenges' pictures:** a graphics card and a CPU for "60 fps for $800", a high-end CPU and memory for "a video editing PC for $1,500", and the starter power supply, drive and CPU for "a working PC for $400". Each has a price tag. `data/modules.json` points each challenge at its own. | `run_menu_tests.gd`: no two tasks share a picture, every task picture is 460 × 300, no page shows a placeholder |
+| 2 | **The Build Challenges' pictures:** a graphics card and a CPU for "60 fps for $800", a high-end CPU and memory for "a video editing PC for $1,500", and the starter power supply, drive and CPU for "a working PC for $450". Each has a price tag. `data/modules.json` points each challenge at its own. | `run_menu_tests.gd`: no two tasks share a picture, every task picture is 460 × 300, no page shows a placeholder |
 | 3 | **`docs/IMAGES_NEEDED.md`** lists them, and says how to add a new task's picture | |
 
 ## Phase 12 steps
@@ -231,7 +269,6 @@ Issue #17. Aryan's phase. The 82 OCS models came in with #56; Phases 7 to 10 put
 
 Still drawn as simple shapes, and why:
 - ~~The monitor and keyboard~~: done Dec 11. The 3D chat made `ocs_monitor` and `ocs_keyboard` (#82, #85), and `tools/apply_ocs_models.gd` puts them on the monitor and keyboard props every mission and Open World use. A monitor's screen (`monitor_screen.gd`) now draws on the OCS monitor's own `ocs_monitor_screen` surface, at its size, instead of a panel behind the model's glass.
-- **Swap the SSD's case shell** is a small open case lying on its side for the task. Making it the full OCS tower with its removable panel is a refit of that mission's layout.
 - **The task objects that stand for ideas,** like the photo file, job tiles, Cloud links and the finger, are meant to look abstract.
 
 ## Phase 11 steps
@@ -242,7 +279,7 @@ From issue #43, whose scope Aryan confirmed on Dec 10. Kashyap's phase, built by
 |---|---|---|
 | 1 | **The play mode:** Settings' Background row is now **Play on: Real desk / Virtual room** (the same `background` setting, saved through `SaveService`). Like every headset setting, it's greyed out with "Headset only" on the laptop, which always plays in the virtual room. | `run_menu_tests.gd`: the options' names; greyed on a laptop |
 | 2 | **Passthrough:** Real desk shows the real room through the Quest's cameras (OpenXR alpha blend, #55). The virtual walls, floor, ceiling and furniture hide (`Room.VIRTUAL_ROOM`, Phase 10), and once the desk is lined up, so does the virtual desk. | `run_menu_tests.gd` (the scene side); the passthrough itself by hand on the Quest (#45) |
-| 3 | **Line up the real desk:** Settings > **Line up my desk** (headset only) opens a page: touch the desk's front left corner with a controller and pull the trigger, then the front right one. `scripts/desk_anchor.gd` checks the pair and turns away a double press, a desk that isn't level, or corners off the floor, saying why. It saves the corners in tracking space as the `desk_anchor` setting, and warns when a desk is narrower than the 1.2 m work area. | `run_menu_tests.gd`: the page, a trigger pull taking the controller's place, a bad pair turned away, the saved corners, the trigger ignored off the page |
+| 3 | **Line up the real desk:** Settings > **Line up my desk** (headset only) opens a page: put the yellow dot at a controller's tip on the desk's front left corner and pull the trigger, then the front right one. Back, B or Y leaves the page. `scripts/desk_anchor.gd` checks the pair and turns away a double press, a desk that isn't level, or corners off the floor, saying why. It saves the corners in tracking space as the `desk_anchor` setting, and warns when a desk is narrower than the 1.2 m work area. | `run_menu_tests.gd`: the page, a trigger pull taking the controller's place, a bad pair turned away, the saved corners, the trigger ignored off the page |
 | 4 | **Every task on the real desk:** in Real desk mode with a lined-up desk, `room.gd` sets the player's origin to `DeskAnchor.origin_for()`, which turns and moves it so the virtual desk's front edge lies on the real desk's (centred) and the worktop is at the real desktop's height. No mission node moves, so every mission and Open World play on the real desk. | The math (corners land on the virtual desk's, a narrow desk is centred); a mission's slot on the real desktop; five kinds of scene (Act 1, Build your own PC, Build a Network, the Cloud, Open World) |
 | 5 | **The VR test:** #45 lists the headset checks for Phases 9 to 11 | #45 |
 
@@ -259,8 +296,8 @@ From `OCSVR_Phase10_Plan.md` in the team Drive and issue #42. Aryan's phase. The
 |---|---|---|
 | 1 | **The room kit** (`models/ocs/room_*`): 2.4 m modules tiled to a 7.2 × 4.8 m computer lab (3 × 2 modules) with a 3 m suspended ceiling. The back wall is 1.2 m behind the desk's middle, with a window on the left wall beside the desk and a door behind the player. Each wall module sits on the last one's `snap_next`, and the window's glass gets a see-through material. | `run_menu_tests.gd`: the floor covers the room, the walls close round it with no gaps, the ceiling's height and size, the window and door, the glass |
 | 2 | **Furniture on the models' snap points:** the rack corner with the server rack (back left), the Ethernet wall jack on the back wall behind the desk (`snap_jack`), a wall shelf on the right wall (`snap_shelf`), the parts shelf standing beside the desk, a power strip under the desk, and the tool board (pegboard) on the back wall | The rack, jack and shelf are on their snaps; the parts shelf is on the floor beside the desk; the board is on the wall |
-| 3 | **Light:** the two LED panels over the desk are the ceiling lights, and the window's light is the one shadow light. Its shadow only reaches the work area (4 m, orthogonal), and the walls, floor and ceiling cast none, so it stays cheap. The info panels are unshaded, so nothing glares on them. | One shadow light; the ceiling lights are on the LED panels; the window light's direction and cost |
-| 4 | **Passthrough and Desk height:** the walls, floor, ceiling and furniture are the virtual room (`Room.VIRTUAL_ROOM`), so the real room hides them and Desk height moves them with the floor. The desk and the lights stay. The Cloud hides the whole workshop (`Room.workshop()`). | `run_menu_tests.gd` (background, desk height), `run_cloud_tests.gd` |
+| 3 | **Light:** the ceiling's LED panels glow by their material, and the window's light is the only real light, with the only shadow. (Two real ceiling lights took a third of the GPU's time, so the Dec 23 polish removed them.) Its shadow only reaches the work area (4 m, orthogonal), and the walls, floor and ceiling cast none, so it stays cheap. The info panels are unshaded, so nothing glares on them. | One shadow light; the ceiling lights are on the LED panels; the window light's direction and cost |
+| 4 | **Passthrough and Desk height:** the walls, floor, ceiling and furniture are the virtual room (`Room.VIRTUAL_ROOM`), so the real room hides them and Desk height moves them with the floor. The desk and the lights stay. The Cloud has no workshop to hide: it uses `room_base.tscn`, the room without one. | `run_menu_tests.gd` (background, desk height), `run_cloud_tests.gd` |
 | 5 | **Nothing in the way:** `tools/check_overlaps.gd` now checks the parts shelf and power strip against every mission's things too; none overlap | `tools/check_overlaps.gd` |
 | 6 | **Speed:** `tools/measure_room_fps.gd` measures the laptop's GPU time for a mission's view and for the whole room | See below |
 
@@ -272,11 +309,11 @@ Laptop GPU time a frame (1280 × 720, the same laptop), before → after:
 | Build your own PC | 2.67 → 2.77 ms | 1.58 → 2.55 ms |
 | Mini server rack | 1.24 → 1.55 ms | 0.75 → 1.80 ms |
 
-The room adds 0.1 to 0.3 ms in the view a player works in. Without the window shadow it adds nothing measurable, so the shadow is the first thing to turn off if the Quest misses 72 fps.
+The room adds 0.1 to 0.3 ms in the view a player works in. Without the window shadow it adds nothing measurable, so the shadow is the first thing to turn off if the Quest misses 72 fps. `tools/measure_scenes.gd` measures every scene at the headset's size (Dec 23).
 
 Where Phase 10 differs from its plan:
 - **The tool board is on the back wall, not the desk's back edge.** On the desk it ran into the monitors and boards several missions keep at the back corners, and a seated player couldn't reach it anyway (#42's note). The missions' tools stay on their tray on the desk, in reach standing or seated. Moving them onto the board needs distance grab, which is left for later.
-- **The light isn't baked.** Baking needs the editor, and the room is lit by two ceiling lights and one cheap shadow instead, which costs about the same on the laptop.
+- **The light isn't baked.** Baking needs the editor, and the room is lit by the sky's soft light and one cheap shadow instead.
 - **The power strip and wall jack are fixtures.** Missions keep their own sockets and ports where their cables plug in. Open World's power strip and wall jack items plug in as before.
 - **Room size:** 3 × 2 modules (7.2 × 4.8 m), plenty of room to stand and turn. #42 left it to Aryan. Changing it is a change to `room.tscn`'s module lists and `Room.ROOM_SIZE`.
 
@@ -295,7 +332,7 @@ From `OCSVR_Phase9_Plan.md` in the team Drive and issue #41. Kashyap's phase, bu
 | 7 | **The menu images:** all 34 finished images (the cover, 3 modes, 3 chapters, 27 tasks with the 5 Cloud ones) are in `ui/images/` with their names, so every card shows its picture. `tools/make_menu_images.gd` only makes missing images. `docs/IMAGES_NEEDED.md` lists the Cloud images and says the art is in. | `run_menu_tests.gd`: every image the menus name is a file, no page shows a placeholder, the tool keeps the art |
 | 8 | **Prices and numbers:** every part in `data/parts_catalog.json` has a `price` and its performance numbers (`cpu_score`, `gpu_score`, RAM `gb` and `speed`, storage `read_mbs`) | `run_mode_tests.gd`: every part has them; a higher tier costs more |
 | 9 | **The monitor shows the build's stats** once it starts (`scripts/parts/build_stats.gd`, shown by `build_pc_mission.gd`): fps in a game, video export time, boot time, CPU and graphics card temperatures, and power draw, each with why (e.g. "the CPU can't prepare frames any faster: it holds the graphics card back") | `run_mode_tests.gd`: the numbers come from the parts; the monitor shows them |
-| 10 | **Build Challenges** (a new Free Play module): "60 fps for $800", "a video editing PC for $1,500" (export in 50 s or less), and "a working PC for $400". Each is data: a mission `"like"` Build your own PC with its own title, scene, intro, scoring and `"challenge"` (budget, measure, target, bonus). Prices show on the shelf tags, the success screen shows the money spent and the target, and meeting both earns the bonus. | `run_mode_tests.gd`: builds pass or fail on budget and target; the registry reads and checks challenges; a challenge plays through with and without its bonus |
+| 10 | **Build Challenges** (a new Free Play module): "60 fps for $800", "a video editing PC for $1,500" (export in 50 s or less), and "a working PC for $450". Each is data: a mission `"like"` Build your own PC with its own title, scene, intro, scoring and `"challenge"` (budget, measure, target, bonus). Prices show on the shelf tags, the success screen shows the money spent and the target, and meeting both earns the bonus. A build that boots but misses doesn't finish the challenge (changed in Phase 14): it counts as a mistake, the panel says why, and the player swaps parts and tries again. | `run_mode_tests.gd`: builds pass or fail on budget and target; the registry reads and checks challenges; a challenge plays through with and without its bonus |
 
 Where Phase 9 differs from its plan:
 - **Branch name:** `phase-9-free-play-sync` (from `To_Kashyap_07`), not `phase-9-separate-progress`.
@@ -318,20 +355,38 @@ From `OCSVR_Phase8_Plan.md` in the team Drive and issue #40: Open World made a r
 | 8 | **Tile pictures** from the models' own renders (`tools/make_part_images.gd` makes `ui/images/part_<id>.png`), tests, screenshots and these docs | `run_open_world_tests.gd`, `tools/e2e_menu_flow.gd` |
 | 9 | **Build your own PC lands parts on the board model's slots** (`build_pc_mission.gd`, Aryan asked for it too): once a board is on the tray, the CPU socket, memory slots and graphics slot move onto that board model's `snap_*` empties, with catch boxes sized to the real slots; an M.2 drive goes on the board's M.2 slot (a SATA drive still goes in the bay). A part on the board shows its OCS model at the board's scale, standing on the slot, and its shelf look again when it goes home. | `run_mode_tests.gd`: parts on the empties, turned as they say, at the board's scale; the catch boxes don't overlap; SATA in the bay; a board swap moves the slots; the near-miss checks use the real board |
 | 10 | **The critique pass's fixes:** a broken layout entry no longer stops the load (so a bad save can't empty the desk); the memory slots catch a stick aimed at a board standing in the case; the tools panel moved behind the desk, so no part on the desk is hidden under it; a graphics card the power supply has no cable for says so (`gpu_plug`) instead of "plug it in"; a part a port turns away goes back where it was picked up; the cooler keeps the CPU in; Check network fits the status line; the pointing label updates; screens that are off don't redraw | `run_open_world_tests.gd` |
+| 11 | **The December audit's fixes:** the desk saves itself 1.5 s after a change and when the game closes or pauses; a new item goes to a free place its own size fits (`desk_space.gd`), or the panel says the desk is full (40 items at most); a plug let go anywhere on an item goes to its nearest free port that takes it; Clear the desk asks first; Undo also brings back what Clear the desk and Put away took; the monitor names the next missing part and counts several PCs (`world_monitor.gd`); a radiator goes to its place in the case (`radiator.gd`); link lights sit on their ports; the desk is worked out once a frame and a category's models load ahead | `run_open_world_tests.gd`: the real mouse on every kind of plug and port, and the rest |
 
 Where Phase 8 differs from its plan:
 - **Pictures:** the tiles use the OCS models' renders, scaled down into `ui/images/part_<id>.png`, not placeholders (Aryan asked for them). Phase 13 can replace the files with the same names.
-- **Power on** happens when a power supply's cord goes into the power strip, as in Act 1 (the wall comes last). The Power on button tries again. The build shows on the desk's monitor; no display cable is needed yet.
+- **Power on** happens when a power supply's cord goes into the power strip (the wall comes last, as in Act 1, but with no power button to press). The Power on button tries again. The build shows on the desk's monitor; no display cable is needed yet.
 - **A board doesn't have to be in a case** to boot (a bench build works, as in real life). Coolers snap onto the CPU but aren't needed to start.
 - **Built PCs aren't on the network:** the boards' models have no LAN snap point yet, so the network is the Phase 3 devices (PC, Mac mini, Pi, switch, router, server, wall jack).
 - **Tools** in the Tools category are props to place; the tool rack's tools are still the missions' tools.
 - **Build your own PC keeps its boards at their 0.8 display scale** (from #61 and #63): a real-size board would run into the mission's back wall and a real RTX 5090 through its side wall. The parts on the board take the board's scale, so they still sit exactly on its slots. Open World is real scale.
 - **Commits:** one per step.
 
+## Assignments
+
+A teacher assigns a mission on the website; the student sees it here, plays it, and the result shows on the website. Both sides follow one written contract with vr-backend. The words are in `data/assignments.json`.
+
+| # | Step | Checked by |
+|---|---|---|
+| 1 | **The list** (`scripts/net/assignments.gd`): asked for after a sign-in, when the menu opens, once a minute while it's open, and each time a result has really been saved (`ScoreReporter.result_saved`). One request at a time, none during a mission. The last answer is kept per learner on the device, never in the saved game. A server without the route, or an account that can't have any, means none. | `run_api_tests.gd`: signed out, offline, a restart, 401, 403, 404, damaged answers, unknown missions, 100,000 lines, a late answer after a switch; `run_save_tests.gd` |
+| 2 | **When it was played:** each result keeps `played_at`, and each try to send it says `sent_at`. The server uses the time between them, so a result sent days later isn't late. The run of the game that played it has its own ticks too, which can't be set but stand still while the device sleeps. `LocalTime.gone_by` says which clock counts; in doubt it's the one that's kinder to the student. Install the RAM sends its score too, when somebody is signed in. | `run_api_tests.gd`: the exact format, every try, a restart, a corrected clock, a laptop that slept, an older game's waiting list, and the whole of it: the server gone in the middle of a mission, the game closed, the due time past, the game started again |
+| 3 | **The menus:** the next one that has no good enough result on its way is a line on Choose how to play with Start. The Assigned page is in the rail only while there is something. Unfinished ones come first, soonest due at the top. A long list is made a few rows a frame, and news changes only the rows it's about. With a button held it waits, so no press is lost. | `run_menu_tests.gd`: 0, 1, 3 and 100 missions, long notes and names, offline, coming back to the same row, signing out |
+| 4 | **The success panel** says "Your teacher can see this result.", or "Your teacher asked for 80. You got 60.", once the server has it. | `run_api_tests.gd`; `run_mode_tests.gd`: it fits in all 30 missions |
+
+`tests/run_live_api_test.gd` does the whole round against a real server.
+
+| | |
+|---|---|
+| ![Choose how to play](polish/modes_assigned.png) | ![Assigned](polish/assigned.png) |
+
 ## Rules (from the build plan)
 
 - **Every screen is a 3D panel.** Normal screen UI doesn't show in the headset.
 - **One input layer:** the menus use one pointer (mouse ray on the laptop, controller ray in the headset).
 - **Data, not code:** task text, Free Play cards and the Story roadmap come from `data/`.
-- **Saving goes only through `SaveService`,** so OCS saves (phase 10) plug in without touching menus or missions.
+- **Saving goes only through `SaveService`,** so OCS saves (Phase 16) plug in without touching menus or missions.
 - **The headless tests keep passing,** and new logic gets tests.

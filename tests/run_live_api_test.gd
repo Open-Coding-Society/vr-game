@@ -8,9 +8,17 @@ extends SceneTree
 ##
 ## Use an activated test account. Without the variables it prints SKIPPED.
 ## It creates real sessions for that account.
+##
+## Then it signs in as that account the way a player does (OcsAccount), reads
+## what's assigned to it, plays the first one that isn't finished without a
+## mistake, and waits for its status to become done (or late). With nothing left
+## to do it says so and checks only the list.
 
 const MISSION := "build_computer.identify_components"
 
+const ScriptErrors := preload("res://tests/script_errors.gd")
+
+var _errors := ScriptErrors.watch()
 var _failures: Array[String] = []
 
 
@@ -34,14 +42,14 @@ func _run() -> void:
 		quit(0)
 		return
 	var reports := []
-	reporter.report_finished.connect(func(ok, message): reports.append([ok, message]))
+	reporter.report_finished.connect(func(ok, message, _id): reports.append([ok, message]))
 
 	var before: Dictionary = await _progress(reporter)
 	var completed_before: int = before.get("summary", {}).get("sessions_completed", 0)
 
 	manager.now_ms = func() -> int: return 0
 	manager.begin(MISSION)
-	await _wait(func() -> bool: return reporter.session_id != "" or not reporter._starting, 10.0)
+	await _wait(func() -> bool: return reporter.session_id != "" or not reporter._run.get("starting", false), 10.0)
 	check("starting the mission starts a session on the server", reporter.session_id.length() == 36, reporter.session_id)
 	manager.note_grab()
 	manager.note_mistake()
@@ -59,12 +67,59 @@ func _run() -> void:
 			and int(latest.get("duration_s", -1)) == 123 and int(latest.get("attempts", -1)) == 2
 			and latest.get("device") == "desktop" and latest.get("status") == "completed", latest)
 
+	await _play_an_assigned_mission(manager, reporter, reports)
+
+	_errors.add_to(_failures)
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
 	quit(0 if _failures.is_empty() else 1)
 
 
+func _play_an_assigned_mission(manager: Node, reporter: Node, reports: Array) -> void:
+	var account := root.get_node("OcsAccount")
+	var saves := root.get_node("SaveService")
+	# Throwaway files: nothing of the player's on this computer is used or changed.
+	account.account_path = "user://test_ocsvr_live_account.cfg"
+	account.assignments.list_path_format = "user://test_ocsvr_live_assigned_%s.json"
+	reporter.queue_path_format = "user://test_ocsvr_live_scores_%s.json"
+	saves.cloud.guest_path = "user://test_ocsvr_live_guest.json"
+	saves.cloud.save_path_format = "user://test_ocsvr_live_save_%s.json"
+	saves.cloud.sync_path_format = "user://test_ocsvr_live_sync_%s.cfg"
+	saves.use_backend(preload("res://scripts/save/local_save_backend.gd").new(saves.cloud.guest_path))
+	account.api.base_url = reporter.api.base_url
+	manager.leave()
+	var why: String = await account.sign_in(reporter.uid, reporter.password)
+	check("the player signs in", why == "", why)
+	var assignments: Node = account.assignments
+	await _wait(func() -> bool: return assignments.checked_at > 0.0, 15.0)
+	check("the server answers with what's assigned to them", assignments.checked_at > 0.0 and not assignments.is_old())
+	for item in assignments.items:
+		print("      %s | %s | %s" % [assignments.title_of(item), assignments.due_text(item), assignments.status_text(item)])
+	var item: Dictionary = assignments.next_up()
+	if item.is_empty():
+		print("      nothing is left to do, so no result is played")
+	else:
+		reports.clear()
+		manager.now_ms = func() -> int: return 0
+		manager.begin(item.mission_id)
+		manager.note_grab()
+		manager.now_ms = func() -> int: return 60000
+		manager.complete()
+		await _wait(func() -> bool: return not reports.is_empty(), 20.0)
+		check("its result is saved", not reports.is_empty() and reports[0][0], reports)
+		var now := func() -> Dictionary:
+			var same: Array = assignments.items.filter(func(i) -> bool: return i.id == item.id)
+			return same[0] if same else {}
+		await _wait(func() -> bool: return now.call().get("status", "") in assignments.FINISHED, 15.0)
+		check("and the list then says it's done", now.call().get("status", "") == ("late" if item.due >= 0.0 and item.due < assignments.server_now() else "done"), now.call())
+	account.sign_out()
+	check("signing out puts the list away", assignments.items.is_empty())
+	for f in DirAccess.get_files_at("user://"):
+		if f.begins_with("test_ocsvr_live_"):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://" + f))
+
+
 func _progress(reporter: Node) -> Dictionary:
-	if await reporter._signed_in() != "":
+	if (await reporter._signed_in()).problem != "":
 		return {}
 	return await reporter.api.get_progress(reporter.uid)
 

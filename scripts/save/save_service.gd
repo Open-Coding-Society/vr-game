@@ -11,7 +11,8 @@ extends Node
 ## Finished missions are recorded on their own: this listens to the
 ## TrainingManager's module_completed signal.
 ##
-## The save's shape (schema_version 2):
+## The save's shape (schema_version 2). Times are UTC, as stamp() writes them:
+##   updated_at    when it was last saved
 ##   learner_uid   the OCS account it belongs to, or null when playing locally
 ##   free_play     task id -> {best_score, last_score, attempts, completions,
 ##                 best_time_s, completed_at, hints}: results from Free Play
@@ -26,7 +27,17 @@ extends Node
 ## its Free Play best. The menu says which mode started a task
 ## (TrainingManager.play_mode and story_chapter), and the result is recorded
 ## under that mode. A task started any other way counts as Free Play.
-##   open_world    {layout: [], unlocked_items: []} (phase 6)
+##   open_world    {layout: [], unlocked_items: [], saved_at} (phase 6);
+##                 saved_at is when the desk was last changed, so the newest of
+##                 two devices' desks can be told apart
+##   reset_at      {story, free_play}: when each was last reset, so results
+##                 from before a reset never come back from another device
+##   activity      {days, notes, seen}: sorted lists of the dates a task was
+##                 finished (the player's own calendar, the newest 400), the lab
+##                 notes found, and the endings watched ("finale_irl"). What they
+##                 add up to is in scripts/progress/progress.gd. An older save's
+##                 days are worked out from when its missions were finished, and
+##                 then it has a list worked_out as well
 ##   settings      {input, comfort, pointer_hand}, plus reduce_motion and
 ##                 reduce_transparency ("on" or "off") once they are set
 
@@ -35,20 +46,35 @@ const CloudSync := preload("res://scripts/save/cloud_sync.gd")
 const SCHEMA_VERSION := 2
 const StoryMapScript := preload("res://scripts/menus/story_map.gd")
 const ModuleRegistry := preload("res://scripts/module_registry.gd")
+const Progress := preload("res://scripts/progress/progress.gd")
 
 ## The two modes a task can be played in.
 const MODE_STORY := "story"
 const MODE_FREE_PLAY := "free_play"
-## The chapters a fresh save has.
-const CHAPTERS := ["irl", "cloud", "bridge"]
 
 ## The profile changed (a task was recorded, a setting changed, a save loaded).
 signal profile_changed
+## Another save is in use now: one was loaded, or the account's came in.
+signal profile_loaded
+## The device stopped or started taking saves: why (for the player), or "".
+signal problem_changed(why: String)
 
 var backend = null
 var profile: Dictionary = {}
 ## The cloud sync (Phase 16), a child node.
 var cloud: Node
+## Why the last save couldn't be written on this device, or "".
+var problem := ""
+## The task's result as it was before the one just recorded, in the same mode, or
+## {} on a first finish. Only in memory: the success panel compares with it, and
+## the best in the save is already the new one by then.
+var last_before: Dictionary = {}
+## Today on the player's own calendar ("2026-12-23"). Tests set their own.
+var today: Callable = func() -> String: return Time.get_date_string_from_system()
+
+## The desk as Open World last got or gave it, to tell a real change from a
+## desk that was only looked at. Null before that.
+var _desk_seen = null
 
 
 func _ready() -> void:
@@ -76,7 +102,9 @@ static func new_profile() -> Dictionary:
 		"updated_at": "",
 		"free_play": {},
 		"story": {"irl": new_chapter(), "cloud": new_chapter(), "bridge": new_chapter()},
-		"open_world": {"layout": [], "unlocked_items": []},
+		"open_world": {"layout": [], "unlocked_items": [], "saved_at": ""},
+		"reset_at": {},
+		"activity": {"days": [], "notes": [], "seen": []},
 		"settings": {"input": "controllers", "comfort": "standing", "pointer_hand": "right"},
 	}
 
@@ -95,25 +123,69 @@ static func new_chapter() -> Dictionary:
 ##   chapter's tasks up to and including `current` that have an old result
 ##   count as done in Story, with those results. `chapter_tasks` gives each
 ##   chapter's task ids in roadmap order (data/story.json).
+##
+## A value of the wrong kind (a damaged or hand edited file) is replaced on its
+## own, so it never costs the rest of the save. A newer game's version stays.
 static func upgrade(data: Dictionary, chapter_tasks := {}) -> Dictionary:
 	var fresh := new_profile()
 	var out := data.duplicate(true)
-	if int(out.get("schema_version", 1)) < 2:
+	var version := _version(out)
+	if version < 2:
 		_upgrade_from_1(out, chapter_tasks)
 	for key in fresh:
-		if not out.has(key) or typeof(out[key]) != typeof(fresh[key]):
+		if key == "learner_uid":
+			if typeof(out.get(key)) != TYPE_STRING:
+				out[key] = null
+		elif not _same_kind(out.get(key), fresh[key]):
 			out[key] = fresh[key]
 		elif typeof(fresh[key]) == TYPE_DICTIONARY:
 			for sub in fresh[key]:
-				if not out[key].has(sub):
+				if not _same_kind(out[key].get(sub), fresh[key][sub]):
 					out[key][sub] = fresh[key][sub]
+	out.free_play = _clean_results(out.free_play)
 	for chapter in out.story:
-		if typeof(out.story[chapter]) != TYPE_DICTIONARY:
-			out.story[chapter] = new_chapter()
 		for key in new_chapter():
-			if typeof(out.story[chapter].get(key)) != typeof(new_chapter()[key]):
+			if typeof(out.story[chapter]) != TYPE_DICTIONARY:
+				out.story[chapter] = new_chapter()
+			if not _same_kind(out.story[chapter].get(key), new_chapter()[key]):
 				out.story[chapter][key] = new_chapter()[key]
-	out.schema_version = SCHEMA_VERSION
+		out.story[chapter].completed = out.story[chapter].completed.filter(func(id) -> bool: return typeof(id) == TYPE_STRING)
+		out.story[chapter].results = _clean_results(out.story[chapter].results)
+	for list in Progress.LISTS:
+		out.activity[list] = Progress.tidy(list, out.activity[list])
+	out.activity = Progress.with_days(out.activity, out)
+	out.schema_version = maxi(SCHEMA_VERSION, version)
+	return out
+
+
+## The save's version. One that can't be read is told from its shape: only
+## schema 1 has no free_play.
+static func _version(data: Dictionary) -> int:
+	if _same_kind(data.get("schema_version"), 1):
+		return int(data.schema_version)
+	return SCHEMA_VERSION if data.has("free_play") else 1
+
+
+## The same kind of value. JSON reads every number as a float.
+static func _same_kind(a, b) -> bool:
+	var numbers := [TYPE_INT, TYPE_FLOAT]
+	return typeof(a) == typeof(b) or (typeof(a) in numbers and typeof(b) in numbers)
+
+
+## A task's result before it's been played.
+static func new_result() -> Dictionary:
+	return {"best_score": 0, "last_score": 0, "attempts": 0, "completions": 0, "best_time_s": 0, "completed_at": ""}
+
+
+static func _clean_results(results: Dictionary) -> Dictionary:
+	var out := {}
+	for id in results:
+		if typeof(results[id]) != TYPE_DICTIONARY:
+			continue
+		out[id] = results[id].duplicate()
+		for key in new_result():
+			if not _same_kind(out[id].get(key), new_result()[key]):
+				out[id][key] = new_result()[key]
 	return out
 
 
@@ -143,8 +215,16 @@ static func _upgrade_from_1(out: Dictionary, chapter_tasks: Dictionary) -> void:
 
 func load_profile() -> void:
 	var data: Dictionary = backend.load_data() if backend else {}
-	profile = upgrade(data, chapter_tasks() if int(data.get("schema_version", SCHEMA_VERSION)) < 2 else {})
+	profile = read(data)
+	_desk_seen = null
+	last_before = {}
 	profile_changed.emit()
+	profile_loaded.emit()
+
+
+## Saved data in the current shape.
+static func read(data: Dictionary) -> Dictionary:
+	return upgrade(data, chapter_tasks() if not data.is_empty() and _version(data) < 2 else {})
 
 
 ## Each Story chapter's task ids in roadmap order, from data/story.json.
@@ -157,26 +237,57 @@ static func chapter_tasks() -> Dictionary:
 
 
 ## Now, as the save's updated_at: UTC to the millisecond, so the cloud sync
-## tells two saves in the same second apart.
-static func stamp() -> String:
-	var now := Time.get_unix_time_from_system()
-	return "%s.%03dZ" % [Time.get_datetime_string_from_unix_time(int(now)), int(fmod(now, 1.0) * 1000)]
+## tells two saves in the same second apart. Never earlier than `after`: that
+## one was made first, whatever the clock said then.
+static func stamp(after := "") -> String:
+	var now := _stamp_of(Time.get_unix_time_from_system())
+	if now > after:
+		return now
+	var ms := int(after.get_slice(".", 1).left(3)) if after.contains(".") else 0
+	var next := _stamp_of(Time.get_unix_time_from_datetime_string(after.left(19)) + (ms + 1.5) / 1000.0)
+	return next if next > after else now
 
 
-## Writes the save on this device, then (signed in) sends it to the account.
-## `send` false only writes it (the cloud sync's own merges).
+static func _stamp_of(time: float) -> String:
+	return "%s.%03dZ" % [Time.get_datetime_string_from_unix_time(int(time)), int(fmod(time, 1.0) * 1000)]
+
+
+## The stamp for a change made now: later than every stamp in the save. One
+## headset's clock can be wrong (a flat battery), and its stamps would win over
+## everything done after them.
+func _next_stamp() -> String:
+	var last := str(profile.updated_at)
+	for made in [profile.open_world.saved_at, profile.reset_at.get("story", ""), profile.reset_at.get("free_play", "")]:
+		last = str(made) if str(made) > last else last
+	return stamp(last)
+
+
+## Writes the save on this device, then (signed in) sends it to the account,
+## which can still take it when this device can't. `send` false only writes it
+## (the cloud sync's own merges).
 func save_profile(send := true) -> bool:
-	profile.updated_at = stamp()
-	var ok: bool = backend.save_data(profile) if backend else false
-	if send and cloud and ok:
+	profile.updated_at = _next_stamp()
+	var ok := write()
+	if send and cloud:
 		cloud.pushed_save()
+	return ok
+
+
+## Writes the save as it is, and says so when the device won't take it (or
+## takes it again).
+func write() -> bool:
+	var ok: bool = backend.save_data(profile) if backend else false
+	var why := "" if ok else "This device can't save your game right now. Check that it has free space."
+	if why != problem:
+		problem = why
+		problem_changed.emit(why)
 	return ok
 
 
 ## Records one finished task under the mode it was played in: keeps the best
 ## score and fastest time, the last score, and adds up attempts and
-## completions. A Story result also marks the task done in its chapter.
-## Saves straight away.
+## completions. A Story result also marks the task done in its chapter. Either
+## way, today is a day they played. Saves straight away.
 func record_task_result(task_id: String, score: int, duration_s: int, attempts: int,
 		mode := MODE_FREE_PLAY, chapter := "", hints := 0) -> void:
 	var tasks: Dictionary = profile.free_play
@@ -185,16 +296,17 @@ func record_task_result(task_id: String, score: int, duration_s: int, attempts: 
 		tasks = progress.results
 		if not progress.completed.has(task_id):
 			progress.completed.append(task_id)
-	var entry: Dictionary = tasks.get(task_id, {
-		"best_score": 0, "last_score": 0, "attempts": 0, "completions": 0, "best_time_s": 0, "completed_at": ""})
+	last_before = tasks.get(task_id, {}).duplicate()
+	var entry: Dictionary = tasks.get(task_id, new_result())
 	entry.best_score = maxi(int(entry.best_score), score)
 	entry.last_score = score
 	entry.attempts = int(entry.attempts) + attempts
 	entry.hints = int(entry.get("hints", 0)) + hints
 	entry.completions = int(entry.completions) + 1
 	entry.best_time_s = duration_s if int(entry.best_time_s) == 0 else mini(int(entry.best_time_s), duration_s)
-	entry.completed_at = Time.get_datetime_string_from_system(true) + "Z"
+	entry.completed_at = _next_stamp()
 	tasks[task_id] = entry
+	_add_activity("days", today.call())
 	save_profile()
 	profile_changed.emit()
 
@@ -219,11 +331,40 @@ func story_result(chapter: String, task_id: String) -> Dictionary:
 	return profile.story.get(chapter, {}).get("results", {}).get(task_id, {})
 
 
-## Clears every chapter's Story progress (where the roadmap is, what's done).
-## Free Play's results stay.
+## One of the save's activity lists ("days", "notes" or "seen"), sorted. A copy.
+func activity(list: String) -> Array:
+	return profile.activity.get(list, []).duplicate()
+
+
+## Keeps an id in one of the activity lists: a lab note found ("notes"), an
+## ending watched ("seen"). True, and saved, only when it wasn't there yet.
+func mark(list: String, id: String) -> bool:
+	if not _add_activity(list, id):
+		return false
+	save_profile()
+	profile_changed.emit()
+	return true
+
+
+func _add_activity(list: String, id: String) -> bool:
+	if list not in Progress.LISTS:
+		push_error("SaveService: no activity list called %s" % list)
+		return false
+	var had: Array = profile.activity[list]
+	if had.has(id):
+		return false
+	profile.activity[list] = Progress.tidy(list, had + [id])
+	return profile.activity[list].has(id)
+
+
+## Clears every chapter's Story progress (where the roadmap is, what's done) and
+## the chapter endings watched. Free Play's results, the days played and the lab
+## notes stay.
 func reset_story() -> void:
 	for chapter in profile.story:
 		profile.story[chapter] = new_chapter()
+	profile.activity.seen = profile.activity.seen.filter(func(id: String) -> bool: return not id.begins_with(Progress.FINALE))
+	profile.reset_at.story = _next_stamp()
 	save_profile()
 	profile_changed.emit()
 
@@ -231,6 +372,7 @@ func reset_story() -> void:
 ## Clears every Free Play result. Story progress stays.
 func reset_free_play() -> void:
 	profile.free_play = {}
+	profile.reset_at.free_play = _next_stamp()
 	save_profile()
 	profile_changed.emit()
 
@@ -262,14 +404,68 @@ func set_setting(key: String, value) -> void:
 	profile_changed.emit()
 
 
-## Open World layout (phase 6): a list of {item, transform} entries.
+## Open World layout (phase 6): a list of {item, transform} entries. A changed
+## desk is stamped, so the newest of two devices' desks wins. One that wasn't
+## touched changes nothing: Open World saves as it closes, and the account's
+## newer desk may have come in while an older one was on screen.
 func save_world_layout(layout: Array) -> void:
-	profile.open_world.layout = layout.duplicate(true)
+	var desk := _tidy_desk(layout)
+	if problem == "" and (_same_desk(desk, _desk_seen) or _same_desk(desk, profile.open_world.layout)):
+		return
+	_desk_seen = desk
+	profile.open_world.layout = desk.duplicate(true)
+	profile.open_world.saved_at = _next_stamp()
 	save_profile()
 
 
 func load_world_layout() -> Array:
+	_desk_seen = profile.open_world.layout.duplicate(true)
 	return profile.open_world.layout.duplicate(true)
+
+
+## The desk with its numbers rounded to a tenth of a millimeter, about half the
+## size (the account takes 256 KB). An item with no real place (a number that
+## isn't one) is left out: the save couldn't be read back.
+static func _tidy_desk(layout: Array) -> Array:
+	return layout.map(_rounded).filter(_all_real)
+
+
+static func _rounded(value):
+	match typeof(value):
+		TYPE_FLOAT:
+			return roundf(value * 10000.0) / 10000.0
+		TYPE_ARRAY:
+			return value.map(_rounded)
+		TYPE_DICTIONARY:
+			var out := {}
+			for key in value:
+				out[key] = _rounded(value[key])
+			return out
+	return value
+
+
+static func _all_real(value) -> bool:
+	match typeof(value):
+		TYPE_FLOAT:
+			return is_finite(value)
+		TYPE_ARRAY:
+			return value.all(_all_real)
+		TYPE_DICTIONARY:
+			return value.values().all(_all_real)
+	return true
+
+
+## The same desk, give or take what loading and rounding move things.
+static func _same_desk(a, b) -> bool:
+	if _same_kind(a, 1.0) and _same_kind(b, 1.0):
+		return absf(a - b) < 0.001
+	if typeof(a) != typeof(b):
+		return false
+	if typeof(a) == TYPE_ARRAY:
+		return a.size() == b.size() and range(a.size()).all(func(i) -> bool: return _same_desk(a[i], b[i]))
+	if typeof(a) == TYPE_DICTIONARY:
+		return a.size() == b.size() and a.keys().all(func(key) -> bool: return b.has(key) and _same_desk(a[key], b[key]))
+	return a == b
 
 
 func _on_module_completed(module_id: String, score: int, duration_s: int) -> void:

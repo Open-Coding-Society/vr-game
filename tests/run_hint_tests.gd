@@ -124,7 +124,7 @@ func _drag(mission: Node3D, part_path: String, slot_path: String) -> void:
 	if grabber.try_grab_at(camera.unproject_position(middle)) != part:
 		check("pressing on %s through the camera picks it up" % part_path, false)
 		return
-	grabber.carry_to(camera.unproject_position(Vector3(to.x, grabber.carry_height, to.z)))
+	grabber.carry_to(camera.unproject_position(to))
 	await _settle()
 	grabber.release()
 	await _settle()
@@ -345,7 +345,7 @@ func _test_packet_hint_sees_a_missing_link() -> void:
 		if not end.is_installed or not end.installed_zone.removable:
 			continue
 		await _pull(end)
-		if mission.followed_route().is_empty():
+		if mission.graph.path("laptop", "server").is_empty():
 			broken = true
 			break
 	var key: String = mission.stuck_step().key
@@ -360,12 +360,16 @@ func _test_a_trigger_that_grabs_is_no_hint() -> void:
 	var hand := XRController3D.new()
 	mission.add_child(hand)
 	hand.global_position = button.global_position
+	await _settle()
 	var grabber: Node = preload("res://scripts/input/vr_grabber.gd").new()
 	mission.add_child(grabber)
 	button.grabber = grabber
+	grabber.held = mission.parts[0]
 	grabber._holding_hand = hand
+	grabber._holding_action = "trigger_click"
 	button._on_hand_pressed("trigger_click", hand)
 	check("a trigger that holds a part isn't a hint too", mission.stuck.level == 0, mission.stuck.level)
+	grabber.held = null
 	grabber._holding_hand = null
 	button._on_hand_pressed("trigger_click", hand)
 	check("an empty hand's trigger at the button is", mission.stuck.level == 1, mission.stuck.level)

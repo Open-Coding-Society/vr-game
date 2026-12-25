@@ -18,6 +18,10 @@ signal mission_started(module_id: String)
 ## scored or saved for it.
 signal mission_left(module_id: String)
 signal state_changed(state: State)
+## A mistake was counted: how many there are in this mission now. Wrong parts,
+## steps done too early, the wrong tool and no wrist strap all come through here,
+## once each.
+signal mistake_noted(count: int)
 ## The plan's success signal. `attempts` and `mistakes` are on the manager too.
 signal module_completed(module_id: String, score: int, duration_s: int)
 
@@ -36,7 +40,13 @@ var attempts := 1
 ## result and sent with the score; it doesn't change the score.
 var hints := 0
 ## Overridable clock (milliseconds), so tests can control time.
-var now_ms: Callable = Time.get_ticks_msec
+var now_ms: Callable = play_ms
+## The computer's own clock, which play_ms() is made from. Tests swap it too.
+var ticks_ms: Callable = Time.get_ticks_msec
+## Longer than this between two frames (ms), the laptop slept or was closed.
+const LONGEST_FRAME_MS := 5000
+var _last_tick_ms := -1
+var _asleep_ms := 0
 ## After a mission ends, open the next one in the registry's order on its own.
 ## Tests turn this off.
 var auto_advance := true
@@ -60,6 +70,24 @@ var story_chapter := ""
 ## menu's screen out of the tree under it (the `!is_inside_tree()` error).
 var scene_opener: Callable = func(path: String) -> void: get_tree().change_scene_to_file.call_deferred(path)
 var _started_ms := 0
+## Why the clock is stopped right now (PlayerSession's reasons: the app in the
+## background, the headset off), and since when.
+var _breaks := {}
+var _break_ms := 0
+
+
+func _process(_delta: float) -> void:
+	play_ms()
+
+
+## The computer's clock without the time it was asleep: ticks go on then, but
+## no frames are drawn and nobody plays.
+func play_ms() -> int:
+	var tick: int = ticks_ms.call()
+	if _last_tick_ms >= 0 and tick - _last_tick_ms > LONGEST_FRAME_MS:
+		_asleep_ms += tick - _last_tick_ms
+	_last_tick_ms = tick
+	return tick - _asleep_ms
 
 
 func _ready() -> void:
@@ -108,8 +136,28 @@ func next_mission_id(full_id: String) -> String:
 ## The student picked something up. The first grab starts the mission's clock.
 func note_grab() -> void:
 	if state == State.INTRO:
-		_started_ms = now_ms.call()
+		_started_ms = _clock()
 		_set_state(State.ACTIVE)
+
+
+## Stops the mission's clock for a break, so it only counts playing. Breaks can
+## overlap (the headset off, then the app in the background): the clock runs
+## again once resume_clock() has been called for each `why`.
+func pause_clock(why := "break") -> void:
+	if _breaks.is_empty():
+		_break_ms = now_ms.call()
+	_breaks[why] = true
+
+
+func resume_clock(why := "break") -> void:
+	if _breaks.erase(why) and _breaks.is_empty():
+		# The break is taken off by starting that much later.
+		_started_ms += now_ms.call() - _break_ms
+
+
+## The time now, or when the break began during one.
+func _clock() -> int:
+	return now_ms.call() if _breaks.is_empty() else _break_ms
 
 
 ## A part went in the wrong place. Each one costs `per_mistake` points.
@@ -119,6 +167,7 @@ func note_mistake() -> void:
 	mistakes += 1
 	attempts = mistakes + 1
 	_update_score()
+	mistake_noted.emit(mistakes)
 
 
 ## The player asked for a hint ("I'm stuck"), before the end.
@@ -144,7 +193,7 @@ func _update_score() -> void:
 func complete() -> void:
 	if state != State.ACTIVE:
 		return
-	duration_s = roundi((now_ms.call() - _started_ms) / 1000.0)
+	duration_s = roundi((_clock() - _started_ms) / 1000.0)
 	_set_state(State.SUCCESS)
 	module_completed.emit(mission.full_id, score, duration_s)
 

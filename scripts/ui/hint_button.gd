@@ -12,6 +12,8 @@ extends "res://scripts/ui/back_button.gd"
 ## Like the Back button it only emits `pressed`; the mission decides what a
 ## hint is (scripts/missions/mission.gd, ask_hint()).
 
+const PressButton := preload("res://scripts/input/press_button.gd")
+
 ## The plate's words.
 const TEXT := "I'm stuck"
 ## Controller actions that press it from anywhere.
@@ -24,10 +26,6 @@ const AIM_REACH := 3.0
 ## True while a controller or the mouse points at the plate.
 var hovered := false
 
-## The headset's grabber (scripts/input/vr_grabber.gd): a trigger that picked
-## a part up isn't a press as well.
-var grabber: Node = null
-
 var _plate_material: StandardMaterial3D
 
 
@@ -39,8 +37,8 @@ func _ready() -> void:
 	set_physics_process(false)
 
 
-func setup(new_camera: Camera3D, new_hands: Array) -> void:
-	super.setup(new_camera, new_hands)
+func setup(new_camera: Camera3D, new_hands: Array, new_grabber: Node = null) -> void:
+	super.setup(new_camera, new_hands, new_grabber)
 	# Pointing only needs checking in the headset: one short ray per hand.
 	set_physics_process(not hands.is_empty())
 
@@ -67,8 +65,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _on_hand_pressed(action: String, hand: XRController3D) -> void:
 	if action in HINT_ACTIONS:
 		press()
-	elif grabber and grabber.has_method("hand_holding") and grabber.hand_holding() == hand:
+	elif grabber and grabber.takes(hand, action):
 		return
+	elif get_tree().get_nodes_in_group(PressButton.GROUP).any(func(button) -> bool: return button.is_on(hand)):
+		return  # on the power button, which stands close by in one mission
 	elif action in POKE_ACTIONS and (hand.global_position.distance_to(global_position) <= POKE_REACH or aimed_at_by(hand)):
 		press()
 

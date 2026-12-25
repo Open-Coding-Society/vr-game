@@ -4,13 +4,13 @@ Immersive training for **AP CSP Unit 4** (Computer Systems and Networks), built 
 
 The work follows the team build plan (`OCSVR_Training_Plan.md` section 5 in the team Drive): laptop first, then the Quest.
 
-**New to the project? Start with [SETUP.md](SETUP.md)**: installing Godot, cloning, playing, running the checks, and (optionally) the backend and the progress page.
+**New to the project? Start with [SETUP.md](SETUP.md)**: installing Godot, cloning, playing, running the checks, and (optionally) the backend and the website.
 
 ## Open it
 
 1. Install **Godot 4.7.2 standard** (not .NET). Setup guides with the exact versions are in the team Drive: `OCSVR_Godot_Setup_Windows.md` and `OCSVR_Godot_Setup_macOS.md`.
 2. Clone this repo and open `project.godot` from Godot's project manager (**Import**).
-3. Press **Play** (F5). The home menu opens: choose **Play locally**, then **Free Play** (any task) or **Story Mode** (tasks in order). A finished mission goes back to the menu after 6 seconds. To play one mission on its own, open its scene and press F6.
+3. Press **Play** (F5). The home menu opens: choose **Play locally**, then **Free Play** (any task) or **Story Mode** (tasks in order). A finished mission goes back to the menu once you have had time to read what it taught, or at once with **Back to menu**. To play one mission on its own, open its scene and press F6.
 
 ## Status
 
@@ -19,10 +19,9 @@ The work follows the team build plan (`OCSVR_Training_Plan.md` section 5 in the 
 | 1. Laptop workbench + one snap task | **Done:** drag the RAM stick into the RAM slot with the mouse |
 | 2. One full mission ("Identify components") with hints and a success panel | **Done:** CPU, RAM, SSD and keyboard into their places, checklist and hints on a 3D panel, score/time/attempts on success |
 | 4. `TrainingManager` autoload + module registry | **Done:** missions are data in `data/modules.json`; one generic mission script |
-| Module 1 missions | **All 5, plus a practice:** Install the RAM (practice), Identify the components, Assemble the system, Execute a task, Add processing capacity, Diagnose a failure |
-| Phase 2 modes | **Built, with placeholder shapes:** "Set up a pre-built PC" (unbox, connect the monitor, keyboard and mouse, power on and boot, go online) and "Build your own PC" (three tiers of parts that must work together) |
+| The missions | **Done:** 30 in six modules: Build a Computer (9), Set up a pre-built PC (4), Build a Network (9), Build Challenges (3), The Internet (3) and Parallel Computing (2). All of them can be played on a laptop |
 | 5. Send scores to Flask | **Done:** each finished mission is saved through the training API (sign in, start a session, complete it with retries) |
-| OpenXR, Quest export preset, vendors plugin | Being set up by Aryan's side; they get added here |
+| OpenXR, Quest export preset, vendors plugin | **Done:** all three are in this repo. The team's playtest on the Quest is still to do |
 
 ## How it fits together
 
@@ -33,8 +32,9 @@ The work follows the team build plan (`OCSVR_Training_Plan.md` section 5 in the 
 | `data/modules.json` | **The module registry**: every module and mission, with its scene, intro and success text, scoring, and each part's and slot's type, name and hint |
 | `scripts/module_registry.gd` | Reads and checks the registry; a typo is reported with the field that's wrong |
 | `scripts/training_manager.gd` | **The `TrainingManager` autoload**: Intro → Active (first grab starts the clock) → Success; mistakes, score, attempts; emits `module_completed(module_id, score, duration_s)` |
-| `scripts/net/score_reporter.gd` | **The `ScoreReporter` autoload**: on `mission_started` it starts a server session; on `module_completed` it completes it with score, time, attempts and device, retrying if the server can't be reached. Practice missions aren't sent |
-| `scripts/net/training_api.gd` | The HTTP client for the backend's `/api/authenticate`, `/api/sessions/start`, `/api/sessions/complete` and `/api/learners/<uid>/progress`. Sends the login JWT as `Authorization: Bearer` |
+| `scripts/net/score_reporter.gd` | **The `ScoreReporter` autoload**: on `mission_started` it starts a server session; on `module_completed` it completes it with score, time, attempts and device, retrying if the server can't be reached. A result that can't be sent waits on the device, with when it was played, and goes later |
+| `scripts/net/assignments.gd` | What a teacher assigned to whoever is signed in (a child of `OcsAccount`): asks the backend, keeps the last answer on the device, and puts due dates and statuses into words (`data/assignments.json`) |
+| `scripts/net/training_api.gd` | The HTTP client for the backend's `/api/authenticate`, `/api/sessions/start`, `/api/sessions/complete`, `/api/learners/<uid>/progress`, `/api/vr/profile` and `/api/vr/assignments`. Sends the login JWT as `Authorization: Bearer` |
 | `scripts/missions/mission.gd` | The script every mission scene uses (Build your own PC extends it): gives the scene's parts and slots their registry data and drives the panel |
 | `scripts/ui/info_panel.gd` | The in-mission instruction panel (SubViewport on a quad): a title row with the task's picture, act and step count; the checklist as steps with a hint box; misses that fade; the success screen |
 | `scripts/missions/stuck_hints.gd` | The "I'm stuck" hints: builds them from the step the player is on (no online AI), with the short templates and the "why" sentences in `data/hints.json`. See "I'm stuck" below |
@@ -43,7 +43,7 @@ The work follows the team build plan (`OCSVR_Training_Plan.md` section 5 in the 
 | `scenes/build_computer/execute_task.tscn` | Module 1, mission 4: carry a photo file from the SSD to RAM, the CPU, then the screen |
 | `scenes/build_computer/add_capacity.tscn` | Module 1, mission 5 (advanced): install a GPU, then send step-by-step jobs to the CPU and parallel jobs to the GPU |
 | `scenes/build_computer/diagnose_failure.tscn` | Module 1, mission 6 (advanced): read the symptoms, find the broken RAM, then the dead SSD, and swap in spares |
-| `scenes/setup_pc/` | Module 2, "Set up a pre-built PC" (Story IRL Act 1): `unbox`, `connect_peripherals`, `power_on` and `go_online`, plus the placeholder shapes in `props/` |
+| `scenes/setup_pc/` | Module 2, "Set up a pre-built PC" (Story IRL Act 1): `unbox`, `connect_peripherals`, `power_on` and `go_online`, plus the props in `props/`, which show the OCS models |
 | `scenes/build_pc/build_your_own.tscn` | "Build your own PC": pick a motherboard, CPU, memory, storage, graphics card and power supply from three tiers; it only boots if they work together |
 | `scenes/build_pc/parts_shelf.tscn` | The shelf of parts for it: five kinds in three tiers |
 | `scenes/parts/cable.tscn` | A cable: a grabbable plug at each end and a wire between them (`scripts/parts/cable.gd`) |
@@ -54,10 +54,14 @@ The work follows the team build plan (`OCSVR_Training_Plan.md` section 5 in the 
 | `data/parts_catalog.json` | The three tiers of each PC part and their specs, read by `scripts/parts/parts_catalog.gd` |
 | `scripts/parts/compatibility.gd` | Whether parts work together: one pure function per rule, each returning the message a student reads when it fails |
 | `scripts/parts/monitor_screen.gd` | A monitor's picture: plays a mission's boot lines, shows the desktop or a message |
+| `scripts/parts/fan_spin.gd`, `part_lights.gd` | A PC that comes on: its fans turn and its LEDs light. Only pieces that are a mesh of their own can (`KEEP` in `tools/model_import.gd`) |
 | `scripts/parts/link_light.gd` | A status light that comes on when the slots it watches are filled |
 | `scripts/missions/build_pc_mission.gd` | What only Build your own PC does, on top of `mission.gd`: the reason on the monitor, the balanced bonus, the build on the results card |
+| `scripts/story/finale.gd` | The three endings of Story Mode: what they share. `finale_irl.gd`, `finale_cloud.gd` and `finale_trip.gd` are one each, their words are in `data/finales.json`, their scenes in `scenes/story/` |
 | `tests/run_tests.gd` | Headless checks (below) |
 | `tests/run_mode_tests.gd` | Headless checks for the cables, Set up a pre-built PC and Build your own PC |
+| `scripts/audio/sfx.gd` | **The `Sfx` autoload**: the sound effects (each kind of part going in, pulling out, a mistake, a task or an act finished, menu clicks, the PC booting and its fans, packets as notes), made in code at start-up, so there are no audio files. It listens to signals the game already has, so missions need no sound code: a new kind of part needs a line in `PART_SOUNDS`. Only what the player does is heard. Settings' "Sound volume" slider (`scripts/ui/volume_row.gd`) sets its bus. `docs/polish/sounds.png` shows them all, and `tools/export_sounds.gd` writes them as `.wav` files to listen to |
+| `scripts/input/vibration.gd` | What the controllers let the hands feel: a slot, a part going in, a mistake, a menu button. Settings' "Vibration" turns it off |
 | `scripts/tools/tool.gd` | A tool (screwdriver, wrist strap, thermal paste, multimeter, cloth): a part you use, not install. A slot with `"tool"` in the registry is a tool step |
 | `scenes/tools/` | One scene per tool, and the tool rack that holds one of each |
 | `scripts/open_world/open_world.gd` | Open World: the spawn panel, parts that stay where they're put, and the desk saved through `SaveService` |
@@ -66,12 +70,12 @@ The work follows the team build plan (`OCSVR_Training_Plan.md` section 5 in the 
 The VR rules from the build plan, and where they show up:
 
 1. **Real scale, 1 unit = 1 m.** The RAM stick is 0.133 m long; the table top is 0.9 m high.
-2. **Standing player.** The camera is at 1.6 m eye height. Both numbers get replaced by the step 0 headset measurements.
+2. **Standing player.** The laptop's camera is at 1.6 m eye height. In the headset it's the player's own height, and Settings has Comfort (standing or seated) and Desk height.
 3. **3D, not 2D.** Every part is a 3D object.
 4. **UI on 3D panels.** The mission panel is a SubViewport drawn on a quad, tilted toward the player; part names are `Label3D`s. No `CanvasLayer` UI, since it doesn't show in the headset.
 5. **One input layer.** Parts and SnapZones only see `grab()` and `drop()`. A controller or hand grabber replaces `MouseGrabber` without touching the game.
 6. **No camera moving on its own.** The camera is placed once.
-7. **Model setup.** Each part is a body with logic and a simple collision shape, with its model as a child named `Mesh`. The real models live in `models/<part>/`; `tools/fit_models.gd` scales each to real size and writes `models/<part>/<part>_visual.tscn`, which the scenes use. Most models are CC BY 4.0, so **anyone who adds or swaps a model updates [CREDITS.md](CREDITS.md)**.
+7. **Model setup.** Each part is a body with logic and a simple collision shape, with its model as a child named `Mesh`. Most models are the team's own, in `models/ocs/` and `models/cloud/`. A few older ones are in `models/<part>/`: `tools/fit_models.gd` scales each to real size and writes `models/<part>/<part>_visual.tscn`, which the scenes use. Those are CC BY 4.0, so **anyone who adds or swaps a model updates [CREDITS.md](CREDITS.md)**.
 8. **Origin at the snap point.** The RAM stick's origin is its bottom edge, and each SnapZone has a `SnapPoint` marker.
 
 ## "I'm stuck"
@@ -88,14 +92,15 @@ Press it with the mouse or **H** on a laptop; in the headset, point at it and pu
 
 ## Sign in and save to the backend
 
-The game talks to the team's Flask backend ([Open-Coding-Society/vr-backend](https://github.com/Open-Coding-Society/vr-backend)). **Players sign in from the menu** (Home > Log in to your OCS account; Phase 16) with their own OCS user ID and password, typed on the panel's keyboard in the headset or the real one on a laptop:
-- **Scores:** every finished mission goes to their progress (`POST /api/sessions/...`). It shows in `GET /api/learners/<uid>/progress`, on the Log in page and on the pages site's `/vr/progress/`.
-- **The saved game** (Story and Free Play progress, settings, the Open World desk) is kept in step with their account (`GET` and `PUT /api/vr/profile`), so it follows them to any headset or laptop.
+The game talks to the team's Flask backend ([Open-Coding-Society/vr-backend](https://github.com/Open-Coding-Society/vr-backend)). **Players sign in from the menu** (Home > Sign in to your OCS account; Phase 16) with their own OCS user ID and password, typed on the panel's keyboard in the headset or the real one on a laptop:
+- **Scores:** every finished mission goes to their progress (`POST /api/sessions/...`). It shows in `GET /api/learners/<uid>/progress`, on the Sign in page and on the [OCS VR website](https://github.com/Open-Coding-Society/vr-game-frontend)'s `/capstone/ocsvr/progress/` page.
+- **The saved game** (Story and Free Play progress, settings, the Open World desk) is kept in step with their account (`GET` and `PUT /api/vr/profile`), so it follows them to any headset or laptop. The desk line-up (Real desk mode) stays on the headset it was made on.
   - The game still reads and writes the save on the device, so it plays the same offline and syncs on the next save.
   - Saves from two devices are merged, keeping the best of each.
+- **Assigned missions** (`GET /api/vr/assignments`): what a teacher gave them on the website is on Choose how to play and on the Assigned page, with when it's due and how it's going. The score goes the usual way; the server works out the status.
 - **Staying signed in:** the login token (never the password) is kept on the device until Sign out.
 
-Which server: the default is the team's live backend, `https://vr-backend.opencodingsociety.com`, so a headset needs no setup. To test against a laptop's own backend, use `http://127.0.0.1:8587` instead. For testing, a configured account still works when nobody has signed in. Set either with environment variables:
+Which server: the default is the team's live backend, `https://vr-backend.opencodingsociety.com`, so a headset needs no setup. To test against a laptop's own backend, use `http://127.0.0.1:8587` instead. For testing, a configured account still works when nobody has signed in, and again once the player signs out. Set either with environment variables:
 
 ```bash
 OCSVR_API_URL=http://127.0.0.1:8587 OCSVR_UID=hop OCSVR_PASSWORD=... godot --path .
@@ -110,7 +115,7 @@ uid="hop"
 password="..."
 ```
 
-Never commit a password. With nobody signed in and no account set up, the game still plays, and the success panel says the score wasn't saved. On the Quest, `adb reverse tcp:8587 tcp:8587` makes the headset's `127.0.0.1:8587` reach the laptop's backend. Use `127.0.0.1`, not `localhost`: on Windows, Godot can't reach a backend running in WSL through `localhost`.
+Never commit a password. With nobody signed in, the game still plays and keeps the scores on this device, and the success panel says so. On the Quest, `adb reverse tcp:8587 tcp:8587` makes the headset's `127.0.0.1:8587` reach the laptop's backend. Use `127.0.0.1`, not `localhost`: on Windows, Godot can't reach a backend running in WSL through `localhost`.
 
 ## Add a mission
 
@@ -128,7 +133,9 @@ Never commit a password. With nobody signed in and no account set up, the game s
 
    A zone with a child node named `Replaced` (the old part's mesh) hides it once the zone is full.
 
-   A mission can also have `"on_complete": "boot"` with `"boot_lines"` (a list of text). When its last slot is filled, the scene's monitor screen (a node named `MonitorScreen` using `scripts/parts/monitor_screen.gd`) shows the lines one after another before the success panel comes up, and the last line stays on the screen. A mission can also give `"monitor"` text for that screen: `start` is shown from the beginning (a PC that is already on) and `linked` once the screen's `link_light` comes on. The first line of each is its heading.
+   A mission can also have `"on_complete": "boot"` with `"boot_lines"` (a list of text). When its last slot is filled, the scene's monitor screen (a node named `MonitorScreen` using `scripts/parts/monitor_screen.gd`) shows the lines one after another before the success panel comes up, and the last line stays on the screen. A mission can also give `"monitor"` text for that screen: `start` is shown from the beginning (a PC that is already on) and `linked` once the screen's `link_light` comes on. The first line of each is its heading. `fault` is instead of `start` for a PC that can't start: lines on a dark screen, and `"beeps": "long"` with it gives three long beeps. A slot's `beeps` (`short` or `long`) sounds when its part goes in, and a probe's when the multimeter tests it. A slot's `screen` is what the monitor shows when its part goes in: a list of text, `"off"` or a picture (`res://....png`). A slot's `hints` say something else than its `hint` to one kind of wrong part: `{"power_plug": "That end goes in the tower."}`.
+
+   A mission with `"teach_controls": true` always says how to move a part and how to leave, under its intro. Any mission says it to a player who hasn't finished one yet. A slot that accepts `finger` is a button: a click or a touch presses it too.
 
    A mission with `"catalog_parts": true` also uses parts from `data/parts_catalog.json`: a part whose `variant` is a catalog id (`cpu_mid`) takes its type, name, label and tier colour from there and needs no entry under `parts`. Its `parts` list still needs at least one entry of its own (the finger, in Build your own PC). `scoring` can have a `balanced_bonus` for missions that give one. The top score should stay at 100: the score API accepts 0 to 100.
 
@@ -145,7 +152,7 @@ No new code is needed for a mission built from these fields. Build your own PC i
 
 ## Run the checks
 
-From the repo folder, with `godot` meaning your Godot 4.7.2 binary:
+From the repo folder, with `godot` meaning your Godot 4.7.2 binary (fourteen suites, then one run through the whole game):
 
 ```bash
 godot --headless --import
@@ -158,14 +165,19 @@ godot --headless --script res://tests/run_network_tests.gd     # Build a Network
 godot --headless --script res://tests/run_tool_tests.gd        # tools, the tool rack, Swap in an SSD, Reseat the cooler
 godot --headless --script res://tests/run_open_world_tests.gd  # Open World: spawning, placing, the saved desk
 godot --headless --script res://tests/run_hint_tests.gd        # "I'm stuck": hints in every mission, the button, the count in the save
+godot --headless --script res://tests/run_cloud_tests.gd       # Story Mode Cloud: servers, routes, packets, shared jobs
+godot --headless --script res://tests/run_room_tests.gd        # the lab: the shelf, the clock, what fills up as you play
+godot --headless --script res://tests/run_sound_tests.gd       # the sound effects, what plays them, and the volume setting
+godot --headless --script res://tests/run_finale_tests.gd      # the three endings
+godot --headless --script res://tests/run_perf_tests.gd        # light enough for the Quest: textures, lights, draw calls
 godot --headless --script res://tools/e2e_menu_flow.gd         # the menus to every mode and back, with real scene changes
 ```
 
 Look for `ALL PASSED` at the end. Godot exits with 0 even if a test script fails to load, so the exit code alone isn't enough.
 
-With the backend running, `tests/run_live_api_test.gd` does one real round trip (set the three `OCSVR_` variables above; without them it prints `SKIPPED`). It creates real sessions for that account.
+With the backend running, `tests/run_live_api_test.gd` does one real round trip (set the three `OCSVR_` variables above; without them it prints `SKIPPED`). It creates real sessions for that account. It also signs in as a player does, plays the first assigned mission that isn't finished, and checks that it becomes done.
 
-They check the registry (it loads, and bad data is caught with a clear message), the TrainingManager's states and scoring, the snap rules, and both missions played through the real mouse grabber and camera. For example: a perfect run scores 100 with the right time, wrong drops show the slot's hint and cost points, a big part over several slots counts once, and changing `per_mistake` in the registry changes the score with no code change. Exit code 0 means all passed. A few `ERROR` lines are expected: they come from tests that feed in bad data on purpose.
+They check the registry (it loads, and bad data is caught with a clear message), the TrainingManager's states and scoring, the snap rules, and every mission played through the real mouse grabber and camera. For example: a perfect run scores 100 with the right time, wrong drops show the slot's hint and cost points, a big part over several slots counts once, and changing `per_mistake` in the registry changes the score with no code change. Exit code 0 means all passed. A few `ERROR` lines are expected: they come from tests that feed in bad data on purpose.
 
 ## Rules for contributing
 

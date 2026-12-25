@@ -12,6 +12,9 @@ const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
 const MenuScene := preload("res://scenes/menus/menu.tscn")
 const StoryMap := preload("res://scripts/menus/story_map.gd")
 
+const ScriptErrors := preload("res://tests/script_errors.gd")
+
+var _errors := ScriptErrors.watch()
 var _failures: Array[String] = []
 
 
@@ -33,7 +36,12 @@ func _run() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_ocsvr_save.json"))
 		saves.use_backend(preload("res://scripts/save/local_save_backend.gd").new("user://test_ocsvr_save.json"))
 	for test in _tests():
+		# `-- <words>` runs only the tests whose names have one of them.
+		var only := Array(OS.get_cmdline_user_args())
+		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
+			continue
 		await test.call()
+	_errors.add_to(_failures)
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
 	quit(0 if _failures.is_empty() else 1)
 
@@ -62,11 +70,32 @@ func _tests() -> Array:
 		_test_story_map_bad_mission,
 		_test_story_chapters, _test_roadmap_plays_next, _test_roadmap_cloud_planned,
 		_test_roadmap_is_a_winding_path, _test_roadmap_goal_lights_up, _test_roadmap_scrolls_to_the_next_step,
+		_test_roadmap_reopens_where_you_were, _test_roadmap_shows_best_scores,
 		_test_free_play_finish_leaves_story, _test_story_finish_leaves_free_play, _test_menu_starts_tasks_in_their_mode,
 		_test_settings_resets_ask_first, _test_menu_images_are_linked, _test_image_tool_keeps_the_art,
 		_test_room_kit_closes, _test_room_fixtures_on_their_snaps, _test_room_lighting,
 		_test_desk_anchor_math, _test_room_on_the_real_desk, _test_every_scene_follows_the_anchor, _test_desk_lineup_in_settings,
-		_test_every_task_has_its_own_picture, _test_login_page_signs_in, _test_onscreen_keyboard_types]
+		_test_every_task_has_its_own_picture, _test_double_click_is_one_click,
+		_test_reset_needs_two_real_presses, _test_scroll_bar_can_be_dragged, _test_wheel_reaches_the_end,
+		_test_card_lets_go_off_the_panel, _test_long_user_id_fits_the_header, _test_home_when_signed_in,
+		_test_account_settings_apply_at_once, _test_free_play_comes_back_to_the_task,
+		_test_settings_show_what_is_chosen, _test_bridge_belongs_to_story, _test_help_names_the_pointing_hand,
+		_test_done_marks_are_drawn, _test_pictures_keep_their_edges, _test_menu_fills_the_laptop_window,
+		_test_tiles_hold_what_is_in_them, _test_keyboard_replaces_a_selection,
+		_test_screen_rests_when_nothing_happens, _test_free_play_keeps_its_tiles, _test_login_page_signs_in,
+		_test_onscreen_keyboard_types, _test_login_page_says_what_the_sync_says, _test_vr_lineup_can_be_left,
+		_test_vr_lineup_takes_the_dot, _test_lineup_in_the_wrong_order, _test_vr_menu_is_in_front,
+		_test_vr_ray_shows_on_the_menu,
+		_test_sign_in_shows_it_is_waiting, _test_the_accounts_save_shows_at_once,
+		_test_a_run_out_login_is_said, _test_a_failed_save_is_said, _test_keyboard_has_every_symbol,
+		_test_extras_in_settings, _test_stars_in_the_menu, _test_act_badges, _test_days_line, _test_continue,
+		_test_endings_open_when_built, _test_bench_follows_the_save, _test_bench_data,
+		_test_bench_stands_clear_of_the_menu, _test_bench_is_light,
+		_test_play_locally_is_never_somebody_elses, _test_enter_signs_in,
+		_test_play_locally_calls_off_a_sign_in, _test_a_late_answer_keeps_what_you_type,
+		_test_one_of_every_setting, _test_signing_out_draws_the_form_once, _test_no_connection_says_what_to_do, _test_menus_say_mission, _test_nothing_assigned_shows_nothing, _test_the_assigned_line_starts_it,
+		_test_assigned_pages_fit, _test_the_last_of_a_hundred_can_be_played, _test_news_does_not_take_a_press_away,
+		_test_signing_out_takes_the_list_away]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -179,6 +208,31 @@ func _test_theme_text_is_readable() -> void:
 		["text on a chosen option", MenuTheme.TEXT, MenuTheme.ACCENT_SOFT_ON_PANEL],
 		["accent text on a tile's link pill", MenuTheme.ACCENT, MenuTheme.ACCENT_SOFT_ON_PANEL],
 	]
+	# The glass is lightest along its top, and a card, then a tag, make it
+	# lighter still. What the shader draws there is what the text sits on.
+	var glass := MenuTheme.GLASS_TINT + Color(1, 1, 1, 0) * MenuTheme.GLASS_SHEEN
+	for where in [["the glass", glass], ["the solid panel", MenuTheme.PANEL]]:
+		var card: Color = where[1].blend(MenuTheme.SURFACE)
+		var made := {"tag": MenuTheme.tag("A"), "link": MenuTheme.link("A")}
+		var fill := {}
+		var ink := {}
+		for kind in made:
+			fill[kind] = card.blend((made[kind].get_theme_stylebox("panel") as StyleBoxFlat).bg_color)
+			ink[kind] = made[kind].get_child(0).get_theme_color("font_color")
+			made[kind].free()
+		if where[0] == "the glass":
+			# A bright wall behind the glass (Open World's, or the player's own
+			# room) shows through it, mixed in linear light as the GPU does.
+			var bright := Color(0.8, 0.8, 0.8)
+			for on in [["the glass", where[1]], ["a card", card]]:
+				var seen: Color = on[1].srgb_to_linear().lerp(bright, 1.0 - MenuTheme.GLASS_ALPHA).linear_to_srgb()
+				pairs.append(["quiet text on %s in front of a bright wall" % on[0], MenuTheme.MUTED, seen])
+		pairs.append_array([["quiet text on %s" % where[0], MenuTheme.MUTED, where[1]],
+			["accent text on %s" % where[0], MenuTheme.ACCENT, where[1]],
+			["quiet text on a card on %s" % where[0], MenuTheme.MUTED, card],
+			["quiet text on a pointed-at card on %s" % where[0], MenuTheme.MUTED, where[1].blend(MenuTheme.SURFACE_HOVER)],
+			["a tag's text on a card on %s" % where[0], ink.tag, fill.tag],
+			["a link's text on a card on %s" % where[0], ink.link, fill.link]])
 	for pair in pairs:
 		var ratio := _contrast(pair[1], pair[2])
 		check("%s is readable" % pair[0], ratio >= 4.5, "contrast %.2f" % ratio)
@@ -342,6 +396,9 @@ func _click(menu: Node3D, button_name: String) -> bool:
 	if button == null:
 		return false
 	await process_frame
+	# Two clicks this close together would be one double click.
+	while menu.screen.has_method("takes_clicks") and not menu.screen.takes_clicks():
+		await process_frame
 	var hit: bool = menu.pointer.click_world(menu.screen.control_to_world(button))
 	await process_frame
 	await process_frame
@@ -542,9 +599,11 @@ func _test_settings_reduce_motion_and_transparency() -> void:
 	var names := ["Setting_reduce_motion_off", "Setting_reduce_motion_on", "Setting_reduce_transparency_off", "Setting_reduce_transparency_on"]
 	check("Settings has Reduce motion and Reduce transparency, each Off or On", names.all(func(n) -> bool: return menu.find_button(n) != null))
 	check("both start off", not MenuTheme.reduce_motion and not MenuTheme.solid)
+	await _scroll_to(menu, "Setting_reduce_motion_on")
 	await _click(menu, "Setting_reduce_motion_on")
 	check("Reduce motion on is saved and turns motion off", saves.setting("reduce_motion", "") == "on" and MenuTheme.reduce_motion
 		and MenuTheme.motion() == 0.0)
+	await _scroll_to(menu, "Setting_reduce_transparency_on")
 	await _click(menu, "Setting_reduce_transparency_on")
 	check("Reduce transparency on is saved and makes the menu solid", saves.setting("reduce_transparency", "") == "on" and MenuTheme.solid
 		and MenuTheme.glass_color().a == 1.0)
@@ -557,7 +616,9 @@ func _test_settings_reduce_motion_and_transparency() -> void:
 	check("a new start applies the saved choices", MenuTheme.reduce_motion and MenuTheme.solid)
 	again.show_page("settings")
 	await process_frame
+	await _scroll_to(again, "Setting_reduce_motion_off")
 	await _click(again, "Setting_reduce_motion_off")
+	await _scroll_to(again, "Setting_reduce_transparency_off")
 	await _click(again, "Setting_reduce_transparency_off")
 	check("turned off again, the glass and motion are back", not MenuTheme.reduce_motion and not MenuTheme.solid
 		and saves.setting("reduce_transparency", "") == "off")
@@ -629,8 +690,7 @@ func _test_settings_page() -> void:
 	var names := ["Setting_comfort_standing", "Setting_comfort_seated", "Setting_pointer_hand_right", "Setting_pointer_hand_left"]
 	check("it has Comfort (standing or seated) and the menu pointer's hand", names.all(func(n) -> bool: return menu.find_button(n) != null))
 	var labels: Array = menu.screen.ui_root.find_children("*", "Label", true, false).map(func(l) -> String: return l.text)
-	check("and no dead switches: no volume or hand tracking while they can't work",
-		not labels.any(func(t) -> bool: return "Volume" in t or "Hands" in t), labels)
+	check("and no dead switch for hand tracking, which isn't built", not labels.any(func(t) -> bool: return "Hands" in t), labels)
 	await _click(menu, "Setting_comfort_seated")
 	check("choosing Seated saves it", saves.setting("comfort") == "seated", saves.setting("comfort"))
 	saves.load_profile()
@@ -719,10 +779,10 @@ func _test_settings_on_a_laptop() -> void:
 	menu.show_page("settings")
 	await process_frame
 	var asleep := ["Setting_comfort_standing", "Setting_comfort_seated", "Setting_pointer_hand_right", "Setting_pointer_hand_left",
-		"Setting_background_real", "Setting_background_virtual", "Setting_desk_height_80", "Setting_desk_height_110"]
+		"Setting_background_real", "Setting_background_virtual", "Setting_desk_height_80", "Setting_desk_height_110", "Setting_vibration_on"]
 	check("on a laptop, Comfort, Desk height, Menu pointer and Background can't be pressed", asleep.all(func(n) -> bool: return menu.find_button(n).disabled))
 	var chips: Array = menu.screen.ui_root.find_children("HeadsetOnly", "", true, false)
-	check("and each says Headset only (with Line up my desk, five)", chips.size() == 5
+	check("and each says Headset only (with Line up my desk, six)", chips.size() == 6
 		and menu.screen.ui_root.find_child("SettingRow_comfort", true, false).find_child("HeadsetOnly", true, false) != null)
 	var live := ["Setting_reduce_motion_off", "Setting_reduce_motion_on", "Setting_reduce_transparency_off", "Setting_reduce_transparency_on"]
 	check("the settings that work on a laptop stay live", live.all(func(n) -> bool: return not menu.find_button(n).disabled))
@@ -801,13 +861,15 @@ func _test_settings_say_saved() -> void:
 	menu.show_page("settings")
 	await process_frame
 	check("no Saved note before anything is pressed", menu.screen.ui_root.find_child("SavedNote", true, false) == null)
+	await _scroll_to(menu, "Setting_reduce_motion_on")
 	await _click(menu, "Setting_reduce_motion_on")
 	var note: Node = menu.screen.ui_root.find_child("SavedNote", true, false)
 	var words: Array = note.find_children("*", "Label", true, false).map(func(l) -> String: return l.text) if note else []
-	check("a press shows what was saved", words == ["✔ Saved: Reduce motion: On"], words)
+	check("a press shows what was saved", words == ["Saved: Reduce motion: On"], words)
 	menu.show_page("settings")
 	await process_frame
 	check("and only once: coming back to the page doesn't repeat it", menu.screen.ui_root.find_child("SavedNote", true, false) == null)
+	await _scroll_to(menu, "Setting_reduce_motion_off")
 	await _click(menu, "Setting_reduce_motion_off")
 	menu.queue_free()
 
@@ -1234,7 +1296,7 @@ func _test_roadmap_is_a_winding_path() -> void:
 			inside = false
 		if i > 0 and step.position.y <= (steps[i - 1] as Control).position.y:
 			going_down = false
-	check("every task is a step on the path", steps.size() == menu.story.chapter("irl").acts.reduce(
+	check("every task and the ending is a step on the path", steps.size() == 1 + menu.story.chapter("irl").acts.reduce(
 		func(n, act) -> int: return n + act.tasks.size(), 0), steps.size())
 	check("the path winds: its steps sit at several places across", xs.size() >= 3, xs.keys())
 	check("every step stays inside the page", inside)
@@ -1299,6 +1361,69 @@ func _test_roadmap_scrolls_to_the_next_step() -> void:
 	menu.queue_free()
 
 
+## After a mission the path opens at the step that matters: the next one after
+## a step forward, the same one after a replay, and the last one played once
+## there's nothing left to play. Never just at Act 1.
+func _test_roadmap_reopens_where_you_were() -> void:
+	_opened.clear()
+	var manager := root.get_node("TrainingManager")
+	var saves := root.get_node("SaveService")
+	saves.load_profile()
+	_clear_progress(saves)
+	var map = StoryMap.load_from(manager.registry)
+	var tasks: Array = map.tasks_of("irl").map(func(t) -> String: return t.mission)
+	# [how many are done before, the step played, the step in the middle after]
+	for spec in [[12, tasks[12], tasks[13], "a step forward"], [16, tasks[9], tasks[9], "a replay"],
+			[tasks.size(), tasks[13], tasks[13], "a replay once all is done"],
+			[tasks.size() - 1, tasks[-1], tasks[-1], "the chapter's last step"]]:
+		_clear_progress(saves)
+		for id in tasks.slice(0, spec[0]):
+			saves.record_task_result(id, 100, 30, 1, "story", "irl")
+		var before := await _menu()
+		before.play_step("irl", map.tasks_of("irl")[tasks.find(spec[1])])
+		before.queue_free()
+		saves.record_task_result(spec[1], 100, 30, 1, "story", "irl")
+		var menu := await _menu()
+		for i in 5:
+			await process_frame
+		var step := _find(menu, "Node_" + String(spec[2]).replace(".", "_")) as Control
+		var roadmap := _find(menu, "Roadmap") as ScrollContainer
+		var top := step.position.y - roadmap.scroll_vertical if step and roadmap else -1.0
+		check("after %s the path shows %s" % [spec[3], spec[2]], menu.page == "roadmap" and step != null
+			and top >= 0.0 and top + step.size.y <= roadmap.size.y, "%s at %d of %d" % [menu.page, top, roadmap.size.y if roadmap else -1.0])
+		menu.queue_free()
+	# Opened from the Story page, with nothing left to play, it's the same place.
+	var again := await _menu()
+	again.show_page("roadmap", "irl")
+	for i in 5:
+		await process_frame
+	check("a finished chapter opens at the last step played", (_find(again, "Roadmap") as ScrollContainer).scroll_vertical > 0)
+	again.queue_free()
+	_clear_progress(saves)
+
+
+## Each done step says its best score, so a 90 can be made a 100.
+func _test_roadmap_shows_best_scores() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	saves.record_task_result("setup_pc.unbox", 100, 30, 1, "story", "irl")
+	saves.record_task_result("setup_pc.connect_peripherals", 90, 30, 1, "story", "irl")
+	saves.record_task_result("setup_pc.connect_peripherals", 60, 30, 4, "story", "irl")
+	var menu := await _menu()
+	for shown in ["show", "hide"]:
+		saves.set_setting("rewards", shown)
+		menu.show_page("roadmap", "irl")
+		await process_frame
+		var said := ["unbox", "connect_peripherals", "power_on"].map(func(id: String) -> String:
+			var best := _find(menu, "Title_setup_pc_" + id).find_child("BestScore", true, false) as Label
+			return best.text if best else "")
+		check("the path says each done step's best score (Stars and streak: %s)" % shown, said == ["Best score 100", "Best score 90", ""], said)
+	saves.set_setting("rewards", "show")
+	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
 ## Finishing every task of an act lights its star.
 func _test_roadmap_goal_lights_up() -> void:
 	var saves := root.get_node("SaveService")
@@ -1359,7 +1484,7 @@ func _test_free_play_lists_build_network() -> void:
 	var manager := root.get_node("TrainingManager")
 	var difficulty: Array = BUILD_NETWORK.map(func(id) -> String: return manager.registry.mission(id).difficulty)
 	check("Build a Network goes Beginner, Intermediate, Advanced",
-		difficulty == ["Beginner", "Beginner", "Beginner", "Intermediate", "Intermediate", "Advanced", "Advanced"], difficulty)
+		difficulty == ["Beginner", "Beginner", "Beginner", "Intermediate", "Intermediate", "Intermediate", "Advanced"], difficulty)
 	var topics: Array = BUILD_NETWORK.map(func(id) -> String: return manager.registry.mission(id).topic)
 	check("its topics are Networks, Packets, Fault tolerance and Parallel computing",
 		topics == ["Networks", "Networks", "Networks", "Packets", "Fault tolerance", "Fault tolerance", "Parallel computing"], topics)
@@ -1521,7 +1646,7 @@ func _test_settings_resets_ask_first() -> void:
 	await _reset_in_view(menu)
 	await _click(menu, "Reset_story")
 	check("the first press only asks", saves.is_story_done("irl", "setup_pc.unbox")
-		and menu.find_button("Reset_story").text == "Press again to reset", menu.find_button("Reset_story").text)
+		and menu.find_button("Reset_story").text == "Press again", menu.find_button("Reset_story").text)
 	await _reset_in_view(menu)
 	await _click(menu, "Reset_story")
 	check("the second press resets Story progress only", not saves.is_story_done("irl", "setup_pc.unbox")
@@ -1535,7 +1660,7 @@ func _test_settings_resets_ask_first() -> void:
 	await _reset_in_view(menu)
 	await _click(menu, "Reset_free_play")
 	check("leaving the page calls off a reset that was waiting", saves.is_task_done("build_computer.install_ram")
-		and menu.find_button("Reset_free_play").text == "Press again to reset")
+		and menu.find_button("Reset_free_play").text == "Press again")
 	await _reset_in_view(menu)
 	await _click(menu, "Reset_free_play")
 	check("then Reset Free Play clears Free Play's scores", not saves.is_task_done("build_computer.install_ram"))
@@ -1586,8 +1711,8 @@ func _reset_in_view(menu: Node) -> void:
 	if list and row:
 		await process_frame
 		list.ensure_control_visible(row)
-	for i in 3:
-		await process_frame
+	# A reset takes its second press only after a moment (press_reset).
+	await create_timer(0.8).timeout
 
 
 # --- Phase 10: the room, its furniture and its light ---------------------------
@@ -1677,14 +1802,14 @@ func _test_room_lighting() -> void:
 	var room := await _room()
 	var lights := room.find_children("*", "Light3D", true, false)
 	var shadowed := lights.filter(func(l) -> bool: return l.shadow_enabled)
-	check("one light casts shadows at most: the window's", shadowed.size() == 1 and shadowed[0].name == "Sun", shadowed.map(func(l): return l.name))
-	var leds := []
-	for tile in room.get_node("Ceiling").get_children():
-		for n in ["snap_light_1", "snap_light_2"]:
-			leds.append(_snap(tile, n).global_position)
-	var off_panel := room.get_node("CeilingLights").get_children().filter(func(l) -> bool:
-		return not leds.any(func(p: Vector3) -> bool: return Vector2(p.x, p.z).distance_to(Vector2(l.global_position.x, l.global_position.z)) < 0.01))
-	check("the ceiling lights are the LED panels over the desk", off_panel.is_empty() and room.get_node("CeilingLights").get_child_count() == 2, off_panel)
+	check("the window's light is the only one, and it casts the shadows", lights.size() == 1 and shadowed.size() == 1
+		and shadowed[0].name == "Sun", lights.map(func(l): return l.name))
+	# Two real lights on the ceiling took a third of every frame on the
+	# headset's kind of GPU, so the panels only look lit.
+	var panels := room.get_node("Ceiling").find_children("room_ceiling_led", "MeshInstance3D", true, false)
+	check("the ceiling's LED panels glow by themselves", panels.size() == 6 and panels.all(func(p: MeshInstance3D) -> bool:
+		var glow := p.material_override as StandardMaterial3D
+		return glow != null and glow.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED and glow.albedo_color.get_luminance() > 0.9), panels.size())
 	var sun := room.get_node("Sun") as DirectionalLight3D
 	var shines: Vector3 = -sun.global_transform.basis.z
 	check("the window's light comes in from the left, the window's side, and down", shines.x > 0.5 and shines.y < -0.3, shines)
@@ -1711,6 +1836,9 @@ func _real_right(width := 1.5) -> Vector3:
 
 
 func _test_desk_anchor_math() -> void:
+	var close: String = DeskAnchor.problem(Vector3(0, 0.9, 0), Vector3(0.1, 0.9, 0))
+	check("corners too close together: it asks for the front ones, like every other step", "front left corner" in close and "front right" in close
+		and not "far" in close, close)
 	var right := _real_right()
 	var o := DeskAnchor.origin_for(REAL_LEFT, right)
 	check("the real desk's front corners land on the virtual desk's", _near(o * REAL_LEFT, DeskAnchor.FRONT_LEFT, 0.001)
@@ -1805,10 +1933,10 @@ func _test_desk_lineup_in_settings() -> void:
 	var step := func() -> String: return (menu.screen.ui_root.find_child("LineupStep", true, false) as Label).text
 	check("the line-up page asks for the left corner first", menu.page == "desk_lineup" and step.call().contains("LEFT"), step.call())
 	var hand: XRController3D = menu.get_node("XROrigin3D/LeftHand")
-	hand.position = REAL_LEFT
+	hand.position = REAL_LEFT - menu.get_node("XROrigin3D/LeftHand/CornerDot").position
 	hand.button_pressed.emit("trigger_click")
 	await process_frame
-	check("a trigger pull takes the controller's place as the corner, then asks for the right one", step.call().contains("RIGHT"), step.call())
+	check("a trigger pull takes the dot's place as the corner, then asks for the right one", step.call().contains("RIGHT"), step.call())
 	menu.lineup_point(REAL_LEFT + Vector3(0.05, 0, 0))
 	await process_frame
 	var problem := menu.screen.ui_root.find_child("LineupProblem", true, false) as Label
@@ -1833,6 +1961,182 @@ func _test_desk_lineup_in_settings() -> void:
 	await process_frame
 
 
+# --- Line up my desk with a stand-in headset (tests/headset_rig.gd) --------------
+
+const HeadsetRig := preload("res://tests/headset_rig.gd")
+
+
+## Points a controller at a named button from in front of the player, pulls
+## the trigger and lets go.
+func _shoot(rig: HeadsetRig, menu: Node3D, button_name: String) -> void:
+	var spot: Vector3 = menu.screen.control_to_world(menu.find_button(button_name))
+	var from := Vector3(0.2, 1.1, -0.3)
+	rig.put(rig.right, rig.aimed(from, spot - from))
+	for i in 3:
+		await physics_frame
+	# Two pulls this close together would be one double click.
+	while not menu.screen.takes_clicks():
+		await process_frame
+	rig.press(rig.right, "trigger_click")
+	for i in 2:
+		await physics_frame
+	rig.let_go(rig.right, "trigger_click")
+	for i in 2:
+		await physics_frame
+	await process_frame
+
+
+func _test_vr_lineup_can_be_left() -> void:
+	var rig := HeadsetRig.new(self)
+	rig.start()
+	var menu := await _menu()
+	check("the menu runs in the headset", menu.in_vr)
+	menu.start_desk_lineup()
+	await process_frame
+	await _shoot(rig, menu, "BackButton")
+	check("on the line-up page, Back goes back to Settings", menu.page == "settings", menu.page)
+	check("and that trigger pull isn't taken as a corner", menu._lineup_points.is_empty(), menu._lineup_points)
+	menu.start_desk_lineup()
+	await process_frame
+	await _shoot(rig, menu, "Nav_story")
+	check("the buttons on the left work too", menu.page != "desk_lineup", menu.page)
+	menu.start_desk_lineup()
+	await process_frame
+	rig.press(rig.left, "by_button")
+	await process_frame
+	rig.let_go(rig.left, "by_button")
+	check("so does B or Y on either controller", menu.page == "settings", menu.page)
+	menu.queue_free()
+	await process_frame
+	rig.stop()
+
+
+## The corner that's saved is where the dot is, however the controller is held.
+func _test_vr_lineup_takes_the_dot() -> void:
+	var saves := root.get_node("SaveService")
+	saves.set_setting(DeskAnchor.SETTING, null)
+	var rig := HeadsetRig.new(self)
+	rig.start()
+	var menu := await _menu()
+	menu.start_desk_lineup()
+	await process_frame
+	var dot := menu.get_node_or_null("XROrigin3D/RightHand/CornerDot") as Node3D
+	check("each controller has a dot at its tip while lining up", dot != null and dot.is_visible_in_tree()
+		and menu.get_node_or_null("XROrigin3D/LeftHand/CornerDot") != null)
+	var words: String = (menu.screen.ui_root.find_child("LineupStep", true, false) as Label).text
+	check("and the page says to put it on the corner", "dot" in words, words)
+	var o: Transform3D = menu.get_node("XROrigin3D").global_transform
+	var tilts := [Vector3(0.2, -1, -0.4), Vector3(0, -0.4, -1)]
+	var corners := [REAL_LEFT, _real_right()]
+	for i in 2:
+		# Hold the controller at a slant with its dot on the corner.
+		var hold := rig.aimed(Vector3.ZERO, tilts[i])
+		var ahead: Vector3 = dot.position if dot else Vector3.ZERO
+		rig.put(rig.right, o * Transform3D(hold.basis, corners[i] - hold.basis * ahead))
+		for f in 2:
+			await physics_frame
+		rig.press(rig.right, "trigger_click")
+		await process_frame
+		rig.let_go(rig.right, "trigger_click")
+		await process_frame
+	var kept: Array = DeskAnchor.corners(saves.setting(DeskAnchor.SETTING))
+	check("the saved corners are where the dot was, not the hand", dot != null and dot.position.length() > 0.02 and kept.size() == 2
+		and _near(kept[0], REAL_LEFT, 0.001) and _near(kept[1], _real_right(), 0.001), kept)
+	check("off the page the dots are gone", menu.page == "settings" and (menu.get_node_or_null("XROrigin3D/RightHand/CornerDot") == null
+		or not menu.get_node("XROrigin3D/RightHand/CornerDot").visible))
+	saves.set_setting(DeskAnchor.SETTING, null)
+	menu.queue_free()
+	await process_frame
+	rig.stop()
+
+
+## Right corner first: the desk still ends up in front of the player.
+func _test_lineup_in_the_wrong_order() -> void:
+	var saves := root.get_node("SaveService")
+	saves.set_setting(DeskAnchor.SETTING, null)
+	var rig := HeadsetRig.new(self)
+	rig.start()
+	var menu := await _menu()
+	var out := Basis(Vector3.UP, deg_to_rad(REAL_TURN)) * Vector3.BACK
+	var middle := (REAL_LEFT + _real_right()) / 2.0
+	for stand in [["standing back from the desk", 0.4], ["leaning over it", -0.15]]:
+		var head: Vector3 = middle + out * stand[1]
+		rig.put_head(Vector3(head.x, 1.6, head.z), REAL_TURN)
+		await process_frame
+		for pair in [[REAL_LEFT, _real_right()], [_real_right(), REAL_LEFT]]:
+			menu.start_desk_lineup()
+			menu.lineup_point(pair[0])
+			menu.lineup_point(pair[1])
+			var kept: Array = DeskAnchor.corners(saves.setting(DeskAnchor.SETTING))
+			check("%s, %s corner first: the left one is saved as the left" % [stand[0], "left" if pair[0] == REAL_LEFT else "right"],
+				kept.size() == 2 and _near(kept[0], REAL_LEFT, 0.001), kept)
+	saves.set_setting(DeskAnchor.SETTING, null)
+	menu.queue_free()
+	await process_frame
+	rig.stop()
+
+
+## Wherever they stand in their play area, the menu opens in front of them.
+func _test_vr_menu_is_in_front() -> void:
+	var saves := root.get_node("SaveService")
+	saves.set_setting("comfort", "standing")
+	var kept := DeskAnchor.to_setting(REAL_LEFT, _real_right())
+	saves.set_setting(DeskAnchor.SETTING, kept)
+	var rig := HeadsetRig.new(self)
+	rig.start()
+	rig.put_head(Vector3(0.9, 1.6, 0.7), 90.0)
+	var menu := await _menu()
+	rig.put_head(Vector3(0.9, 1.6, 0.7), 90.0)
+	var camera: Node3D = menu.get_node("XROrigin3D/XRCamera3D")
+	var away := func() -> float: return camera.global_position.distance_to(menu.screen.global_position)
+	check("the menu opens straight ahead", absf(rig.turn_to(menu.screen.global_position)) < 5.0, rig.turn_to(menu.screen.global_position))
+	check("at reading distance", away.call() < 1.4, away.call())
+	rig.put_head(Vector3(0.9, 1.6, 0.7), -90.0)
+	await process_frame
+	check("turning round doesn't bring it along", absf(rig.turn_to(menu.screen.global_position)) > 90.0)
+	rig.xr.pose_recentered.emit()
+	check("recentring does", absf(rig.turn_to(menu.screen.global_position)) < 5.0 and away.call() < 1.4, rig.turn_to(menu.screen.global_position))
+	menu.choose_setting("comfort", "seated")
+	check("Comfort still raises the player, and leaves them where they are", is_equal_approx(rig.origin().position.y, 0.2)
+		and absf(rig.turn_to(menu.screen.global_position)) < 5.0)
+	check("the desk's saved corners are untouched", saves.setting(DeskAnchor.SETTING) == kept)
+	saves.set_setting("comfort", "standing")
+	saves.set_setting(DeskAnchor.SETTING, null)
+	menu.queue_free()
+	await process_frame
+	rig.stop()
+
+
+func _test_vr_ray_shows_on_the_menu() -> void:
+	var rig := HeadsetRig.new(self)
+	rig.start()
+	var menu := await _menu()
+	var ray: MeshInstance3D = menu.pointer._ray
+	var color: Color = (ray.mesh as CylinderMesh).material.albedo_color
+	check("the pointer's ray is on in the headset, and stands out on the menu's panel", ray.visible
+		and _contrast(color, MenuTheme.PANEL) >= 4.5, "contrast %.2f" % _contrast(color, MenuTheme.PANEL))
+	# A faint tick as the ray lands on a button: once for each, none between.
+	menu.show_page("settings")
+	await create_timer(0.5).timeout
+	XRServer.primary_interface = rig.xr
+	var ticks := []
+	for button_name in ["", "BackButton", "BackButton", "", "Setting_reduce_motion_on", "Setting_reduce_motion_off"]:
+		var button: Button = menu.find_button(button_name) if button_name != "" else null
+		if button and button_name != "BackButton":
+			(menu.screen.ui_root.find_child("SettingsList", true, false) as ScrollContainer).ensure_control_visible(button)
+			await process_frame
+		var at: Vector3 = menu.screen.control_to_world(button) if button else menu.screen.pixel_to_world(Vector2(4, 4))
+		rig.xr.pulses.clear()
+		rig.put(rig.right, rig.aimed(at + menu.screen.global_basis.z * 0.5 + Vector3(0.001 * ticks.size(), 0, 0), -menu.screen.global_basis.z))
+		for i in 4:
+			await physics_frame
+		ticks.append(rig.xr.pulses.size())
+	check("the menu ray ticks once as it lands on a button", ticks == [0, 1, 0, 0, 1, 1], ticks)
+	menu.queue_free()
+	await process_frame
+	rig.stop()
+
+
 # --- Phase 13: menu images ------------------------------------------------------
 
 ## Every Free Play task has a picture of its own (Phase 13 made the Build
@@ -1854,12 +2158,539 @@ func _test_every_task_has_its_own_picture() -> void:
 	check("every task picture is 460 x 300", wrong_size.is_empty(), wrong_size)
 
 
+# --- Menu fixes from the December audit -------------------------------------------
+
+## Clicks where a button is, at once, as the second half of a double click.
+func _click_again(menu: Node3D, at: Vector3) -> void:
+	menu.pointer.click_world(at)
+	await process_frame
+	await process_frame
+
+
+## As if the last click was `ms` ago. The checks of a double click can't wait
+## for real time: on a busy computer two clicks in a row are a second apart.
+func _last_click_was(menu: Node3D, ms: int) -> void:
+	menu.screen._clicked_ms = Time.get_ticks_msec() - ms
+	if menu._confirm_reset != "":
+		menu._confirm_ms = Time.get_ticks_msec() - ms
+
+
+## The page's title, the biggest text on it.
+func _page_title(menu: Node3D) -> Label:
+	for l in menu.screen.ui_root.find_children("*", "Label", true, false):
+		if (l as Label).get_theme_font_size("font_size") == MenuTheme.SIZE_TITLE:
+			return l
+	return null
+
+
+func _forget_mission(manager: Node) -> void:
+	manager.return_scene = ""
+	manager.return_page = ""
+	manager.return_label = ""
+
+
+## The second half of a double click lands on whatever the first one opened: it
+## must not start a mission or go back twice.
+func _test_double_click_is_one_click() -> void:
+	_opened.clear()
+	var manager := root.get_node("TrainingManager")
+	var menu := await _menu()
+	menu.show_page("modes")
+	await process_frame
+	await process_frame
+	var card: Vector3 = menu.screen.control_to_world(menu.find_button("FreePlayCard"))
+	await _click_again(menu, card)
+	check("one click on the Free Play card opens Free Play", menu.page == "free_play", menu.page)
+	_last_click_was(menu, 100)
+	await _click_again(menu, card)
+	check("a double click on it doesn't start the mission under it", menu.page == "free_play" and _opened.is_empty(), _opened)
+	_last_click_was(menu, 500)
+	var back: Vector3 = menu.screen.control_to_world(menu.find_button("BackButton"))
+	await _click_again(menu, back)
+	_last_click_was(menu, 100)
+	await _click_again(menu, back)
+	check("a double click on Back goes back one page, not two", menu.page == "modes", menu.page)
+	_last_click_was(menu, 500)
+	await _click_again(menu, back)
+	check("a moment later a click counts again", menu.page == "home", menu.page)
+	_forget_mission(manager)
+	menu.queue_free()
+	await process_frame
+
+
+## "Press again" comes up under the pointer, so a double click pressed it.
+func _test_reset_needs_two_real_presses() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	saves.record_task_result("build_computer.install_ram", 90, 30, 1)
+	var menu := await _menu()
+	menu.show_page("settings")
+	await process_frame
+	await _reset_in_view(menu)
+	var row_was: float = (menu.screen.ui_root.find_child("SettingRow_progress", true, false) as Control).size.y
+	var at: Vector3 = menu.screen.control_to_world(menu.find_button("Reset_free_play"))
+	await _click_again(menu, at)
+	_last_click_was(menu, 100)
+	await _click_again(menu, at)
+	check("a double click on a reset doesn't wipe the scores", saves.is_task_done("build_computer.install_ram"))
+	check("it's still asking", menu.find_button("Reset_free_play").text == "Press again", menu.find_button("Reset_free_play").text)
+	var row := menu.screen.ui_root.find_child("SettingRow_progress", true, false) as Control
+	var list := menu.screen.ui_root.find_child("SettingsList", true, false) as Control
+	check("and the row that asks stays the same height, all in view", is_equal_approx(row.size.y, row_was)
+		and row.get_global_rect().end.y <= list.get_global_rect().end.y + 1.0, [row.size.y, row_was, row.get_global_rect().end.y, list.get_global_rect().end.y])
+	_last_click_was(menu, 800)
+	await _click_again(menu, at)
+	check("a second press after a moment resets", not saves.is_task_done("build_computer.install_ram"))
+	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
+## The scroll bar has a width, so it shows, and it can be dragged.
+func _test_scroll_bar_can_be_dragged() -> void:
+	var menu := await _menu()
+	for spec in [["free_play", "computer", "TaskList"], ["roadmap", "irl", "Roadmap"], ["settings", "", "SettingsList"]]:
+		menu.show_page(spec[0], spec[1])
+		for i in 4:
+			await process_frame
+		var list := menu.screen.ui_root.find_child(spec[2], true, false) as ScrollContainer
+		var bar := list.get_v_scroll_bar()
+		check("%s: its scroll bar is wide enough to see and hold" % spec[0], bar.visible and bar.size.x >= 10.0, bar.size)
+		list.scroll_vertical = 0
+		await process_frame
+		var top := bar.get_global_rect().position + Vector2(bar.size.x / 2.0, 20)
+		while menu.screen.has_method("takes_clicks") and not menu.screen.takes_clicks():
+			await process_frame
+		menu.screen.pointer_move(top)
+		menu.screen.pointer_button(top, true)
+		menu.screen.pointer_move(top + Vector2(0, 60))
+		menu.screen.pointer_move(top + Vector2(0, 150))
+		menu.screen.pointer_button(top + Vector2(0, 150), false)
+		await process_frame
+		check("%s: dragging it moves the list" % spec[0], list.scroll_vertical > 100, list.scroll_vertical)
+	menu.queue_free()
+	await process_frame
+
+
+func _test_wheel_reaches_the_end() -> void:
+	var menu := await _menu()
+	menu.show_page("free_play", "computer")
+	for i in 4:
+		await process_frame
+	var list := menu.screen.ui_root.find_child("TaskList", true, false) as ScrollContainer
+	var end := list.get_v_scroll_bar().max_value - list.get_v_scroll_bar().page
+	var notches := 0
+	var middle := list.get_global_rect().get_center()
+	menu.screen.pointer_move(middle)
+	while list.scroll_vertical < end - 1.0 and notches < 200:
+		menu.screen.pointer_scroll(middle, 1)
+		notches += 1
+	check("the wheel or the stick reaches the end of the longest list in 40 steps or fewer", notches <= 40 and notches > 5, notches)
+	menu.queue_free()
+	await process_frame
+
+
+## Letting go off the panel lets go of the card too, and opens nothing.
+func _test_card_lets_go_off_the_panel() -> void:
+	var menu := await _menu()
+	menu.show_page("modes")
+	await process_frame
+	await process_frame
+	var card: Button = menu.find_button("StoryCard")
+	var at: Vector2 = card.get_global_rect().get_center()
+	menu.screen.pointer_move(at)
+	menu.screen.pointer_button(at, true)
+	await process_frame
+	var held: bool = card.button_pressed or card.get_draw_mode() == BaseButton.DRAW_PRESSED or card.get_draw_mode() == BaseButton.DRAW_HOVER_PRESSED
+	menu.screen.pointer_exit()
+	await process_frame
+	menu.screen.pointer_move(at)
+	await process_frame
+	check("a card let go off the panel isn't still pressed when the pointer comes back", held
+		and card.get_draw_mode() == BaseButton.DRAW_HOVER, [held, card.get_draw_mode()])
+	check("and nothing opened", menu.page == "modes", menu.page)
+	menu.queue_free()
+	await process_frame
+
+
+## GitHub allows IDs of 39 letters. The header stays one row, whatever it is.
+func _test_long_user_id_fits_the_header() -> void:
+	var account := root.get_node("OcsAccount")
+	account.api.transport = _menu_server
+	var menu := await _menu()
+	account.api.token = "TOK"
+	var wrong := []
+	for id in ["test_student", "test_student_with_a_very_long_account_id"]:
+		account.uid = id
+		for spec in [["home", ""], ["modes", ""], ["free_play", "computer"], ["story", ""], ["roadmap", "irl"], ["roadmap", "cloud"], ["settings", ""]]:
+			menu.show_page(spec[0], spec[1])
+			for i in 3:
+				await process_frame
+			var what := "%s, %d letters" % [spec[0], id.length()]
+			var page := menu.screen.ui_root.get_child(0) as Control
+			if page.size.y > menu.screen.viewport.size.y + 1.0 or page.size.x > menu.screen.viewport.size.x + 1.0:
+				wrong.append("%s: the page is %s" % [what, page.size])
+			var title := _page_title(menu)
+			if title and (title.get_line_count() > 1 or title.get_visible_line_count() < 1 or title.size.x + 1.0 < title.get_theme_font("font").get_string_size(
+					title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, MenuTheme.SIZE_TITLE).x):
+				wrong.append("%s: the title is cut or wraps" % what)
+			var back: Button = menu.find_button("BackButton")
+			if back and back.size.y > MenuTheme.BUTTON_HEIGHT_SMALL + 1.0:
+				wrong.append("%s: Back is %s" % [what, back.size])
+	check("with a long user ID every page keeps its title on one line and fits the screen", wrong.is_empty(), wrong)
+	account.uid = ""
+	account.api.token = ""
+	menu.queue_free()
+	await process_frame
+
+
+func _test_home_when_signed_in() -> void:
+	var account := root.get_node("OcsAccount")
+	account.api.transport = _menu_server
+	account.uid = "ada"
+	account.api.token = "TOK"
+	var menu := await _menu()
+	var play: Button = menu.find_button("PlayLocallyButton")
+	var login: Button = menu.find_button("LoginButton")
+	check("signed in, Home offers Play and your account, not signing in or playing locally", play.text == "Play" and login.text == "Your account (ada)",
+		[play.text, login.text])
+	check("with Play first and as the main button", play.get_index() < login.get_index()
+		and play.get_theme_stylebox("normal").bg_color == MenuTheme.PRIMARY)
+	account.uid = ""
+	account.api.token = ""
+	menu.show_page("home")
+	await process_frame
+	check("signed out, it offers both, in the same words as the sign-in page", menu.find_button("LoginButton").text == "Sign in to your OCS account"
+		and menu.find_button("PlayLocallyButton").text == "Play locally", [menu.find_button("LoginButton").text, menu.find_button("PlayLocallyButton").text])
+	menu.queue_free()
+	await process_frame
+
+
+## A learner's save can arrive after the menu opened: its settings apply then,
+## not after the next scene.
+func _test_account_settings_apply_at_once() -> void:
+	var saves := root.get_node("SaveService")
+	var was = saves.backend
+	for s in [["reduce_motion", "off"], ["reduce_transparency", "off"], ["pointer_hand", "right"], ["comfort", "standing"]]:
+		saves.set_setting(s[0], s[1])
+	var menu := await _menu()
+	check("this device's own settings: glass, motion, right hand", not MenuTheme.solid and not MenuTheme.reduce_motion
+		and menu.pointer.hand == menu.get_node("XROrigin3D/RightHand"))
+	var theirs = preload("res://scripts/save/local_save_backend.gd").new("user://test_ocsvr_save_theirs.json")
+	var data: Dictionary = saves.profile.duplicate(true)
+	data.settings.merge({"reduce_motion": "on", "reduce_transparency": "on", "pointer_hand": "left", "comfort": "seated"}, true)
+	theirs.save_data(data)
+	saves.use_backend(theirs)
+	await process_frame
+	check("another save coming in applies its look straight away", MenuTheme.solid and MenuTheme.reduce_motion, [MenuTheme.solid, MenuTheme.reduce_motion])
+	check("and its menu pointer and comfort", menu.pointer.hand == menu.get_node("XROrigin3D/LeftHand")
+		and is_equal_approx(menu.get_node("XROrigin3D").position.y, 0.2), menu.get_node("XROrigin3D").position.y)
+	saves.use_backend(was)
+	await process_frame
+	check("and going back to this device's save puts them back", not MenuTheme.solid and not MenuTheme.reduce_motion)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_ocsvr_save_theirs.json"))
+	menu.queue_free()
+	await process_frame
+
+
+## Back from a mission, Free Play shows the task you played, not the top.
+func _test_free_play_comes_back_to_the_task() -> void:
+	_opened.clear()
+	var manager := root.get_node("TrainingManager")
+	var menu := await _menu()
+	menu.show_page("free_play", "computer")
+	await process_frame
+	await _scroll_to(menu, "Task_build_network_router")
+	await _click(menu, "Task_build_network_router")
+	check("the mission far down the list opens", _opened == ["res://scenes/network/router.tscn"], _opened)
+	menu.queue_free()
+	await process_frame
+	var back := await _menu()
+	for i in 5:
+		await process_frame
+	var list := back.screen.ui_root.find_child("TaskList", true, false) as ScrollContainer
+	var card: Control = back.find_button("Task_build_network_router").get_parent()
+	check("coming back, the list is where that mission is", back.page == "free_play" and list.scroll_vertical > 0
+		and list.get_global_rect().has_point(card.get_global_rect().get_center()), [back.page, list.scroll_vertical])
+	_forget_mission(manager)
+	back.queue_free()
+	await process_frame
+
+
+func _test_settings_show_what_is_chosen() -> void:
+	var saves := root.get_node("SaveService")
+	saves.set_setting("desk_height", "100")
+	var menu := await _menu()
+	menu.show_page("settings")
+	await process_frame
+	var chosen: StyleBoxFlat = menu.find_button("Setting_desk_height_100").get_theme_stylebox("disabled")
+	var other: StyleBoxFlat = menu.find_button("Setting_desk_height_90").get_theme_stylebox("disabled")
+	check("greyed out on a laptop, a row still shows which option is chosen", menu.find_button("Setting_desk_height_100").disabled
+		and chosen.bg_color != other.bg_color and chosen.border_width_left > 0, [chosen.bg_color, other.bg_color])
+	var white := []
+	for b in menu.screen.ui_root.find_children("Setting_*", "Button", true, false):
+		if b.get_theme_stylebox("normal").bg_color == MenuTheme.PRIMARY:
+			white.append(b.name)
+	check("chosen options have the accent, not the main button's white", white.is_empty(), white)
+	saves.set_setting("desk_height", "90")
+	menu.queue_free()
+	await process_frame
+
+
+func _test_bridge_belongs_to_story() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	var menu := await _menu()
+	menu.story.bridge.erase("finale")  # as before the ending is built
+	menu.show_page("story")
+	await process_frame
+	check("the Bridge is locked until both chapters are done", menu.find_button("Chapter_bridge").disabled
+		and _find_label(menu, "Locked") != null)
+	for chapter in ["irl", "cloud"]:
+		for task in menu.story.tasks_of(chapter):
+			if task.mission != "":
+				saves.record_task_result(task.id, 100, 30, 1, "story", chapter)
+	menu.show_page("story")
+	await process_frame
+	check("with both done its card says it's coming soon", not menu.find_button("Chapter_bridge").disabled and _find_label(menu, "Coming soon") != null)
+	await _click(menu, "Chapter_bridge")
+	check("its page says so, in the Story part of the rail", menu.page == "coming_soon" and _find_label(menu, "The Bridge isn't built yet") != null
+		and menu.find_button("Nav_story").get_theme_stylebox("normal").bg_color == MenuTheme.ACCENT_SOFT)
+	await _click(menu, "BackButton")
+	check("and Back goes to Story Mode", menu.page == "story", menu.page)
+	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
+func _test_help_names_the_pointing_hand() -> void:
+	var saves := root.get_node("SaveService")
+	var menu := await _menu()
+	menu.in_vr = true
+	for hand in ["left", "right"]:
+		saves.set_setting("pointer_hand", hand)
+		menu.show_page("home")
+		await process_frame
+		check("Home tells a player pointing with the %s hand to use that controller" % hand, _find_label(menu, "Point with your %s controller" % hand) != null)
+	menu.queue_free()
+	await process_frame
+
+
+## Ticks are drawn: the font's own came out as a purple emoji on Windows.
+func _test_done_marks_are_drawn() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	var map = StoryMap.load_from(root.get_node("TrainingManager").registry)
+	for task in map.chapter("irl").acts[0].tasks:
+		saves.record_task_result(task.mission, 100, 30, 1, "story", "irl")
+		saves.record_task_result(task.mission, 100, 30, 1)
+	var menu := await _menu()
+	var typed := []
+	for spec in [["free_play", "DoneTag"], ["roadmap", "Act_1"]]:
+		menu.show_page(spec[0])
+		await process_frame
+		var done: Node = menu.screen.ui_root.find_child(spec[1], true, false)
+		check("%s: Done has a drawn tick" % spec[0], done != null and done.find_child("Tick", true, false) != null)
+		for l in menu.screen.ui_root.find_children("*", "Label", true, false):
+			if "✔" in l.text or "✓" in l.text:
+				typed.append(l.text)
+	menu.choose_setting("reduce_motion", "off")
+	await process_frame
+	var note: Node = menu.screen.ui_root.find_child("SavedNote", true, false)
+	check("the Saved note has one too", note != null and note.find_child("Tick", true, false) != null)
+	var slider := menu.screen.ui_root.find_child("VolumeSlider", true, false) as HSlider
+	var volume: float = slider.value
+	slider.value = 40
+	var volume_note: Node = menu.screen.ui_root.find_child("SettingRow_volume", true, false).find_child("SavedNote", true, false)
+	check("and the volume's", volume_note != null and volume_note.find_child("Tick", true, false) != null)
+	for l in menu.screen.ui_root.find_children("*", "Label", true, false):
+		if "✔" in l.text:
+			typed.append(l.text)
+	check("no page types a tick", typed.is_empty(), typed)
+	slider.value = volume
+	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
+## A picture's box has the picture's shape, so its edges aren't cropped away.
+func _test_pictures_keep_their_edges() -> void:
+	var menu := await _menu()
+	var cropped := []
+	for spec in [["home", ""], ["modes", ""], ["story", ""], ["free_play", "computer"], ["free_play", "cloud"]]:
+		menu.show_page(spec[0], spec[1])
+		await process_frame
+		await process_frame
+		for frame in menu.screen.ui_root.find_children("Image_*", "", true, false):
+			var picture: Vector2 = (frame.get_child(0) as TextureRect).texture.get_size()
+			var ratio: float = (frame.size.x / frame.size.y) / (picture.x / picture.y)
+			if ratio < 0.9 or ratio > 1.1:
+				cropped.append("%s %s in %s" % [frame.name, picture, frame.size])
+	check("no picture loses more than a tenth of itself to its box", cropped.is_empty(), cropped.slice(0, 5))
+	menu.queue_free()
+	await process_frame
+
+
+## On a laptop the panel fills most of the window, so its text can be read.
+func _test_menu_fills_the_laptop_window() -> void:
+	var window := _laptop_window()
+	var menu := await _menu()
+	var camera: Camera3D = menu.get_node("Camera3D")
+	var away: float = camera.global_position.distance_to(menu.screen.global_position)
+	var share: float = menu.screen.size.y / (2.0 * away * tan(deg_to_rad(camera.fov) / 2.0))
+	check("the menu panel is 75% to 90% of the window's height", share >= 0.75 and share <= 0.9, share)
+	# 4 by 3 is the narrowest window anyone is likely to use.
+	check("and its sides still show in a 4 by 3 window", menu.screen.size.x / (2.0 * away * tan(deg_to_rad(camera.fov) / 2.0) * 4.0 / 3.0) <= 1.0)
+	root.size = window
+	menu.queue_free()
+	await process_frame
+
+
+## Every tag, link and line on a card is inside the card, and the first row of
+## Free Play shows its Start pills without scrolling.
+func _test_tiles_hold_what_is_in_them() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	for id in root.get_node("TrainingManager").registry.missions:
+		saves.record_task_result(id, 100, 30, 1)
+	var menu := await _menu()
+	var out := []
+	for spec in [["modes", ""], ["story", ""], ["free_play", "computer"], ["free_play", "cloud"]]:
+		menu.show_page(spec[0], spec[1])
+		for i in 3:
+			await process_frame
+		var cards: Array = menu.screen.ui_root.find_children("TaskCard_*", "", true, false) if spec[0] == "free_play" else \
+			menu.screen.ui_root.find_children("*Card", "Button", true, false) + menu.screen.ui_root.find_children("Chapter_*", "Button", true, false)
+		for card in cards:
+			var room: Rect2 = card.get_global_rect().grow(1.0)
+			for part in card.find_children("*", "PanelContainer", true, false) + card.find_children("*", "Label", true, false):
+				if part.is_visible_in_tree() and not room.encloses(part.get_global_rect()):
+					out.append("%s: %s" % [card.name, part.name])
+	check("everything on a card is inside it, finished or not", out.is_empty(), out.slice(0, 6))
+	menu.show_page("free_play", "computer")
+	for i in 3:
+		await process_frame
+	var list := menu.screen.ui_root.find_child("TaskList", true, false) as Control
+	var first: Control = menu.find_button("Task_build_computer_install_ram").get_parent()
+	check("the first row of tiles shows whole when Free Play opens", first.get_global_rect().end.y <= list.get_global_rect().end.y + 1.0,
+		[first.get_global_rect().end.y, list.get_global_rect().end.y])
+	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
+func _test_keyboard_replaces_a_selection() -> void:
+	var menu := await _menu()
+	menu.show_page("login")
+	await process_frame
+	var field := menu.screen.ui_root.find_child("UidField", true, false) as LineEdit
+	field.text = "wrong"
+	field.select_all()
+	await _click(menu, "Key_%d" % "a".unicode_at(0))
+	check("a key types over the selected text", field.text == "a", field.text)
+	field.text = "wrong"
+	field.select(0, 3)
+	await _click(menu, "KeyBackspace")
+	check("Delete takes away just the selected text", field.text == "ng", field.text)
+	menu.queue_free()
+	await process_frame
+
+
+## A menu nobody touches is drawn a few times a second, not on every frame, and
+## a hidden one not at all.
+func _test_screen_rests_when_nothing_happens() -> void:
+	var menu := await _menu()
+	menu.show_page("modes")
+	await process_frame
+	var view: SubViewport = menu.screen.viewport
+	check("a page that just opened is drawn every frame, so its fade shows", view.render_target_update_mode == SubViewport.UPDATE_ALWAYS)
+	await create_timer(1.2).timeout
+	var every_frame := 0
+	for i in 20:
+		await process_frame
+		every_frame += 1 if view.render_target_update_mode == SubViewport.UPDATE_ALWAYS else 0
+	check("left alone, it rests", every_frame == 0, every_frame)
+	menu.screen.pointer_move(Vector2(700, 400))
+	await process_frame
+	await process_frame
+	check("the pointer moving over it wakes it", view.render_target_update_mode == SubViewport.UPDATE_ALWAYS)
+	menu.screen.visible = false
+	await process_frame
+	await process_frame
+	check("a hidden screen isn't drawn", view.render_target_update_mode == SubViewport.UPDATE_DISABLED, view.render_target_update_mode)
+	menu.screen.visible = true
+	await process_frame
+	await process_frame
+	check("shown again, it is", view.render_target_update_mode == SubViewport.UPDATE_ALWAYS, view.render_target_update_mode)
+	menu.queue_free()
+	await process_frame
+
+
+func _test_free_play_keeps_its_tiles() -> void:
+	_opened.clear()
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	var menu := await _menu()
+	menu.show_page("free_play", "computer")
+	await process_frame
+	var tile: Node = menu.find_button("Task_build_computer_install_ram")
+	menu.show_page("free_play", "cloud")
+	await process_frame
+	check("the other tab shows only its own tiles", menu.find_button("Task_build_computer_install_ram") == null
+		and menu.find_button("Task_cloud_internet_routing") != null)
+	menu.show_page("home")
+	await process_frame
+	saves.problem = "This device can't save."
+	menu.show_page("free_play", "computer")
+	await process_frame
+	check("a kept page still says when the device can't save, and knows its tab", _label_text(menu, "AccountNote").contains("can't save")
+		and menu._page_arg == "computer", [_label_text(menu, "AccountNote"), menu._page_arg])
+	saves.problem = ""
+	menu._show_account_note()
+	check("and stops saying it", _label_text(menu, "AccountNote") == "", _label_text(menu, "AccountNote"))
+	check("opening Free Play again uses the same tiles", menu.find_button("Task_build_computer_install_ram") == tile)
+	menu.show_page("home")
+	menu.show_page("free_play", "computer")
+	await create_timer(0.4).timeout
+	var frame := menu.screen.ui_root.get_child(0) as Control
+	check("opened twice in a hurry, the page still ends in its place", is_zero_approx(frame.offset_top) and is_equal_approx(frame.modulate.a, 1.0),
+		[frame.offset_top, frame.modulate.a])
+	await _click(menu, "Task_build_computer_install_ram")
+	check("and they still start their missions", _opened == ["res://scenes/workbench.tscn"], _opened)
+	_forget_mission(root.get_node("TrainingManager"))
+	saves.record_task_result("build_computer.install_ram", 90, 30, 1)
+	menu.show_page("free_play", "computer")
+	await process_frame
+	var now: Node = menu.find_button("Task_build_computer_install_ram")
+	check("a new result makes them again, with Done on it", now != null and now.get_parent().find_child("DoneTag", true, false) != null)
+	_clear_progress(saves)
+	menu.show_page("home")
+	await process_frame
+	check("off its page, nothing of Free Play is on the screen", menu.find_button("TabCloud") == null and not now.is_visible_in_tree())
+	menu.queue_free()
+	await process_frame
+	var picture := MenuTheme.image("task_unbox", Vector2(100, 65))
+	var again := MenuTheme.image("task_unbox", Vector2(100, 65))
+	check("a picture is loaded once and kept", MenuTheme._pictures.has("res://ui/images/task_unbox.png")
+		and picture.get_child(0).texture == again.get_child(0).texture)
+	picture.free()
+	again.free()
+
+
 # --- Phase 16: signing in from the menu -------------------------------------------
 
 var _menu_replies: Array = []
 
 
-func _menu_server(_method: int, _url: String, _headers: PackedStringArray, _body: String) -> Dictionary:
+## What the fake server says has been assigned: {code, body}. An older server's
+## answer (404) unless a test sets it.
+var _assigned_reply := {}
+
+
+func _menu_server(_method: int, url: String, _headers: PackedStringArray, _body: String) -> Dictionary:
+	if url.ends_with("/api/vr/assignments"):
+		var assigned: Dictionary = _assigned_reply if not _assigned_reply.is_empty() else {"code": 404, "body": {"message": "none"}}
+		return {"code": assigned.code, "headers": PackedStringArray(), "body": assigned.body}
 	var reply: Dictionary = _menu_replies.pop_front() if not _menu_replies.is_empty() else {"code": 404, "headers": [], "body": {"message": "none"}}
 	return {"code": reply.code, "headers": PackedStringArray(reply.headers), "body": reply.body}
 
@@ -1884,7 +2715,7 @@ func _test_login_page_signs_in() -> void:
 	await menu.sign_in_with("ada", "wrong")
 	await process_frame
 	var problem := menu.screen.ui_root.find_child("LoginProblem", true, false) as Label
-	check("a refused sign-in says why on the page", problem != null and problem.text.contains("Invalid user id or password"))
+	check("a refused sign-in says why on the page", problem != null and problem.text.contains("Wrong user ID or password. Try again."), problem.text if problem else "")
 	_menu_replies = [{"code": 200, "headers": ["Set-Cookie: jwt_python_flask=TOK; Path=/"], "body": {}},
 		{"code": 200, "headers": [], "body": {"uid": "ada", "name": "Ada Lovelace"}}]
 	await menu.sign_in_with("ada", "right")
@@ -1933,3 +2764,1342 @@ func _test_onscreen_keyboard_types() -> void:
 	menu.queue_free()
 	await process_frame
 
+
+## The Log in page while things are slow, refused or run out.
+var _slow := 0.0
+
+
+func _slow_menu_server(method: int, url: String, headers: PackedStringArray, body: String) -> Dictionary:
+	if _slow > 0.0:
+		await create_timer(_slow).timeout
+	while _hold_sync and url.contains("/api/vr/profile") or _hold_login and url.contains("/api/authenticate"):
+		await process_frame
+	return _menu_server(method, url, headers, body)
+
+
+## The fake server keeps the saved game's answers until this is off, so a
+## check of what shows meanwhile doesn't depend on how busy the computer is.
+var _hold_sync := false
+## The same for the answer to a sign-in.
+var _hold_login := false
+
+
+## Waits until `ready` says true, 10 seconds at most.
+func _until(ready: Callable) -> void:
+	var give_up := Time.get_ticks_msec() + 10000
+	while not ready.call() and Time.get_ticks_msec() < give_up:
+		await process_frame
+
+
+func _label_text(menu: Node, label_name: String) -> String:
+	var l := menu.screen.ui_root.find_child(label_name, true, false) as Label
+	return l.text if l else ""
+
+
+func _sign_in_replies(then: Array) -> Array:
+	return [{"code": 200, "headers": ["Set-Cookie: jwt_python_flask=TOK; Path=/"], "body": {}},
+		{"code": 200, "headers": [], "body": {"uid": "ada", "name": "Ada Lovelace"}}] + then
+
+
+## Signed out, on throwaway files, with the slow fake server.
+func _login_test_setup() -> Node:
+	var account := root.get_node("OcsAccount")
+	var saves := root.get_node("SaveService")
+	account.sign_out()
+	_login_test_files()
+	account.account_path = "user://test_ocsvr_account.cfg"
+	account.api.transport = _slow_menu_server
+	saves.cloud.guest_path = "user://test_ocsvr_save.json"
+	saves.cloud.save_path_format = "user://test_ocsvr_save_%s.json"
+	saves.cloud.sync_path_format = "user://test_ocsvr_sync_%s.cfg"
+	return account
+
+
+func _login_test_files() -> void:
+	for f in DirAccess.get_files_at("user://"):
+		if f.begins_with("test_ocsvr_account") or f.begins_with("test_ocsvr_save_") or f.begins_with("test_ocsvr_sync_") or f.ends_with(".moved"):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://" + f))
+
+
+func _test_login_page_says_what_the_sync_says() -> void:
+	var account := await _login_test_setup()
+	var saves := root.get_node("SaveService")
+	var menu := await _menu()
+	menu.show_page("login")
+	_menu_replies = _sign_in_replies([{"code": 403, "headers": [], "body": {"message": "Forbidden"}}, {"code": 403, "headers": [], "body": {"message": "Forbidden"}}])
+	_slow = 0.1
+	_hold_sync = true
+	menu.sign_in_with("ada", "right")
+	await _until(func() -> bool: return _label_text(menu, "SyncStatus") != "")
+	check("until the first sync ends, the Log in page says it's checking", _label_text(menu, "SyncStatus").contains("Checking"), _label_text(menu, "SyncStatus"))
+	_hold_sync = false
+	await _until(func() -> bool: return saves.cloud.status.contains("can't save") and _label_text(menu, "SyncStatus") == saves.cloud.status)
+	_slow = 0.0
+	check("then it says what the server said", saves.cloud.status.contains("can't save progress online") and _label_text(menu, "SyncStatus") == saves.cloud.status,
+		[_label_text(menu, "SyncStatus"), saves.cloud.status])
+	account.sign_out()
+	menu.queue_free()
+	await process_frame
+	_login_test_files()
+
+
+func _test_sign_in_shows_it_is_waiting() -> void:
+	var account := await _login_test_setup()
+	var menu := await _menu()
+	menu.show_page("login")
+	await process_frame
+	(menu.screen.ui_root.find_child("UidField", true, false) as LineEdit).text = "ada-lovelace"
+	(menu.screen.ui_root.find_child("PasswordField", true, false) as LineEdit).text = "wrong"
+	_menu_replies = [{"code": 401, "headers": [], "body": {"message": "Invalid user id or password"}}]
+	_hold_login = true
+	await _click(menu, "SignInButton")
+	await process_frame
+	var button: Button = menu.find_button("SignInButton")
+	check("while it waits, the button says so and can't be pressed again", button.disabled and button.text == "Signing in...", [button.disabled, button.text])
+	_hold_login = false
+	await _until(func() -> bool: return not account.signing_in)
+	await process_frame
+	button = menu.find_button("SignInButton")
+	check("then it can be pressed again", not button.disabled and button.text == "Sign in", [button.disabled, button.text])
+	check("a wrong password keeps the user ID", (menu.screen.ui_root.find_child("UidField", true, false) as LineEdit).text == "ada-lovelace"
+		and _label_text(menu, "LoginProblem").contains("Wrong user ID or password"))
+	check("and the next key goes into the password", (menu.screen.ui_root.find_child("Keyboard", true, false) as Node).target.name == "PasswordField")
+	account.sign_out()
+	menu.queue_free()
+	await process_frame
+	_login_test_files()
+
+
+## The account's save came in while the menu was open: its settings apply and
+## its Done marks show, without leaving the page.
+func _test_the_accounts_save_shows_at_once() -> void:
+	var account := await _login_test_setup()
+	var saves := root.get_node("SaveService")
+	var menu := await _menu()
+	menu.show_page("login")
+	var theirs: Dictionary = saves.new_profile()
+	theirs.free_play = {"setup_pc.unbox": {"best_score": 66, "completed_at": "2026-12-09T10:00:00Z"}}
+	theirs.settings.merge({"reduce_motion": "on", "comfort": "seated", "pointer_hand": "left"}, true)
+	theirs.updated_at = "2026-12-09T10:00:00.000Z"
+	_menu_replies = _sign_in_replies([{"code": 404, "headers": [], "body": {}}, {"code": 200, "headers": [], "body": {"learner_id": "ada", "schema_version": 2, "data": theirs, "updated_at": "2026-12-09T10:00:01Z"}}])
+	# The progress line asks first, then the sync; either may come first.
+	_menu_replies[2] = _menu_replies[3]
+	_slow = 0.1
+	_hold_sync = true
+	menu.sign_in_with("ada", "right")
+	await _until(func() -> bool: return account.uid == "ada")
+	menu.show_page("free_play", "computer")
+	await process_frame
+	var before: int = menu.screen.ui_root.find_children("DoneTag", "", true, false).size()
+	_hold_sync = false
+	await _until(func() -> bool: return saves.is_task_done("setup_pc.unbox"))
+	for i in 5:
+		await process_frame
+	_slow = 0.0
+	check("a task done on another headset is marked without reopening the page", saves.is_task_done("setup_pc.unbox")
+		and menu.screen.ui_root.find_children("DoneTag", "", true, false).size() == before + 1, [before, menu.screen.ui_root.find_children("DoneTag", "", true, false).size()])
+	check("their settings are applied at once", MenuTheme.reduce_motion and is_equal_approx(menu.get_node("XROrigin3D").position.y, preload("res://scripts/room.gd").SEATED_LOWER)
+		and menu.page == "free_play", [MenuTheme.reduce_motion, menu.get_node("XROrigin3D").position.y])
+	account.sign_out()
+	await process_frame
+	check("and signing out puts the guest's back", not MenuTheme.reduce_motion and menu.get_node("XROrigin3D").position.y == 0.0)
+	menu.queue_free()
+	await process_frame
+	_login_test_files()
+
+
+func _test_a_run_out_login_is_said() -> void:
+	var account := await _login_test_setup()
+	var menu := await _menu()
+	menu.show_page("home")
+	var file := ConfigFile.new()
+	file.set_value("account", "uid", "ada")
+	file.set_value("account", "name", "Ada")
+	file.set_value("account", "token", "OLD")
+	file.save("user://test_ocsvr_account.cfg")
+	_menu_replies = [{"code": 401, "headers": [], "body": {"message": "Token has expired!"}}]
+	await account.restore()
+	await process_frame
+	check("a login that ran out is said on Home", _label_text(menu, "AccountNote").contains("ran out"), _label_text(menu, "AccountNote"))
+	menu.show_page("modes")
+	menu.show_page("home")
+	check("and still is when you come back", _label_text(menu, "AccountNote").contains("ran out"))
+	menu.show_page("login")
+	await process_frame
+	check("the Log in page says so, with the user ID filled in", _label_text(menu, "LoginNote").contains("ran out")
+		and (menu.screen.ui_root.find_child("UidField", true, false) as LineEdit).text == "ada", _label_text(menu, "LoginNote"))
+	check("somebody else can sign them out there", menu.find_button("SignOutButton") != null)
+	if menu.find_button("SignOutButton"):
+		await _click(menu, "SignOutButton")
+	await process_frame
+	_menu_replies = _sign_in_replies([{"code": 404, "headers": [], "body": {"message": "none"}}])
+	await menu.sign_in_with("ada", "right")
+	for i in 6:
+		await process_frame
+	var was_in: bool = menu.screen.ui_root.find_child("SignedIn", true, false) != null
+	_menu_replies = [{"code": 401, "headers": [], "body": {"message": "Token has expired!"}}]
+	await root.get_node("SaveService").cloud.sync_now()
+	await process_frame
+	check("one that runs out while the Log in page is open turns it into the form", was_in and _label_text(menu, "LoginNote").contains("ran out"))
+	await _click(menu, "SignOutButton")
+	await process_frame
+	check("and the page is the empty form again", account.uid == "" and (menu.screen.ui_root.find_child("UidField", true, false) as LineEdit).text == ""
+		and menu.find_button("SignOutButton") == null)
+	account.sign_out()
+	menu.queue_free()
+	await process_frame
+	_login_test_files()
+
+
+## The device is full or won't take the save: one line on the page says so.
+func _test_a_failed_save_is_said() -> void:
+	var saves := root.get_node("SaveService")
+	var menu := await _menu()
+	menu.show_page("free_play", "computer")
+	var path: String = saves.backend.path
+	saves.backend.path = "user://no_such_folder/save.json"
+	saves.save_profile()
+	await process_frame
+	check("a save this device can't write is said on the page", _label_text(menu, "AccountNote").contains("can't save"), _label_text(menu, "AccountNote"))
+	saves.backend.path = path
+	saves.save_profile()
+	await process_frame
+	check("and the line goes when it can", _label_text(menu, "AccountNote") == "", _label_text(menu, "AccountNote"))
+	menu.queue_free()
+	await process_frame
+
+
+## Every symbol the server's password rule names has a key, and so does every
+## other one on a real keyboard.
+func _test_keyboard_has_every_symbol() -> void:
+	var menu := await _menu()
+	menu.show_page("login")
+	await process_frame
+	var password := menu.screen.ui_root.find_child("PasswordField", true, false) as LineEdit
+	password.focus_entered.emit()
+	await _click(menu, "KeySymbols")
+	var missing := []
+	for c in "`~!@#$%^&*()-_=+[]{}\\|;:'\",.<>/?":
+		if menu.find_button("Key_%d" % c.unicode_at(0)) == null:
+			missing.append(c)
+	check("the panel's keyboard has every symbol a password can have", missing.is_empty(), missing)
+	if menu.find_button("KeySpace"):
+		await _click(menu, "KeySpace")
+		await _click(menu, "Key_%d" % "`".unicode_at(0))
+	check("and a space, which it types like any other key", password.text == " `", password.text)
+	var keyboard := menu.screen.ui_root.find_child("Keyboard", true, false) as Control
+	check("and it still fits the panel", keyboard.get_global_rect().end.x <= 1600 - MenuTheme.SPACE_XL + 1, keyboard.get_global_rect())
+	menu.queue_free()
+	await process_frame
+
+
+# ---- Rewards, their settings, the bench beside the menu, the endings ----
+
+## Finishes the first `count` playable tasks of a chapter in Story Mode.
+func _finish(menu: Node3D, chapter: String, count: int, score := 100) -> void:
+	var saves := root.get_node("SaveService")
+	var tasks: Array = menu.story.tasks_of(chapter).filter(func(t) -> bool: return t.mission != "")
+	for task in tasks.slice(0, count):
+		saves.record_task_result(task.id, score, 30, 1, "story", chapter)
+
+
+func _find(menu: Node, node_name: String) -> Node:
+	return menu.screen.ui_root.find_child(node_name, true, false)
+
+
+func _test_extras_in_settings() -> void:
+	var saves := root.get_node("SaveService")
+	for key in ["vibration", "rewards", "room_extras"]:
+		saves.profile.settings.erase(key)
+	var menu := await _menu()
+	menu.show_page("settings")
+	for i in 3:
+		await process_frame
+	var chosen := func(button_name: String) -> bool:
+		return menu.find_button(button_name).get_theme_stylebox("normal").bg_color == MenuTheme.ACCENT_SOFT
+	check("Stars and streak, Room extras and Vibration start on", ["Setting_rewards_show", "Setting_room_extras_show",
+		"Setting_vibration_on"].all(chosen))
+	var list := (_find(menu, "SettingsList") as Control).get_global_rect()
+	check("Sound volume is the first row", _find(menu, "SettingsList").get_child(0).get_child(0).name == "SettingRow_volume")
+	check("a laptop's Settings opens on rows it can use", ["Setting_rewards_show", "Setting_room_extras_show"].all(func(n) -> bool:
+		return not menu.find_button(n).disabled and list.encloses(menu.find_button(n).get_global_rect())))
+	await _click(menu, "Setting_rewards_hide")
+	await _click(menu, "Setting_room_extras_hide")
+	check("each can be hidden, and that's saved", saves.setting("rewards") == "hide" and saves.setting("room_extras") == "hide")
+	menu.in_vr = true
+	menu.show_page("settings")
+	await process_frame
+	await _click(menu, "Setting_vibration_off")
+	check("Vibration can be turned off in the headset", saves.setting("vibration") == "off")
+	for key in ["vibration", "rewards", "room_extras"]:
+		saves.profile.settings.erase(key)
+	menu.queue_free()
+	await process_frame
+
+
+func _test_stars_in_the_menu() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	saves.set_setting("rewards", "show")
+	saves.record_task_result("build_computer.install_ram", 90, 30, 1)
+	saves.record_task_result("setup_pc.unbox", 100, 30, 1, "story", "irl")
+	saves.record_task_result("setup_pc.connect_peripherals", 70, 30, 1, "story", "irl")
+	var menu := await _menu()
+	menu.show_page("free_play", "computer")
+	await process_frame
+	var stars := func(under: String) -> Variant:
+		var node := _find(menu, under)
+		var row: Node = node.find_child("Stars", true, false) if node else null
+		return row.get_meta("stars") if row else null
+	check("a Free Play tile has the stars of its best score", stars.call("TaskCard_build_computer_install_ram") == 2,
+		stars.call("TaskCard_build_computer_install_ram"))
+	check("a task never finished has none", stars.call("TaskCard_build_computer_swap_ssd") == null)
+	menu.show_page("roadmap", "irl")
+	await process_frame
+	check("each done step on the path has its own", [stars.call("Title_setup_pc_unbox"), stars.call("Title_setup_pc_connect_peripherals"),
+		stars.call("Title_setup_pc_power_on")] == [3, 1, null])
+	check("the path says once what they mean", _find(menu, "StarRule") != null and "80" in _find(menu, "StarRule").text)
+	menu.show_page("story")
+	await process_frame
+	check("Story Mode's card counts them", _find(menu, "Chapter_irl").find_child("StarTotal", true, false).text == "4 of 66 stars",
+		_find(menu, "Chapter_irl").find_child("StarTotal", true, false).text)
+	saves.set_setting("rewards", "hide")
+	var left := []
+	for spec in [["free_play", "computer"], ["story", ""], ["roadmap", "irl"]]:
+		menu.show_page(spec[0], spec[1])
+		await process_frame
+		for name in ["Stars", "StarTotal", "StarRule", "Badges", "DaysLine", "Earned"]:
+			if _find(menu, name):
+				left.append("%s: %s" % [spec[0], name])
+	check("Stars and streak: Hide takes them all away, on Free Play's kept page too", left.is_empty(), left)
+	saves.set_setting("rewards", "show")
+	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
+func _test_act_badges() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	var menu := await _menu()
+	_finish(menu, "irl", 7)
+	for task in menu.story.tasks_of("cloud"):
+		if task.mission != "":
+			saves.record_task_result(task.id, 100, 30, 1)  # Free Play only
+	saves.profile.story.irl.results["setup_pc.unbox"].completed_at = "2026-03-02T20:00:00Z"
+	for id in ["setup_pc.connect_peripherals", "setup_pc.power_on"]:
+		saves.profile.story.irl.results[id].completed_at = "2026-03-04T20:00:00Z"
+	saves.profile.story.irl.results["setup_pc.go_online"].completed_at = "2026-03-05T20:00:00Z"
+	menu.show_page("story")
+	for i in 3:
+		await process_frame
+	var badges: Array = _find(menu, "Badges").find_children("Badge_*", "", true, false)
+	check("Story Mode has a badge for each act that can be played, none for planned ones", badges.map(func(b) -> String: return b.name)
+		== ["Badge_irl_1", "Badge_irl_2", "Badge_irl_3", "Badge_irl_4", "Badge_cloud_1", "Badge_cloud_2"], badges)
+	check("only a whole act earns one, and Free Play never does", badges.map(func(b) -> bool: return b.get_meta("earned"))
+		== [true, false, false, false, false, false])
+	var words: Array = badges[0].find_children("*", "Label", true, false).map(func(l) -> String: return l.text)
+	check("it says the act and the day its last task was done", words == ["IRL Act 1", "Mar 5"], words)
+	var page := menu.screen.ui_root.get_child(0) as Control
+	var edge: float = _find(menu, "Chapter_bridge").get_global_rect().end.x
+	_finish(menu, "irl", 22)
+	_finish(menu, "cloud", 5)
+	menu.show_page("story")
+	for i in 3:
+		await process_frame
+	page = menu.screen.ui_root.get_child(0)
+	check("all six fit across the page", page.size.x <= menu.screen.viewport.size.x and page.size.y <= menu.screen.viewport.size.y
+		and is_equal_approx(edge, menu.screen.viewport.size.x - MenuTheme.SPACE_XL)
+		and _find(menu, "Badge_cloud_2").get_global_rect().end.x <= edge + 1.0, [page.size, edge, _find(menu, "Badge_cloud_2").get_global_rect().end])
+	# The most there can be on these pages: a line about the save, too.
+	saves.profile.story.cloud = saves.new_chapter()
+	_finish(menu, "cloud", 4)
+	saves.problem = "This device can't save your game right now. Check that it has free space."
+	var out := []
+	for name in ["modes", "story"]:
+		menu.show_page(name)
+		for i in 3:
+			await process_frame
+		for card in menu.screen.ui_root.find_children("*Card", "Button", true, false) + menu.screen.ui_root.find_children("Chapter_*", "Button", true, false):
+			for part in card.find_children("*", "Label", true, false):
+				if not card.get_global_rect().grow(1.0).encloses(part.get_global_rect()):
+					out.append("%s: %s, %d too low" % [card.name, part.text, part.get_global_rect().end.y - card.get_global_rect().end.y])
+	saves.problem = ""
+	check("nothing hangs out of a card when the page is fullest", out.is_empty(), out)
+	_finish(menu, "cloud", 5)
+	menu.show_page("roadmap", "cloud")
+	await process_frame
+	var earned := _find(menu, "GoalTitle_2").find_child("Earned", true, false) as Label
+	check("on the path the act's star is its badge, with its number, day and stars", _find(menu, "Goal_2").get_child(0).number == 2
+		and earned != null and earned.text.ends_with(", 6 of 6 stars"), earned.text if earned else null)
+	check("an act that's only planned keeps its plain star", _find(menu, "Goal_3").get_child(0).number == 0)
+	saves.set_setting("rewards", "hide")
+	menu.show_page("roadmap", "cloud")
+	await process_frame
+	check("with Stars and streak hidden the old star stays", _find(menu, "Goal_2").get_meta("reached") and _find(menu, "Goal_2").get_child(0).number == 0)
+	saves.set_setting("rewards", "show")
+	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
+func _test_days_line() -> void:
+	var saves := root.get_node("SaveService")
+	var kept: Array = saves.profile.activity.days
+	var real: Callable = saves.today
+	saves.today = func() -> String: return "2026-12-23"
+	var menu := await _menu()
+	var said := []
+	for days in [[], ["2026-12-23"], ["2026-12-01", "2026-12-23"], ["2026-12-01", "2026-12-21", "2026-12-22"],
+			["2026-12-18", "2026-12-21", "2026-12-22", "2026-12-23"]]:
+		saves.profile.activity.days = days
+		menu.show_page("story")
+		await process_frame
+		var line := _find(menu, "DaysLine") as Label
+		said.append(line.text if line else "")
+	check("Story Mode says the days played, and days in a row from two on", said == ["", "1 day played.", "2 days played.",
+		"2 days in a row. 3 days played.", "4 days in a row. 4 days played."], said)
+	saves.today = real
+	saves.profile.activity.days = kept
+	menu.queue_free()
+	await process_frame
+
+
+func _test_continue() -> void:
+	var saves := root.get_node("SaveService")
+	var manager := root.get_node("TrainingManager")
+	var seen: Array = saves.profile.activity.seen
+	saves.profile.activity.seen = []
+	_clear_progress(saves)
+	saves.record_task_result("build_computer.install_ram", 100, 30, 1)
+	var menu := await _menu()
+	menu.show_page("modes")
+	await process_frame
+	check("nobody new to Story Mode is offered Continue", menu.find_button("ContinueButton") == null)
+	_finish(menu, "irl", 6)
+	menu.show_page("modes")
+	await process_frame
+	var button: Button = menu.find_button("ContinueButton")
+	check("Continue names the next step", button != null and button.text == "Continue: Swap in an SSD", button.text if button else null)
+	_opened.clear()
+	await _click(menu, "ContinueButton")
+	check("it starts that mission in Story Mode, in its chapter", _opened == [manager.registry.mission("build_computer.swap_ssd").scene]
+		and manager.play_mode == "story" and manager.story_chapter == "irl" and manager.return_page == "roadmap:irl"
+		and saves.story_current("irl") == "build_computer.swap_ssd", [_opened, manager.play_mode, manager.story_chapter])
+	_forget_mission(manager)
+	await create_timer(0.01).timeout
+	_finish(menu, "cloud", 1)
+	check("it's the chapter played last", menu.next_story_step().get("chapter") == "cloud", menu.next_story_step())
+	await create_timer(0.01).timeout
+	_finish(menu, "irl", 22)
+	menu.show_page("modes")
+	await process_frame
+	button = menu.find_button("ContinueButton")
+	check("with that one finished, its ending is next, as the success panel says", button != null and button.text == "Continue: Switch it all on",
+		button.text if button else null)
+	_opened.clear()
+	await _click(menu, "ContinueButton")
+	check("it opens the ending, which comes back to the path", _opened == ["res://scenes/story/finale_irl.tscn"] and manager.return_page == "roadmap:irl"
+		and manager.play_mode == "", [_opened, manager.return_page, manager.play_mode])
+	_forget_mission(manager)
+	saves.mark("seen", "finale_irl")
+	check("watched, the other chapter goes on", menu.next_story_step().get("chapter") == "cloud" and menu.next_story_step().task.has("mission"), menu.next_story_step())
+	var too_wide := []
+	for chapter in menu.story.chapters:
+		for task in menu.story.tasks_of(chapter.id):
+			var wide: float = button.get_theme_font("font").get_string_size("Continue: " + task.title, HORIZONTAL_ALIGNMENT_LEFT, -1, MenuTheme.SIZE_BODY).x
+			if wide > 1000.0:
+				too_wide.append(task.title)
+	check("every step's name fits on it", too_wide.is_empty(), too_wide)
+	_finish(menu, "cloud", 5)
+	menu.show_page("modes")
+	await process_frame
+	var offered := []
+	for watched in ["finale_cloud", "finale_trip"]:
+		button = menu.find_button("ContinueButton")
+		offered.append(button.text if button else "")
+		_opened.clear()
+		await _click(menu, "ContinueButton")
+		offered.append_array(_opened + [manager.return_page])
+		_forget_mission(manager)
+		saves.mark("seen", watched)
+		menu.show_page("modes")
+		await process_frame
+	check("with both chapters done the endings are left, the whole trip last", offered == ["Continue: Let it break", "res://scenes/story/finale_cloud.tscn", "roadmap:cloud",
+		"Continue: The whole trip", "res://scenes/story/finale_trip.tscn", "story"], offered)
+	check("and with them watched it's gone", menu.find_button("ContinueButton") == null)
+	saves.profile.activity.seen = seen
+	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
+## The endings (story.json's "finale") show once their scene is in the game.
+func _test_endings_open_when_built() -> void:
+	var saves := root.get_node("SaveService")
+	var manager := root.get_node("TrainingManager")
+	_clear_progress(saves)
+	var seen: Array = saves.profile.activity.seen
+	saves.profile.activity.seen = []
+	check("an ending whose scene isn't there yet is no ending", StoryMap.finale_of({"finale": "res://scenes/story/not_built.tscn"}).is_empty()
+		and StoryMap.finale_of({}).is_empty())
+	var menu := await _menu()
+	var scene := "res://scenes/open_world/open_world.tscn"  # any scene will do
+	for part in [menu.story.chapter("irl"), menu.story.chapter("cloud"), menu.story.bridge]:
+		part.finale = "res://scenes/story/not_built.tscn"
+	menu.show_page("roadmap", "irl")
+	await process_frame
+	check("without it the path is as it was", _find(menu, "Node_finale") == null)
+	for part in [menu.story.chapter("irl"), menu.story.chapter("cloud"), menu.story.bridge]:
+		part.finale = scene
+	_finish(menu, "irl", 21)
+	menu.show_page("roadmap", "irl")
+	await process_frame
+	check("the ending is locked with one task missing", _node_state(menu, "finale") == StoryMap.LOCKED and menu.find_button("Play_finale") == null)
+	_finish(menu, "irl", 22)
+	menu.show_page("roadmap", "irl")
+	for i in 5:
+		await process_frame
+	check("it opens when the chapter is done", _node_state(menu, "finale") == StoryMap.NEXT)
+	check("as the last row", (_find(menu, "Node_finale") as Control).position.y > (_find(menu, "Goal_4") as Control).position.y)
+	_opened.clear()
+	await _click(menu, "Play_finale")
+	check("pressing it opens its scene and comes back to the path", _opened == [scene] and manager.return_page == "roadmap:irl"
+		and manager.return_scene == "res://scenes/menus/menu.tscn" and manager.play_mode == "", [_opened, manager.return_page])
+	_forget_mission(manager)
+	saves.mark("seen", "finale_irl")
+	menu.show_page("roadmap", "irl")
+	await process_frame
+	check("once watched it's done, and can be watched again", _node_state(menu, "finale") == StoryMap.DONE and menu.find_button("Play_finale") != null)
+	menu.show_page("roadmap", "cloud")
+	for i in 3:
+		await process_frame
+	var at: float = _find(menu, "Node_finale").position.y
+	check("Cloud's ending comes after Act 2, before the planned acts", at > _find(menu, "Goal_2").position.y and at < _find(menu, "Act_3").position.y)
+	menu.show_page("story")
+	await process_frame
+	check("the Bridge card has the ending's name, still locked", _find_label(menu, "The whole trip") != null and menu.find_button("Chapter_bridge").disabled)
+	_finish(menu, "cloud", 5)
+	menu.show_page("story")
+	await process_frame
+	_opened.clear()
+	await _click(menu, "Chapter_bridge")
+	check("with both chapters done it opens the ending and comes back to Story Mode", _opened == [scene] and manager.return_page == "story",
+		[_opened, manager.return_page])
+	_forget_mission(manager)
+	saves.profile.activity.seen = seen
+	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
+func _on_bench(menu: Node3D) -> Array:
+	menu.bench.finish()
+	return menu.bench.find_children("Piece_*", "", true, false).map(func(n) -> String: return String(n.name).trim_prefix("Piece_"))
+
+
+## True when both sides of the bench are up and inside the laptop's window.
+func _bench_in_view(menu: Node3D) -> bool:
+	menu.bench.finish()
+	var camera: Camera3D = menu.get_node("Camera3D")
+	var view: Vector2 = root.get_visible_rect().size
+	var edge := rad_to_deg(atan(tan(deg_to_rad(camera.fov / 2.0)) * view.x / view.y))
+	return menu.bench.visible and ["irl", "cloud"].all(func(side) -> bool: return _seen_from(menu, side, camera.global_position).y < edge)
+
+
+func _test_bench_follows_the_save() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	saves.set_setting("room_extras", "show")
+	var window := root.size
+	root.size = Vector2i(1280, 720)  # headless, the window is a small square
+	var menu := await _menu()
+	check("a new player's bench has the closed box", _on_bench(menu) == ["box", "tape", "label"], _on_bench(menu))
+	_finish(menu, "irl", 8)
+	_finish(menu, "cloud", 2)
+	var half := _on_bench(menu)
+	half.sort()
+	check("half way, the PC has what they've done", half == ["board", "case", "cooler", "cpu", "power_light", "ram", "ssd", "tower_1", "tower_2"], half)
+	_finish(menu, "irl", 22)
+	_finish(menu, "cloud", 5)
+	var full := _on_bench(menu)
+	check("a full save has every piece but the box", full.size() == 16 and not full.has("box") and full.has("pi") and full.has("tower_5"), full)
+	saves.reset_story()
+	saves.reset_free_play()
+	check("resetting both modes brings the box back", _on_bench(menu) == ["box", "tape", "label"], _on_bench(menu))
+	saves.record_task_result("build_computer.install_ram", 100, 30, 1)
+	var free := _on_bench(menu)
+	check("Free Play counts too, and the memory brings the board and case it needs", free.has("ram") and free.has("board") and free.has("case"), free)
+	menu.show_page("desk_lineup")
+	check("it's away while the desk is lined up", not menu.bench.visible)
+	menu.show_page("settings")
+	check("and back after", menu.bench.visible)
+	menu.choose_setting("room_extras", "hide")
+	check("Room extras: Hide puts it away at once", not menu.bench.visible)
+	menu.choose_setting("room_extras", "show")
+	check("and Show brings it back", menu.bench.visible)
+	# A narrow window looks wider (player_session.gd), so the bench stays in view,
+	# in one that was narrow before the menu opened too.
+	root.size = Vector2i(800, 720)
+	check("it stays when the window is made narrow", _bench_in_view(menu))
+	menu.queue_free()
+	await process_frame
+	menu = await _menu()
+	check("and it's there when the menu opens in a narrow one", _bench_in_view(menu))
+	root.size = window
+	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
+func _test_bench_data() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	var menu := await _menu()
+	check("the bench's data loads", menu.bench.errors.is_empty(), menu.bench.errors)
+	var wrong := []
+	for side in ["irl", "cloud"]:
+		var tasks: Array = menu.story.tasks_of(side).map(func(t) -> String: return t.id)
+		for piece in menu.bench.data[side]:
+			for key in ["task", "until"]:
+				if piece.has(key) and not tasks.has(piece[key]):
+					wrong.append("%s: no task %s" % [piece.id, piece[key]])
+	check("every piece belongs to a task of its chapter", wrong.is_empty(), wrong)
+	_finish(menu, "irl", 22)
+	_finish(menu, "cloud", 5)
+	menu.bench.finish()
+	for side in ["irl", "cloud"]:
+		for piece in menu.bench.data[side]:
+			var node := menu.bench.find_child("Piece_" + piece.id, true, false) as Node3D
+			if piece.has("at") and (node == null or node.get_parent().find_child(piece.at, true, false) == null):
+				wrong.append("%s: no %s" % [piece.id, piece.at])
+			for hidden in piece.get("hide", []):
+				if node == null or node.find_child(hidden, true, false) == null:
+					wrong.append("%s: no %s to hide" % [piece.id, hidden])
+	check("every snap point and hidden piece is in its model", wrong.is_empty(), wrong)
+	var ram := menu.bench.find_child("Piece_ram", true, false) as Node3D
+	var slot := menu.bench.find_child("Piece_board", true, false).find_child("snap_ram_2", true, false) as Node3D
+	check("the memory is in its slot", _near(ram.global_position, slot.global_position))
+	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
+## Where a stand and what's on it are, seen from `eye`: the angles (degrees from
+## straight ahead) of its nearest and farthest edge.
+func _seen_from(menu: Node3D, side: String, eye: Vector3) -> Vector2:
+	var out := Vector2(180, 0)
+	for mesh: GeometryInstance3D in menu.bench.get_node("Stand_" + side).find_children("*", "GeometryInstance3D", true, false):
+		var points := []
+		if mesh is MeshInstance3D and mesh.is_visible_in_tree():
+			for i in mesh.mesh.get_surface_count():
+				points.append_array(mesh.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX])
+		for p: Vector3 in points:
+			var v: Vector3 = mesh.global_transform * p - eye
+			var angle := rad_to_deg(atan2(absf(v.x), -v.z))
+			out = Vector2(minf(out.x, angle), maxf(out.y, angle))
+	return out
+
+
+func _test_bench_stands_clear_of_the_menu() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	var shape := root.size
+	root.size = Vector2i(1280, 720)  # the camera's own view, not a narrow window's
+	var menu := await _menu()
+	var camera: Camera3D = menu.get_node("Camera3D")
+	var ahead: float = camera.global_position.z - menu.screen.global_position.z
+	var panel := rad_to_deg(atan(0.8 / ahead))
+	var wrong := []
+	for save in ["start", "full"]:
+		if save == "full":
+			_finish(menu, "irl", 22)
+			_finish(menu, "cloud", 5)
+		menu.bench.finish()
+		for aspect in [16.0 / 9.0, 16.0 / 10.0, 21.0 / 9.0]:
+			menu.bench.place_on_laptop(camera, 0.8, ahead, aspect)
+			var window := rad_to_deg(atan(tan(deg_to_rad(camera.fov / 2.0)) * aspect))
+			for side in ["irl", "cloud"]:
+				var seen := _seen_from(menu, side, camera.global_position)
+				if not menu.bench.visible or seen.x <= panel or seen.y >= window:
+					wrong.append("%s %s %.2f: %s between %.1f and %.1f" % [save, side, aspect, seen, panel, window])
+		menu.bench.place_in_vr()
+		for side in ["irl", "cloud"]:
+			var seen := _seen_from(menu, side, Vector3.ZERO)
+			if seen.x <= rad_to_deg(atan(0.8 / 1.3)) + 1.0:
+				wrong.append("%s %s headset: %s" % [save, side, seen])
+	check("nothing on the bench is behind the menu or cut by the window's edge", wrong.is_empty(), wrong)
+	menu.bench.place_on_laptop(camera, 0.8, ahead, 4.0 / 3.0)
+	check("a window with no room beside the menu has no bench", not menu.bench.visible)
+	menu.place_bench()
+	check("the pointer can't land on it", menu.bench.find_children("*", "CollisionObject3D", true, false).is_empty())
+	var missed := []
+	for spec in [["modes", ""], ["story", ""], ["settings", ""]]:
+		menu.show_page(spec[0], spec[1])
+		await process_frame
+		for button in menu.screen.ui_root.find_children("Nav_*", "Button", true, false) + [menu.find_button("BackButton")]:
+			if not menu.pointer.click_world(menu.screen.control_to_world(button)):
+				missed.append(button.name)
+			menu.show_page(spec[0], spec[1])
+	_forget_mission(root.get_node("TrainingManager"))
+	check("and still reaches the menu", missed.is_empty(), missed)
+	root.size = shape
+	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
+func _test_bench_is_light() -> void:
+	var saves := root.get_node("SaveService")
+	_clear_progress(saves)
+	var menu := await _menu()
+	_finish(menu, "irl", 22)
+	_finish(menu, "cloud", 5)
+	menu.bench.finish()
+	var draws := 0
+	var casts := 0
+	for node: GeometryInstance3D in menu.bench.find_children("*", "GeometryInstance3D", true, false):
+		if node.is_visible_in_tree():
+			draws += node.mesh.get_surface_count() if node is MeshInstance3D else 1
+			casts += int(node is MeshInstance3D and node.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	check("the full bench is at most 35 things to draw, with no shadows", draws <= 35 and casts == 0, [draws, casts])
+	var lights: Array = menu.bench.find_children("*", "Light3D", true, false)
+	check("its two lights have no shadows and light only the bench", lights.size() == 2 and lights.all(func(l) -> bool:
+		return not l.shadow_enabled and l.light_cull_mask == menu.bench.LAYER))
+	var before: Array = menu.bench.find_children("Piece_*", "", true, false)
+	saves.set_setting("comfort", "standing")
+	menu.show_page("story")
+	menu.bench.finish()
+	check("it isn't made again when nothing changed", before == menu.bench.find_children("Piece_*", "", true, false))
+	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+
+
+# --- signing in on a shared headset, with a real mouse and keyboard ----------------
+
+## The window as a laptop has it: a headless one is 64 pixels square.
+func _laptop_window() -> Vector2i:
+	var was := root.size
+	root.size = Vector2i(1280, 720)
+	return was
+
+
+## Moves the mouse to a button, presses and lets go, as the window's events.
+func _mouse_click(menu: Node3D, button_name: String) -> void:
+	await _until(func() -> bool: return menu.screen.takes_clicks())
+	for i in 2:
+		await physics_frame
+	var at: Vector2 = menu.get_node("Camera3D").unproject_position(menu.screen.control_to_world(menu.find_button(button_name)))
+	var move := InputEventMouseMotion.new()
+	move.position = at
+	move.global_position = at
+	root.push_input(move)
+	for pressed in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.position = at
+		e.global_position = at
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+		e.pressed = pressed
+		root.push_input(e)
+	for i in 3:
+		await process_frame
+
+
+## Types on the real keyboard. "\n" is Enter and "\t" is Tab.
+func _type(text: String) -> void:
+	for c in text:
+		for pressed in [true, false]:
+			var e := InputEventKey.new()
+			e.pressed = pressed
+			match c:
+				"\n": e.keycode = KEY_ENTER
+				"\t": e.keycode = KEY_TAB
+				_:
+					e.unicode = c.unicode_at(0)
+					e.keycode = OS.find_keycode_from_string(c.to_upper())
+			root.push_input(e)
+		await process_frame
+
+
+func _chip_text(menu: Node3D) -> String:
+	return menu.screen.ui_root.find_child("PlayingChip", true, false).find_children("*", "Label", true, false)[0].text
+
+
+## Ada's login ran out on a shared headset. "Play locally" is for whoever has
+## it now: nothing they play may count as hers, and nothing of hers is lost.
+func _test_play_locally_is_never_somebody_elses() -> void:
+	var window := _laptop_window()
+	var account := await _login_test_setup()
+	var saves := root.get_node("SaveService")
+	saves.use_backend(preload("res://scripts/save/local_save_backend.gd").new("user://test_ocsvr_save.json"))
+	_clear_progress(saves)
+	_menu_replies = _sign_in_replies([])
+	await account.sign_in("ada", "right")
+	saves.record_task_result("build_computer.install_ram", 77, 30, 1)
+	await _until(func() -> bool: return not saves.cloud._busy)
+	var menu := await _menu()
+	menu.show_page("free_play", "computer")
+	menu.show_page("home")
+	_menu_replies = [{"code": 401, "headers": [], "body": {"message": "Token has expired!"}}]
+	await saves.cloud.sync_now()
+	await process_frame
+	check("when a login runs out, Home changes at once: sign in again, or play locally", menu.find_button("LoginButton").text == "Sign in again: ada"
+		and menu.find_button("PlayLocallyButton").text == "Play locally", [menu.find_button("LoginButton").text, menu.find_button("PlayLocallyButton").text])
+	menu.show_page("modes")
+	check("until then no page calls her game playing locally", _chip_text(menu) == "Sign in again: ada", _chip_text(menu))
+	menu.show_page("home")
+	await _mouse_click(menu, "PlayLocallyButton")
+	check("Play locally is the guest's save", menu.page == "modes" and saves.backend.path == "user://test_ocsvr_save.json" and account.uid == ""
+		and not saves.is_task_done("build_computer.install_ram"), [menu.page, saves.backend.path, account.uid])
+	menu.show_page("free_play", "computer")
+	await process_frame
+	check("and says so, without her Done marks", _chip_text(menu) == "Playing locally"
+		and menu.screen.ui_root.find_children("DoneTag", "", true, false).is_empty(), _chip_text(menu))
+	saves.record_task_result("setup_pc.power_on", 50, 30, 1)
+	menu.show_page("home")
+	check("Home still offers her to sign in again", menu.find_button("LoginButton").text == "Sign in again: ada", menu.find_button("LoginButton").text)
+	await _mouse_click(menu, "LoginButton")
+	check("with her user ID filled in", (menu.screen.ui_root.find_child("UidField", true, false) as LineEdit).text == "ada")
+	_menu_replies = _sign_in_replies([])
+	await _type("right\n")
+	await _until(func() -> bool: return account.is_signed_in())
+	await process_frame
+	check("and then her progress is back, with nobody else's in it", account.is_signed_in() and saves.task_progress("build_computer.install_ram").get("best_score") == 77
+		and not saves.is_task_done("setup_pc.power_on"), saves.profile.free_play.keys())
+	account.sign_out()
+	await process_frame
+	check("the guest's is still the guest's", saves.is_task_done("setup_pc.power_on"))
+	# The Sign in page's own button does the same.
+	_menu_replies = _sign_in_replies([])
+	await account.sign_in("ada", "right")
+	_menu_replies = [{"code": 401, "headers": [], "body": {"message": "Token has expired!"}}]
+	await saves.cloud.sync_now()
+	menu.show_page("login")
+	await process_frame
+	await _mouse_click(menu, "PlayLocallyButton")
+	check("so does Play locally on the Sign in page", menu.page == "modes" and account.uid == "" and saves.backend.path == "user://test_ocsvr_save.json", [menu.page, account.uid])
+	menu.show_page("login")
+	await process_frame
+	await _mouse_click(menu, "SignOutButton")
+	menu.show_page("home")
+	check("signing her out takes the offer away", menu.find_button("LoginButton").text == "Sign in to your OCS account", menu.find_button("LoginButton").text)
+	_clear_progress(saves)
+	menu.queue_free()
+	root.size = window
+	await process_frame
+	_login_test_files()
+
+
+## The Sign in page with the laptop's own keyboard: Enter goes on, and the
+## field keeps taking keys.
+func _test_enter_signs_in() -> void:
+	var window := _laptop_window()
+	var account := await _login_test_setup()
+	var menu := await _menu()
+	await _mouse_click(menu, "LoginButton")
+	for i in 3:
+		await process_frame
+	await _type("ada\n")
+	var uid_field := menu.screen.ui_root.find_child("UidField", true, false) as LineEdit
+	var password := menu.screen.ui_root.find_child("PasswordField", true, false) as LineEdit
+	await _type("wro")
+	check("Enter in the user ID goes on to the password", uid_field.text == "ada" and password.text == "wro", [uid_field.text, password.text])
+	_menu_replies = [{"code": 401, "headers": [], "body": {"message": "Invalid user id or password"}}]
+	_hold_login = true
+	await _type("ng\n")
+	check("Enter in the password signs in", account.signing_in and menu.find_button("SignInButton").text == "Signing in...", menu.find_button("SignInButton").text)
+	await _type("\n")
+	_hold_login = false
+	await _until(func() -> bool: return not account.signing_in)
+	for i in 3:
+		await process_frame
+	check("a wrong password says so", _label_text(menu, "LoginProblem").contains("Wrong user ID or password"), _label_text(menu, "LoginProblem"))
+	_menu_replies = _sign_in_replies([])
+	await _type("right\n")
+	await _until(func() -> bool: return account.is_signed_in())
+	check("and the password field takes keys straight away", account.is_signed_in(), account.uid)
+	account.sign_out()
+	menu.show_page("login")
+	for i in 3:
+		await process_frame
+	await _type("\n\nx")
+	check("an empty form stays, asks for both, and still takes keys", menu.page == "login" and not account.signing_in and _label_text(menu, "LoginProblem").contains("password")
+		and (menu.screen.ui_root.find_child("Keyboard", true, false) as Node).target.text == "x", _label_text(menu, "LoginProblem"))
+	menu.queue_free()
+	root.size = window
+	await process_frame
+	_login_test_files()
+
+
+## Sign in, then "Play locally" before the server has answered: they chose.
+func _test_play_locally_calls_off_a_sign_in() -> void:
+	var window := _laptop_window()
+	var account := await _login_test_setup()
+	var menu := await _menu()
+	menu.show_page("login")
+	for i in 3:
+		await process_frame
+	_menu_replies = _sign_in_replies([])
+	_hold_login = true
+	await _type("ada\nright\n")
+	await _mouse_click(menu, "PlayLocallyButton")
+	_hold_login = false
+	for i in 20:
+		await process_frame
+	check("Play locally calls off a sign-in that's still waiting", menu.page == "modes" and not account.is_signed_in() and _chip_text(menu) == "Playing locally",
+		[menu.page, account.uid, _chip_text(menu)])
+	menu.show_page("login")
+	check("and signing in can be tried again", not menu.find_button("SignInButton").disabled)
+	account.sign_out()
+	menu.queue_free()
+	root.size = window
+	await process_frame
+	_login_test_files()
+
+
+## The answer to a sign-in can take seconds. Only the message and the button change
+## then: what they've typed meanwhile stays, and a page they left forgets it.
+func _test_a_late_answer_keeps_what_you_type() -> void:
+	var window := _laptop_window()
+	var account := await _login_test_setup()
+	var menu := await _menu()
+	menu.show_page("login")
+	for i in 3:
+		await process_frame
+	var refused := [{"code": 401, "headers": [], "body": {"message": "Invalid user id or password"}}]
+	_menu_replies = refused.duplicate()
+	_hold_login = true
+	await _type("ada\nwrong\n")
+	var uid_field := menu.screen.ui_root.find_child("UidField", true, false) as LineEdit
+	var password := menu.screen.ui_root.find_child("PasswordField", true, false) as LineEdit
+	uid_field.text = "ada-lovelace"
+	password.text = "new one"
+	_hold_login = false
+	await _until(func() -> bool: return not account.signing_in)
+	for i in 3:
+		await process_frame
+	check("a late answer says why", _label_text(menu, "LoginProblem").contains("Wrong user ID or password"), _label_text(menu, "LoginProblem"))
+	var left := menu.screen.ui_root.find_child("UidField", true, false) as LineEdit
+	var left_password := menu.screen.ui_root.find_child("PasswordField", true, false) as LineEdit
+	check("and keeps what was typed while it was on its way", [left.text, left_password.text] == ["ada-lovelace", "new one"], [left.text, left_password.text.length()])
+	check("Sign in can be pressed again", not menu.find_button("SignInButton").disabled and menu.find_button("SignInButton").text == "Sign in")
+	# Asked again, then off to another page before the answer.
+	_menu_replies = refused.duplicate()
+	_hold_login = true
+	await _mouse_click(menu, "SignInButton")
+	check("the old reason goes while it asks again", _label_text(menu, "LoginProblem") == "", _label_text(menu, "LoginProblem"))
+	menu.show_page("home")
+	_hold_login = false
+	await _until(func() -> bool: return not account.signing_in)
+	menu.show_page("login")
+	for i in 3:
+		await process_frame
+	check("a page they left doesn't bring the old reason back", _label_text(menu, "LoginProblem") == "", _label_text(menu, "LoginProblem"))
+	menu.queue_free()
+	root.size = window
+	await process_frame
+	_login_test_files()
+
+
+## Collects what the engine complains about.
+class Complaints extends Logger:
+	var said: Array[String] = []
+	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String, _editor: bool, type: int, _traces: Array[ScriptBacktrace]) -> void:
+		if type == ERROR_TYPE_ERROR:
+			said.append(rationale if rationale != "" else code)
+
+
+## Signing out drew the page twice, and the first one's field was asked for the
+## keyboard when it was gone already.
+func _test_signing_out_draws_the_form_once() -> void:
+	var account := await _login_test_setup()
+	var menu := await _menu()
+	menu.show_page("login")
+	_menu_replies = _sign_in_replies([])
+	await menu.sign_in_with("ada", "right")
+	await process_frame
+	var complaints := Complaints.new()
+	OS.add_logger(complaints)
+	var drawn := [0]
+	var count := func(_page: Node) -> void: drawn[0] += 1
+	menu.screen.ui_root.child_entered_tree.connect(count)
+	await _click(menu, "SignOutButton")
+	for i in 3:
+		await process_frame
+	check("signing out draws the form once", drawn[0] == 1 and _find(menu, "SignInForm") != null, drawn[0])
+	menu.show_page("login")
+	menu.show_page("home")
+	menu.show_page("login")
+	for i in 3:
+		await process_frame
+	OS.remove_logger(complaints)
+	check("and no field that's gone is asked for the keyboard", complaints.said.is_empty(), complaints.said)
+	check("the form still takes keys at once", _find(menu, "UidField").has_focus())
+	account.sign_out()
+	menu.queue_free()
+	await process_frame
+	_login_test_files()
+
+
+## A merge once left two volume sliders, and one didn't hear the other.
+func _test_one_of_every_setting() -> void:
+	var menu := await _menu()
+	menu.show_page("settings")
+	await process_frame
+	var rows: Array = menu.screen.ui_root.find_child("SettingsList", true, false).get_child(0).get_children()
+	var titles: Array = rows.map(func(row) -> String: return (row.find_children("*", "Label", true, false)[0] as Label).text)
+	var twice := titles.filter(func(t) -> bool: return titles.count(t) != 1)
+	check("Settings has one row for each setting", twice.is_empty() and titles.size() >= menu.SETTINGS.size() + 3, titles)
+	check("and one volume slider", menu.screen.ui_root.find_children("*", "HSlider", true, false).size() == 1,
+		menu.screen.ui_root.find_children("*", "HSlider", true, false).size())
+	menu.queue_free()
+	await process_frame
+
+
+## A server's address is no help to a student.
+func _test_no_connection_says_what_to_do() -> void:
+	var window := _laptop_window()
+	var account := await _login_test_setup()
+	var menu := await _menu()
+	menu.show_page("login")
+	_menu_replies = [{"code": 0, "headers": [], "body": null}]
+	await menu.sign_in_with("ada", "right")
+	await process_frame
+	check("with no connection, Sign in says what to check", _label_text(menu, "LoginProblem") == "Can't reach the OCS server. Check your internet connection.",
+		_label_text(menu, "LoginProblem"))
+	account.sign_out()
+	menu.queue_free()
+	root.size = window
+	await process_frame
+	_login_test_files()
+
+
+## A mission is called one thing. "Task" is left in names the player never sees.
+func _test_menus_say_mission() -> void:
+	var menu := await _menu()
+	var says := []
+	for spec in [["home", ""], ["modes", ""], ["free_play", "computer"], ["story", ""], ["roadmap", "irl"], ["settings", ""], ["desk_lineup", ""]]:
+		menu.show_page(spec[0], spec[1])
+		await process_frame
+		for l in menu.screen.ui_root.find_children("*", "Label", true, false):
+			# "Execute a task" is the mission about what a computer does with one.
+			if RegEx.create_from_string("(?i)\\btasks?\\b").search(l.text) and not l.text in ["Execute a task", "Follow a task as its data moves from storage, to memory, to the CPU."]:
+				says.append("%s: %s" % [spec[0], l.text])
+	check("the menus say mission, not task", says.is_empty(), says)
+	menu.queue_free()
+	await process_frame
+
+
+# --- what a teacher assigned ------------------------------------------------------
+
+func _from_now(hours: float) -> String:
+	return Time.get_datetime_string_from_unix_time(int(Time.get_unix_time_from_system() + hours * 3600.0)) + "Z"
+
+
+func _work(id: int, mission: String, hours = 50.0, more := {}) -> Dictionary:
+	var line := {"id": id, "class_name": "Period 3", "mission_id": mission, "title": "x", "note": "", "min_score": 80,
+		"due_at": _from_now(hours) if hours != null else null, "status": "todo", "overdue": false, "score": null, "best_score": null, "played_at": null}
+	line.merge(more, true)
+	return line
+
+
+func _assign(lines: Array) -> void:
+	_assigned_reply = {"code": 200, "body": {"server_time": _from_now(0.0), "assignments": lines}}
+
+
+## Ada, signed in on throwaway files, with these missions assigned.
+func _ada_has(lines: Array) -> Node:
+	var account := await _login_test_setup()
+	account.assignments.list_path_format = "user://test_ocsvr_save_assigned_%s.json"
+	root.get_node("ScoreReporter").queue_path_format = "user://test_ocsvr_save_scores_%s.json"
+	_assign(lines)
+	_menu_replies = _sign_in_replies([])
+	await account.sign_in("ada", "right")
+	await _list_is_in()
+	return account
+
+
+func _list_is_in() -> void:
+	var list: Node = root.get_node("OcsAccount").assignments
+	await _until(func() -> bool: return not list._busy)
+	await process_frame
+	await process_frame
+
+
+func _ada_goes(menu: Node3D) -> void:
+	root.get_node("OcsAccount").sign_out()
+	_assigned_reply = {}
+	menu.queue_free()
+	await process_frame
+	_login_test_files()
+	_clear_progress(root.get_node("SaveService"))
+
+
+## Every control on the page that isn't in the scrolled list, and every row of
+## the list, holds what's in it: nothing is past the screen, a card or a row.
+func _whats_out(menu: Node3D) -> Array:
+	var out := []
+	var page := menu.screen.ui_root.get_child(0) as Control
+	if page.size.y > menu.screen.viewport.size.y + 1.0 or page.size.x > menu.screen.viewport.size.x + 1.0:
+		out.append("the page is %s" % page.size)
+	for card in page.find_children("*Card*", "Control", true, false) + page.find_children("AssignedLine", "", true, false) + page.find_children("Rail", "", true, false):
+		if not (card is Button or card is PanelContainer or card.name == "Rail"):
+			continue
+		for part in card.find_children("*", "Control", true, false):
+			if part.is_visible_in_tree() and (part is Label or part is PanelContainer or part is Button) and not card.get_global_rect().grow(1.0).encloses(part.get_global_rect()):
+				out.append("%s: %s %s" % [card.name, part.name, part.text if part is Label else ""])
+	for label in page.find_children("*", "Label", true, false):
+		if label.autowrap_mode != TextServer.AUTOWRAP_OFF and label.get_visible_line_count() < label.get_line_count():
+			out.append("cut: " + label.text.left(30))
+		if label.get_theme_font_size("font_size") < MenuTheme.SIZE_CAPTION:
+			out.append("too small: " + label.text.left(30))
+	return out
+
+
+func _test_nothing_assigned_shows_nothing() -> void:
+	var account := await _ada_has([])
+	var menu := await _menu()
+	menu.show_page("modes")
+	await _list_is_in()
+	var rail := _find(menu, "Rail")
+	var gaps := []
+	var at := -1.0
+	for item in rail.get_children().slice(2):
+		if at >= 0.0:
+			gaps.append(roundi(item.position.y - at))
+		at = item.position.y
+	check("with nothing assigned the rail has its five items, evenly", rail.get_child_count() == 7 and gaps.min() == gaps.max(), gaps)
+	check("and Choose how to play has no line about it", _find(menu, "AssignedLine") == null)
+	menu.show_page("assigned")
+	await process_frame
+	check("the page itself says so plainly", _label_text(menu, "EmptyList") == "Nothing is assigned to you right now." and _whats_out(menu).is_empty())
+	# Something is assigned while the menu is open, on a page that isn't drawn again.
+	menu.show_page("settings")
+	await process_frame
+	var page: Node = menu.screen.ui_root.get_child(0)
+	_assign([_work(1, "build_network.switch")])
+	account.assignments._timer.timeout.emit()
+	await _list_is_in()
+	var names: Array = _find(menu, "Rail").get_children().slice(2).map(func(n) -> String: return n.name)
+	check("a new one puts Assigned in the rail, over Settings, and leaves the page alone", names == ["Nav_home", "Nav_free_play", "Nav_story",
+		"Nav_open_world", "Nav_assigned", "Nav_settings"] and menu.screen.ui_root.get_child(0) == page, names)
+	_assign([])
+	account.assignments._timer.timeout.emit()
+	await _list_is_in()
+	check("and it goes when there's nothing any more", _find(menu, "Nav_assigned") == null)
+	await _ada_goes(menu)
+
+
+func _test_the_assigned_line_starts_it() -> void:
+	var manager := root.get_node("TrainingManager")
+	var account := await _ada_has([_work(7, "build_network.switch", 2.5), _work(8, "build_computer.swap_ssd", 90.0)])
+	var menu := await _menu()
+	menu.show_page("modes")
+	await _list_is_in()
+	var words: String = _find(menu, "AssignedLine").find_children("*", "Label", true, false)[0].text
+	check("Choose how to play names the one due first", words.begins_with("Assigned: Add a switch. Due in 2 hours, at ") and words.ends_with("M."), words)
+	check("its Start is the page's main button when Continue isn't there", menu.find_button("AssignedStart").get_theme_color("font_color") == MenuTheme.ON_PRIMARY)
+	_finish(menu, "irl", 1)
+	menu.show_page("modes")
+	await process_frame
+	check("and an ordinary one beside Continue", menu.find_button("ContinueButton") != null
+		and menu.find_button("AssignedStart").get_theme_color("font_color") == MenuTheme.TEXT)
+	account.assignments._ahead += 7200.0
+	var had := _assigned_reply
+	_assigned_reply = {"code": 0, "body": null}
+	account.assignments._timer.timeout.emit()
+	words = _find(menu, "AssignedLine").find_children("*", "Label", true, false)[0].text
+	check("the words keep up with the clock", words.contains("Due in 30 minutes") or words.contains("Due in 29 minutes"), words)
+	_assigned_reply = had
+	_opened.clear()
+	await _click(menu, "AssignedStart")
+	check("Start opens it as Free Play does, and comes back to Assigned", _opened == [manager.registry.mission("build_network.switch").scene]
+		and manager.play_mode == "free_play" and manager.return_page == "assigned" and manager.return_label == "Assigned", [_opened, manager.play_mode, manager.return_page])
+	_assign([_work(7, "build_network.switch", 2.5, {"status": "done", "best_score": 90}), _work(8, "build_computer.swap_ssd", 90.0, {"status": "late"})])
+	check("the menu keeps the list up to date while it's open", not account.assignments._timer.is_stopped())
+	menu.queue_free()
+	await process_frame
+	check("and not once it's closed", account.assignments._timer.is_stopped())
+	menu = await _menu()
+	await _list_is_in()
+	check("back from it, the page is open and has the new status", menu.page == "assigned" and menu.screen.ui_root.find_children("Status", "", true, false).all(
+		func(c) -> bool: return c.find_child("Tick", true, false) != null) and manager.return_page == "", menu.page)
+	menu.show_page("modes")
+	await process_frame
+	check("with everything done the line is gone, and the page is still in the rail", _find(menu, "AssignedLine") == null and _find(menu, "Nav_assigned") != null)
+	_forget_mission(manager)
+	await _ada_goes(menu)
+
+
+## What each row says, and that every state of both pages fits.
+func _test_assigned_pages_fit() -> void:
+	var ids: Array = root.get_node("TrainingManager").registry.missions.keys()
+	var note := "Play it twice, once alone and once with your partner reading the hints out loud, and be ready to say why. ".repeat(3).left(280)
+	var states := {
+		"one": [_work(1, ids[0])],
+		"three": [_work(1, "setup_pc.connect_peripherals", -30.0, {"status": "below", "best_score": 60, "note": note, "class_name": "Advanced Placement Computer Science Principles, Period 3, with Mr. Mortensen, A101"}),
+			_work(2, "build_challenges.editing_1500", 700.0, {"status": "started", "min_score": 100, "class_name": "W".repeat(80), "note": "W".repeat(280)}),
+			_work(3, "build_computer.install_ram", null, {"status": "late", "best_score": 100, "min_score": 100, "note": "[b]Bold[/b]\nor not"})],
+		"a hundred": range(100).map(func(i) -> Dictionary: return _work(i + 1, ids[i % ids.size()], i - 20.0, {"status": ["todo", "started", "below", "done", "late"][i % 5],
+			"best_score": 60, "note": note if i % 7 == 0 else ""}))}
+	var account := await _ada_has([])
+	var saves := root.get_node("SaveService")
+	var menu := await _menu()
+	_finish(menu, "irl", 1)
+	for state in states:
+		_assign(states[state])
+		menu.show_page("assigned")
+		account.assignments._timer.timeout.emit()
+		await _list_is_in()
+		for offline in [false, true]:
+			account.uid = "test_student_with_a_very_long_account_id" if offline else "ada"
+			account.assignments._uid = account.uid
+			account.assignments._failed = offline
+			saves.problem = "This device can't save your game right now. Check that it has free space." if offline else ""
+			for name in ["modes", "assigned"]:
+				menu.show_page(name)
+				await _until(func() -> bool: return name == "modes" or _find(menu, "AssignedRows").get_child_count() == states[state].size())
+				for i in 3:
+					await process_frame
+				var out := _whats_out(menu)
+				if name == "modes" and state == "one" and not offline:
+					var tall: float = _find(menu, "FreePlayCard").find_child("Image_mode_free_play", true, false).size.y
+					check("  the cards' pictures keep their shape when there's room", tall >= 230.0, tall)
+				check("%s, %s assigned%s: everything fits" % [name, state, ", offline with a note" if offline else ""], out.is_empty(), out.slice(0, 5))
+				check("  and it %s when the list is from" % ("says" if offline and name == "assigned" else "doesn't say"),
+					_label_text(menu, "DueChecked").begins_with("Last checked ") == (offline and name == "assigned"), _label_text(menu, "DueChecked"))
+		account.uid = "ada"
+		account.assignments._uid = "ada"
+		account.assignments._failed = false
+		saves.problem = ""
+		if state == "three":
+			menu.show_page("assigned")
+			for i in 3:
+				await process_frame
+			var said: Array = menu.screen.ui_root.find_children("AssignedCard_*", "", true, false).map(func(c) -> Array:
+				return c.find_children("*", "Label", true, false).map(func(l) -> String: return l.text))
+			check("a row says what, when, whose, why, how it's going and the scores", said[0].slice(4) == ["Below 80: try again", "Best score 60", "Needs 80", "Try again  ›"]
+				and said[0][0] == "Connect the monitor, keyboard and mouse" and said[0][1].begins_with("Was due ") and said[0][1].ends_with("You can still do it."), said[0])
+			check("a finished one is last, and plain text stays plain", said[2].has("Done late") and said[2].has("[b]Bold[/b] or not") and said[2].has("No due date"), said[2])
+	await _ada_goes(menu)
+
+
+## The mouse, the wheel and coming back in a long list.
+func _test_the_last_of_a_hundred_can_be_played() -> void:
+	var ids: Array = root.get_node("TrainingManager").registry.missions.keys()
+	var manager := root.get_node("TrainingManager")
+	var lines := range(100).map(func(i) -> Dictionary: return _work(i + 1, ids[i % ids.size()], i + 1.0))
+	var account := await _ada_has(lines)
+	var menu := await _menu()
+	menu.show_page("modes")
+	await _list_is_in()
+	menu.show_page("assigned")
+	check("only the first rows are made at once", _find(menu, "AssignedRows").get_child_count() == 8, _find(menu, "AssignedRows").get_child_count())
+	menu.show_page("modes")
+	await process_frame
+	await _click(menu, "Nav_assigned")
+	check("the rail opens it", menu.page == "assigned", menu.page)
+	await _until(func() -> bool: return menu.find_button("Assigned_100") != null)
+	for i in 3:
+		await process_frame
+	var list := _find(menu, "TaskList") as ScrollContainer
+	var turns := 0
+	while list.scroll_vertical < list.get_v_scroll_bar().max_value - list.size.y - 1.0 and turns < 1000:
+		menu.screen.pointer_scroll(list.get_global_rect().get_center(), 1)
+		await process_frame
+		turns += 1
+	var last: Button = menu.find_button("Assigned_100")
+	check("the wheel reaches the last one", list.get_global_rect().grow(1.0).encloses(last.get_global_rect()), [last.get_global_rect(), turns])
+	check("a hundred are all there are, and nothing says otherwise", _label_text(menu, "MoreAssigned") == "")
+	_assign(lines + [_work(101, ids[0], 500.0)])
+	account.assignments._timer.timeout.emit()
+	await _list_is_in()
+	check("with more than that, the end of the list says so", _label_text(menu, "MoreAssigned") == "Only the first 100 are shown."
+		and _find(menu, "MoreAssigned").get_global_rect().position.y > menu.find_button("Assigned_100").get_global_rect().end.y, _label_text(menu, "MoreAssigned"))
+	_assign(lines)
+	account.assignments._timer.timeout.emit()
+	await _list_is_in()
+	# News while reading: the list stays where it is.
+	var at := list.scroll_vertical
+	var rows := _find(menu, "AssignedRows").get_children()
+	lines[0].status = "done"
+	account.assignments._timer.timeout.emit()
+	await _until(func() -> bool: return account.assignments.items[-1].status == "done")
+	for i in 4:
+		await process_frame
+	list = _find(menu, "TaskList") as ScrollContainer
+	check("the list drawn again stays where it was", absi(list.scroll_vertical - at) <= 200, [at, list.scroll_vertical])
+	var now := _find(menu, "AssignedRows").get_children()
+	check("only the row that changed is made again, and it goes to the end", now.size() == 100 and now.filter(func(r) -> bool: return not r in rows).size() == 1
+		and now[99].name == "AssignedCard_1", [now.size(), now.filter(func(r) -> bool: return not r in rows).size()])
+	_opened.clear()
+	await _click(menu, "Assigned_100")
+	check("a click starts it", _opened == [manager.registry.mission(ids[99 % ids.size()]).scene], _opened)
+	menu.queue_free()
+	await process_frame
+	menu = await _menu()
+	await create_timer(0.3).timeout
+	list = _find(menu, "TaskList") as ScrollContainer
+	last = menu.find_button("Assigned_100")
+	check("back from it, the page is at the same row", menu.page == "assigned" and last != null and list.get_global_rect().intersects(last.get_global_rect()),
+		last.get_global_rect() if last else null)
+	_forget_mission(manager)
+	await _ada_goes(menu)
+
+
+## News that comes while a button is held waits: the press still counts.
+func _test_news_does_not_take_a_press_away() -> void:
+	var manager := root.get_node("TrainingManager")
+	var account := await _ada_has([_work(1, "build_network.switch"), _work(2, "build_computer.swap_ssd", 90.0)])
+	for spec in [["assigned", "Assigned_1"], ["modes", "AssignedStart"]]:
+		_assign([_work(1, "build_network.switch"), _work(2, "build_computer.swap_ssd", 90.0)])
+		var menu := await _menu()
+		menu.show_page(spec[0])
+		await _list_is_in()
+		while not menu.screen.takes_clicks():
+			await process_frame
+		_opened.clear()
+		var at: Vector2 = menu.find_button(spec[1]).get_global_rect().get_center()
+		menu.screen.pointer_move(at)
+		menu.screen.pointer_button(at, true)
+		_assign([_work(1, "build_network.switch", 50.0, {"status": "started", "min_score": 60, "note": "New"}), _work(2, "build_computer.swap_ssd", 90.0)])
+		account.assignments._timer.timeout.emit()
+		await _list_is_in()
+		check("%s: the new list is in, and the button still held" % spec[0], account.assignments.items[0].status == "started")
+		menu.screen.pointer_button(at, false)
+		check("  letting go starts the mission", _opened == [manager.registry.mission("build_network.switch").scene], _opened)
+		await process_frame
+		await process_frame
+		if spec[0] == "assigned":
+			check("  and then the page has the news", _find(menu, "AssignedCard_1").find_children("*", "Label", true, false).any(func(l) -> bool: return l.text == "Started"))
+		_forget_mission(manager)
+		menu.queue_free()
+		await process_frame
+	var last := await _menu()
+	await _ada_goes(last)
+
+
+## Nothing of Ada's list stays on any page, the kept Free Play ones too.
+func _test_signing_out_takes_the_list_away() -> void:
+	var account := await _ada_has([_work(1, "build_network.switch", 5.0, {"note": "For ada"})])
+	var menu := await _menu()
+	menu.show_page("free_play", "computer")
+	await _list_is_in()
+	check("Free Play's rail has it", _find(menu, "Nav_assigned") != null)
+	menu.show_page("assigned")
+	await process_frame
+	account.sign_out()
+	await process_frame
+	var left := func() -> Array: return menu.screen.viewport.find_children("*", "Label", true, false).filter(func(l) -> bool:
+		return l.is_visible_in_tree() and (l.text.contains("ada") or l.text.contains("Add a switch")))
+	check("signed out on the page itself, it's empty at once", menu.page == "assigned" and _label_text(menu, "EmptyList") != "" and _find(menu, "Nav_assigned") == null
+		and left.call().is_empty(), left.call())
+	menu.show_page("free_play", "computer")
+	await process_frame
+	check("a kept page has lost its Assigned too", _find(menu, "Nav_assigned") == null)
+	menu.show_page("modes")
+	await process_frame
+	check("and so has Choose how to play", _find(menu, "AssignedLine") == null)
+	await _ada_goes(menu)

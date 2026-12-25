@@ -6,10 +6,10 @@ Each teammate does their own AP CSP Create performance task (CPT) as part of OCS
 
 | Person | Feature | Procedure | List | Input | Output | Files | PR | Video |
 |---|---|---|---|---|---|---|---|---|
-| Aryan | PC Build Checker | `check_build(parts)` | `parts`, the chosen PC parts; `problems`, every rule the build fails | Six part menus and a build name on a web page | The score, compatible or not, the problems, the watts needed and the saved builds | vr-backend `model/pc_build.py` and `api/pc_build_api.py`; pages and ocs_frontend `/capstone/ocsvr/pc-builder/` | vr-backend #3 (plan #2, graded 0.9/1) | Week 19 |
-| Aaditya | Route Finder | `find_route(links, start, goal)` | `links`, the network's cables, each up or broken | Start and goal menus, and clicking links to break them | The route drawn hop by hop, or "no route" | vr-backend `model/route.py` and `api/route_api.py`; pages `/capstone/ocsvr/route-finder/` | vr-backend #5 and #10 (plan #4, graded 0.9/1) | Week 19 |
+| Aryan | PC Build Checker | `check_build(parts)` | `parts`, the chosen PC parts; `problems`, every rule the build fails | Six part menus and a build name on a web page | The score, compatible or not, the problems, the watts needed and the saved builds | vr-backend `model/pc_build.py` and `api/pc_build_api.py`; vr-game-frontend `/capstone/ocsvr/pc-builder/` | vr-backend #3 (plan #2, graded 0.9/1) | Week 19 |
+| Aaditya | Route Finder | `find_route(links, start, goal)` | `links`, the network's cables, each up or broken | Start and goal menus, and clicking links to break them | The route drawn hop by hop, or "no route" | vr-backend `model/route.py` and `api/route_api.py`; vr-game-frontend `/capstone/ocsvr/route-finder/` | vr-backend #5 and #10 (plan #4, graded 0.9/1) | Week 19 |
 | Kashyap | To confirm (suggested: merging Free Play and Story progress) | To confirm (suggested: `merge_progress(free_play, story)`) | | | | | | |
-| Jake | Personal Best | `best_by_mission(attempts, mission_id)` | `attempts`, the learner's finished mission runs (score, time, tries) | A menu of the missions you have finished, on a web page | Your runs, best score, fastest time and how much you improved on that mission | vr-backend `model/personal_best.py` and `api/personal_best_api.py`; a pages page | Not yet | Not started |
+| Jake | Personal Best | `best_by_mission(attempts, mission_id)` | `attempts`, the learner's finished mission runs (score, time, tries) | A menu of the missions you have finished, on a web page | Your runs, best score, fastest time and how much you improved on that mission | vr-backend `model/personal_best.py` and `api/personal_best_api.py`; vr-game-frontend `/capstone/ocsvr/personal-best/` | vr-backend #7 (plan #6) | Not started |
 
 ## What counts as "the same thing"
 
@@ -38,4 +38,4 @@ Full-stack CPTs go in [vr-backend](https://github.com/Open-Coding-Society/vr-bac
 - your own `scripts/verify_<feature>.py`, and the repo's verify scripts passing before the PR;
 - one PR from your own branch, which Aryan reviews and merges. Don't change anyone else's files.
 
-The page goes in a separate PR to [pages](https://github.com/Open-Coding-Society/pages).
+The page goes in a separate PR to [vr-game-frontend](https://github.com/Open-Coding-Society/vr-game-frontend).

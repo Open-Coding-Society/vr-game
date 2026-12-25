@@ -1,0 +1,26 @@
+{
+  "_comment": "The two stands beside the menu (scripts/menus/menu_bench.gd). A piece shows once its \"task\" is finished, in Story Mode or Free Play, and stays until its \"until\" task is. \"on\" is the piece it sits on, at that model's snap point \"at\"; that piece shows too. A piece with a \"place\" stands there (meters: right, up, toward the player), on the stand or on its \"on\" piece, turned by \"turn\" (degrees). \"hide\" takes the model's own nodes away, and \"glow\" is a small light in place of a model.",
+  "irl": [
+    {"id": "box", "until": "setup_pc.unbox", "model": "ocs/shipping_box", "place": [0, 0, 0], "turn": 52},
+    {"id": "tape", "until": "setup_pc.unbox", "patch": [0.05, 0.09, 0.537], "color": "BENCH_TAPE", "on": "box", "place": [0, 0.5245, 0]},
+    {"id": "label", "until": "setup_pc.unbox", "patch": [0.002, 0.1, 0.15], "color": "BENCH_LABEL", "on": "box", "place": [-0.1505, 0.41, -0.13]},
+    {"id": "case", "task": "setup_pc.unbox", "model": "ocs/case", "hide": ["case_panel_left", "case_panel_screws"], "place": [0, 0, -0.07], "turn": 64, "light": 7.0},
+    {"id": "power_light", "task": "setup_pc.power_on", "glow": 0.006, "on": "case", "at": "snap_power_button"},
+    {"id": "board", "model": "ocs/board_mid", "hide": ["board_mid_m2_heatsink_1"], "on": "case", "at": "snap_board_atx"},
+    {"id": "ram", "task": "build_computer.install_ram", "model": "ocs/ram_mid", "on": "board", "at": "snap_ram_2"},
+    {"id": "cpu", "task": "build_computer.identify_components", "model": "ocs/cpu_mid", "on": "board", "at": "snap_cpu"},
+    {"id": "ssd", "task": "build_computer.swap_ssd", "model": "ocs/storage_mid", "on": "board", "at": "snap_m2_1"},
+    {"id": "cooler", "task": "build_computer.cooler_paste", "model": "ocs/cooler_mid", "on": "cpu", "lift": 0.0062},
+    {"id": "ram_2", "task": "build_computer.assemble_system", "model": "ocs/ram_mid", "on": "board", "at": "snap_ram_4"},
+    {"id": "gpu", "task": "build_computer.add_capacity", "model": "ocs/gpu_mid", "on": "board", "at": "snap_pcie_x16_1"},
+    {"id": "switch", "task": "build_network.switch", "model": "ocs/net_switch", "place": [-0.06, 0, 0.2], "turn": 8},
+    {"id": "pi", "task": "build_network.pi_cluster", "model": "ocs/raspberry_pi", "place": [0.1, 0, 0.2], "turn": -10}
+  ],
+  "cloud": [
+    {"id": "tower_1", "task": "cloud_internet.follow_a_packet", "model": "cloud/cloud_server_tower", "scale": 0.13, "marked": true, "place": [0, 0, 0.1]},
+    {"id": "tower_2", "task": "cloud_internet.addresses_dns", "model": "cloud/cloud_server_tower", "scale": 0.13, "marked": true, "place": [-0.1, 0, -0.15]},
+    {"id": "tower_3", "task": "cloud_internet.routing", "model": "cloud/cloud_server_tower", "scale": 0.13, "marked": true, "place": [0.1, 0, -0.15]},
+    {"id": "tower_4", "task": "cloud_parallel.rebuild_route", "model": "cloud/cloud_server_tower", "scale": 0.13, "marked": true, "place": [-0.2, 0, 0]},
+    {"id": "tower_5", "task": "cloud_parallel.split_job", "model": "cloud/cloud_server_tower", "scale": 0.13, "marked": true, "place": [0.2, 0, 0]}
+  ]
+}

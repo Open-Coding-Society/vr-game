@@ -9,6 +9,10 @@
 [ext_resource type="PackedScene" path="res://scenes/network/devices/server.tscn" id="d_server"]
 [ext_resource type="Script" path="res://scripts/network/packet_flow.gd" id="6_flow"]
 
+[sub_resource type="StandardMaterial3D" id="Mat_marked"]
+albedo_color = Color(0.95, 0.72, 0.1, 1)
+roughness = 0.8
+
 [node name="Interrupt" type="Node3D"]
 script = ExtResource("1_mission")
 mission_id = "build_network.interrupt"
@@ -37,23 +41,26 @@ display_name = "Server"
 
 [node name="CableA" parent="." instance=ExtResource("4_cable")]
 end_a_position = Vector3(-0.48, 0.9, 0.1)
-end_b_position = Vector3(-0.2, 0.9, 0.1)
+end_b_position = Vector3(-0.24, 0.9, 0.1)
 start_ports = Array[NodePath]([NodePath("../PcA/Eth0"), NodePath("../Switch/Port1")])
 
 [node name="CableB" parent="." instance=ExtResource("4_cable")]
-end_a_position = Vector3(-0.16, 0.9, 0.1)
-end_b_position = Vector3(-0.17, 0.9, 0.1)
+end_a_position = Vector3(-0.02, 0.9, 0.08)
+end_b_position = Vector3(-0.02, 0.9, 0.12)
 start_ports = Array[NodePath]([NodePath("../PcB/Eth0"), NodePath("../Switch/Port2")])
 
 [node name="MarkedCable" parent="." instance=ExtResource("4_cable")]
-end_a_position = Vector3(-0.05, 0.9, 0.22)
-end_b_position = Vector3(0.2, 0.9, 0.22)
+end_a_position = Vector3(-0.05, 0.9, 0.26)
+end_b_position = Vector3(0.2, 0.9, 0.24)
 start_ports = Array[NodePath]([NodePath("../Switch/Port3"), NodePath("../Server/Eth0")])
 
-[node name="Marker" type="Label3D" parent="Server"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.08, 0.17, 0.08)
+[node name="Wire" parent="MarkedCable"]
+material_override = SubResource("Mat_marked")
+
+[node name="Marker" type="Label3D" parent="MarkedCable/EndB"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
 billboard = 1
-modulate = Color(0.82, 0.6, 0.13, 1)
+modulate = Color(0.95, 0.72, 0.1, 1)
 pixel_size = 0.0004
 text = "Marked cable"
 font_size = 44
@@ -63,5 +70,5 @@ outline_size = 10
 script = ExtResource("6_flow")
 
 [node name="InfoPanel" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.9063, 0.4226, 0, -0.4226, 0.9063, -0.02, 1.12, -0.32)
+transform = Transform3D(1, 0, 0, 0, 0.9063, 0.4226, 0, -0.4226, 0.9063, -0.02, 1.16, -0.32)
 script = ExtResource("3_panel")

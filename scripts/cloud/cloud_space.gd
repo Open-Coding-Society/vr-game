@@ -1,9 +1,9 @@
 extends Node3D
 ## The Cloud space: where the player is "teleported into the cloud" (design
 ## plan §3b). Every Cloud task scene instances scenes/cloud/cloud_world.tscn
-## next to the usual room.tscn, which still brings the grabber, the camera,
-## the XR rig and the Back button; this node hides the room's workshop (its
-## walls, floor, desk and light) and puts the Cloud around the player instead.
+## next to room_base.tscn, the room without its workshop: the grabber, the
+## camera, the XR rig, the invisible table and the Back button. This node puts
+## the Cloud around the player.
 ##
 ## The look: a calm night-blue space with a faint grid far below, a few
 ## full-size server towers standing around in the distance, and a floating
@@ -18,10 +18,12 @@ extends Node3D
 const CloudStyle := preload("res://scripts/cloud/cloud_style.gd")
 const Tower := preload("res://models/cloud/cloud_server_tower.glb")
 const DataStore := preload("res://models/cloud/cloud_data_store.glb")
+const LabExtras := preload("res://scripts/room/lab_extras.gd")
 
-## The room nodes that make the workshop, for a room without workshop()
-## (scripts/room.gd). They're hidden in the Cloud.
-const WORKSHOP := ["BackWall", "LeftWall", "RightWall", "FrontWall", "Floor", "Ceiling", "Desk", "CeilingLights"]
+## Scenes every Cloud task uses, kept from the first one on: their glowing and
+## see-through materials take a fifth of a second to make ready again.
+const SHARED := ["res://scenes/cloud/tower.tscn", "res://scenes/cloud/link.tscn", "res://scenes/cloud/laptop.tscn"]
+static var _kept := []
 
 ## The platform's top is the desk's height (scripts/room.gd TABLE_TOP).
 const PLATFORM_TOP := 0.9
@@ -36,29 +38,28 @@ const FLOOR_SIZE := 80.0
 ## (degrees, 0 = straight ahead), kept out of the way of the panel and Back.
 const SCENERY_RADIUS := 7.0
 const SCENERY_ANGLES := [-70.0, -42.0, -18.0, 16.0, 40.0, 66.0, 110.0, 150.0, 210.0, 250.0]
+## The skyline lights up as the player learns how the internet works: this many
+## towers for each finished Cloud task, one of each two in front of the player.
+const TOWERS_A_TASK := 2
+const LIGHTING_ORDER := [4, 7, 1, 8, 3, 6, 2, 9, 5, 0]
 
 ## The room node to dress (set before _ready, or found as a sibling "Room").
 @export var room_path: NodePath = NodePath("../Room")
 
+## How many of the skyline's towers are lit; -1 when Room extras is on Hide.
+var towers_lit := -1
+var _paints := {}
+
 
 func _ready() -> void:
+	if _kept.is_empty():
+		_kept = SHARED.map(func(path: String) -> PackedScene: return load(path))
 	var room := get_node_or_null(room_path) as Node3D
-	if room:
-		_hide_workshop(room)
 	_build_environment(room)
 	_build_floor()
 	_build_platform()
 	_build_scenery()
-
-
-## Hides the workshop's walls, floor, desk and ceiling light. The room's
-## invisible table stays: parts that are let go of land on it as before.
-func _hide_workshop(room: Node3D) -> void:
-	var nodes: Array = room.workshop() if room.has_method("workshop") else \
-		WORKSHOP.map(func(n: String) -> Node: return room.get_node_or_null(n)).filter(func(n) -> bool: return n != null)
-	for node in nodes:
-		if node is Node3D:
-			node.visible = false
+	_light_what_is_earned()
 
 
 ## The Cloud's sky and light: a deep blue gradient sky, soft ambient light
@@ -152,6 +153,51 @@ func _build_scenery() -> void:
 		scenery.add_child(model)
 		for mesh in model.find_children("*", "GeometryInstance3D", true, false):
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Lights this many of the skyline's towers, in LIGHTING_ORDER; the others stand
+## dark. It only swaps a material, so it costs nothing and adds no light.
+func light_towers(count: int) -> void:
+	towers_lit = clampi(count, 0, LIGHTING_ORDER.size())
+	for i in LIGHTING_ORDER.size():
+		for mesh in _tower_meshes(LIGHTING_ORDER[i]):
+			mesh.material_override = _tower_paint(mesh.mesh.surface_get_material(0), i < towers_lit)
+
+
+func _tower_meshes(i: int) -> Array:
+	return get_node("Scenery").get_child(i).find_children("*", "MeshInstance3D", true, false)
+
+
+## Two towers for each Cloud task finished in Story Mode or in Free Play. With
+## Room extras on Hide the skyline is as it always was, every tower the same.
+func _light_what_is_earned() -> void:
+	var saves := get_node_or_null("/root/SaveService")
+	if saves and LabExtras.wanted(saves):
+		light_towers(cloud_tasks_done(saves.profile) * TOWERS_A_TASK)
+
+
+static func cloud_tasks_done(profile: Dictionary) -> int:
+	return LabExtras.Progress._story_map().tasks_of("cloud").filter(
+		func(task: Dictionary) -> bool: return task.mission != "" and LabExtras.is_done(profile, task.id)).size()
+
+
+## A model's material as a dark tower or as a lit one, which glows a little so it
+## stands out on its shaded side too. One of each, shared by its towers.
+func _tower_paint(own: BaseMaterial3D, lit: bool) -> BaseMaterial3D:
+	var key := [own, lit]
+	if not _paints.has(key):
+		var paint: BaseMaterial3D = own.duplicate()
+		if lit:
+			paint.emission_enabled = true
+			paint.emission = Color.WHITE
+			paint.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+			paint.emission_texture = own.albedo_texture
+			paint.emission_energy_multiplier = CloudStyle.TOWER_GLOW
+		else:
+			paint.albedo_color = CloudStyle.TOWER_DARK
+			paint.emission_enabled = false
+		_paints[key] = paint
+	return _paints[key]
 
 
 static func _box(parent: Node, node_name: String, size: Vector3, at: Vector3, mat: Material) -> MeshInstance3D:

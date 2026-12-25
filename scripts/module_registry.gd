@@ -21,6 +21,9 @@ const CATEGORIES := ["computer", "cloud"]
 ## What a mission can ask for once its last slot is filled, before the success
 ## panel: "boot" plays its boot_lines on the scene's monitor.
 const ON_COMPLETE := ["boot"]
+## What the PC's speaker can do: one short beep (the start-up test passed) or
+## three long ones (it failed). Same names as in scripts/parts/monitor_screen.gd.
+const BEEPS := ["short", "long"]
 ## What a network mission's "goal" can ask for (scripts/missions/
 ## network_mission.gd has one small check for each). A mission with a goal
 ## finishes when the goal is met, not when its slots are full.
@@ -33,6 +36,8 @@ const GOAL_KINDS := ["connected", "reach", "delivered", "cut_then_restore", "sur
 ## data/modules.json's "messages" can reword any of them; {names} in braces
 ## are filled in. A mission's own text (intro, hints, roles) stays with it.
 const MESSAGE_DEFAULTS := {
+	"controls_laptop": "To move a part, press on it, drag it to its place and let go. Esc goes back to the menu.",
+	"controls_headset": "To move a part, hold the grip near it, carry it to its place and let go. B or Y goes back to the menu.",
 	"installed": "Yes! The {part} goes in the {slot}.",
 	"installed_role": "Yes! {role}",
 	"next_step": "Yes! On to the next step.",
@@ -42,18 +47,75 @@ const MESSAGE_DEFAULTS := {
 	"working_part": "Not that one. {hint}",
 	"needs_tool": "Not with the {part}. {hint}",
 	"too_early": "Not yet. First finish: {first}. {hint}",
+	"slot_full": "No room left: the {slot} takes {count}.",
 	"strap_first": "Put on the anti-static wrist strap first: a spark of static from your hand can kill a part you touch.",
 	"probe": "Multimeter on the {slot}: {reads}. {means}",
+	"goal_connected": "{names} can reach each other",
+	"goal_reach": "{name} reaches {target}",
+	"goal_delivered": "The {message} gets from {from} to {to}",
+	"goal_cut": "Pull out the marked {cable}",
+	"goal_restored": "Plug it back in, or make another way through",
+	"goal_flowing": "Packets flow again",
+	"goal_joined": "{names} are connected",
+	"goal_survives": "They stay connected when any one {cable} between {between} is cut",
+	"goal_jobs": "Jobs done: {done} of {total}",
+	"goal_machines": "At least {need} {machines} at work ({used} now)",
+	"goal_lookup": "Look up {host} at {dns}",
+	"goal_send": "Send the packet from {from}",
+	"goal_pass": "Passes {name}",
+	"goal_arrive": "Arrives at {name}",
+	"goal_path": "A path from {from} to {to}",
+	"goal_through": "Packets get through ({done} of {total})",
+	"cut_testing": "Testing: cutting each {cable} in turn...",
+	"cut_ok": "still connected",
+	"cut_lost": "{names} cut off",
+	"cut_split": "One cut still splits the network. Add a second path around it.",
+	"cut_apart": "{from} can't reach {names} now. Join them up again first.",
+	"unplugged": "Unplugged: {names}. Plug the loose {cable} back in.",
+	"packet_stuck": "The {message} is stuck at {at}: there's no way through to {to}. {fix}",
+	"no_way": "There's no way through from {from} to {to}. {fix}",
+	"fix_loose": "Plug the loose {cable} back in.",
+	"fix_ports": "Check which ports each {cable} is in.",
+	"packet_sent": "The {message} is on its way. Watch where it goes.",
+	"off_network": "{name} isn't on the network. Connect it to {host} first, then it can take work.",
+	"work_waiting": "{name} is off the network, so its {tiles} are waiting ({count}). Connect it to {host} again.",
+	"other_end": "Now plug in the other end.",
+	"linked": "Linked! Packets can now hop between {a} and {b}.",
+	"same_device": "Both ends are in {name}, so this {cable} joins nothing. Move one end.",
+	"dns_answer": "DNS: {host} is at {ip}. Now the routers know where to send it.",
+	"board_title": "Time for the job",
+	"board_title_part": "Time so far",
+	"board_one": "Sequential: {time}",
+	"board_split": "Sequential: {time} → Parallel: {split} · Speedup {speedup}×",
+	"board_handed": "Handed out: {done} of {total} · {kind}: {used}",
+	"bonus_even": "Spread evenly across every {machine}",
+	"bonus_share": "Share the {tiles} evenly between all the {machines}",
 	"result_title": "Mission complete!",
 	"result_score": "Score: {score}   Time: {time}   Mistakes: {mistakes}",
 	"stat_score": "Score",
 	"stat_time": "Time",
+	"stat_time_best": "Time (best {time})",
+	"stat_time_new_best": "Time, your best yet",
 	"stat_mistakes": "Mistakes",
 	"bonus": "{why}: +{points}",
 	"bonus_missed": "{how} for {points} more points.",
 	"back_to": "Back to {label} in {seconds} seconds",
+	"back_to_act": "Act {number} complete. Back to {label} in {seconds} seconds",
+	"back_to_ending": "{chapter} complete. Next: {title}. Back to {label} in {seconds} seconds",
 	"next_mission": "Next: {title} in {seconds} seconds",
 	"saving": "Saving your score...",
+}
+
+## The words the network missions' shared text uses for what is on the desk. A
+## mission with other things in it says so in its "words": the Cloud has links
+## and blocks, not cables and tiles.
+const WORD_DEFAULTS := {
+	"cable": "cable",
+	"between": "the switches",
+	"message": "message",
+	"tiles": "tiles",
+	"machine": "machine",
+	"machines": "machines",
 }
 
 ## MESSAGE_DEFAULTS, with any rewording from the file.
@@ -116,6 +178,11 @@ func _read_messages(given) -> void:
 ## say("wrong_part", {"part": "RAM stick", "hint": "..."}).
 func say(key: String, values := {}) -> String:
 	return str(messages.get(key, MESSAGE_DEFAULTS.get(key, key))).format(values)
+
+
+## A mission's words for its shared text: its own, and the usual ones for the rest.
+func words_for(m: Dictionary) -> Dictionary:
+	return WORD_DEFAULTS.merged(m.get("words", {}), true)
 
 
 static func _placeholders(text: String) -> Array:
@@ -236,7 +303,13 @@ func _read_mission(module_id: String, module_title: String, m, category := "comp
 	_read_on_complete(full_id, m)
 	_read_monitor(full_id, m)
 	_read_goal(full_id, m)
+	_read_words(full_id, m)
+	# How to reach the goal: the hint box shows it once the intro is gone.
+	if m.has("goal_hint") and not _is_text(m.goal_hint):
+		errors.append("%s.goal_hint: must be text" % full_id)
 	_read_cloud(full_id, m)
+	if m.has("teach_controls") and typeof(m.teach_controls) != TYPE_BOOL:
+		errors.append("%s.teach_controls: must be true or false" % full_id)
 	# Phase 5: touching a "sensitive" part without the wrist strap on costs a
 	# mistake, so the mission needs somewhere to wear the strap.
 	if m.has("needs_strap") and typeof(m.needs_strap) != TYPE_BOOL:
@@ -271,6 +344,7 @@ func _read_mission(module_id: String, module_title: String, m, category := "comp
 	copy.image = str(m.get("image", "task_" + m.id))
 	copy.practice = bool(m.get("practice", false))
 	copy.catalog_parts = bool(m.get("catalog_parts", false))
+	copy.teach_controls = bool(m.get("teach_controls", false))
 	copy.needs_strap = bool(m.get("needs_strap", false))
 	copy.scoring = {"full": int(scoring.full), "per_mistake": int(scoring.per_mistake),
 		"balanced_bonus": int(scoring.get("balanced_bonus", 0))}
@@ -327,7 +401,8 @@ func _read_goal(full_id: String, m: Dictionary) -> void:
 	var ok := true
 	match kind:
 		"connected", "survives_any_single_cut":
-			ok = _is_text_list(value) and value.size() >= 2
+			ok = _is_text_list(value) and value.size() >= 2 \
+				and (not goal.has("between") or (_is_text_list(goal.between) and goal.between.size() >= 2))
 		"reach":
 			ok = typeof(value) == TYPE_STRING and value != "" and _is_text_list(goal.get("from"))
 		"delivered":
@@ -346,10 +421,19 @@ func _read_goal(full_id: String, m: Dictionary) -> void:
 		errors.append("%s.goal.%s: %s" % [full_id, kind, GOAL_SHAPES[kind]])
 
 
+## Optional mission field "words": its own names for WORD_DEFAULTS' things.
+func _read_words(full_id: String, m: Dictionary) -> void:
+	if not m.has("words"):
+		return
+	if typeof(m.words) != TYPE_DICTIONARY or not m.words.values().all(_is_text) \
+			or not m.words.keys().all(func(w) -> bool: return w in WORD_DEFAULTS):
+		errors.append("%s.words: must give text for some of %s" % [full_id, ", ".join(WORD_DEFAULTS.keys())])
+
+
 ## What each goal kind needs, for the error message when it's written wrong.
 const GOAL_SHAPES := {
 	"connected": "must list two or more device ids",
-	"survives_any_single_cut": "must list two or more device ids",
+	"survives_any_single_cut": "must list two or more device ids, and so must \"between\" (the switches that need a second path between them)",
 	"reach": "must be a device id, with \"from\": a list of device ids",
 	"delivered": "must be {from, to, packets (1-20)}",
 	"cut_then_restore": "must be the two ports the cable joins, e.g. [\"switch:port3\", \"server:eth0\"]",
@@ -396,16 +480,21 @@ func _read_cloud(full_id: String, m: Dictionary) -> void:
 
 ## Optional mission field "monitor": text for the scene's monitor screen.
 ## "start" is shown from the beginning and "linked" once the screen's link
-## light comes on; in each, the first line is the heading.
+## light comes on; in each, the first line is the heading. "fault" is instead of
+## "start" for a PC that can't start: lines on a dark screen, and "beeps" with it
+## is what its speaker does.
 func _read_monitor(full_id: String, m: Dictionary) -> void:
 	if not m.has("monitor"):
 		return
 	if typeof(m.monitor) != TYPE_DICTIONARY or m.monitor.is_empty():
-		errors.append("%s.monitor: must have start or linked text" % full_id)
+		errors.append("%s.monitor: must have start, linked or fault text" % full_id)
 		return
 	for key in m.monitor:
-		if not key in ["start", "linked"]:
-			errors.append("%s.monitor.%s: only start and linked are known" % [full_id, key])
+		if key == "beeps":
+			if not m.monitor.beeps in BEEPS:
+				errors.append("%s.monitor.beeps: must be one of %s" % [full_id, ", ".join(BEEPS)])
+		elif not key in ["start", "linked", "fault"]:
+			errors.append("%s.monitor.%s: only start, linked, fault and beeps are known" % [full_id, key])
 		elif not _is_text_list(m.monitor[key]):
 			errors.append("%s.monitor.%s: must be a non-empty list of text" % [full_id, key])
 
@@ -475,7 +564,7 @@ func _read_slots(full_id: String, slots, part_types: Array) -> void:
 		# An optional slot (any of a switch's ports) doesn't have to be filled.
 		if not slot.get("pass_through", false) and not slot.get("optional", false):
 			filled[slot.accepts] = filled.get(slot.accepts, 0) + int(capacity)
-	_read_slot_options(full_id, slots)
+	_read_slot_options(full_id, slots, part_types)
 	# Every slot needs its own part, or the mission could never finish. A
 	# pass-through slot doesn't keep its part, so the part can fill several.
 	for type in filled:
@@ -486,7 +575,10 @@ func _read_slots(full_id: String, slots, part_types: Array) -> void:
 ## Optional slot fields: role and stuck (text), pass_through, working, swappable,
 ## removable and optional (true/false), compat (a rule in scripts/parts/compatibility.gd) and requires
 ## (other slots of this mission that must be filled first, with no loops).
-func _read_slot_options(full_id: String, slots: Dictionary) -> void:
+## "screen" is what the monitor shows when the part goes in, and "beeps" what the
+## PC's speaker does then or, in a probe,
+## when the multimeter tests it.
+func _read_slot_options(full_id: String, slots: Dictionary, part_types: Array) -> void:
 	for path in slots:
 		var slot = slots[path]
 		if typeof(slot) != TYPE_DICTIONARY:
@@ -504,6 +596,17 @@ func _read_slot_options(full_id: String, slots: Dictionary) -> void:
 			if slot.has(key) and (typeof(slot[key]) != TYPE_DICTIONARY or not _is_text(slot[key].get("reads"))
 					or not _is_text(slot[key].get("means"))):
 				errors.append('%s: slot "%s" %s must be {reads, means}: what the multimeter shows and what it tells you' % [full_id, path, key])
+		for part_of in [slot, slot.get("probe"), slot.get("probe_fixed")]:
+			if typeof(part_of) == TYPE_DICTIONARY and part_of.has("beeps") and not part_of.beeps in BEEPS:
+				errors.append('%s: slot "%s" beeps must be one of %s' % [full_id, path, ", ".join(BEEPS)])
+		# What the monitor shows as the part goes in (monitor_screen.gd).
+		if slot.has("screen") and not (_is_text_list(slot.screen) or slot.screen is String and (slot.screen == "off"
+				or slot.screen.get_extension() == "png" and ResourceLoader.exists(slot.screen))):
+			errors.append('%s: slot "%s" screen must be a list of text, "off", or a picture (.png) that exists' % [full_id, path])
+		# What to say to one kind of part that doesn't go here: {type: text}.
+		if slot.has("hints") and not (slot.hints is Dictionary and slot.hints.keys().all(func(type) -> bool:
+				return type != slot.get("accepts") and part_types.has(type) and _is_text(slot.hints[type]))):
+			errors.append('%s: slot "%s" hints must map a part type that doesn\'t go there to text' % [full_id, path])
 		if slot.has("probe_fixed") and not slot.has("probe"):
 			errors.append('%s: slot "%s" has probe_fixed but no probe' % [full_id, path])
 		if slot.has("compat") and not slot.compat in Compatibility.RULES:

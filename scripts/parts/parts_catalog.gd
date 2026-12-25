@@ -27,6 +27,9 @@ const FIELDS := {
 	"storage": {"bus": TYPE_STRING},
 	"psu": {"watts": TYPE_FLOAT, "plugs": TYPE_ARRAY},
 }
+## Fields a type may leave out, checked when they're there: a board's "m2_nvme"
+## is false when its M.2 slot takes SATA drives only.
+const OPTIONAL_FIELDS := {"motherboard": {"m2_nvme": TYPE_BOOL}}
 const FIELD_KINDS := {TYPE_STRING: "text", TYPE_FLOAT: "a number", TYPE_BOOL: "true or false", TYPE_ARRAY: "a list"}
 
 ## Every part by its id ("cpu_mid"), each a Dictionary of its specs plus "id".
@@ -42,6 +45,8 @@ var items: Dictionary = {}
 var port_sets: Dictionary = {}
 ## Open World: {boot_lines, checks} for switching a build on.
 var power_on: Dictionary = {}
+## Open World: what the multimeter reads, and what that means.
+var readings: Dictionary = {}
 
 static var _shared
 
@@ -149,6 +154,8 @@ func _read_world(data: Dictionary) -> void:
 		_add_item(id, copy)
 	var power = data.get("power_on", {})
 	power_on = power if typeof(power) == TYPE_DICTIONARY else {}
+	var meter = data.get("readings", {})
+	readings = meter if typeof(meter) == TYPE_DICTIONARY else {}
 
 
 func _add_item(id: String, entry: Dictionary) -> void:
@@ -178,6 +185,10 @@ func _read_part(id: String, part) -> void:
 	for field in fields:
 		if typeof(part.get(field)) != fields[field]:
 			errors.append("%s.%s: must be %s" % [id, field, FIELD_KINDS[fields[field]]])
+	var optional: Dictionary = OPTIONAL_FIELDS.get(part.get("type"), {})
+	for field in optional:
+		if part.has(field) and typeof(part[field]) != optional[field]:
+			errors.append("%s.%s: must be %s" % [id, field, FIELD_KINDS[optional[field]]])
 	if errors.size() > before:
 		return
 	var copy: Dictionary = part.duplicate(true)
