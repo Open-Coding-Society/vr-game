@@ -632,13 +632,17 @@ func _test_power_wall_goes_last() -> void:
 	await _drag(mission, "MonitorPower/EndA", _over(mission, "Wall/Socket"))
 	check("the end that goes into a device doesn't fit the wall",
 		manager.mistakes == 3 and "The monitor power plug doesn't go there." in mission.panel.text(), mission.panel.text())
+	check("and it says which end goes where, not when to plug in the wall", "That end goes in the tower or the monitor" in mission.panel.text()
+		and not "wall power last" in mission.panel.text(), mission.panel.text())
+	await _drag(mission, "MonitorPower/EndB", _over(mission, "Monitor/PowerIn"))
+	check("the other end on the monitor says so too", manager.mistakes == 4 and "That end goes in the power strip" in mission.panel.text(), mission.panel.text())
 	await _drag_all(mission, [["MonitorPower/EndA", "Monitor/PowerIn"], ["MonitorPower/EndB", "Wall/Socket"]])
 	check("once both devices have their cable, a wall plug goes in",
 		mission.get_node("MonitorPower/EndB").is_installed and "[  ] power strip (1 of 2)" in mission.panel.text(), mission.panel.text())
 	await _drag(mission, "TowerPower/EndB", _over(mission, "Wall/Socket"))
 	await _drag(mission, "Finger", _over(mission, "Tower/PowerButton"))
-	check("both wall plugs in and the button pressed finishes the mission, three mistakes down",
-		manager.state == manager.State.SUCCESS and manager.score == 70, "%s %s" % [manager.state, manager.score])
+	check("both wall plugs in and the button pressed finishes the mission, four mistakes down",
+		manager.state == manager.State.SUCCESS and manager.score == 60, "%s %s" % [manager.state, manager.score])
 	check("the two plugs sit side by side in the strip",
 		absf(wall_plug.global_position.x - mission.get_node("MonitorPower/EndB").global_position.x) > 0.05, wall_plug.global_position)
 

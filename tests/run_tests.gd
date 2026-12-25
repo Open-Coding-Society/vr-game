@@ -72,7 +72,7 @@ func _run() -> void:
 		_test_assemble_power_goes_last, _test_assemble_perfect_run,
 		_test_execute_task_data_flow, _test_registry_checks_capacity_and_working,
 		_test_add_capacity_routes_jobs, _test_diagnose_failure, _test_diagnose_with_the_multimeter,
-		_test_registry_checks_slot_screens, _test_text_means_what_it_says,
+		_test_registry_checks_slot_screens, _test_registry_checks_hints_by_part, _test_text_means_what_it_says,
 		_test_registry_checks_probes, _test_registry_messages, _test_success_panel_order, _test_feedback_reads_the_same,
 		_test_board_slots_match_the_board_model,
 		_test_a_mistake_is_announced, _test_a_row_of_stars, _test_a_narrow_window_shows_the_whole_desk,
@@ -1156,6 +1156,21 @@ func _test_registry_checks_slot_screens() -> void:
 	for wrong in ["on", "res://scenes/build_computer/foto.png", "res://scenes/workbench.tscn", [], [3], true]:
 		var errors: PackedStringArray = bad.call(wrong)
 		check("a slot's screen of %s is caught" % [wrong], errors.size() == 1 and 'slot "Slot" screen must be' in errors[0], str(errors))
+
+
+## A slot can say something else for one kind of part: which end goes where.
+func _test_registry_checks_hints_by_part() -> void:
+	var bad := func(hints) -> PackedStringArray:
+		var registry = ModuleRegistry.new()
+		registry.read({"modules": [{"id": "t", "title": "T", "missions": [{
+			"id": "m", "title": "M", "scene": "res://scenes/workbench.tscn", "intro": ["a"], "success": ["b"],
+			"scoring": {"full": 100, "per_mistake": 10}, "parts": {"Ram": {"type": "ram", "name": "RAM"}, "Cpu": {"type": "cpu", "name": "CPU"}},
+			"slots": {"Slot": {"accepts": "ram", "name": "slot", "hint": "h", "hints": hints}}}]}]})
+		return registry.errors
+	check("a hint for one kind of part loads", bad.call({"cpu": "The CPU goes in the socket."}).is_empty(), str(bad.call({"cpu": "x"})))
+	for wrong in [{"gpu": "x"}, {"cpu": ""}, {"cpu": 3}, "cpu", {"ram": "x"}]:
+		var errors: PackedStringArray = bad.call(wrong)
+		check("hints of %s are caught" % [wrong], errors.size() == 1 and 'slot "Slot" hints must' in errors[0], str(errors))
 
 
 ## Small things the critics read while playing.

@@ -271,7 +271,9 @@ func _on_rejected(zone: SnapZone, part: GrabbablePart) -> void:
 		# A tool step: bare hands (or the wrong tool) can't do it.
 		_show_checklist(say("needs_tool", {"part": part.display_name, "hint": zone.hint}), true)
 	else:
-		_show_checklist(say("wrong_part", {"part": part.display_name, "hint": zone.hint}), true)
+		# The slot's own words for this kind of part, if it has some.
+		var hints: Dictionary = config.slots[str(get_path_to(zone))].get("hints", {})
+		_show_checklist(say("wrong_part", {"part": part.display_name, "hint": hints.get(String(part.part_type), zone.hint)}), true)
 
 
 ## A part was swapped out. Whatever was plugged into it can't stay: every slot
