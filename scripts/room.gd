@@ -195,6 +195,9 @@ func _shell_casts_no_shadows() -> void:
 		if node:
 			for mesh in node.find_children("*", "GeometryInstance3D", true, false):
 				(mesh as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# The mat lies flat on the desk: its shadow is under it.
+	for mat in find_children("desk_mat", "MeshInstance3D", true, false):
+		(mat as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## The LED panels glow by their material alone, which costs nothing. Two real
