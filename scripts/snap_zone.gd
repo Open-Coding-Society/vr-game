@@ -57,6 +57,8 @@ const Compatibility := preload("res://scripts/parts/compatibility.gd")
 
 ## Every zone is in this group, for the mouse to find the one under the cursor.
 const GROUP := &"snap_zones"
+## A slot tilted less than this (the cosine of 53 degrees) lies on something that leans.
+const LEANS := 0.6
 ## A box this close to the slot (meters) belongs to it. A drive bay's second box
 ## is over the board's M.2 slot, across the case.
 const SLOT_NEAR := 0.05
@@ -160,16 +162,21 @@ func places_for(part: GrabbablePart) -> Array:
 		out.append(snap_transform() * part.middle_offset())
 	for box in _boxes():
 		if not box[2]:
-			out.append(box[0] * box[1].get_center())
+			var middle: Vector3 = box[1].get_center()
+			if part.part_type != accepts:
+				# For any other part it's where the slot is, not up in the air over it.
+				middle.y = box[1].position.y
+			out.append(box[0] * middle)
 	return out
 
 
 ## How far a point is from the nearest of those (meters). A second box away
-## from the slot is a place all over: it has no slot of its own to be right on.
+## from the slot is a place all over for the parts it's for: it has no slot of
+## its own to be right on. Another part there is likely meant for the slot beside it.
 func distance_for(part: GrabbablePart, point: Vector3) -> float:
 	var best: float = places_for(part).map(func(at) -> float: return at.distance_to(point)).min()
 	for box in _boxes():
-		if not box[2]:
+		if not box[2] and part.part_type == accepts:
 			best = minf(best, _gap(box, point))
 	return best
 
@@ -182,6 +189,13 @@ func gap_for(part: GrabbablePart, point: Vector3) -> float:
 		var off := point - snap_transform() * part.middle_offset()
 		gap = minf(gap, gap_to(snap_transform().origin + off))
 	return gap
+
+
+## Which way is up from what the slot is on: straight up on a desk, or square to
+## a case that leans back. A port that faces sideways counts as on the desk.
+func lean() -> Vector3:
+	var up := global_basis.y.normalized()
+	return up if up.y > LEANS else Vector3.UP
 
 
 ## True when the zone notices parts at all (Open World switches some off).

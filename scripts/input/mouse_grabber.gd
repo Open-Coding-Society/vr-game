@@ -193,8 +193,10 @@ func aim_at(screen_pos: Vector2, part: GrabbablePart) -> Dictionary:
 		for place: Vector3 in zone.places_for(part):
 			var nearest := (place - origin).dot(direction)
 			var miss := place.distance_to(origin + direction * nearest)
-			# The ray at the height of the place, if that's in the slot's box.
-			var depth := (place.y - origin.y) / direction.y if absf(direction.y) > 0.01 else nearest
+			# The ray at the height of the place, if that's in the slot's box. On a
+			# case that leans back, "height" leans with it.
+			var up := zone.lean()
+			var depth := up.dot(place - origin) / up.dot(direction) if absf(up.dot(direction)) > 0.01 else nearest
 			var is_on := depth >= span.x and depth <= span.y
 			if not is_on:
 				depth = clampf(nearest, span.x, span.y)
