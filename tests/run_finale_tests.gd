@@ -51,7 +51,7 @@ func _run() -> void:
 		_test_irl_ends_with_a_question, _test_the_cloud_is_sent_by_hand, _test_the_packet_turns_and_the_answer_comes,
 		_test_the_trip_names_what_it_reaches, _test_the_trip_counts_its_path, _test_strips_wait_for_the_ones_before,
 		_test_the_answer_comes_out_of_order, _test_enter_starts_the_trip, _test_credits_name_every_artist,
-		_test_skipping_ends_the_same, _test_leaving_keeps_nothing, _test_play_again, _test_reduce_motion,
+		_test_skipping_ends_the_same, _test_leaving_keeps_nothing, _test_the_chord_is_only_under_the_ending, _test_play_again, _test_reduce_motion,
 		_test_after_both_chapters_the_trip_is_next, _test_a_headset_can_play_them, _test_on_a_real_desk,
 		_test_everything_is_in_view, _test_the_words_fit, _test_they_are_light, _test_other_scenes_keep_their_light,
 		_test_wires_hang_clear, _test_every_sound_is_heard,
@@ -506,6 +506,26 @@ func _test_leaving_keeps_nothing() -> void:
 			_play(scene, Callable(), 40.0)
 			check("and nothing is saved, however long it would have gone on", JSON.stringify(saves.profile) == before and scene.state != Finale.State.OVER)
 	check("no mission was begun", manager.state == manager.State.IDLE, manager.state)
+
+
+## Six seconds of chord, so Skip and Play again have to stop it themselves.
+func _test_the_chord_is_only_under_the_ending() -> void:
+	var sfx := root.get_node("Sfx")
+	sfx.stream_for(&"finale_pad")  # waits until they're all made
+	var chords := func() -> int:
+		return sfx.get_children().filter(func(c) -> bool: return c is AudioStreamPlayer and c.stream != null and c.stream == sfx.stream_for(&"finale_pad")).size()
+	sfx.stop(&"finale_pad")
+	for id in ALL:
+		var scene := await _open(ALL[id])
+		scene.start()
+		check("%s: the chord starts with it" % id, chords.call() == 1, chords.call())
+		await _press(scene, "Skip")
+		check("%s: Skip stops it" % id, chords.call() == 0, chords.call())
+		scene.again()
+		scene.start()
+		_play(scene)
+		scene.again()
+		check("%s: and so does Play again" % id, chords.call() == 0, chords.call())
 
 
 func _test_play_again() -> void:
