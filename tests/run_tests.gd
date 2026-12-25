@@ -61,9 +61,11 @@ func _run() -> void:
 		_test_practice_mission_from_registry_only, _test_mission_intro, _test_mission_perfect_run,
 		_test_mission_mistake_gives_hint_and_costs_points, _test_every_mission_scene_is_clean, _test_drop_on_what_you_see,
 		_test_a_click_changes_nothing, _test_put_back_where_it_was, _test_too_early_names_the_next_step, _test_quick_flick,
-		_test_the_wrong_socket_is_wrong, _test_the_meter_reads_what_it_is_on, _test_a_held_tool_stays_in_sight,
-		_test_a_drop_on_something_else, _test_a_taken_port_says_so, _test_old_text_goes_with_the_next_drop,
-		_test_a_wire_pulls_its_plug, _test_the_clock_stops_while_the_laptop_sleeps,
+		_test_the_wrong_socket_is_wrong, _test_the_boards_other_slots_turn_parts_away,
+		_test_a_plug_on_the_ports_name_goes_in, _test_the_meter_reads_what_it_is_on,
+		_test_a_held_tool_stays_in_sight, _test_a_drop_on_something_else, _test_a_taken_port_says_so,
+		_test_old_text_goes_with_the_next_drop, _test_a_wire_pulls_its_plug,
+		_test_the_clock_stops_while_the_laptop_sleeps,
 		_test_plugs_come_out_of_their_ports, _test_the_drag_ends_when_the_mouse_is_lost,
 		_test_scoring_is_data, _test_scene_registry_mismatch_is_reported,
 		_test_registry_checks_requires, _test_next_mission_order,
@@ -368,7 +370,7 @@ func _test_wrong_part_is_rejected() -> void:
 	check("and goes back home", cpu.global_transform.is_equal_approx(home))
 	check("the slot stays empty", slot.installed_part == null)
 	check("the panel explains with the slot's hint from the registry",
-		"The CPU doesn't go there. Put the RAM stick in the long slot" in bench.panel.text(), bench.panel.text())
+		"The CPU doesn't go there. " + bench.config.slots["Motherboard/RamSlot"].hint in bench.panel.text(), bench.panel.text())
 
 
 func _test_installed_part_cannot_be_grabbed() -> void:
@@ -419,8 +421,8 @@ func _test_practice_mission_from_registry_only() -> void:
 func _test_mission_intro() -> void:
 	var mission := await _fresh(IdentifyComponents)
 	check("the mission starts in Intro", manager.state == manager.State.INTRO)
-	check("it has four slots and four parts, all from the registry",
-		mission.zones.size() == 4 and mission.parts.size() == 4 and mission.problems.is_empty(), "; ".join(mission.problems))
+	check("it has four slots to fill and four parts, all from the registry",
+		mission.goals.size() == 4 and mission.parts.size() == 4 and mission.problems.is_empty(), "; ".join(mission.problems))
 	check("the intro panel explains the task", "four things" in mission.panel.text(), mission.panel.text())
 	check("the part tags show the registry names", mission.get_node("Keyboard/Name").text == "Keyboard", mission.get_node("Keyboard/Name").text)
 
@@ -691,9 +693,39 @@ func _test_the_wrong_socket_is_wrong() -> void:
 			"%d mistakes: %s" % [manager.mistakes, mission.panel.text()])
 
 
+## Install the RAM praised a stick let go on the CPU socket or on the white
+## graphics card slot. Both turn it away now, all along them, and say what they
+## are for; so does the white slot in Identify the components.
+func _test_the_boards_other_slots_turn_parts_away() -> void:
+	for row in [["build_computer.install_ram", "RamStick", "CpuSocket", 0.0], ["build_computer.install_ram", "RamStick", "GpuSlot", -0.03],
+			["build_computer.install_ram", "RamStick", "GpuSlot", 0.02], ["build_computer.identify_components", "Cpu", "GpuSlot", -0.03],
+			["build_computer.identify_components", "Ssd", "GpuSlot", 0.02], ["build_computer.identify_components", "Ram", "GpuSlot", -0.03]]:
+		var mission := await _fresh(load(manager.registry.mission(row[0]).scene))
+		var model: Node3D = mission.get_node("Motherboard/Mesh/OcsModel")
+		var at: Vector3 = model.find_child("snap_cpu" if row[2] == "CpuSocket" else "snap_pcie_x16_1", true, false).global_position + Vector3(row[3], 0, 0)
+		manager.note_grab()
+		await _place(mission, row[1], at)
+		check("%s: %s let go on the board's %s, %.0f cm along it, doesn't go in" % [row[0], row[1], row[2], row[3] * 100.0],
+			not mission.get_node(row[1]).is_installed and manager.mistakes == 1, mission.panel.text())
+
+
+## The word beside a port is what you aim at: the ports are 14 pixels wide.
+func _test_a_plug_on_the_ports_name_goes_in() -> void:
+	for row in [["setup_pc.connect_peripherals", [["MouseCable/EndB", "Tower/Usb1"], ["KeyboardCable/EndB", "Tower/Usb1"], ["HdmiCable/EndA", "Tower/GpuHdmi"], ["HdmiCable/EndB", "Monitor/HdmiIn"]]],
+			["setup_pc.go_online", [["EthernetCable/EndA", "Tower/Ethernet"]]]]:
+		var mission := await _fresh(load(manager.registry.mission(row[0]).scene))
+		manager.note_grab()
+		var out := []
+		for pair in row[1]:
+			await _place(mission, pair[0], mission.get_node(pair[1] + "/Label").global_position)
+			if not mission.get_node(pair[0]).is_installed:
+				out.append("%s on \"%s\"" % [pair[0], mission.get_node(pair[1] + "/Label").text])
+		check("%s: a plug let go on a port's name goes in" % row[0], out.is_empty() and manager.mistakes == 0, "%s %d" % [out, manager.mistakes])
+
+
 ## A drop on something this mission has no slot for, right beside the slot: the
 ## board's white graphics card slot, or another cable's plug. It doesn't go in,
-## and the panel says where it goes.
+## and the panel says where it goes, or what that slot is for.
 func _test_a_drop_on_something_else() -> void:
 	for row in [
 		["build_computer.install_ram", "RamStick", "Motherboard/RamSlot", "snap_pcie_x16_1"],
@@ -710,7 +742,7 @@ func _test_a_drop_on_something_else() -> void:
 			var mission := await _fresh(load(manager.registry.mission(row[0]).scene))
 			var other := mission.find_child(row[3], true, false) as Node3D
 			await _place(mission, row[1], other.global_position + Vector3(x, 0, 0))
-			if mission.get_node(row[1]).is_installed or manager.mistakes != 1 or not mission.config.slots[row[2]].hint in mission.panel.text():
+			if mission.get_node(row[1]).is_installed or manager.mistakes != 1 or not (mission.config.slots[row[2]].hint in mission.panel.text() or "Not that one. That" in mission.panel.text()):
 				wrong.append("%.2f: %s, %d mistakes, %s" % [x, "went in" if mission.get_node(row[1]).is_installed else "stayed out",
 					manager.mistakes, mission.panel.text().get_slice("\n", mission.panel.text().get_slice_count("\n") - 1)])
 		check("%s: %s let go on %s doesn't count as %s" % [row[0], row[1], row[3], row[2]], wrong.is_empty(), "; ".join(wrong))
@@ -894,14 +926,14 @@ func _test_scoring_is_data() -> void:
 
 func _test_scene_registry_mismatch_is_reported() -> void:
 	var data = JSON.parse_string(FileAccess.get_file_as_string("res://data/modules.json"))
-	data.modules[0].missions[1].slots["Motherboard/GpuSlot"] = {"accepts": "cpu", "name": "GPU slot", "hint": "x"}
+	data.modules[0].missions[1].slots["Motherboard/SoundSlot"] = {"accepts": "cpu", "name": "GPU slot", "hint": "x"}
 	data.modules[0].missions[1].parts["Gpu"] = {"type": "cpu", "name": "GPU"}
 	var registry = ModuleRegistry.new()
 	registry.read(data)
 	manager.use_registry(registry)
 	var mission := await _fresh(IdentifyComponents)
 	check("a registry slot missing from the scene is reported",
-		mission.problems.has('slot "Motherboard/GpuSlot" isn\'t a SnapZone in res://scenes/build_computer/identify_components.tscn'),
+		mission.problems.has('slot "Motherboard/SoundSlot" isn\'t a SnapZone in res://scenes/build_computer/identify_components.tscn'),
 		"; ".join(mission.problems))
 	check("so is a registry part missing from the scene", mission.problems.size() == 2, "; ".join(mission.problems))
 
@@ -1010,7 +1042,8 @@ func _test_add_capacity_routes_jobs() -> void:
 	await _place(mission, "Password", _on(mission, "CpuJobs"))
 	var a: Vector3 = mission.get_node("GameRules").global_position
 	var b: Vector3 = mission.get_node("Password").global_position
-	check("two jobs in one queue sit side by side, 5 cm apart", is_equal_approx(a.distance_to(b), 0.05), str(a.distance_to(b)))
+	var card: AABB = mission.get_node("GameRules/Mesh").mesh.get_aabb()
+	check("two jobs in one queue lie side by side, not on each other", is_equal_approx(a.y, b.y) and absf(a.x - b.x) > card.size.x and a.distance_to(b) < card.size.x + 0.01, str(a.distance_to(b)))
 	await _place(mission, "Pixels", _on(mission, "GpuJobs"))
 	await _place(mission, "TrainAi", _on(mission, "GpuJobs"))
 	manager.module_completed.disconnect(on_done)

@@ -132,20 +132,19 @@ func _place_tool(parent: Node3D, tool_type: String, at: Vector3) -> Node3D:
 	return tool
 
 
-## The tool rack (Phase 5 step 3): a tray with one of each tool, one size
-## (design plan §5, "keep it simple"). Each tool's place on the tray is its
+## The tool rack (Phase 5 step 3): a thin mat with one of each tool, one size
+## (design plan §5, "keep it simple"). Each tool's place on the mat is its
 ## home: a dropped tool floats back to it. Missions instance the rack.
 func _tool_rack() -> Array:
 	var rack := Node3D.new()
 	rack.name = "ToolRack"
-	_box(rack, "Tray", Vector3(0.4, 0.012, 0.15), Vector3(0, 0.006, 0), Color(0.22, 0.23, 0.25))
-	_box(rack, "Lip", Vector3(0.4, 0.02, 0.008), Vector3(0, 0.01, -0.071), Color(0.22, 0.23, 0.25))
-	var sign := _label(rack, "Sign", "Tool rack", Vector3(0, 0.026, -0.071), 40)
+	_pad(rack, "Tray", Vector2(0.4, 0.15), Color(0.13, 0.15, 0.19), 0.92)
+	var sign := _label(rack, "Sign", "Tool rack", Vector3(0, 0.014, -0.084), 40)
 	sign.rotation_degrees = Vector3(-35, 0, 0)
-	_place_tool(rack, "screwdriver", Vector3(-0.135, 0.012, 0))
-	_place_tool(rack, "wrist_strap", Vector3(-0.045, 0.012, 0))
-	_place_tool(rack, "thermal_paste", Vector3(0.045, 0.012, 0))
-	_place_tool(rack, "multimeter", Vector3(0.14, 0.012, 0))
+	_place_tool(rack, "screwdriver", Vector3(-0.135, 0.002, 0))
+	_place_tool(rack, "wrist_strap", Vector3(-0.045, 0.002, 0))
+	_place_tool(rack, "thermal_paste", Vector3(0.045, 0.002, 0))
+	_place_tool(rack, "multimeter", Vector3(0.14, 0.002, 0))
 	return ["res://scenes/tools/tool_rack.tscn", rack]
 
 
@@ -360,22 +359,27 @@ func _server_rack() -> Array:
 	panel.name = "InfoPanel"
 	panel.position = PANEL_AT
 	panel.rotation_degrees = Vector3(PANEL_TILT_DEG, 0, 0)
+	# Above the rack, and a seated player sees it over the machines.
+	panel.position.y = 1.16
 	panel.body_size = 36
 	root.add_child(panel)
 
 	var rack := Node3D.new()
 	rack.name = "Rack"
 	# Far enough right that the full rack doesn't stand in front of the panel.
-	rack.position = Vector3(0.33, TABLE_TOP, -0.06)
+	rack.position = Vector3(0.36, TABLE_TOP, -0.06)
 	root.add_child(rack)
-	var frame := Color(0.17, 0.18, 0.2)
-	_box(rack, "Base", Vector3(0.19, 0.006, 0.27), Vector3(0, 0.003, 0), frame)
-	_box(rack, "RailLeft", Vector3(0.008, 0.03, 0.27), Vector3(-0.091, 0.015, 0), frame)
-	_box(rack, "RailRight", Vector3(0.008, 0.03, 0.27), Vector3(0.091, 0.015, 0), frame)
-	_label(rack, "Sign", "Rack (lying on its front)", Vector3(0, 0.035, 0.145), 36).rotation_degrees = Vector3(-60, 0, 0)
+	# As small as the machines, but its height is stretched: with three rack
+	# units to a bay, there's room for a hand between them. Its wheels are at the back.
+	var frame: Node3D = load("res://models/ocs/server_rack/server_rack.glb").instantiate()
+	frame.name = "OcsModel"
+	frame.transform = Transform3D(Basis(Vector3(0.3, 0, 0), Vector3(0, 0, 0.45), Vector3(0, -0.3, 0)), Vector3(0, 0.006, -0.164))
+	rack.add_child(frame)
+	_label(rack, "Sign", "Rack (lying on its front)", Vector3(0, 0.03, 0.172), 36).rotation_degrees = Vector3(-60, 0, 0)
 	for i in 4:
 		var bay := _zone(rack, "Bay%d" % (i + 1), Vector3(0, 0, -0.09 + 0.06 * i), Vector3(0.18, 0.24, 0.05))
-		_box(bay, "Mesh", Vector3(0.17, 0.002, 0.045), Vector3(0, 0.007, 0), Color(0.3, 0.32, 0.35))
+		_pad(bay, "Mesh", Vector2(0.13, 0.045))
+		bay.get_node("Mesh").position.y = 0.004
 
 	var servers := [["Server1", "server_1", "Server 1"], ["Server2", "server_2", "Server 2"], ["Server3", "server_3", "Server 3"]]
 	for i in 3:
@@ -395,16 +399,17 @@ func _server_rack() -> Array:
 ## ports up (the OCS model's own, `look.ports` maps ours to its snap nodes).
 func _rack_unit(root: Node3D, node_name: String, kind: String, device_id: String, title: String, look: Dictionary, at: Vector3) -> RigidBody3D:
 	var unit := _part(root, node_name, at, UNIT, Vector3(0, UNIT.y / 2.0, 0))
+	unit.keeps_its_name = true  # in the rack, that's what tells the servers apart
 	var mesh := unit.get_node("Mesh")
 	var model: Node3D = load("res://models/ocs/%s/%s.glb" % [look.model, look.model]).instantiate()
 	model.name = "OcsModel"
 	model.transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(look.turn), 0, 0)).scaled(Vector3.ONE * float(look.scale)), look.at)
 	mesh.add_child(model)
 	if look.has("bracket"):
-		# The switch isn't as deep as a server: it stands on a filler of the
+		# The switch isn't as deep as a server: it's on a thin shelf of the
 		# same width, so its ports are level with theirs.
-		_box(mesh, "Bracket", look.bracket, Vector3(0, look.bracket.y / 2.0, 0), Color(0.17, 0.18, 0.2))
-	var tag := _label(unit, "Name", title, Vector3(0.0, 0.125, look.face), 40)
+		_box(mesh, "Bracket", look.bracket, Vector3(0, look.bracket.y / 2.0, 0.0136), Color(0.36, 0.36, 0.35))
+	var tag := _label(unit, "Name", title, Vector3(0.026 if kind == "server" else 0.0, 0.166 if kind == "server" else 0.125, look.face), 48)
 	var device := StaticBody3D.new()
 	device.set_script(NetworkDevice)
 	device.name = "Device"
@@ -422,7 +427,7 @@ func _rack_unit(root: Node3D, node_name: String, kind: String, device_id: String
 		light.set_script(LinkLight)
 		# Its name on the side that faces the player, just below the port.
 		var port_tag := _label(port, "Tag", "LAN" if kind == "server" else port_name.trim_prefix("Port"),
-			Vector3(0.006 if kind == "server" else 0.0, -0.014, look.face - spot.z), 36)
+			Vector3(0.006 if kind == "server" else 0.0, -0.014, look.face - spot.z), 42 if kind == "server" else 44)
 		port_tag.outline_size = 10
 	return unit
 
@@ -446,7 +451,7 @@ const RACK_SERVER := {"model": "server", "scale": 0.3, "turn": 90.0, "at": Vecto
 	"ports": {"Eth0": "snap_lan_1"}, "light": Vector3(0.022, 0.0005, 0)}
 const RACK_SWITCH := {"model": "net_switch", "scale": 0.9, "turn": -90.0, "at": Vector3(0, 0.1411, 0.0126), "face": 0.0142,
 	"ports": {"Port1": "snap_port_1", "Port2": "snap_port_3", "Port3": "snap_port_5", "Port4": "snap_port_7"},
-	"light": Vector3(0, 0.0005, -0.0113), "bracket": Vector3(0.142, 0.095, 0.024)}
+	"light": Vector3(0, 0.0005, -0.0113), "bracket": Vector3(0.142, 0.1, 0.002)}
 
 
 ## How tall the placeholder cooler is (meters).
@@ -501,10 +506,27 @@ func _zone(parent: Node3D, node_name: String, at: Vector3, area: Vector3, pad :=
 	point.position = snap
 	zone.add_child(point)
 	if pad != Vector2.ZERO:
-		_box(zone, "Mesh", Vector3(pad.x, 0.002, pad.y), Vector3(0, 0.001, 0), Color(0.2, 0.3, 0.5))
+		_pad(zone, "Mesh", pad)
 		var label := _label(zone, "Label", text, Vector3(0, 0.003, 0), 48)
 		label.rotation_degrees = Vector3(-90, 0, 0)
 	return zone
+
+
+## A mark drawn on the desk: a thin outline and a faint fill (pad.gdshader).
+func _pad(parent: Node, node_name: String, size: Vector2, color := Color(0.62, 0.8, 1.0), fill := 0.22) -> void:
+	var look := ShaderMaterial.new()
+	look.shader = load("res://scenes/parts/pad.gdshader")
+	look.render_priority = -1  # see-through things sort by distance: the names go on top
+	look.set_shader_parameter("size", size)
+	look.set_shader_parameter("color", color)
+	look.set_shader_parameter("fill", fill)
+	var mesh := MeshInstance3D.new()
+	mesh.name = node_name
+	mesh.mesh = PlaneMesh.new()
+	mesh.mesh.size = size
+	mesh.mesh.material = look
+	mesh.position = Vector3(0, 0.001, 0)
+	parent.add_child(mesh)
 
 
 ## A part (GrabbablePart) whose origin is at `at`: a grab shape of `size`

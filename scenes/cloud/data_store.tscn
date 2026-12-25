@@ -79,7 +79,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2161, 0)
 pixel_size = 0.0004
 billboard = 1
 modulate = Color(0.33333334, 0.83137256, 0.93333334, 1)
-font_size = 36
+font_size = 44
 outline_size = 8
 
 [node name="Port1" type="Area3D" parent="." unique_id=2019720404]

@@ -35,5 +35,5 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.06, 0.07, -0.038)
 visible = false
 mesh = SubResource("Mesh_4")
 
-[node name="OcsModel" type="Node3D" parent="." unique_id=1010886037 instance=ExtResource("1_bohsj")]
+[node name="OcsModel" type="Node3D" parent="." unique_id=1010886037 groups=["wires_go_round"] instance=ExtResource("1_bohsj")]
 transform = Transform3D(-0.75, 0, 0, 0, 0.75, 0, 0, 0, -0.75, 0, 0, -0.0105)

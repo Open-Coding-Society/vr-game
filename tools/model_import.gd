@@ -7,7 +7,8 @@ extends EditorScenePostImport
 ## - Textures are VRAM compressed: S3TC on a laptop, ETC2 on the Quest. They
 ##   take about a quarter of the memory and load several times faster. Pale
 ##   base colours use the high quality formats (BPTC, ASTC), because the small
-##   ones leave a faint green or pink tint on big light surfaces.
+##   ones leave a faint green or pink tint on big light surfaces. So do the
+##   models in BIG_AND_DARK, whose black panels turned green.
 ## - Normal maps that are one flat colour are taken off their materials.
 ## - Pieces that share a material and never move on their own become one mesh,
 ##   so a PC tower is 2 draw calls and not 18. The joined mesh has the name of
@@ -43,6 +44,9 @@ const FLAT := 4
 ## A base colour is pale when this share of it is brighter than PALE_LIGHT.
 const PALE_SHARE := 0.25
 const PALE_LIGHT := 0.6
+## Black models with big flat panels, by the start of their textures' names. The
+## high quality format takes twice the memory, so small dark parts do without.
+const BIG_AND_DARK := ["case_", "pc_tower_", "ocs_monitor_", "server_rack_"]
 ## The most pixels across for normal, roughness and metal maps. Only the
 ## motherboards' are bigger, and their detail is in the base colour.
 const DETAIL_SIZE := 1024
@@ -89,7 +93,7 @@ func _light_textures(material: BaseMaterial3D) -> void:
 	if material.emission_texture:
 		_import(material.emission_texture, {})
 	if material.albedo_texture:
-		_import(material.albedo_texture, {"compress/high_quality": _is_pale(material.albedo_texture)})
+		_import(material.albedo_texture, {"compress/high_quality": _is_big_and_dark(material.albedo_texture) or _is_pale(material.albedo_texture)})
 
 
 ## Imports a model's picture again with `options`, unless it already has them.
@@ -137,6 +141,11 @@ static func _is_flat(texture: Texture2D) -> bool:
 			if high - low > FLAT:
 				return false
 	return true
+
+
+static func _is_big_and_dark(texture: Texture2D) -> bool:
+	var file := texture.resource_path.get_file()
+	return BIG_AND_DARK.any(func(start: String) -> bool: return file.begins_with(start))
 
 
 static func _is_pale(texture: Texture2D) -> bool:
