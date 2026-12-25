@@ -313,6 +313,9 @@ const RECIPES := {
 ## end runs into the start.
 const LOOPS := ["hum"]
 const LOOP_OVER_S := 0.25
+## Flat sounds that belong to the scene they play in, and stop with it. The other
+## flat ones are short: a click, a chime.
+const OF_THE_SCENE := [&"finale_pad"]
 ## Long, low sounds need fewer samples a second: less time to build, less memory.
 const RATES := {"hum": 11025, "finale_pad": 5512}
 ## The fans' hum fades in under "fan" (seconds), and after a while it's nearly
@@ -963,6 +966,19 @@ func _leave_the_room() -> void:
 	for p in _world:
 		p.stop()
 		p.stream = null
+	for sound in OF_THE_SCENE:
+		stop(sound)
+
+
+## Stops a flat sound that's still going, if it is.
+func stop(sound: StringName) -> void:
+	_lock.lock()
+	var stream: AudioStreamWAV = _streams.get(sound)
+	_lock.unlock()
+	for p in _flat:
+		if stream and p.stream == stream:
+			p.stop()
+			p.stream = null
 
 
 ## Static is normally invisible, which is why people skip the strap. Not with

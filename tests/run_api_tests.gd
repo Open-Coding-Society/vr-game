@@ -76,7 +76,7 @@ func _run() -> void:
 			_test_first_sign_in_on_a_used_headset, _test_guest_progress_goes_to_one_account, _test_an_old_headset_has_given_its_guest_save,
 			_test_the_newest_desk_wins, _test_a_reset_stays, _test_two_headsets_in_the_same_second,
 			_test_a_very_big_desk,
-			_test_merge_joins_the_activity, _test_two_headsets_join_their_days_and_notes, _test_a_reset_forgets_the_endings_everywhere,
+			_test_merge_joins_the_activity, _test_worked_out_days_join_once, _test_old_saves_sync_their_days, _test_two_headsets_join_their_days_and_notes, _test_a_reset_forgets_the_endings_everywhere,
 			_test_a_guests_activity_goes_along, _test_an_older_game_cannot_drop_the_activity,
 			_test_a_big_desk_leaves_room_for_progress, _test_sound_and_vibration_stay_on_their_device,
 			_test_odd_user_ids_save_on_this_device, _test_the_sync_tries_again_by_itself,
@@ -370,6 +370,7 @@ func _test_story_result_says_its_mode() -> void:
 # --- Phase 16: the player's own OCS account and the saved game ------------------
 
 const CloudSync := preload("res://scripts/save/cloud_sync.gd")
+const Progress := preload("res://scripts/progress/progress.gd")
 const LocalSaveBackend := preload("res://scripts/save/local_save_backend.gd")
 const ME := {"code": 200, "headers": [], "body": {"uid": "ada", "name": "Ada Lovelace", "role": "User"}}
 const TEST_ACCOUNT := "user://test_ocsvr_account.cfg"
@@ -1371,6 +1372,53 @@ func _test_a_very_big_desk() -> void:
 	await _account()
 
 
+## Two headsets with the same old save both work out its days. An evening is one day
+## on a headset in California and the next on one whose clock is set to UTC, and
+## that mustn't become two days played.
+func _test_worked_out_days_join_once() -> void:
+	var evening := "2026-12-07T04:30:00.000Z"
+	var save := {"free_play": {"a": {"completed_at": evening}, "b": {"completed_at": "2026-12-10T20:00:00.000Z"}}}
+	var at := func(minutes: int, more := {}) -> Dictionary:
+		var side := save.duplicate(true)
+		side.free_play.merge(more, true)
+		side.activity = Progress.with_days({"days": [], "notes": [], "seen": []}, side, minutes)
+		return side
+	var home: Dictionary = at.call(-480)
+	var utc: Dictionary = at.call(0)
+	check("the same evening is another day on each", home.activity.days == ["2026-12-06", "2026-12-10"] and utc.activity.days == ["2026-12-07", "2026-12-10"], [home.activity, utc.activity])
+	var joined: Dictionary = CloudSync.merge(utc, home)
+	check("joined it's still one day, as the account has it", joined.activity.days == ["2026-12-06", "2026-12-10"], joined.activity)
+	check("and that's settled for both", CloudSync.merge(home, joined).activity == joined.activity and CloudSync.merge(joined, joined).activity == joined.activity, joined.activity)
+	var more: Dictionary = at.call(0, {"c": {"completed_at": "2026-12-12T20:00:00.000Z"}})
+	more.activity.days = Progress.tidy("days", more.activity.days + ["2026-12-24"])
+	check("a day only this headset knows of comes along, and so does today", CloudSync.merge(more, home).activity.days == ["2026-12-06", "2026-12-10", "2026-12-12", "2026-12-24"],
+		CloudSync.merge(more, home).activity.days)
+	var played := utc.duplicate(true)
+	played.free_play.d = {"completed_at": Time.get_datetime_string_from_unix_time(int(Time.get_unix_time_from_datetime_string("2026-12-07T12:00:00")) - Time.get_time_zone_from_system().bias * 60) + ".000Z"}
+	check("a day something else was played on stays", CloudSync.merge(played, home).activity.days == ["2026-12-06", "2026-12-07", "2026-12-10"], CloudSync.merge(played, home).activity.days)
+
+
+## Old saves on two headsets and in the account, brought together by a real sync.
+func _test_old_saves_sync_their_days() -> void:
+	await _school()
+	var saves := root.get_node("SaveService")
+	saves.today = func() -> String: return "2026-12-24"
+	saves.profile = saves.read({"schema_version": 2, "updated_at": "2026-12-10T20:00:00.000Z", "free_play": {
+		"setup_pc.unbox": {"best_score": 90, "completed_at": "2026-12-06T20:00:00.000Z"}, "setup_pc.power_on": {"best_score": 90, "completed_at": "2026-12-10T20:00:00.000Z"}}})
+	await _school_in()
+	saves.record_task_result(MISSION, 80, 5, 1)
+	await _settled()
+	var want := ["2026-12-06T20:00:00.000Z", "2026-12-10T20:00:00.000Z"].map(func(t) -> String: return Progress.local_date(t)) + ["2026-12-24"]
+	check("an old save's days go to the account with today's", _on_server("ada").activity.days == want, _on_server("ada").activity)
+	var there := await _second_headset()
+	await _school_in("ada", there)
+	await _settled(there)
+	check("and to the other headset, each once", there[0].activity("days") == want, there[0].activity("days"))
+	saves.today = func() -> String: return Time.get_date_string_from_system()
+	await _put_away(there)
+	await _account()
+
+
 ## Each list of the activity is everything on either side, whichever device merges.
 func _test_merge_joins_the_activity() -> void:
 	var a := {"activity": {"days": ["2026-12-21", "2026-12-22"], "notes": ["two_ways"], "seen": []}}
@@ -1516,8 +1564,10 @@ func _test_an_older_game_cannot_drop_the_activity() -> void:
 	school_t += 5
 	await saves.cloud.sync_now()
 	await _settled()
-	check("a save from an older game doesn't lose the days and notes", saves.activity("notes") == ["two_ways"] and saves.activity("days").size() == 1
-		and saves.is_task_done("setup_pc.unbox"), saves.profile.activity)
+	check("a save from an older game doesn't lose the days and notes", saves.activity("notes") == ["two_ways"]
+		and saves.activity("days").has(saves.today.call()) and saves.is_task_done("setup_pc.unbox"), saves.profile.activity)
+	check("and the day something was finished on the older game counts too", saves.activity("days").size() == 2
+		and saves.activity("days").has(Progress.local_date("2026-12-22T00:00:00.000Z")), saves.activity("days"))
 	check("and the account has them again", _on_server("ada").get("activity", {}).get("notes") == ["two_ways"], _on_server("ada").get("activity"))
 	await _account()
 

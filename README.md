@@ -137,7 +137,7 @@ No new code is needed for a mission built from these fields. Build your own PC i
 
 ## Run the checks
 
-From the repo folder, with `godot` meaning your Godot 4.7.2 binary (twelve suites, then one run through the whole game):
+From the repo folder, with `godot` meaning your Godot 4.7.2 binary (thirteen suites, then one run through the whole game):
 
 ```bash
 godot --headless --import

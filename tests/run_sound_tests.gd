@@ -65,7 +65,7 @@ func _run() -> void:
 		for test in [_test_every_sound_exists, _test_sounds_are_short_and_quiet, _test_built_at_start_up,
 				_test_never_waits, _test_world_sounds_keep_their_level, _test_play, _test_players_are_reused, _test_volume_saved_and_applied,
 				_test_volume_at_start_up, _test_snap_zone_hooks, _test_cable_plug_hook, _test_scene_setup_is_quiet,
-				_test_only_the_player_makes_noise, _test_a_saved_desk_opens_in_silence, _test_leaving_stops_the_room, _test_a_mistake_is_heard_once,
+				_test_only_the_player_makes_noise, _test_a_saved_desk_opens_in_silence, _test_leaving_stops_the_room, _test_the_endings_chord_stops_with_it, _test_a_mistake_is_heard_once,
 				_test_a_part_is_heard_from_hand_to_slot, _test_parts_have_their_own_sounds, _test_static_without_the_strap,
 				_test_set_down_on_the_desk, _test_a_mistake_is_not_like_not_yet,
 				_test_packets_are_notes, _test_link_lights_follow_the_hand, _test_endings_take_turns,
@@ -399,6 +399,21 @@ func _test_leaving_stops_the_room() -> void:
 	manager.leave()
 	var going := sfx.get_children().filter(func(c) -> bool: return c is AudioStreamPlayer3D and c.stream != null)
 	check("leaving a mission stops what was playing in the room", going.is_empty(), going.map(func(p) -> float: return p.stream.get_length()))
+
+
+## The endings' chord lasts six seconds and has no place in the room. It belongs to
+## the ending all the same; the click that left it and the chime are over soon.
+func _test_the_endings_chord_stops_with_it() -> void:
+	sfx.stream_for(&"finale_pad")  # waits until they're all made
+	for left in [root.get_node("TrainingManager").mission_left.emit.bind(""), scene_changed.emit]:
+		await process_frame
+		sfx.play(&"finale_pad")
+		sfx.play(&"click")
+		sfx.play(&"done")
+		left.call()
+		var going: Array = sfx.get_children().filter(func(c) -> bool: return c is AudioStreamPlayer and c.stream != null).map(func(c): return c.stream)
+		check("leaving an ending stops its chord", not going.has(sfx.stream_for(&"finale_pad")), going.size())
+		check("but not a click or the mission-complete chime", going.has(sfx.stream_for(&"click")) and going.has(sfx.stream_for(&"done")), going.size())
 
 
 ## In a mission the manager says what's a mistake, so it's heard once, however
