@@ -475,14 +475,22 @@ func _mount_radiators() -> void:
 
 
 ## Takes an item away: what's snapped into it or plugged into it is let go
-## and set down on the desk first, and so is it, from what it was in.
+## and set down on the desk first, and so is it, from what it was in. What
+## holds it in (the cooler on a CPU) comes off with it.
 func remove_item(target: Node3D) -> void:
 	if target == null or not is_instance_valid(target):
 		return
 	var plugs: Array = target.get_meta("ends") if target.has_meta("ends") else [target]
 	for part in plugs:
 		if part.is_installed:
-			part.installed_zone.remove(part)
+			var was_in: Area3D = part.installed_zone
+			was_in.remove(part)
+			var host := WorldPower.owner_of(was_in)
+			for zone in host.find_children("*", "Area3D", true, false) if host else []:
+				if zone.get("prerequisites") != null and was_in in zone.prerequisites:
+					for on_top in zone.installed_parts.duplicate():
+						zone.remove(on_top)
+						_set_down(on_top)
 	for zone in target.find_children("*", "Area3D", true, false):
 		if zone.get("installed_parts") == null or WorldPower.owner_of(zone) != target:
 			continue
