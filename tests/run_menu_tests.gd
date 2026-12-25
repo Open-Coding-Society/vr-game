@@ -93,7 +93,7 @@ func _tests() -> Array:
 		_test_bench_stands_clear_of_the_menu, _test_bench_is_light,
 		_test_play_locally_is_never_somebody_elses, _test_enter_signs_in,
 		_test_play_locally_calls_off_a_sign_in, _test_a_late_answer_keeps_what_you_type,
-		_test_one_of_every_setting, _test_nothing_assigned_shows_nothing, _test_the_assigned_line_starts_it,
+		_test_one_of_every_setting, _test_no_connection_says_what_to_do, _test_menus_say_mission, _test_nothing_assigned_shows_nothing, _test_the_assigned_line_starts_it,
 		_test_assigned_pages_fit, _test_the_last_of_a_hundred_can_be_played, _test_news_does_not_take_a_press_away,
 		_test_signing_out_takes_the_list_away]
 
@@ -3687,6 +3687,40 @@ func _test_one_of_every_setting() -> void:
 	check("Settings has one row for each setting", twice.is_empty() and titles.size() >= menu.SETTINGS.size() + 3, titles)
 	check("and one volume slider", menu.screen.ui_root.find_children("*", "HSlider", true, false).size() == 1,
 		menu.screen.ui_root.find_children("*", "HSlider", true, false).size())
+	menu.queue_free()
+	await process_frame
+
+
+## A server's address is no help to a student.
+func _test_no_connection_says_what_to_do() -> void:
+	var window := _laptop_window()
+	var account := await _login_test_setup()
+	var menu := await _menu()
+	menu.show_page("login")
+	_menu_replies = [{"code": 0, "headers": [], "body": null}]
+	await menu.sign_in_with("ada", "right")
+	await process_frame
+	check("with no connection, Sign in says what to check", _label_text(menu, "LoginProblem") == "Can't reach the OCS server. Check your internet connection.",
+		_label_text(menu, "LoginProblem"))
+	account.sign_out()
+	menu.queue_free()
+	root.size = window
+	await process_frame
+	_login_test_files()
+
+
+## A mission is called one thing. "Task" is left in names the player never sees.
+func _test_menus_say_mission() -> void:
+	var menu := await _menu()
+	var says := []
+	for spec in [["home", ""], ["modes", ""], ["free_play", "computer"], ["story", ""], ["roadmap", "irl"], ["settings", ""], ["desk_lineup", ""]]:
+		menu.show_page(spec[0], spec[1])
+		await process_frame
+		for l in menu.screen.ui_root.find_children("*", "Label", true, false):
+			# "Execute a task" is the mission about what a computer does with one.
+			if RegEx.create_from_string("(?i)\\btasks?\\b").search(l.text) and not l.text in ["Execute a task", "Follow a task as its data moves from storage, to memory, to the CPU."]:
+				says.append("%s: %s" % [spec[0], l.text])
+	check("the menus say mission, not task", says.is_empty(), says)
 	menu.queue_free()
 	await process_frame
 

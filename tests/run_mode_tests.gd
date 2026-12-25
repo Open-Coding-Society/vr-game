@@ -2103,7 +2103,7 @@ const SAVE_LINES := ["Score saved to test_student_with_a_very_long_account_id's 
 	"Score kept on this device. " + preload("res://scripts/net/score_reporter.gd").RAN_OUT,
 	"Score not saved. Request failed (HTTP 500): The server had a problem with this request.",
 	"Score saved on this device. Sign in to keep it in your OCS account too.",
-	"Score kept on this device. It will be sent later. Can't reach the server at https://vr-backend.opencodingsociety.com"]
+	"Score kept on this device. It will be sent later. Can't reach the OCS server. Check your internet connection."]
 
 
 ## Every mission's success screen, with its real words (what it taught, its

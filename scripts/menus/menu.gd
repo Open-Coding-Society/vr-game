@@ -918,7 +918,7 @@ const SETTINGS := [
 		"help": "Stars, act badges and the days you've played.",
 		"options": [["show", "Show"], ["hide", "Hide"]]},
 	{"key": "room_extras", "title": "Room extras", "default": "show",
-		"help": "Things that appear around you as you finish tasks, like the PC beside this menu.",
+		"help": "Things that appear around you as you finish missions, like the PC beside this menu.",
 		"options": [["show", "Show"], ["hide", "Hide"]]},
 	{"key": "vibration", "title": "Vibration", "default": "on", "headset_only": true,
 		"help": "The controllers tick when a part is over a slot and when it goes in.",
@@ -1140,7 +1140,7 @@ func _lineup_page() -> Control:
 		problem.name = "LineupProblem"
 		problem.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		column.add_child(problem)
-	column.add_child(MenuTheme.label("Stand where you'll play. Real desk mode then puts every task on your desk.",
+	column.add_child(MenuTheme.label("Stand where you'll play. Real desk mode then puts every mission on your desk.",
 		MenuTheme.SIZE_SMALL, MenuTheme.MUTED))
 	return column
 

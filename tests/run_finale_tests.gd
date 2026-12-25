@@ -270,22 +270,22 @@ func _test_the_numbers_are_the_saves() -> void:
 	var scene := await _open(IRL)
 	scene.start()
 	scene.finish()
-	check("IRL's tasks, stars and days", scene.monitor.stat_texts().map(func(n) -> Array: return [n[1], n[0]]) == [["22", "tasks done"], ["44", "stars of 66"], ["2", "days played"]],
+	check("IRL's missions, stars and days", scene.monitor.stat_texts().map(func(n) -> Array: return [n[1], n[0]]) == [["22", "missions done"], ["44", "stars of 66"], ["2", "days played"]],
 		scene.monitor.stat_texts())
 	check("and the first day", "Started Dec 3, 2026" in scene.monitor.text(), scene.monitor.text())
 	scene = await _open(CLOUD)
 	scene.finish()
-	check("the Cloud's own", "5 tasks done, 15 of 15 stars, 2 days played" in scene.panel_text(), scene.panel_text())
+	check("the Cloud's own", "5 missions done, 15 of 15 stars, 2 days played" in scene.panel_text(), scene.panel_text())
 	scene = await _open(TRIP)
 	scene.finish()
 	var on_page: Array = scene.page.strips[2].find_children("*", "Label", true, false).map(func(l) -> String: return l.text)
-	check("both together on the page", on_page == ["27", "tasks done", "59", "stars of 81", "2", "days played"], on_page)
+	check("both together on the page", on_page == ["27", "missions done", "59", "stars of 81", "2", "days played"], on_page)
 	saves.reset_story()
 	saves.profile.activity.days = []
 	saves.record_task_result("setup_pc.unbox", 100, 30, 1, "story", "irl")
 	scene = await _open(IRL)
 	scene.finish()
-	check("one is one task, not one tasks", scene.monitor.stat_texts()[0][0] == "task done" and scene.monitor.stat_texts()[2][0] == "day played", scene.monitor.stat_texts())
+	check("one is one mission, not one missions", scene.monitor.stat_texts()[0][0] == "mission done" and scene.monitor.stat_texts()[2][0] == "day played", scene.monitor.stat_texts())
 
 
 func _test_the_numbers_can_be_hidden() -> void:
@@ -293,7 +293,7 @@ func _test_the_numbers_can_be_hidden() -> void:
 	saves.set_setting("rewards", "hide")
 	var scene := await _open(IRL)
 	scene.finish()
-	check("Stars and streak: Hide leaves only the tasks", scene.monitor.stat_texts().map(func(n) -> String: return n[0]) == ["tasks done"], scene.monitor.stat_texts())
+	check("Stars and streak: Hide leaves only the missions", scene.monitor.stat_texts().map(func(n) -> String: return n[0]) == ["missions done"], scene.monitor.stat_texts())
 
 
 func _test_irl_ends_with_a_question() -> void:
