@@ -18,6 +18,11 @@ const OPEN_WORLD := "res://scenes/open_world/open_world.tscn"
 ## If a change goes over, merge meshes or switch shadows off before raising it.
 const DRAWS_MOST := 170
 const CASTERS_MOST := 30
+## A busy Open World desk, counted the same way. It was 195, with 171 in view in
+## the headset's worst direction; now it's 108, with 80 in view. Another kind of
+## thing may cost a few more, the same thing again hardly does.
+const DESK_DRAWS_MOST := 120
+const DESK_CASTERS_MOST := 22
 
 ## A picture up to this many pixels across may stay uncompressed.
 const SMALL := 256
@@ -38,16 +43,21 @@ func _initialize() -> void:
 func _run() -> void:
 	var saves := root.get_node("SaveService")
 	saves.use_backend(preload("res://scripts/save/local_save_backend.gd").new("user://test_ocsvr_perf_save.json"))
+	saves.profile.open_world.layout = []
 	manager = root.get_node("TrainingManager")
 	manager.scene_opener = func(_path: String) -> void: pass
 	for test in [
 		_test_pieces_the_game_names_are_there, _test_model_textures_are_compressed,
 		_test_big_dark_models_keep_their_color, _test_flat_normal_maps_are_gone, _test_ui_pictures_stay_sharp,
-		_test_models_are_few_pieces, _test_joined_pieces_keep_their_shading, _test_every_scene_is_light,
+		_test_models_are_few_pieces, _test_joined_pieces_keep_their_shading, _test_every_scene_is_light, _test_a_busy_desk_is_light,
 		_test_the_cloud_loads_no_workshop, _test_fans_turn_round_their_hubs,
 		_test_shared_scenes_stay_loaded,
 		_test_render_settings, _test_the_app_ships_only_what_it_uses,
 	]:
+		# `-- <words>` runs only the tests whose names have one of them.
+		var only := Array(OS.get_cmdline_user_args())
+		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
+			continue
 		await test.call()
 	_errors.add_to(_failures)
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
@@ -322,8 +332,8 @@ func _open(path: String) -> Node3D:
 func _weigh(scene: Node3D) -> Dictionary:
 	var out := {"surfaces": 0, "casters": 0, "labels": 0, "lights": 0, "shadow_lights": 0}
 	for node: VisualInstance3D in scene.find_children("*", "VisualInstance3D", true, false):
-		if not node.is_visible_in_tree():
-			continue
+		if not node.is_visible_in_tree() or node.layers == 0:
+			continue  # with no layers, something else draws it
 		if node is Light3D:
 			out.lights += 1
 			out.shadow_lights += int(node.shadow_enabled)
@@ -334,6 +344,7 @@ func _weigh(scene: Node3D) -> Dictionary:
 			out.casters += node.mesh.get_surface_count() if node.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else 0
 		elif node is MultiMeshInstance3D:
 			out.surfaces += 1
+			out.casters += int(node.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 	if out.shadow_lights == 0:
 		out.casters = 0
 	out.draws = out.surfaces + out.casters + out.labels
@@ -351,6 +362,89 @@ func _test_every_scene_is_light() -> void:
 			w.draws <= DRAWS_MOST and w.casters <= CASTERS_MOST and w.lights <= 1 and w.shadow_lights <= 1, w)
 		scene.queue_free()
 		await process_frame
+
+
+# --- A busy Open World desk -----------------------------------------------------
+## Things put on the desk are a lot of small pieces: a running PC in its case,
+## two more PCs on a switch, a router, a server, spare parts and two tools once
+## made 547 draw calls. scripts/open_world/desk_drawing.gd draws them together.
+func _test_a_busy_desk_is_light() -> void:
+	var world := await _open(OPEN_WORLD)
+	await _put_pc(world, "high", 0.12, world.place("power_strip", _on_desk(0.3, 0.28)), 2)
+	var spare := ["net_pc", "net_pc", "net_switch", "net_router", "net_server", "net_pi", "net_mac_mini", "board_mid", "gpu_mid", "psu_mid",
+		"ram_mid", "cooler_mid", "tool_multimeter"]
+	for i in spare.size():
+		world.place(spare[i], _on_desk(-0.5 + 0.16 * (i % 7), 0.05 + 0.14 * (i / 7)))
+	var devices: Array = world.devices()
+	for i in 2:
+		_join(world, "cable_ethernet", world.device_of(devices[i]).ports()[0], world.device_of(devices[2]).ports()[i])
+	for i in 3:
+		await process_frame
+	check("the busy desk is all there, plugged in and running", world.items().size() == 29 and world.powered.values() == [true]
+		and world.graph.links.size() == 2, [world.items().size(), world.powered, world.graph.links.size()])
+	await _check_desk("a busy desk", world)
+	# Three PCs, each of other parts: as much as differs on one desk.
+	world.clear_desk()
+	await process_frame
+	var strip = world.place("power_strip", _on_desk(0.3, 0.28))
+	var tiers := ["high", "mid", "starter"]
+	for i in 3:
+		await _put_pc(world, tiers[i], -0.42 + 0.42 * i, strip, i + 1)
+	for row in [["net_switch", -0.35], ["net_router", -0.05], ["net_server", 0.75]]:
+		world.place(row[0], _on_desk(row[1], 0.24))
+	devices = world.devices()
+	_join(world, "cable_ethernet", world.device_of(devices[1]).ports()[1], world.device_of(devices[0]).ports()[0])
+	_join(world, "cable_ethernet", world.device_of(devices[2]).ports()[0], world.device_of(devices[0]).ports()[1])
+	await _check_desk("three PCs in cases and a network", world)
+	world.queue_free()
+	await process_frame
+
+
+func _check_desk(label: String, world: Node3D) -> void:
+	for i in 400:
+		await process_frame
+		if i > 3 and not ("drawing" in world and world.drawing.is_joining()):
+			break
+	var w := _weigh(world)
+	check("%s, %d things: at most %d things to draw (%d), %d with a shadow (%d)" % [label, world.items().size(), DESK_DRAWS_MOST, w.draws, DESK_CASTERS_MOST, w.casters],
+		w.draws <= DESK_DRAWS_MOST and w.casters <= DESK_CASTERS_MOST, w)
+
+
+## A PC in a case at `x`, with every part it has a slot for and its cables in.
+func _put_pc(world: Node3D, tier: String, x: float, strip: Node3D, outlet: int) -> void:
+	var case = world.place("case", _on_desk(x, -0.08))
+	var board = world.place("board_" + tier, _on_desk(-0.25, 0.1))
+	var psu = world.place("psu_" + tier, _on_desk(0.4, 0.2))
+	var gpu
+	for row in [["cpu", "cpu_1"], ["cooler", "cooler_1"], ["ram", "ram_1"], ["ram", "ram_2"], ["gpu", "gpu_1"], ["storage", "m2_1"]]:
+		if tier == "starter" and row[0] == "storage":
+			continue  # a SATA drive, which this slot doesn't take
+		var part = world.place("%s_%s" % [row[0], tier], _on_desk(0.0, 0.25))
+		await process_frame
+		world.try_install(part, _port(board, row[1]))
+		gpu = part if row[0] == "gpu" else gpu
+	world.try_install(board, _port(case, "board_1"))
+	world.try_install(psu, _port(case, "psu_1"))
+	_join(world, "cable_24pin", _port(psu, "atx24_1"), _port(board, "atx24_1"))
+	_join(world, "cable_cpu_8pin", _port(psu, "eps8_1"), _port(board, "eps8_1"))
+	var plug: String = gpu.spec.get("plug", "")
+	_join(world, "cable_12v2x6" if plug == "12v2x6" else "cable_pcie", _port(psu, "%s_1" % ("12v2x6" if plug == "12v2x6" else "pcie8")), _port(gpu, "power_1"))
+	_join(world, "cable_power", _port(strip, "outlet_%d" % outlet), _port(psu, "ac_1"))
+	await process_frame
+
+
+func _join(world: Node3D, cable_id: String, a: Area3D, b: Area3D) -> void:
+	var ends: Array = world.place(cable_id, _on_desk(0.0, 0.25)).get_meta("ends")
+	world.try_install(ends[0], a)
+	world.try_install(ends[1], b)
+
+
+func _port(item: Node, port_name: String) -> Area3D:
+	return item.find_child(port_name, true, false) as Area3D
+
+
+func _on_desk(x: float, z: float) -> Transform3D:
+	return Transform3D(Basis(), Vector3(x, 0.9, z))
 
 
 ## The Cloud hid the workshop but still loaded all its textures.

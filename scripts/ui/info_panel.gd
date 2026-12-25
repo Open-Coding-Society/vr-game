@@ -471,10 +471,18 @@ func overflows() -> bool:
 ## a frame or two to settle. Then its picture stays as it is, and costs nothing.
 const REDRAW_FRAMES := 3
 var _redraw_left := 0
+var _draws_changes := false
+
+
+## For a screen that only ever shows words (Open World's monitors): it's drawn
+## when they change, like a panel, and not on every frame it's seen.
+func draw_only_changes() -> void:
+	_draws_changes = true
+	_redraw()
 
 
 func _redraw() -> void:
-	if not uses_glass() or _viewport == null:
+	if not (uses_glass() or _draws_changes) or _viewport == null:
 		return
 	_redraw_left = REDRAW_FRAMES
 	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE

@@ -37,6 +37,7 @@ const Radiator := preload("res://scripts/open_world/radiator.gd")
 const DeskSpace := preload("res://scripts/open_world/desk_space.gd")
 const DeskLabel := preload("res://scripts/open_world/desk_label.gd")
 const Meter := preload("res://scripts/open_world/meter.gd")
+const DeskDrawing := preload("res://scripts/open_world/desk_drawing.gd")
 const LabNotes := preload("res://scripts/open_world/lab_notes.gd")
 const NetworkGraph := preload("res://scripts/network/network_graph.gd")
 const NetworkDevice := preload("res://scripts/network/network_device.gd")
@@ -55,10 +56,9 @@ const SPAWN_SMALL_AT := Vector3(-0.05, TABLE_TOP, 0.22)
 const SPAWN_BIG_AT := Vector3(0.42, TABLE_TOP, 0.16)
 const SPAWN_TALL_AT := Vector3(-0.25, TABLE_TOP, -0.19)
 const SPAWN_BIG := 0.02
-## The most items the desk takes. Measured on a laptop: the empty room is 178
-## draw calls, 40 mixed items make it 645, and Meta's guide for a simple scene
-## on a Quest 3 at 72 fps is 700 to 1,000. A bigger desk from an older version
-## still loads whole.
+## The most items the desk takes. Our budget is 150 draw calls: with 40 mixed
+## items there are about 100 in view (desk_drawing.gd). A bigger desk from an
+## older version still loads whole.
 const MAX_ITEMS := 40
 ## Let go this close to where it was picked up (meters), a part was only
 ## clicked: it's put back.
@@ -146,6 +146,9 @@ var lab_notes: Array = LabNotes.load_all()
 var _notes_due: Array = []
 var _note_up: Array = []
 
+## Draws the items in few draw calls.
+var drawing: DeskDrawing
+
 ## How many times the desk has been worked out (tests: a loaded desk is once).
 var refreshes := 0
 
@@ -212,7 +215,9 @@ func _ready() -> void:
 	room.back_button.position = $BackButtonSpot.position
 	menus = WorldMenus.new(catalog, func(id: String) -> void: spawn(id))
 	menus.category_shown.connect(_load_ahead)
-	_draw_only_when_seen(monitor)
+	monitor.draw_only_changes()
+	for panel in [screen, tools_screen]:
+		panel.draws_at_rest = false
 	menus.build_spawn(screen.ui_root)
 	var actions := {"undo": undo, "away": put_away, "save": save_now, "power": power_on_all, "network": check_network, "back": leave}
 	for id in actions:
@@ -232,6 +237,9 @@ func _ready() -> void:
 	note_label.name = "NoteLabel"
 	note_label.visible = false
 	add_child(note_label)
+	drawing = DeskDrawing.new()
+	drawing.name = "DeskDrawing"
+	add_child(drawing)
 	_note_fixtures()
 	# The rack's tools have no slots here: over a CPU socket the screwdriver is
 	# no mistake, it just goes back (_on_part_dropped).
@@ -240,6 +248,7 @@ func _ready() -> void:
 		tool.set_meta("rack_home", tool.home_transform)
 	_count_notes()
 	load_layout()
+	monitor.visibility_changed.connect(_draw_desk)  # its little light
 	if saves:
 		saves.profile_changed.connect(_on_profile_changed)
 
@@ -252,6 +261,7 @@ func build_wrist_menu(hand: Node3D) -> void:
 	wrist_screen.name = "WristMenu"
 	wrist_screen.size = WRIST_SIZE
 	wrist_screen.pixels_per_meter = WRIST_PIXELS
+	wrist_screen.draws_at_rest = false
 	wrist_screen.transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(WRIST_TILT), 0, 0)), WRIST_SPOT)
 	hand.add_child(wrist_screen)
 	menus.build_wrist(wrist_screen.ui_root)
@@ -460,6 +470,7 @@ func _mount_radiators() -> void:
 		if id != n.get_meta("in_case", 0):
 			n.set_meta("in_case", id)
 			Radiator.mount(n, data, case)
+			drawing.forget(n)
 			_measure(n)
 
 
@@ -545,9 +556,12 @@ func ask_to_clear() -> void:
 		_say("This takes %s off the desk. Press again to clear it." % ("all %d items" % count if count > 1 else "the one item"))
 		_clear_asked = CLEAR_SECONDS
 		menus.ask_to_clear(true)
+		tools_screen.wake()
 
 
 func _stop_asking() -> void:
+	if _clear_asked != 0.0:
+		tools_screen.wake()
 	_clear_asked = 0.0
 	menus.ask_to_clear(false)
 
@@ -1077,6 +1091,7 @@ func _wake_parts() -> void:
 		var look: Node = n.get_node("Mesh")
 		if _fans:
 			_fans.call("start" if on else "stop", look)
+			drawing.forget(n)
 		if _leds:
 			_leds.call("on" if on else "off", look)
 
@@ -1237,20 +1252,13 @@ func _jack_is_off_wan() -> bool:
 	return false
 
 
-## A screen that's off most of the time (the desk monitor, a PC's screen)
-## only redraws while it shows, to keep the Quest at 72 fps.
-func _draw_only_when_seen(panel: Node) -> void:
-	for v in panel.find_children("*", "SubViewport", true, false):
-		v.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
-
-
 ## A device item is numbered by kind ("PC 2"), so pings can tell them apart.
 func _number_device(part: GrabbablePart) -> void:
 	if part.part_type != &"device":
 		return
 	var shown = device_of(part).screen() if device_of(part) else null
 	if shown:
-		_draw_only_when_seen(shown)
+		shown.draw_only_changes()
 	var same := devices().filter(func(d) -> bool: return d.get_meta("item") == part.get_meta("item"))
 	part.display_name = "%s %d" % [catalog.item(part.get_meta("item")).name, same.size()]
 	var nd := device_of(part)
@@ -1289,9 +1297,15 @@ func _changed() -> void:
 		hover_label.text = describe(hovered)
 	_update_power()
 	_wake_parts()
+	_draw_desk()
 	if _by_player:
 		_look_for_notes()
 	_by_player = false
+
+
+func _draw_desk() -> void:
+	if is_inside_tree():
+		drawing.work_out([$Monitor] + $ToolRack.find_children("*", "RigidBody3D", false, false) + items())
 
 
 ## Starts each PC that was plugged in just now, or whose build changed (it
@@ -1346,6 +1360,7 @@ func _count_notes() -> void:
 	var had: Array = saves.activity("notes") if saves else []
 	var found := lab_notes.filter(func(note) -> bool: return note.id in had).size()
 	menus.count_notes(found, lab_notes.size(), saves == null or saves.setting("rewards", "show") == "show")
+	tools_screen.wake()
 
 
 # ---------------------------------------------------------------- saving
@@ -1744,6 +1759,7 @@ func _hide_note() -> void:
 func _say(text: String) -> void:
 	if menus:
 		menus.say(text)
+		tools_screen.wake()
 
 
 ## Gives an item a grab box around its look (or the boxes its data gives,

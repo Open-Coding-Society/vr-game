@@ -15,6 +15,8 @@ const PartsCatalog := preload("res://scripts/parts/parts_catalog.gd")
 const WorldPower := preload("res://scripts/open_world/world_power.gd")
 const WorldItem := preload("res://scripts/open_world/world_item.gd")
 
+const HeadsetRig := preload("res://tests/headset_rig.gd")
+
 const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService", &"PlayerSession", &"Sfx"]
 
 const ScriptErrors := preload("res://tests/script_errors.gd")
@@ -78,7 +80,11 @@ func _run() -> void:
 			_test_both_multimeters_work, _test_the_meter_beeps, _test_no_memory_beeps, _test_fans_and_lights_follow_the_power,
 			_test_the_loop_note, _test_a_note_isnt_lost, _test_an_old_reading_goes, _test_labels_stay_in_the_window,
 			_test_the_two_ways_note, _test_the_router_and_cluster_notes, _test_the_graphics_card_notes,
-			_test_a_loaded_desk_shows_no_note, _test_the_note_count]:
+			_test_a_loaded_desk_shows_no_note, _test_the_note_count,
+			# A light desk for the Quest
+			_test_panels_draw_only_when_they_change, _test_panels_rest_after_a_slow_start, _test_everything_is_drawn_once,
+			_test_a_case_in_the_hand_is_drawn_once, _test_a_plug_pulled_out_is_drawn_once,
+			_test_wires_dont_lift_whats_carried, _test_a_model_is_joined_once]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -2436,3 +2442,327 @@ func _test_the_note_count() -> void:
 	check("with Stars and streak hidden, so is the count", not hidden.tools_screen.ui_root.find_child("LabNotes", true, false).visible)
 	saves.set_setting("rewards", "show")
 	_forget_notes()
+
+
+# --- A light desk for the Quest ---------------------------------------------------
+## A panel that says the same as before isn't drawn again: not a few times a
+## second, not for a hand that isn't quite still, not for a monitor that's on.
+func _test_panels_draw_only_when_they_change() -> void:
+	var world := await _world()
+	var pc = world.place("net_pc", Transform3D(Basis(), Vector3(0, 0.9, 0.1)))
+	await create_timer(1.0).timeout
+	var shown = world.device_of(pc).screen()
+	var views := {"spawn panel": world.screen.viewport, "desk panel": world.tools_screen.viewport, "PC's monitor": shown._viewport}
+	# Drawn, a view asked to draw once is asked again: mark each, and look for it.
+	var drawn := func(seconds: float) -> Array:
+		var out := []
+		for id in views:
+			views[id].render_target_update_mode = SubViewport.UPDATE_DISABLED
+		var until := Time.get_ticks_msec() + int(seconds * 1000)
+		while Time.get_ticks_msec() < until:
+			await process_frame
+			for id in views:
+				if views[id].render_target_update_mode != SubViewport.UPDATE_DISABLED and not id in out:
+					out.append(id)
+		return out
+	check("left alone, no panel is drawn", await drawn.call(0.5) == [], await drawn.call(0.5))
+	var tile: Button = world.find_button("PowerOn")
+	var on: Vector2 = tile.get_global_rect().get_center()
+	world.tools_screen.pointer_move(on)
+	check("the pointer coming onto a button is drawn", "desk panel" in await drawn.call(0.1))
+	await create_timer(0.9).timeout
+	world.tools_screen.pointer_move(on + Vector2(2, 1))
+	check("a hand that shakes a little on it isn't", await drawn.call(0.1) == [])
+	world.check_network()
+	check("the desk panel is drawn when it says something new", "desk panel" in await drawn.call(0.1))
+	await create_timer(0.9).timeout
+	var other = world.place("net_mac_mini", Transform3D(Basis(), Vector3(0.3, 0.9, 0.1)))
+	var cable = world.place("cable_ethernet", Transform3D(Basis(), Vector3(0, 0.9, 0.25)))
+	world.try_install(cable.get_meta("ends")[0], world.device_of(pc).ports()[0])
+	world.try_install(cable.get_meta("ends")[1], world.device_of(other).ports()[0])
+	check("and a PC's monitor when it reaches another device", "PC's monitor" in await drawn.call(0.2) and "Mac mini" in "\n".join(shown.lines), shown.lines)
+
+
+## On a big desk, or a Quest, the first frame after opening can come later than
+## a panel stays awake.
+func _test_panels_rest_after_a_slow_start() -> void:
+	var world: Node3D = OpenWorld.instantiate()
+	await _fresh(Node3D.new())
+	root.add_child(world)
+	world.build_wrist_menu(world.get_node("Room/XROrigin3D/LeftHand"))
+	world.get_node("Room/XROrigin3D").visible = true
+	OS.delay_msec(900)
+	await create_timer(2.5).timeout
+	var panels := {"spawn panel": world.screen, "desk panel": world.tools_screen, "wrist menu": world.wrist_screen}
+	for id in panels:
+		check("after a slow start the %s rests, untouched" % id, panels[id].viewport.render_target_update_mode == SubViewport.UPDATE_ONCE,
+			panels[id].viewport.render_target_update_mode)
+	# A long frame right after a change: the change still has to be drawn.
+	world.check_network()
+	OS.delay_msec(900)
+	var drawn := 0
+	for i in 6:
+		await process_frame
+		drawn += int(world.tools_screen.viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS)
+	check("words that came just before a long frame are drawn", drawn > 0, drawn)
+	world.queue_free()
+
+
+## The desk's things are drawn together (scripts/open_world/desk_drawing.gd).
+## Whatever happens on it, everything there is to see is drawn once, where it is.
+func _test_everything_is_drawn_once() -> void:
+	var world := await _world()
+	check("an empty desk", _drawn_wrong(world) == [], _drawn_wrong(world))
+	var b := await _build(world, {"gpu": "gpu_high", "ram": "ram_high", "psu": "psu_high", "board": "board_high", "cpu": "cpu_high"})
+	world.try_install(world.place("cooler_high", _spot(-0.4, 0.2)), _port(b.board, "cooler_1"))
+	await _settle()
+	check("a PC on the desk, before its pieces are joined", _drawn_wrong(world) == [], _drawn_wrong(world))
+	await _all_joined(world)
+	check("and once they are", _drawn_wrong(world) == [], _drawn_wrong(world))
+	check("its monitor shows its picture", world.monitor.model_screen.layers != 0 and world.monitor.model_screen.material_override != null)
+	var case = world.place("case", _spot(-0.35, -0.1))
+	world.try_install(b.board, _port(case, "board_1"))
+	world.try_install(b.psu, _port(case, "psu_1"))
+	await _all_joined(world)
+	check("in its case, with its radiator moved", _drawn_wrong(world) == [], _drawn_wrong(world))
+	check("only the case has a shadow, not what's in it", world.items().filter(func(n) -> bool: return n is RigidBody3D and _has_shadow(world, n)) == [case])
+	var drive = world.place("storage_high", _spot(0.0, 0.25))
+	world.try_install(drive, _port(b.board, "m2_2"))
+	await _all_joined(world)
+	check("a drive under the heatsink", _drawn_wrong(world) == [], _drawn_wrong(world))
+	var pcs := [world.place("net_pc", _spot(0.2, -0.1)), world.place("net_pc", _spot(0.45, -0.1))]
+	var cable = world.place("cable_ethernet", _spot(0.0, 0.28))
+	await _plug(world, cable, world.device_of(pcs[0]).ports()[0], world.device_of(pcs[1]).ports()[0])
+	await _all_joined(world)
+	check("two PCs and a cable between them", _drawn_wrong(world) == [], _drawn_wrong(world))
+	var lit := PackedColorArray(world.drawing._known[pcs[0]].small.colors)
+	pcs[0].global_position += Vector3(0.0, 0.0, 0.2)
+	await process_frame
+	await process_frame
+	check("they're drawn where they're moved to, in the same frame", _drawn_wrong(world) == [], _drawn_wrong(world))
+	world.remove_item(cable)
+	await _all_joined(world)
+	check("a link light that went out is painted dark", _drawn_wrong(world) == [] and lit != PackedColorArray(world.drawing._known[pcs[0]].small.colors))
+	world._last_held = case
+	world.put_away()
+	await _all_joined(world)
+	check("the PC in its case put away", _drawn_wrong(world) == [], _drawn_wrong(world))
+	world.undo()
+	await _all_joined(world)
+	check("and back again", _drawn_wrong(world) == [] and world.items().size() > 12, _drawn_wrong(world))
+	world.clear_desk()
+	await _settle()
+	check("a cleared desk leaves nothing drawn", _drawn_wrong(world) == [] and world.drawing._repeated.is_empty()
+		and world.drawing._in_small.filter(func(t) -> bool: return world.items_node.is_ancestor_of(t.of)).is_empty())
+
+
+func _all_joined(world: Node3D) -> void:
+	await _settle()
+	for i in 400:
+		if not world.drawing.is_joining():
+			break
+		await process_frame
+	await process_frame
+
+
+## Every mesh of the desk's things that isn't drawn just once, where it is:
+## [the thing, the mesh, what's wrong].
+func _drawn_wrong(world: Node3D) -> Array:
+	var out := []
+	var drawing = world.drawing
+	var parts := [world.get_node("Monitor")] + world.get_node("ToolRack").find_children("*", "RigidBody3D", false, false)
+	for n in world.items():
+		parts.append_array(n.get_meta("ends") if n.has_meta("ends") else [n])
+		if n.has_meta("ends"):
+			var wires: Array = drawing._in_small.filter(func(t) -> bool: return t.of == n)
+			if wires.size() != 1 or wires[0].points_now != n.wire_points or n.wire.mesh.get_surface_count() > 0:
+				out.append([n.name, "Wire", wires.size()])
+	for part in parts:
+		var known: Dictionary = drawing._known.get(part, {})
+		if known.is_empty():
+			out.append([part.name, "", "not known"])
+			continue
+		for mesh: MeshInstance3D in part.find_children("*", "MeshInstance3D", true, false):
+			var on: Node = mesh.get_parent()
+			while on != part and not on is RigidBody3D:
+				on = on.get_parent()
+			if on != part or mesh.mesh == null or String(mesh.name).begins_with("Joined"):
+				continue
+			var times := 0
+			if mesh.is_visible_in_tree() and mesh.layers != 0:
+				times += 1
+			if mesh in known.plain:
+				for small in drawing._in_small:
+					if small == known.small and small.at.is_equal_approx(part.global_transform):
+						times += 1
+			for group in known.groups:
+				if group.node and group.node.visible and group.pieces.any(func(row) -> bool: return row[0] == mesh):
+					times += _times_repeated(drawing, group.node) + (1 if group.node.layers != 0 else 0)
+			times += _times_repeated(drawing, mesh)
+			if times != (1 if mesh.is_visible_in_tree() else 0):
+				out.append([part.name, mesh.name, times])
+	return out
+
+
+func _times_repeated(drawing: Node, piece: Node3D) -> int:
+	return drawing._repeated.filter(func(row) -> bool: return row[0] == piece and row[3].is_equal_approx(piece.global_transform)).size()
+
+
+func _has_shadow(world: Node3D, part: Node3D) -> bool:
+	return world.drawing._known[part].groups.any(func(g) -> bool: return ([g.node] if g.node else []).any(func(n) -> bool: return n.cast_shadow != 0)) \
+		or world.drawing._pieces(part).any(func(m) -> bool: return m.cast_shadow != 0)
+
+
+## Looks at the desk at the end of every frame, once everything has moved.
+class Watcher extends Node:
+	var look: Callable
+	var frames := 0
+	var wrong := []
+
+	func _init(the_look: Callable) -> void:
+		look = the_look
+		process_priority = 1000
+
+	func _process(_delta: float) -> void:
+		frames += 1
+		if wrong.is_empty():
+			wrong = look.call()
+
+
+func _watch(world: Node3D) -> Watcher:
+	var watcher := Watcher.new(_drawn_wrong.bind(world))
+	world.add_child(watcher)
+	return watcher
+
+
+## A PC in its case and a second PC's parts, so some of it is drawn together.
+func _pc_in_a_case(world: Node3D) -> Dictionary:
+	var b := await _build(world, {"gpu": "gpu_high", "ram": "ram_high", "psu": "psu_high", "board": "board_high", "cpu": "cpu_high"})
+	world.try_install(world.place("cooler_high", _spot(-0.4, 0.2)), _port(b.board, "cooler_1"))
+	b.case = world.place("case", _spot(0.3, -0.1))
+	world.try_install(b.board, _port(b.case, "board_1"))
+	world.try_install(b.psu, _port(b.case, "psu_1"))
+	b.ram_2 = world.place("ram_high", _spot(-0.1, 0.25))
+	await _all_joined(world)
+	return b
+
+
+## Carried by a hand, a full case takes everything in it and its cord along.
+func _test_a_case_in_the_hand_is_drawn_once() -> void:
+	var rig := HeadsetRig.new(self)
+	rig.start()
+	var world := await _world()
+	var b := await _pc_in_a_case(world)
+	check("the stand-in headset is on", world.room.in_vr)
+	var on_its_end := Vector3(-0.25, 0.15, 0.0)
+	var from: Vector3 = b.case.global_position
+	rig.put(rig.right, rig.aimed(from + on_its_end))
+	await _settle(3)
+	rig.press(rig.right, "grip_click")
+	await _settle(3)
+	check("the hand has the case", world.room.grabber.held == b.case, world.room.grabber.held)
+	var watcher := _watch(world)
+	for i in 20:
+		rig.put(rig.right, rig.aimed(from + on_its_end + Vector3(-0.02, 0.012, 0.004) * (i + 1)))
+		await _settle(2)
+	await process_frame
+	check("carried by hand, a full case and what's in it are drawn once, where they are, in every frame", watcher.wrong == [] and watcher.frames > 10
+		and b.case.global_position.distance_to(from) > 0.3, [watcher.wrong, watcher.frames, b.case.global_position.distance_to(from)])
+	rig.let_go(rig.right, "grip_click")
+	await _all_joined(world)
+	check("and put down again", watcher.wrong == [] and world.room.grabber.held == null, watcher.wrong)
+	world.queue_free()
+	await process_frame
+	rig.stop()
+
+
+## The real mouse on a plug: out of its port, away, and back in.
+func _test_a_plug_pulled_out_is_drawn_once() -> void:
+	var size := root.size
+	root.size = Vector2i(1280, 720)
+	var world := await _world()
+	var pc = world.place("net_pc", _spot(-0.2, 0.0))
+	var other = world.place("net_mac_mini", _spot(0.3, 0.0))
+	var cable = world.place("cable_ethernet", _spot(0.0, 0.28))
+	await _plug(world, cable, world.device_of(pc).ports()[0], world.device_of(other).ports()[0])
+	await _all_joined(world)
+	var plug: Node3D = cable.get_meta("ends")[0]
+	var port: Area3D = plug.installed_zone
+	var watcher := _watch(world)
+	var at := _seen(world, _middle(plug))
+	var away := _seen(world, Vector3(0.05, 0.95, 0.25))
+	_mouse_move(at)
+	_mouse_button(at, true)
+	await _settle(1)
+	check("the mouse has the plug", world.room.grabber.held == plug, world.room.grabber.held)
+	for i in 12:
+		_mouse_move(at.lerp(away, (i + 1) / 12.0))
+		await _settle(1)
+		await process_frame
+	check("pulled out, it follows the mouse with its wire, drawn once in every frame", not plug.is_installed and watcher.wrong == [] and watcher.frames > 10,
+		[plug.is_installed, watcher.wrong, watcher.frames])
+	_mouse_button(away, false)
+	await _settle(3)
+	check("let go on the desk, too, with both link lights out", watcher.wrong == [] and not world.device_of(pc).port_light(port).is_lit, watcher.wrong)
+	await _mouse_drag(_seen(world, _middle(plug)), at)
+	await _all_joined(world)
+	check("and plugged back in", plug.is_installed and watcher.wrong == [] and world.device_of(pc).port_light(port).is_lit, [plug.is_installed, watcher.wrong])
+	root.size = size
+
+
+## The mouse carries a part in front of the things it passes. One mesh of all
+## the wires on the desk isn't a thing: its box is as big as the desk.
+func _test_wires_dont_lift_whats_carried() -> void:
+	var size := root.size
+	root.size = Vector2i(1280, 720)
+	var world := await _world()
+	var case = world.place("case", _spot(-0.4, -0.1))
+	var psu = world.place("psu_high", _spot(-0.4, 0.2))
+	world.try_install(psu, _port(case, "psu_1"))
+	for place in [Vector2(-0.45, 0.25), Vector2(0.5, 0.25)]:
+		world.place("cable_ethernet", _spot(place.x, place.y))
+	world.place("net_pc", _spot(0.45, -0.15))
+	world.place("net_pc", _spot(-0.05, -0.2))
+	var stick = world.place("ram_mid", _spot(-0.1, 0.05))
+	await _all_joined(world)
+	var grabber = world.room.grabber
+	var from := _seen(world, _middle(stick))
+	var to := _seen(world, Vector3(0.2, 0.95, 0.2))
+	_mouse_move(from)
+	_mouse_button(from, true)
+	for i in 8:
+		_mouse_move(from.lerp(to, (i + 1) / 8.0))
+		await _settle(1)
+	check("over the bare desk a part is carried just over it", grabber.held == stick and absf(stick.middle().y - grabber.carry_height) < 0.01, stick.middle())
+	_mouse_button(to, false)
+	await _settle(2)
+	root.size = size
+
+
+## Joining a big model's pieces costs a dropped frame or two on a Quest: once,
+## not every time it's put down.
+func _test_a_model_is_joined_once() -> void:
+	var world := await _world()
+	var card = world.place("gpu_high", _spot(0.0, 0.0))
+	await _all_joined(world)
+	var first: Mesh = world.drawing._known[card].groups[0].node.mesh
+	world.remove_item(card)
+	await _settle()
+	check("put away, its mesh doesn't hold on to its pictures", first.surface_get_material(0) == null)
+	card = world.place("gpu_high", _spot(0.1, 0.0))
+	await _settle(2)
+	check("put down again, it's one mesh at once", world.drawing._known[card].groups[0].node.mesh == first and not world.drawing.is_joining()
+		and first.surface_get_material(0) != null and _drawn_wrong(world) == [], _drawn_wrong(world))
+	# Everything there is, one after another: what's kept has a limit.
+	for id in world.item_ids():
+		var one = world.place(id, _spot(0.0, 0.2))
+		await _all_joined(world)
+		world.remove_item(one)
+		await _settle(1)
+	var kept: int = world.drawing.kept_points()
+	check("the joined meshes it keeps are at most %d points (%d)" % [world.drawing.KEEP_POINTS, kept], kept > 0 and kept <= world.drawing.KEEP_POINTS, kept)
+	var drawing: Node = world.drawing
+	world.queue_free()
+	await process_frame
+	await process_frame
+	check("and they go with the desk", not is_instance_valid(drawing))

@@ -10,9 +10,9 @@ extends SceneTree
 ## It writes models/room/:
 ##   lab_prints.png        everything printed, and the simple shapes' colors
 ##   lab_pieces.png, _orm  the models' pictures, side by side at half size or less
-##   lab_extras.scn        one mesh per part of the room and picture
+##   lab_extras.scn        one mesh per side of the room and picture
 ##
-## A model costs a draw call or more each; here a whole shelf is one. The
+## A model costs a draw call or more each; here a whole wall is one. The
 ## models come out with fewer triangles too, as they're only seen from afar.
 
 const Prints := preload("res://tools/lab_prints.gd")
@@ -359,7 +359,7 @@ func _shelf() -> void:
 	# On the bottom board the desk hides those two spots, so further left there.
 	var far := [-0.33, -0.07]
 	var put := func(model: String, at: Vector3, turn: float, thing: String, tilt := Basis()) -> void:
-		_put("Shelf", model, shelf * Transform3D(Basis(Vector3.UP, deg_to_rad(turn)) * tilt, at), thing)
+		_put("Front", model, shelf * Transform3D(Basis(Vector3.UP, deg_to_rad(turn)) * tilt, at), thing)
 	put.call("mouse", Vector3(x[0] - 0.03, mid, 0.075), 20.0, "act_irl_1")
 	put.call("usb_stick", Vector3(x[0] + 0.055, mid + 0.006, 0.11), -35.0, "act_irl_1", Basis(Vector3.RIGHT, PI / 2.0))
 	put.call("cooler_starter", Vector3(x[1], mid + 0.0072, 0.07), 200.0, "act_irl_2")
@@ -367,46 +367,46 @@ func _shelf() -> void:
 	put.call("gpu_mid", Vector3(x[0], low + 0.0085, 0.02), 188.0, "act_irl_3")
 	put.call("net_switch", Vector3(x[1], low, 0.06), -14.0, "act_irl_4")
 	put.call("cloud/cloud_packet", Vector3(far[0], 0.15, 0.06), 25.0, "act_cloud_1")
-	_put("Shelf", "cloud/cloud_server_tower", shelf * Transform3D(Basis(Vector3.UP, deg_to_rad(-20)).scaled(Vector3.ONE * 0.13), Vector3(far[1], 0.15, 0.04)), "act_cloud_2")
+	_put("Front", "cloud/cloud_server_tower", shelf * Transform3D(Basis(Vector3.UP, deg_to_rad(-20)).scaled(Vector3.ONE * 0.13), Vector3(far[1], 0.15, 0.04)), "act_cloud_2")
 	for i in data.shelf.size():
 		var edge: float = [mid, mid, low, low, 0.15, 0.15][i] - 0.032
-		_print("Shelf", shelf * Transform3D(Basis(), Vector3((far if i > 3 else x)[i % 2], edge, 0.1512)), Vector2(0.24, 0.0375), Prints.plate(i), 0.002, "navy", data.shelf[i].id)
+		_print("Front", shelf * Transform3D(Basis(), Vector3((far if i > 3 else x)[i % 2], edge, 0.1512)), Vector2(0.24, 0.0375), Prints.plate(i), 0.002, "navy", data.shelf[i].id)
 	for i in 4:
 		var bin := shelf * Transform3D(Basis(Vector3.UP, deg_to_rad([1.5, -2.0, 0.5, -1.0][i])), Vector3(-0.435 + i * 0.29, 1.5, 0.0))
-		_box("Shelf", bin * _at(0, 0.075, 0), Vector3(0.255, 0.15, 0.25), "bin")
-		_box("Shelf", bin * _at(0, 0.159, 0), Vector3(0.272, 0.018, 0.268), "lid")
-		_print("Shelf", bin * _at(0, 0.075, 0.1255), Vector2(0.2, 0.0367), Prints.tag(i), 0.001, "white")
+		_box("Front", bin * _at(0, 0.075, 0), Vector3(0.255, 0.15, 0.25), "bin")
+		_box("Front", bin * _at(0, 0.159, 0), Vector3(0.272, 0.018, 0.268), "lid")
+		_print("Front", bin * _at(0, 0.075, 0.1255), Vector2(0.2, 0.0367), Prints.tag(i), 0.001, "white")
 
 
 func _rack() -> void:
 	var gap := Vector3(0, 0, 0.0002)
 	var u := func(n: int) -> Transform3D: return _snap("RackCorner/ServerRack", "snap_u_%d" % n).translated(gap)
-	_put("Rack", "patch_panel", u.call(12))
+	_put("Front", "patch_panel", u.call(12))
 	for n in [10, 8, 6]:
-		_put("Rack", "server", u.call(n), "rack")
+		_put("Front", "server", u.call(n), "rack")
 		# The model's own lights are 3 mm: too small to see from the desk.
 		for i in 4:
-			_box("Rack", (u.call(n) as Transform3D) * _at(-0.152 + i * 0.1015 + 0.036, 0.010, 0.030), Vector3(0.012, 0.0045, 0.003), "led", "rack", 1.0)
+			_box("Front", (u.call(n) as Transform3D) * _at(-0.152 + i * 0.1015 + 0.036, 0.010, 0.030), Vector3(0.012, 0.0045, 0.003), "led", "rack", 1.0)
 	# The lab's cables come down from the tray to the back of the panel.
 	var panel: Vector3 = (u.call(12) as Transform3D).origin + Vector3(0, 0.022, -0.1)
 	var tray := _snap("RackCorner/Corner", "snap_tray").origin
 	for i in 5:
 		var x := panel.x - 0.12 + i * 0.06
 		var lane := tray.z - 0.06 + i * 0.03
-		_cable("Rack", [Vector3(-1.32, 3.02, lane), Vector3(-1.36, 2.5, lane), Vector3(-1.55, tray.y + 0.012, lane), Vector3(-2.2, tray.y + 0.012, lane + 0.01),
+		_cable("Front", [Vector3(-1.32, 3.02, lane), Vector3(-1.36, 2.5, lane), Vector3(-1.55, tray.y + 0.012, lane), Vector3(-2.2, tray.y + 0.012, lane + 0.01),
 			Vector3(x + 0.18, tray.y + 0.012, lane), Vector3(x + 0.02, tray.y - 0.12, lane + 0.05), Vector3(panel.x - 0.02 + i * 0.012, 1.5, panel.z - 0.12 + i * 0.008),
 			Vector3(x, 0.8, panel.z - 0.09), Vector3(x, panel.y, panel.z)], 0.0042, "blue_cable" if i != 3 else "grey_cable")
 
 
 func _tool_board() -> void:
 	var board := _placed("ToolBoard/Board")
-	_print("Tools", board * Transform3D(Basis(), Vector3(0, 0.5625, 0.0156)), Vector2(1.35, 0.875), Prints.region("tools"))
+	_print("Front", board * Transform3D(Basis(), Vector3(0, 0.5625, 0.0156)), Vector2(1.35, 0.875), Prints.region("tools"))
 	for tool in data.tools:
-		_put("Tools", "tool_" + tool.id, _snap("ToolBoard/Board", "snap_tool_" + tool.id), tool.id)
+		_put("Front", "tool_" + tool.id, _snap("ToolBoard/Board", "snap_tool_" + tool.id), tool.id)
 
 
 func _back_wall() -> void:
-	_framed("Tools", _on_wall("back", 0.32, 1.86), Vector2(1.3, 0.8), "cables")
+	_framed("Front", _on_wall("back", 0.32, 1.86), Vector2(1.3, 0.8), "cables")
 
 
 ## A poster on a thin board, held by two clips.
