@@ -82,6 +82,9 @@ const FLOOR_TINT := Color(0.84, 0.83, 0.82)
 const SHADOW_WIDTH := 0.06
 ## Nor do thin mats and pads (meters).
 const SHADOW_THICKNESS := 0.004
+## On what draws other things of the scene for them (desk_drawing.gd): its script
+## says whether it casts a shadow.
+const DRAWS_FOR_OTHERS := &"draws_for_others"
 ## The tool board's desk clamps are everything on its frame up to here (meters).
 const CLAMPS_TOP := 0.03
 
@@ -283,7 +286,7 @@ func _on_node_added(node: Node) -> void:
 
 ## Untyped, because the thing may be gone by the time this runs.
 static func _trim_shadow(thing) -> void:
-	if is_instance_valid(thing) and not casts_worth_drawing(thing):
+	if is_instance_valid(thing) and not thing.has_meta(DRAWS_FOR_OTHERS) and not casts_worth_drawing(thing):
 		thing.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
@@ -341,7 +344,9 @@ func _clear_the_clock() -> void:
 	var eyes := Vector3(_origin_home.origin.x, EYE_HEIGHT, _origin_home.origin.z) if in_vr else camera.global_position
 	extras.clock.visible = not scene.find_children("*", "GeometryInstance3D", true, false).any(
 		func(thing: GeometryInstance3D) -> bool:
-			return not extras.is_ancestor_of(thing) and thing.is_visible_in_tree() and extras.clock.is_behind(thing, eyes))
+			# What draws several things at once has a box round all of them, and
+			# their own nodes are here too.
+			return not extras.is_ancestor_of(thing) and not thing.has_meta(DRAWS_FOR_OTHERS) and thing.is_visible_in_tree() and extras.clock.is_behind(thing, eyes))
 
 
 ## The window's panes get a glass material, so the sky shows through.
