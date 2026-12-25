@@ -277,7 +277,8 @@ func note_delivered(from_id: String, to_id: String, packets: int) -> void:
 
 ## One packet arrived, of a message or a stream.
 func note_packet_arrived(_from_id: String, _to_id: String) -> void:
-	if restored:
+	# One that was on its way already can arrive while its sender is cut off.
+	if restored and _stream_has_a_way():
 		arrived_since_restore += 1
 		_changed()
 
@@ -541,6 +542,8 @@ func _standing_note() -> String:
 			return say("work_waiting", {"name": _name(id), "count": waiting, "host": _in_text(job_host)})
 	if _stuck_note() != "":
 		return _stuck_note()
+	if restored and not _stream_has_a_way():
+		return _no_way_note(config.stream)
 	return say("packet_sent") if not _on_the_way().is_empty() else ""
 
 
@@ -564,14 +567,27 @@ func _stuck_note() -> String:
 	var trip := _trip()
 	if trip.is_empty():
 		return ""
-	var loose := cables.any(func(c) -> bool: return not c.is_plugged())
-	var said := {"from": _in_text(str(trip.from)), "to": _destination_text(str(trip.to)), "fix": say("fix_loose" if loose else "fix_ports")}
 	for p in _on_the_way():
 		var at := str(p.get("at", p.from))
 		if graph.path(at, p.to).is_empty():
-			said.at = _in_text(at)
-			return say("packet_stuck", said)
-	return say("no_way", said) if _on_the_way().is_empty() and graph.path(str(trip.from), str(trip.to)).is_empty() else ""
+			return say("packet_stuck", {"at": _in_text(at), "to": _destination_text(str(trip.to)), "fix": _fix_note()})
+	return _no_way_note(trip) if _on_the_way().is_empty() and graph.path(str(trip.from), str(trip.to)).is_empty() else ""
+
+
+## Says there's no way through between a trip's two ends, and what to do about it.
+func _no_way_note(trip: Dictionary) -> String:
+	return say("no_way", {"from": _in_text(str(trip.from)), "to": _destination_text(str(trip.to)), "fix": _fix_note()})
+
+
+func _fix_note() -> String:
+	return say("fix_loose" if cables.any(func(c) -> bool: return not c.is_plugged()) else "fix_ports")
+
+
+## False while the mission's stream of packets has no way to where it's going.
+func _stream_has_a_way() -> bool:
+	var stream: Dictionary = config.get("stream", {})
+	return stream.is_empty() or not graph.path(str(stream.from), str(stream.to)).is_empty()
+
 
 ## The checklist: what the goal needs, ticked as it comes true.
 func _status_lines() -> PackedStringArray:
