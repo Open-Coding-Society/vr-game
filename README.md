@@ -19,10 +19,9 @@ The work follows the team build plan (`OCSVR_Training_Plan.md` section 5 in the 
 | 1. Laptop workbench + one snap task | **Done:** drag the RAM stick into the RAM slot with the mouse |
 | 2. One full mission ("Identify components") with hints and a success panel | **Done:** CPU, RAM, SSD and keyboard into their places, checklist and hints on a 3D panel, score/time/attempts on success |
 | 4. `TrainingManager` autoload + module registry | **Done:** missions are data in `data/modules.json`; one generic mission script |
-| Module 1 missions | **All 5, plus a practice:** Install the RAM (practice), Identify the components, Assemble the system, Execute a task, Add processing capacity, Diagnose a failure |
-| Phase 2 modes | **Built, with placeholder shapes:** "Set up a pre-built PC" (unbox, connect the monitor, keyboard and mouse, power on and boot, go online) and "Build your own PC" (three tiers of parts that must work together) |
+| The missions | **Done:** 30 in six modules: Build a Computer (9), Set up a pre-built PC (4), Build a Network (9), Build Challenges (3), The Internet (3) and Parallel Computing (2). All of them can be played on a laptop |
 | 5. Send scores to Flask | **Done:** each finished mission is saved through the training API (sign in, start a session, complete it with retries) |
-| OpenXR, Quest export preset, vendors plugin | Being set up by Aryan's side; they get added here |
+| OpenXR, Quest export preset, vendors plugin | **Done:** all three are in this repo. The team's playtest on the Quest is still to do |
 
 ## How it fits together
 
@@ -42,7 +41,7 @@ The work follows the team build plan (`OCSVR_Training_Plan.md` section 5 in the 
 | `scenes/build_computer/execute_task.tscn` | Module 1, mission 4: carry a photo file from the SSD to RAM, the CPU, then the screen |
 | `scenes/build_computer/add_capacity.tscn` | Module 1, mission 5 (advanced): install a GPU, then send step-by-step jobs to the CPU and parallel jobs to the GPU |
 | `scenes/build_computer/diagnose_failure.tscn` | Module 1, mission 6 (advanced): read the symptoms, find the broken RAM, then the dead SSD, and swap in spares |
-| `scenes/setup_pc/` | Module 2, "Set up a pre-built PC" (Story IRL Act 1): `unbox`, `connect_peripherals`, `power_on` and `go_online`, plus the placeholder shapes in `props/` |
+| `scenes/setup_pc/` | Module 2, "Set up a pre-built PC" (Story IRL Act 1): `unbox`, `connect_peripherals`, `power_on` and `go_online`, plus the props in `props/`, which show the OCS models |
 | `scenes/build_pc/build_your_own.tscn` | "Build your own PC": pick a motherboard, CPU, memory, storage, graphics card and power supply from three tiers; it only boots if they work together |
 | `scenes/build_pc/parts_shelf.tscn` | The shelf of parts for it: five kinds in three tiers |
 | `scenes/parts/cable.tscn` | A cable: a grabbable plug at each end and a wire between them (`scripts/parts/cable.gd`) |
@@ -69,12 +68,12 @@ The work follows the team build plan (`OCSVR_Training_Plan.md` section 5 in the 
 The VR rules from the build plan, and where they show up:
 
 1. **Real scale, 1 unit = 1 m.** The RAM stick is 0.133 m long; the table top is 0.9 m high.
-2. **Standing player.** The camera is at 1.6 m eye height. Both numbers get replaced by the step 0 headset measurements.
+2. **Standing player.** The laptop's camera is at 1.6 m eye height. In the headset it's the player's own height, and Settings has Comfort (standing or seated) and Desk height.
 3. **3D, not 2D.** Every part is a 3D object.
 4. **UI on 3D panels.** The mission panel is a SubViewport drawn on a quad, tilted toward the player; part names are `Label3D`s. No `CanvasLayer` UI, since it doesn't show in the headset.
 5. **One input layer.** Parts and SnapZones only see `grab()` and `drop()`. A controller or hand grabber replaces `MouseGrabber` without touching the game.
 6. **No camera moving on its own.** The camera is placed once.
-7. **Model setup.** Each part is a body with logic and a simple collision shape, with its model as a child named `Mesh`. The real models live in `models/<part>/`; `tools/fit_models.gd` scales each to real size and writes `models/<part>/<part>_visual.tscn`, which the scenes use. Most models are CC BY 4.0, so **anyone who adds or swaps a model updates [CREDITS.md](CREDITS.md)**.
+7. **Model setup.** Each part is a body with logic and a simple collision shape, with its model as a child named `Mesh`. Most models are the team's own, in `models/ocs/` and `models/cloud/`. A few older ones are in `models/<part>/`: `tools/fit_models.gd` scales each to real size and writes `models/<part>/<part>_visual.tscn`, which the scenes use. Those are CC BY 4.0, so **anyone who adds or swaps a model updates [CREDITS.md](CREDITS.md)**.
 8. **Origin at the snap point.** The RAM stick's origin is its bottom edge, and each SnapZone has a `SnapPoint` marker.
 
 ## Sign in and save to the backend
@@ -119,7 +118,7 @@ Never commit a password. With nobody signed in, the game still plays and keeps t
 
    A zone with a child node named `Replaced` (the old part's mesh) hides it once the zone is full.
 
-   A mission can also have `"on_complete": "boot"` with `"boot_lines"` (a list of text). When its last slot is filled, the scene's monitor screen (a node named `MonitorScreen` using `scripts/parts/monitor_screen.gd`) shows the lines one after another before the success panel comes up, and the last line stays on the screen. A mission can also give `"monitor"` text for that screen: `start` is shown from the beginning (a PC that is already on) and `linked` once the screen's `link_light` comes on. The first line of each is its heading. `fault` is instead of `start` for a PC that can't start: lines on a dark screen, and `"beeps": "long"` with it gives three long beeps. A slot's `beeps` (`short` or `long`) sounds when its part goes in, and a probe's when the multimeter tests it. A slot's `screen` is what the monitor shows when its part goes in: a list of text, `"off"` or a picture (`res://....png`).
+   A mission can also have `"on_complete": "boot"` with `"boot_lines"` (a list of text). When its last slot is filled, the scene's monitor screen (a node named `MonitorScreen` using `scripts/parts/monitor_screen.gd`) shows the lines one after another before the success panel comes up, and the last line stays on the screen. A mission can also give `"monitor"` text for that screen: `start` is shown from the beginning (a PC that is already on) and `linked` once the screen's `link_light` comes on. The first line of each is its heading. `fault` is instead of `start` for a PC that can't start: lines on a dark screen, and `"beeps": "long"` with it gives three long beeps. A slot's `beeps` (`short` or `long`) sounds when its part goes in, and a probe's when the multimeter tests it. A slot's `screen` is what the monitor shows when its part goes in: a list of text, `"off"` or a picture (`res://....png`). A slot's `hints` say something else than its `hint` to one kind of wrong part: `{"power_plug": "That end goes in the tower."}`.
 
    A mission with `"teach_controls": true` always says how to move a part and how to leave, under its intro. Any mission says it to a player who hasn't finished one yet. A slot that accepts `finger` is a button: a click or a touch presses it too.
 
@@ -162,7 +161,7 @@ Look for `ALL PASSED` at the end. Godot exits with 0 even if a test script fails
 
 With the backend running, `tests/run_live_api_test.gd` does one real round trip (set the three `OCSVR_` variables above; without them it prints `SKIPPED`). It creates real sessions for that account. It also signs in as a player does, plays the first assigned mission that isn't finished, and checks that it becomes done.
 
-They check the registry (it loads, and bad data is caught with a clear message), the TrainingManager's states and scoring, the snap rules, and both missions played through the real mouse grabber and camera. For example: a perfect run scores 100 with the right time, wrong drops show the slot's hint and cost points, a big part over several slots counts once, and changing `per_mistake` in the registry changes the score with no code change. Exit code 0 means all passed. A few `ERROR` lines are expected: they come from tests that feed in bad data on purpose.
+They check the registry (it loads, and bad data is caught with a clear message), the TrainingManager's states and scoring, the snap rules, and every mission played through the real mouse grabber and camera. For example: a perfect run scores 100 with the right time, wrong drops show the slot's hint and cost points, a big part over several slots counts once, and changing `per_mistake` in the registry changes the score with no code change. Exit code 0 means all passed. A few `ERROR` lines are expected: they come from tests that feed in bad data on purpose.
 
 ## Rules for contributing
 

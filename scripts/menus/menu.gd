@@ -283,8 +283,6 @@ func _login_page() -> Control:
 	return column
 
 
-## What the Log in page said last (why a sign-in failed), shown once.
-var _login_message := ""
 ## The user ID last typed there, so a wrong password doesn't clear it.
 var _login_uid := ""
 
@@ -313,12 +311,6 @@ func _sign_in_form() -> Control:
 	var sign_in := _button("SignInButton", MenuTheme.primary_button("Signing in..." if waiting else "Sign in"), func() -> void: sign_in_with(uid_field.text, password_field.text))
 	sign_in.disabled = waiting
 	form.add_child(sign_in)
-	if _login_message != "":
-		var why := MenuTheme.label(_login_message, MenuTheme.SIZE_SMALL, MenuTheme.WORLD_NOTE_COLOR)
-		why.name = "LoginProblem"
-		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		form.add_child(why)
-		_login_message = ""
 	var play := _button("PlayLocallyButton", MenuTheme.secondary_button("Play locally"), play_locally)
 	form.add_child(play)
 	if ran_out:
@@ -356,22 +348,49 @@ func _field(field_name: String, hint: String, secret: bool) -> LineEdit:
 
 
 ## Signs in with what was typed; the page then shows the account, or why not.
-## The button says so while the server is asked, and can't be pressed again.
+## The button says so while the server is asked, and can't be pressed again. A
+## refusal can come late, so it only changes the message and the button: what
+## was typed meanwhile stays. On another page it isn't said at all.
 func sign_in_with(uid_text: String, password_text: String) -> void:
 	var account := get_node_or_null("/root/OcsAccount")
 	if account == null or account.signing_in:
 		return
 	_login_uid = uid_text.strip_edges()
-	var button := find_button("SignInButton")
-	if button:
-		button.text = "Signing in..."
-		button.disabled = true
+	_say_signing_in(true)
+	var form := screen.ui_root.find_child("SignInForm", true, false)
 	var why: String = await account.sign_in(uid_text, password_text)
-	_login_message = why
 	if why == "":
 		_login_uid = ""
-	if is_inside_tree() and page == "login":
+	if not is_inside_tree() or page != "login":
+		return
+	if account.is_signed_in():
 		show_page("login")
+		return
+	_say_signing_in(false)
+	if not is_instance_valid(form) or not form.is_inside_tree():
+		return  # they left the page, and came back to a new one
+	if why != "":
+		var problem := MenuTheme.label(why, MenuTheme.SIZE_SMALL, MenuTheme.WORLD_NOTE_COLOR)
+		problem.name = "LoginProblem"
+		problem.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		find_button("SignInButton").add_sibling(problem)
+	var password_field := form.find_child("PasswordField", true, false) as LineEdit
+	if password_text != "" and password_field.text == password_text:
+		password_field.edit()
+		password_field.select_all()  # the next key starts it again
+
+
+## The Sign in button while the server is asked, and after. The last reason goes
+## as it's asked again.
+func _say_signing_in(waiting: bool) -> void:
+	var old := screen.ui_root.find_child("LoginProblem", true, false)
+	if old:
+		old.get_parent().remove_child(old)
+		old.queue_free()
+	var button := find_button("SignInButton")
+	if button:
+		button.text = "Signing in..." if waiting else "Sign in"
+		button.disabled = waiting
 
 
 # ------------------------------------------- the account and the saved game
@@ -899,7 +918,7 @@ const SETTINGS := [
 		"help": "Stars, act badges and the days you've played.",
 		"options": [["show", "Show"], ["hide", "Hide"]]},
 	{"key": "room_extras", "title": "Room extras", "default": "show",
-		"help": "Things that appear around you as you finish tasks, like the PC beside this menu.",
+		"help": "Things that appear around you as you finish missions, like the PC beside this menu.",
 		"options": [["show", "Show"], ["hide", "Hide"]]},
 	{"key": "vibration", "title": "Vibration", "default": "on", "headset_only": true,
 		"help": "The controllers tick when a part is over a slot and when it goes in.",
@@ -1013,7 +1032,6 @@ func _settings_page() -> Control:
 			b.disabled = asleep
 			row.add_child(b)
 		rows.add_child(row)
-	rows.add_child(VolumeRow.make(saves, get_node_or_null("/root/Sfx")))
 	rows.add_child(_lineup_row())
 	rows.add_child(_reset_row())
 	_just_saved = ""
@@ -1122,7 +1140,7 @@ func _lineup_page() -> Control:
 		problem.name = "LineupProblem"
 		problem.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		column.add_child(problem)
-	column.add_child(MenuTheme.label("Stand where you'll play. Real desk mode then puts every task on your desk.",
+	column.add_child(MenuTheme.label("Stand where you'll play. Real desk mode then puts every mission on your desk.",
 		MenuTheme.SIZE_SMALL, MenuTheme.MUTED))
 	return column
 

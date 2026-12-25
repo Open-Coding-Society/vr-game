@@ -22,7 +22,7 @@ The team builds the game **one person at a time**, in this order (the build orde
 | 13 | Jake | Menu images from renders of the 3D models (#18) | Done; merged into `main` (#80) |
 | 14 | Chetan + one more Claude | Bug fixes across the game (#16) | Waiting |
 | 15 | Aryan + team | Test the whole game in VR (#19) | Waiting |
-| **16** | **Jake** | **Save course progress through the Flask backend, and real login (#20)** | **This branch (`phase-16-backend-saves`), with vr-backend's VR profile API** |
+| 16 | Jake | Save course progress through the Flask backend, and real login (#20) | Done; merged into `main` (#81), with vr-backend's VR profile API |
 
 The numbers from 6 on follow the GitHub issues, renumbered on Nov 29 and 30.
 
@@ -229,7 +229,7 @@ Issue #20 (the guide is #7). Jake's phase, built by Aryan's OCS VR chat with Jak
 | 2 | **The Log in page:** user ID and password fields, Sign in, the reason a sign-in failed, and Play locally. An on-screen keyboard (`scripts/ui/onscreen_keyboard.gd`) types in the headset, with Shift, symbols and Delete, and a laptop's real keyboard types too. Signed in, it shows who, the save's sync status, their OCS progress (`GET /api/learners/<uid>/progress`), Play and Sign out, and the header says "Signed in: <uid>". | `run_menu_tests.gd`: the form, a refused and a good sign-in, the header, Sign out; the keyboard's keys, Delete, Shift, the password field, symbols |
 | 3 | **Scores go to the signed-in player:** `ScoreReporter` uses the signed-in account (its token, no second sign-in). The configured test account is only used when nobody is signed in, and again after Sign out (the player's login is never copied into it). | `run_api_tests.gd`: scores on the player's login; the configured account again after Sign out |
 | 4 | **The saved game on the backend:** `SaveService`'s cloud sync (`scripts/save/cloud_sync.gd`) keeps the device's save in step with `/api/vr/profile`. Signing in switches to that learner's own save on the device; the first account on a device also gets what was played there without one. Each save is then sent up. Only the server changed: take its save. Only this device: send ours. Both (two devices): merge them. Merging keeps every task with its best score, fastest time and newest last score, every Story step done on either side, and the desk changed last; the roadmap's place and settings are this device's. Taking the account's save keeps this device's desk line-up (`desk_anchor`, points in this headset's tracking space). A 409 (a newer save came in) merges it and sends again. Offline: keep playing, sync later. The game plays on while a request is out: a save made meanwhile goes up next and is never overwritten, and a reply that comes after Sign out is dropped. A 401 or 403 (a guest account) says the account can't save online, not that it can't be reached. Sign out goes back to playing without an account. | `run_api_tests.gd`: the first sync, a new device, two devices, a save going up, the 409, offline, sign out, the merge; with a slow fake server, a save made during the upload or the download, and signing out during either; the desk line-up; 401 and 403 |
-| 5 | **From the headset:** `adb reverse tcp:8587 tcp:8587` for a laptop's backend, then the deployed one (`vr-backend.opencodingsociety.com`, once it's live) through `OCSVR_API_URL` or `user://ocsvr_api.cfg` | By hand (#45) |
+| 5 | **From the headset:** `adb reverse tcp:8587 tcp:8587` for a laptop's backend, then the deployed one (`vr-backend.opencodingsociety.com`, live now) through `OCSVR_API_URL` or `user://ocsvr_api.cfg` | By hand (#45) |
 
 What the polish pass (Dec 23) decided, so that progress is never lost and never ends up with somebody else. All of it is in `run_api_tests.gd` and `run_save_tests.gd`:
 - **Playing without an account:** what was played goes into the first account that signs in on that device, once. Then that save starts fresh (a copy stays beside it as `.moved`). Later accounts don't get it, and what a later guest plays stays in the guest save. A device that already had an account on it counts as done.
@@ -389,5 +389,5 @@ A teacher assigns a mission on the website; the student sees it here, plays it, 
 - **Every screen is a 3D panel.** Normal screen UI doesn't show in the headset.
 - **One input layer:** the menus use one pointer (mouse ray on the laptop, controller ray in the headset).
 - **Data, not code:** task text, Free Play cards and the Story roadmap come from `data/`.
-- **Saving goes only through `SaveService`,** so OCS saves (phase 10) plug in without touching menus or missions.
+- **Saving goes only through `SaveService`,** so OCS saves (Phase 16) plug in without touching menus or missions.
 - **The headless tests keep passing,** and new logic gets tests.

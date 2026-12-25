@@ -39,7 +39,7 @@
 
 [cloud_api_probe](cloud_api_probe/README.md) [cloud_database_lens](cloud_database_lens/README.md) [cloud_deploy_wand](cloud_deploy_wand/README.md)
 
-The Cloud world props (server tower, data store, link, broken link, packet, address label, packet scanner) are on the phase-7-cloud branch under models/cloud/.
+The Cloud world props (server tower, data store, link, broken link, packet, address label, packet scanner) are in `models/cloud/`.
 
 ## Other (1)
 

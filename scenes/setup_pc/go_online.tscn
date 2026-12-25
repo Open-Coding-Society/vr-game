@@ -180,7 +180,7 @@ mesh = SubResource("Mesh_6")
 [node name="Label" type="Label3D" parent="Wall"]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.002, 0.042)
 pixel_size = 0.0004
-text = "Wall power"
+text = "Power strip"
 font_size = 44
 outline_size = 8
 

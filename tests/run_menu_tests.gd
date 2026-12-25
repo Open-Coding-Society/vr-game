@@ -92,7 +92,8 @@ func _tests() -> Array:
 		_test_endings_open_when_built, _test_bench_follows_the_save, _test_bench_data,
 		_test_bench_stands_clear_of_the_menu, _test_bench_is_light,
 		_test_play_locally_is_never_somebody_elses, _test_enter_signs_in,
-		_test_play_locally_calls_off_a_sign_in, _test_nothing_assigned_shows_nothing, _test_the_assigned_line_starts_it,
+		_test_play_locally_calls_off_a_sign_in, _test_a_late_answer_keeps_what_you_type,
+		_test_one_of_every_setting, _test_no_connection_says_what_to_do, _test_menus_say_mission, _test_nothing_assigned_shows_nothing, _test_the_assigned_line_starts_it,
 		_test_assigned_pages_fit, _test_the_last_of_a_hundred_can_be_played, _test_news_does_not_take_a_press_away,
 		_test_signing_out_takes_the_list_away]
 
@@ -1835,6 +1836,9 @@ func _real_right(width := 1.5) -> Vector3:
 
 
 func _test_desk_anchor_math() -> void:
+	var close: String = DeskAnchor.problem(Vector3(0, 0.9, 0), Vector3(0.1, 0.9, 0))
+	check("corners too close together: it asks for the front ones, like every other step", "front left corner" in close and "front right" in close
+		and not "far" in close, close)
 	var right := _real_right()
 	var o := DeskAnchor.origin_for(REAL_LEFT, right)
 	check("the real desk's front corners land on the virtual desk's", _near(o * REAL_LEFT, DeskAnchor.FRONT_LEFT, 0.001)
@@ -2494,10 +2498,16 @@ func _test_done_marks_are_drawn() -> void:
 	await process_frame
 	var note: Node = menu.screen.ui_root.find_child("SavedNote", true, false)
 	check("the Saved note has one too", note != null and note.find_child("Tick", true, false) != null)
+	var slider := menu.screen.ui_root.find_child("VolumeSlider", true, false) as HSlider
+	var volume: float = slider.value
+	slider.value = 40
+	var volume_note: Node = menu.screen.ui_root.find_child("SettingRow_volume", true, false).find_child("SavedNote", true, false)
+	check("and the volume's", volume_note != null and volume_note.find_child("Tick", true, false) != null)
 	for l in menu.screen.ui_root.find_children("*", "Label", true, false):
 		if "✔" in l.text:
 			typed.append(l.text)
 	check("no page types a tick", typed.is_empty(), typed)
+	slider.value = volume
 	_clear_progress(saves)
 	menu.queue_free()
 	await process_frame
@@ -3620,6 +3630,99 @@ func _test_play_locally_calls_off_a_sign_in() -> void:
 	root.size = window
 	await process_frame
 	_login_test_files()
+
+
+## The answer to a sign-in can take seconds. Only the message and the button change
+## then: what they've typed meanwhile stays, and a page they left forgets it.
+func _test_a_late_answer_keeps_what_you_type() -> void:
+	var window := _laptop_window()
+	var account := await _login_test_setup()
+	var menu := await _menu()
+	menu.show_page("login")
+	for i in 3:
+		await process_frame
+	var refused := [{"code": 401, "headers": [], "body": {"message": "Invalid user id or password"}}]
+	_menu_replies = refused.duplicate()
+	_hold_login = true
+	await _type("ada\nwrong\n")
+	var uid_field := menu.screen.ui_root.find_child("UidField", true, false) as LineEdit
+	var password := menu.screen.ui_root.find_child("PasswordField", true, false) as LineEdit
+	uid_field.text = "ada-lovelace"
+	password.text = "new one"
+	_hold_login = false
+	await _until(func() -> bool: return not account.signing_in)
+	for i in 3:
+		await process_frame
+	check("a late answer says why", _label_text(menu, "LoginProblem").contains("Invalid user id"), _label_text(menu, "LoginProblem"))
+	var left := menu.screen.ui_root.find_child("UidField", true, false) as LineEdit
+	var left_password := menu.screen.ui_root.find_child("PasswordField", true, false) as LineEdit
+	check("and keeps what was typed while it was on its way", [left.text, left_password.text] == ["ada-lovelace", "new one"], [left.text, left_password.text.length()])
+	check("Sign in can be pressed again", not menu.find_button("SignInButton").disabled and menu.find_button("SignInButton").text == "Sign in")
+	# Asked again, then off to another page before the answer.
+	_menu_replies = refused.duplicate()
+	_hold_login = true
+	await _mouse_click(menu, "SignInButton")
+	check("the old reason goes while it asks again", _label_text(menu, "LoginProblem") == "", _label_text(menu, "LoginProblem"))
+	menu.show_page("home")
+	_hold_login = false
+	await _until(func() -> bool: return not account.signing_in)
+	menu.show_page("login")
+	for i in 3:
+		await process_frame
+	check("a page they left doesn't bring the old reason back", _label_text(menu, "LoginProblem") == "", _label_text(menu, "LoginProblem"))
+	menu.queue_free()
+	root.size = window
+	await process_frame
+	_login_test_files()
+
+
+## A merge once left two volume sliders, and one didn't hear the other.
+func _test_one_of_every_setting() -> void:
+	var menu := await _menu()
+	menu.show_page("settings")
+	await process_frame
+	var rows: Array = menu.screen.ui_root.find_child("SettingsList", true, false).get_child(0).get_children()
+	var titles: Array = rows.map(func(row) -> String: return (row.find_children("*", "Label", true, false)[0] as Label).text)
+	var twice := titles.filter(func(t) -> bool: return titles.count(t) != 1)
+	check("Settings has one row for each setting", twice.is_empty() and titles.size() >= menu.SETTINGS.size() + 3, titles)
+	check("and one volume slider", menu.screen.ui_root.find_children("*", "HSlider", true, false).size() == 1,
+		menu.screen.ui_root.find_children("*", "HSlider", true, false).size())
+	menu.queue_free()
+	await process_frame
+
+
+## A server's address is no help to a student.
+func _test_no_connection_says_what_to_do() -> void:
+	var window := _laptop_window()
+	var account := await _login_test_setup()
+	var menu := await _menu()
+	menu.show_page("login")
+	_menu_replies = [{"code": 0, "headers": [], "body": null}]
+	await menu.sign_in_with("ada", "right")
+	await process_frame
+	check("with no connection, Sign in says what to check", _label_text(menu, "LoginProblem") == "Can't reach the OCS server. Check your internet connection.",
+		_label_text(menu, "LoginProblem"))
+	account.sign_out()
+	menu.queue_free()
+	root.size = window
+	await process_frame
+	_login_test_files()
+
+
+## A mission is called one thing. "Task" is left in names the player never sees.
+func _test_menus_say_mission() -> void:
+	var menu := await _menu()
+	var says := []
+	for spec in [["home", ""], ["modes", ""], ["free_play", "computer"], ["story", ""], ["roadmap", "irl"], ["settings", ""], ["desk_lineup", ""]]:
+		menu.show_page(spec[0], spec[1])
+		await process_frame
+		for l in menu.screen.ui_root.find_children("*", "Label", true, false):
+			# "Execute a task" is the mission about what a computer does with one.
+			if RegEx.create_from_string("(?i)\\btasks?\\b").search(l.text) and not l.text in ["Execute a task", "Follow a task as its data moves from storage, to memory, to the CPU."]:
+				says.append("%s: %s" % [spec[0], l.text])
+	check("the menus say mission, not task", says.is_empty(), says)
+	menu.queue_free()
+	await process_frame
 
 
 # --- what a teacher assigned ------------------------------------------------------
