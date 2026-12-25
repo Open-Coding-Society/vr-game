@@ -72,6 +72,7 @@ func _run() -> void:
 		_test_assemble_power_goes_last, _test_assemble_perfect_run,
 		_test_execute_task_data_flow, _test_registry_checks_capacity_and_working,
 		_test_add_capacity_routes_jobs, _test_diagnose_failure, _test_diagnose_with_the_multimeter,
+		_test_registry_checks_slot_screens, _test_text_means_what_it_says,
 		_test_registry_checks_probes, _test_registry_messages, _test_success_panel_order, _test_feedback_reads_the_same,
 		_test_board_slots_match_the_board_model,
 		_test_a_mistake_is_announced, _test_a_row_of_stars, _test_a_narrow_window_shows_the_whole_desk,
@@ -410,7 +411,8 @@ func _test_practice_mission_from_registry_only() -> void:
 	check("the workbench is a registry mission with no problems", bench.problems.is_empty(), "; ".join(bench.problems))
 	check("its part and slot got their names from the registry",
 		bench.get_node("RamStick").display_name == "RAM stick" and bench.get_node("Motherboard/RamSlot").accepts == &"ram")
-	check("its panel shows the registry's intro", "press on the RAM stick, drag it over the RAM slot and let go" in bench.panel.text(), bench.panel.text())
+	check("its panel shows the registry's intro", "Put the RAM stick in one of the slots to the left of the CPU." in bench.panel.text()
+		and "press on it, drag it to its place and let go" in bench.panel.text(), bench.panel.text())
 	await _place(bench, "RamStick", _on(bench, "Motherboard/RamSlot"))
 	check("installing the RAM completes it with the registry's success text",
 		manager.state == manager.State.SUCCESS and "RAM installed!" in bench.panel.text(), bench.panel.text())
@@ -1136,6 +1138,46 @@ func _test_feedback_reads_the_same() -> void:
 		misses.append(manager.registry.say(key, {"part": "p", "first": "f", "hint": "HINT"}))
 	check("every miss says what happened, then the slot's hint", misses.all(func(l) -> bool: return l.ends_with(". HINT") and not l.begins_with("HINT")),
 		str(misses))
+
+
+## What a slot puts on the monitor: lines, "off" or a picture that's there. A
+## wrong name would be a dark screen, or a crash as the part goes in.
+func _test_registry_checks_slot_screens() -> void:
+	var bad := func(screen) -> PackedStringArray:
+		var registry = ModuleRegistry.new()
+		registry.read({"modules": [{"id": "t", "title": "T", "missions": [{
+			"id": "m", "title": "M", "scene": "res://scenes/workbench.tscn", "intro": ["a"], "success": ["b"],
+			"scoring": {"full": 100, "per_mistake": 10}, "parts": {"Ram": {"type": "ram", "name": "RAM"}},
+			"slots": {"Slot": {"accepts": "ram", "name": "slot", "hint": "h", "screen": screen}}}]}]})
+		return registry.errors
+	for good in [["No boot device found"], "off", "res://scenes/build_computer/photo.png"]:
+		check("a slot's screen can be %s" % [good], bad.call(good).is_empty(), str(bad.call(good)))
+	for wrong in ["on", "res://scenes/build_computer/foto.png", "res://scenes/workbench.tscn", [], [3], true]:
+		var errors: PackedStringArray = bad.call(wrong)
+		check("a slot's screen of %s is caught" % [wrong], errors.size() == 1 and 'slot "Slot" screen must be' in errors[0], str(errors))
+
+
+## Small things the critics read while playing.
+func _test_text_means_what_it_says() -> void:
+	var registry = ModuleRegistry.load_from()
+	var silent := []
+	var names := []
+	for id in registry.missions:
+		var slots: Dictionary = registry.mission(id).slots
+		for path in slots:
+			if slots[path].has("tool") and slots[path].get("role", "") == "":
+				silent.append("%s %s" % [id, path])
+			# The panel says "the <name>", so a name can't start with "Mac mini A's".
+			if RegEx.create_from_string("^[A-Z].* [A-Z0-9]'s ").search(slots[path].name):
+				names.append(slots[path].name)
+	check("every step done with a tool says what it did, not just \"That's done\"", silent.is_empty(), str(silent))
+	check("no slot's name reads \"the Mac mini A's Job slot\"", names.is_empty(), str(names))
+	var online: String = registry.mission("setup_pc.go_online").success[0]
+	check("a PC cabled to a router with nothing in its WAN port isn't called online", not "You're online" in online and "WAN" in online, online)
+	check("a PC that's off and unplugged has nothing on its monitor", not registry.mission("build_computer.cooler_paste").has("monitor"))
+	var tags: Array = ["setup_pc.go_online", "build_network.connect_two", "build_network.redundancy", "cloud_parallel.rebuild_route"].map(
+		func(id) -> String: return registry.mission(id).difficulty)
+	check("the same work has the same difficulty: one cable, and a second path", tags == ["Beginner", "Beginner", "Intermediate", "Intermediate"], str(tags))
 
 
 func _test_registry_checks_probes() -> void:

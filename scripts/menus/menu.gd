@@ -13,6 +13,8 @@ const StoryMap := preload("res://scripts/menus/story_map.gd")
 const StoryPath := preload("res://scripts/ui/story_path.gd")
 const Room := preload("res://scripts/room.gd")
 const Passthrough := preload("res://scripts/passthrough.gd")
+const Progress := preload("res://scripts/progress/progress.gd")
+const MenuBench := preload("res://scripts/menus/menu_bench.gd")
 const VolumeRow := preload("res://scripts/ui/volume_row.gd")
 
 ## The page on screen ("home", "login", "modes", "coming_soon", ...).
@@ -24,6 +26,7 @@ var story = null
 
 @onready var screen: MenuScreen3D = $MenuScreen
 @onready var pointer: MenuPointer = $MenuPointer
+@onready var bench: MenuBench = $Bench
 
 
 func _ready() -> void:
@@ -48,6 +51,10 @@ func _ready() -> void:
 	story = StoryMap.load_from(manager_for_story.registry if manager_for_story else null)
 	for problem in story.errors:
 		push_error("story.json: " + problem)
+	for problem in bench.errors:
+		push_error("bench.json: " + problem)
+	get_viewport().size_changed.connect(place_bench)
+	place_bench()
 	# Back from a mission started here: reopen the page it was started from.
 	var manager := _manager()
 	if manager and manager.return_page != "":
@@ -57,7 +64,9 @@ func _ready() -> void:
 		manager.return_label = ""
 		manager.play_mode = ""
 		manager.story_chapter = ""
+		_back_from_mission = true
 		show_page(bits[0], bits[1] if bits.size() > 1 else "")
+		_back_from_mission = false
 		if page == "free_play":
 			_back_to_task(_last_free_play)
 	else:
@@ -74,6 +83,8 @@ func show_page(name: String, arg := "") -> void:
 	if name != "settings":
 		_confirm_reset = ""
 		_settings_scroll = 0
+	if "desk_lineup" in [name, page]:
+		place_bench(name)
 	if _show_kept_page(name, arg):
 		_page_arg = arg
 		_show_account_note()
@@ -138,7 +149,7 @@ func _show_kept_page(name: String, arg: String) -> bool:
 	var tab := arg if arg != "" else "computer"
 	var saves := get_node_or_null("/root/SaveService")
 	var account := get_node_or_null("/root/OcsAccount")
-	var made_from := [saves.profile.free_play.hash() if saves else 0, account.uid if account and account.is_signed_in() else ""]
+	var made_from := [saves.profile.free_play.hash() if saves else 0, shows_rewards(), account.uid if account and account.is_signed_in() else ""]
 	if not _kept_pages.has(tab):
 		_kept_pages[tab] = {"layer": screen.new_layer(), "made_from": []}
 	var kept: Dictionary = _kept_pages[tab]
@@ -508,6 +519,12 @@ func _input(event: InputEvent) -> void:
 
 func _modes_page() -> Control:
 	var column := _page_column("Choose how to play", "home")
+	var next := next_story_step()
+	if not next.is_empty():
+		var go_on := _button("ContinueButton", MenuTheme.primary_button("Continue: " + next.task.title),
+			func(): play_step(next.chapter, next.task))
+		go_on.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		column.add_child(go_on)
 	var cards := HBoxContainer.new()
 	cards.add_theme_constant_override("separation", MenuTheme.SPACE_LG)
 	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -522,10 +539,36 @@ func _modes_page() -> Control:
 	return column
 
 
+## The step Continue starts: the next one in the chapter they played last, or in
+## the other one when that's finished. {chapter, task}, or {} for a new player
+## and when both chapters are done.
+func next_story_step() -> Dictionary:
+	var saves := get_node_or_null("/root/SaveService")
+	var last: String = Progress.last_chapter(saves.profile) if saves else ""
+	if last == "":
+		return {}
+	for id in [last] + story.chapters.map(func(c) -> String: return c.id):
+		var states: Dictionary = story.states(id, _story_done(id))
+		for task in story.tasks_of(id):
+			if states[task.id] == StoryMap.NEXT:
+				return {"chapter": id, "task": task}
+	return {}
+
+
 ## The settings (Phase 5), each with its choices. Only settings that really
-## change something are here: no hand tracking until it's built. Sound volume
-## is a slider, not choices, so it has its own row (scripts/ui/volume_row.gd).
+## change something are here: no hand tracking until it's built. The ones that
+## work everywhere come first, so a laptop's page doesn't open greyed out. Sound
+## volume is over them: a slider, with its own row (scripts/ui/volume_row.gd).
 const SETTINGS := [
+	{"key": "rewards", "title": "Stars and streak", "default": "show",
+		"help": "Stars, act badges and the days you've played.",
+		"options": [["show", "Show"], ["hide", "Hide"]]},
+	{"key": "room_extras", "title": "Room extras", "default": "show",
+		"help": "Things that appear around you as you finish tasks, like the PC beside this menu.",
+		"options": [["show", "Show"], ["hide", "Hide"]]},
+	{"key": "vibration", "title": "Vibration", "default": "on", "headset_only": true,
+		"help": "The controllers tick when a part is over a slot and when it goes in.",
+		"options": [["off", "Off"], ["on", "On"]]},
 	{"key": "comfort", "title": "Comfort", "default": "standing", "headset_only": true,
 		"help": "Seated lowers the desk by 20 cm in the headset, so everything is in reach sitting down.",
 		"options": [["standing", "Standing"], ["seated", "Seated"]]},
@@ -557,7 +600,36 @@ func _follow_the_settings() -> void:
 			apply_pointer_hand()
 			apply_look()
 			apply_comfort()
-			apply_background())
+			apply_background()
+			place_bench())
+
+
+## Settings > Stars and streak: whether stars, badges and days show.
+func shows_rewards() -> bool:
+	var saves := get_node_or_null("/root/SaveService")
+	return saves == null or saves.setting("rewards", "show") == "show"
+
+
+## Puts the bench beside the menu with what's finished on it, or away: with
+## Room extras off, and while the desk is lined up, when it could stand right
+## over the player's real desk.
+func place_bench(on_page := page) -> void:
+	var saves := get_node_or_null("/root/SaveService")
+	if saves and saves.setting("room_extras", "show") != "show" or on_page == "desk_lineup":
+		bench.visible = false
+		return
+	bench.refresh(func(task_id: String) -> bool:
+		return saves != null and (saves.is_task_done(task_id) or saves.is_story_done("irl", task_id) or saves.is_story_done("cloud", task_id)))
+	if in_vr:
+		bench.place_in_vr()
+	else:
+		# The camera's own view for this window first: a menu that opens in a
+		# narrow one hasn't got it yet.
+		var session := get_node_or_null("/root/PlayerSession")
+		if session:
+			session.show_the_whole_desk()
+		var window := get_viewport().get_visible_rect().size
+		bench.place_on_laptop($Camera3D, screen.size.x / 2.0, $Camera3D.global_position.z - screen.global_position.z, window.x / window.y)
 
 
 ## Settings: one row per setting, its choices as buttons (the chosen one in
@@ -577,6 +649,7 @@ func _settings_page() -> Control:
 	scroll.add_child(rows)
 	column.add_child(scroll)
 	var saves := get_node_or_null("/root/SaveService")
+	rows.add_child(VolumeRow.make(saves, get_node_or_null("/root/Sfx")))
 	for s in SETTINGS:
 		# A headset-only setting can't do anything on a laptop (#44): it's
 		# greyed out there and says why, instead of looking like it's broken.
@@ -984,7 +1057,13 @@ func _task_row(task: Dictionary, return_page: String) -> Control:
 	if not progress.is_empty():
 		var best := MenuTheme.label("Best score %d" % progress.best_score, MenuTheme.SIZE_SMALL, MenuTheme.MUTED)
 		best.name = "BestScore"
-		inside.add_child(best)
+		best.autowrap_mode = TextServer.AUTOWRAP_OFF
+		best.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var score := HBoxContainer.new()
+		score.add_child(best)
+		if shows_rewards():
+			score.add_child(MenuTheme.star_row(Progress.stars(progress)))
+		inside.add_child(score)
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
 	if not progress.is_empty():
@@ -1007,6 +1086,8 @@ func _task_row(task: Dictionary, return_page: String) -> Control:
 
 func _story_page() -> Control:
 	var column := _page_column("Story Mode", "modes")
+	# Closer together than other pages: the badges need the room.
+	column.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
 	var cards := HBoxContainer.new()
 	cards.add_theme_constant_override("separation", MenuTheme.SPACE_LG)
 	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1020,43 +1101,156 @@ func _story_page() -> Control:
 		if p[1] > 0:
 			footer.add_child(MenuTheme.progress(float(p[0]) / p[1]))
 			footer.add_child(MenuTheme.label("%d of %d done" % [p[0], p[1]], MenuTheme.SIZE_SMALL, MenuTheme.MUTED))
+			if shows_rewards():
+				var stars := MenuTheme.label("%d of %d stars" % Progress.star_total(_profile(), id, story), MenuTheme.SIZE_SMALL, MenuTheme.MUTED)
+				stars.name = "StarTotal"
+				footer.add_child(stars)
 		else:
 			footer.add_child(MenuTheme.tag("No missions yet"))
 		var card := MenuTheme.tile("Chapter_" + id, "story_" + id, c.title, c.subtitle, footer, MenuTheme.CARD_IMAGE_HEIGHT)
 		card.pressed.connect(func(): show_page("roadmap", id))
 		cards.add_child(card)
 	var both_done: bool = story.chapter_complete("irl", _story_done("irl")) and story.chapter_complete("cloud", _story_done("cloud"))
-	var bridge := _card("Chapter_bridge", "story_bridge", str(story.bridge.get("title", "Bridge")),
-		str(story.bridge.get("subtitle", "")), ["Coming soon"] if both_done else ["Locked"],
-		func(): show_page("coming_soon", "Bridge"))
+	# The Bridge is the game's ending, once that's built (story.json's "finale").
+	var ending: Dictionary = StoryMap.finale_of(story.bridge)
+	var tags := ["Locked"] if not both_done else ["Coming soon"] if ending.is_empty() else []
+	var bridge := _card("Chapter_bridge", "story_bridge", str(ending.get("title", story.bridge.get("title", "Bridge"))),
+		str(ending.text if both_done and ending.get("text", "") != "" else story.bridge.get("subtitle", "")), tags,
+		func(): show_page("coming_soon", "Bridge") if ending.is_empty() else open_finale(ending.scene, "story"))
 	bridge.disabled = not both_done
 	cards.add_child(bridge)
 	column.add_child(cards)
+	if shows_rewards():
+		column.add_child(_badges())
 	return column
+
+
+## Under the chapters: a badge for each act with something to play, earned or
+## still empty, and the days played.
+func _badges() -> Control:
+	var both := VBoxContainer.new()
+	both.name = "Badges"
+	both.add_theme_constant_override("separation", MenuTheme.SPACE_XS)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 0)
+	for act in Progress.acts(story, _profile()):
+		if row.get_child_count() > 0:
+			var gap := Control.new()  # the same between any two, however long the names
+			gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(gap)
+		row.add_child(StoryPath.badge(act, str(story.chapter(act.chapter).title)))
+	both.add_child(row)
+	var days := days_line()
+	if days != "":
+		var line := MenuTheme.label(days, MenuTheme.SIZE_SMALL, MenuTheme.MUTED)
+		line.name = "DaysLine"
+		both.add_child(line)
+	return both
+
+
+## "3 days in a row. 12 days played.", or "" before the first. Days in a row are
+## only said from two on: a broken streak is never mentioned.
+func days_line() -> String:
+	var saves := get_node_or_null("/root/SaveService")
+	var days: Array = saves.activity("days") if saves else []
+	if days.is_empty():
+		return ""
+	var played := "1 day played." if days.size() == 1 else "%d days played." % days.size()
+	var in_a_row := Progress.streak(days, saves.today.call())
+	return played if in_a_row < 2 else "%d days in a row. %s" % [in_a_row, played]
+
+
+func _profile() -> Dictionary:
+	var saves := get_node_or_null("/root/SaveService")
+	return saves.profile if saves else {}
+
+
+## True while the menu opens the page a mission was started from.
+var _back_from_mission := false
 
 
 ## A chapter's roadmap: one winding path of round steps, act by act
 ## (scripts/ui/story_path.gd). Done and next steps can be played; the page
-## opens scrolled to the next step.
+## opens scrolled to the next step, or where the player was (_step_to_show).
 func _roadmap_page(chapter_id: String) -> Control:
 	var c: Dictionary = story.chapter(chapter_id)
 	var column := _page_column("Story: " + str(c.get("title", chapter_id)), "story")
-	column.add_child(MenuTheme.label(str(c.get("subtitle", "")), MenuTheme.SIZE_BODY, MenuTheme.MUTED))
+	var about := VBoxContainer.new()
+	about.add_theme_constant_override("separation", MenuTheme.SPACE_XS)
+	about.add_child(MenuTheme.label(str(c.get("subtitle", "")), MenuTheme.SIZE_BODY, MenuTheme.MUTED))
+	var stars := {}
+	var bests := {}
+	var acts := {}
+	var results: Dictionary = _profile().get("story", {}).get(chapter_id, {}).get("results", {})
+	for task in story.tasks_of(chapter_id):
+		if _story_done(chapter_id).call(task.id):
+			bests[task.id] = int(results.get(task.id, {}).get("best_score", 0))
+	if shows_rewards():
+		var rule := MenuTheme.label("One star for finishing, two for 80 points, three for 100.", MenuTheme.SIZE_SMALL, MenuTheme.MUTED)
+		rule.name = "StarRule"
+		about.add_child(rule)
+		for id in bests:
+			stars[id] = Progress.stars(results.get(id, {"best_score": 0}))
+		for act in Progress.acts(story, _profile()):
+			if act.chapter == chapter_id:
+				acts[act.number] = act
+	column.add_child(about)
 	var scroll := MenuTheme.scroll()
 	scroll.name = "Roadmap"
 	var path: Control = StoryPath.new()
 	path.name = "Path"
 	path.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	path.build(c, story.states(chapter_id, _story_done(chapter_id)))
-	path.step_pressed.connect(func(task: Dictionary) -> void:
+	var ending: Dictionary = StoryMap.finale_of(c)
+	if not ending.is_empty():
 		var saves := get_node_or_null("/root/SaveService")
-		if saves:
-			saves.set_story_current(chapter_id, task.id)
-		launch_task(task.mission, "roadmap:" + chapter_id, "Story Mode", "story", chapter_id))
-	path.laid_out.connect(func() -> void: _scroll_to_middle(scroll, path.next_step), CONNECT_ONE_SHOT)
+		var seen: bool = saves != null and saves.activity("seen").has(Progress.FINALE + chapter_id)
+		ending.state = StoryMap.LOCKED if not story.chapter_complete(chapter_id, _story_done(chapter_id)) \
+			else StoryMap.DONE if seen else StoryMap.NEXT
+	path.build(c, story.states(chapter_id, _story_done(chapter_id)), stars, acts, ending, bests)
+	path.step_pressed.connect(func(task: Dictionary) -> void:
+		if task.has("scene"):
+			open_finale(task.scene, "roadmap:" + chapter_id)
+		else:
+			play_step(chapter_id, task))
+	var show_first := _step_to_show(chapter_id, path)
+	path.laid_out.connect(func() -> void: _scroll_to_middle(scroll, show_first), CONNECT_ONE_SHOT)
 	scroll.add_child(path)
 	column.add_child(scroll)
 	return column
+
+
+## The step the path opens at: the next one to play. Back from a replay it's the
+## step just replayed, and with nothing left to play the last one played.
+func _step_to_show(chapter_id: String, path: Control) -> Control:
+	var saves := get_node_or_null("/root/SaveService")
+	var last: String = saves.story_current(chapter_id) if saves else ""
+	if path.step(last) == null:
+		return path.next_step
+	if path.next_step == null or (_back_from_mission and not path.is_just_before_next(last)):
+		return path.step(last)
+	return path.next_step
+
+
+## Starts a step of a chapter's path. Its mission comes back to the path.
+func play_step(chapter_id: String, task: Dictionary) -> void:
+	var saves := get_node_or_null("/root/SaveService")
+	if saves:
+		saves.set_story_current(chapter_id, task.id)
+	launch_task(task.mission, "roadmap:" + chapter_id, "Story Mode", "story", chapter_id)
+
+
+## Opens an ending: a scene to watch, with nothing to score or save as a task.
+## It comes back to `return_page`.
+func open_finale(scene: String, return_page: String) -> void:
+	var manager := _manager()
+	if manager == null:
+		return
+	manager.return_scene = scene_file_path
+	manager.return_page = return_page
+	manager.return_label = "Story Mode"
+	manager.play_mode = ""
+	manager.story_chapter = ""
+	manager.open_scene(scene)
 
 
 ## Scrolls so `target` sits in the middle of `scroll` (once the scroll knows

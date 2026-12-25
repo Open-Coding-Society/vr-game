@@ -16,6 +16,7 @@ const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const InfoPanel := preload("res://scripts/ui/info_panel.gd")
 const FanSpin := preload("res://scripts/parts/fan_spin.gd")
 const PartLights := preload("res://scripts/parts/part_lights.gd")
+const PressButton := preload("res://scripts/input/press_button.gd")
 const Progress := preload("res://scripts/progress/progress.gd")
 const StoryMap := preload("res://scripts/menus/story_map.gd")
 
@@ -85,12 +86,25 @@ func _ready() -> void:
 		zone.removed.connect(_on_removed)
 		zone.refused.connect(_on_refused)
 		zone.probed.connect(_on_probed)
+		if zone.accepts == &"finger":
+			_let_it_be_pressed(zone)
 	manager.module_completed.connect(_on_module_completed)
 	var reporter := get_node_or_null("/root/ScoreReporter")
 	if reporter:
 		reporter.report_finished.connect(_on_report_finished)
 	panel.set_header(str(config.get("module_title", "")), str(config.get("image", "")))
-	panel.show_text(config.title, PackedStringArray(config.intro))
+	var intro := PackedStringArray(config.intro)
+	if config.teach_controls or _is_new_player():
+		intro.append(say("controls_headset" if $Room.in_vr else "controls_laptop"))
+	panel.show_text(config.title, intro)
+
+
+## True until the player has finished a mission: whichever they open first says
+## how to hold things and how to leave.
+func _is_new_player() -> bool:
+	var saves := get_node_or_null("/root/SaveService")
+	return saves != null and saves.profile.free_play.is_empty() and saves.profile.story.values().all(
+		func(chapter) -> bool: return chapter.completed.is_empty())
 
 
 ## Gives the scene's parts and slots their registry data. The registry is the
@@ -156,6 +170,22 @@ func _apply_registry() -> void:
 				_problem('part "%s" has the variant "%s", which isn\'t in data/parts_catalog.json' % [get_path_to(node), node.variant])
 		elif (node is SnapZone and not zones.has(node)) or (node is GrabbablePart and not parts.has(node)):
 			_problem('"%s" is in the scene but not in the registry' % get_path_to(node))
+
+
+## A slot for the finger is a button, so a click or a touch presses it too: the
+## same as picking the finger up and dropping it there.
+func _let_it_be_pressed(zone: SnapZone) -> void:
+	var room := $Room
+	var button := PressButton.new()
+	button.name = "Press" + zone.name
+	add_child(button)
+	button.setup(zone, room.camera, room.back_button.hands, room.grabber)
+	button.pressed.connect(func() -> void:
+		for part in parts:
+			if part.part_type == zone.accepts and part.can_grab() and not zone.locked:
+				_on_part_grabbed(part)
+				zone.judge(part)
+				return)
 
 
 ## The panel still shows the last mistake.
@@ -354,15 +384,35 @@ func _on_module_completed(_module_id: String, score: int, duration_s: int) -> vo
 	next_mission = manager.next_mission_id(mission_id)
 	var stay := reading_seconds(_result_lines, manager.advance_delay_s)
 	if manager.return_scene != "":
-		_next_line = say("back_to" if act.is_empty() else "back_to_act",
-			{"label": manager.return_label, "seconds": roundi(stay), "number": act.get("number", 0)})
+		_say_next("back_to" if act.is_empty() else "back_to_act",
+			{"label": manager.return_label, "number": act.get("number", 0)}, stay)
 		get_tree().create_timer(stay).timeout.connect(_return_to_menu)
 	elif next_mission != "" and manager.auto_advance:
-		_next_line = say("next_mission", {"title": manager.registry.mission(next_mission).title, "seconds": roundi(stay)})
+		_say_next("next_mission", {"title": manager.registry.mission(next_mission).title}, stay)
 		get_tree().create_timer(stay).timeout.connect(_open_next)
 	_result_stars = Progress.stars({"best_score": score}) if _rewards_shown() else InfoPanel.NO_STARS
 	_show_result()
 	result_shown.emit(maxi(0, _result_stars), not act.is_empty())
+
+
+## The line that says where the game goes in `stay` seconds: the message `key`,
+## said again as the seconds pass with the time that's left.
+func _say_next(key: String, values: Dictionary, stay: float) -> void:
+	var goes_at := Time.get_ticks_msec() + roundi(stay * 1000.0)
+	var tick := Timer.new()
+	tick.name = "CountDown"
+	add_child(tick)
+	var say_it := func() -> void:
+		var left := maxi(1, roundi((goes_at - Time.get_ticks_msec()) / 1000.0))
+		_next_line = say(key, values.merged({"seconds": left}))
+		if left == 1:
+			_next_line = _next_line.replace(" 1 seconds", " 1 second")
+			tick.stop()
+	say_it.call()
+	tick.timeout.connect(func() -> void:
+		say_it.call()
+		panel.set_footer(_footer()))
+	tick.start(0.25)
 
 
 ## "Stars and streak" in Settings: the stars, the best time and an act's end
@@ -516,13 +566,18 @@ func _on_report_finished(_ok: bool, message: String, of_mission: String) -> void
 
 
 func _show_result() -> void:
+	panel.set_tone(panel.TONE_DONE)
+	panel.show_result(say("result_title"), _result_lines, _result_stats, _footer(), _result_stars)
+
+
+## The success screen's last lines: where the game goes next, and the saving.
+func _footer() -> PackedStringArray:
 	var footer := PackedStringArray()
 	if _next_line != "":
 		footer.append(_next_line)
 	if not config.practice:
 		footer.append(_save_message if _save_message != "" else say("saving"))
-	panel.set_tone(panel.TONE_DONE)
-	panel.show_result(say("result_title"), _result_lines, _result_stats, footer, _result_stars)
+	return footer
 
 
 ## One line per slot, ticked once its part is in, then any feedback.

@@ -99,7 +99,7 @@ uid="hop"
 password="..."
 ```
 
-Never commit a password. With nobody signed in and no account set up, the game still plays, and the success panel says the score wasn't saved. On the Quest, `adb reverse tcp:8587 tcp:8587` makes the headset's `127.0.0.1:8587` reach the laptop's backend. Use `127.0.0.1`, not `localhost`: on Windows, Godot can't reach a backend running in WSL through `localhost`.
+Never commit a password. With nobody signed in, the game still plays and keeps the scores on this device, and the success panel says so. On the Quest, `adb reverse tcp:8587 tcp:8587` makes the headset's `127.0.0.1:8587` reach the laptop's backend. Use `127.0.0.1`, not `localhost`: on Windows, Godot can't reach a backend running in WSL through `localhost`.
 
 ## Add a mission
 
@@ -116,7 +116,9 @@ Never commit a password. With nobody signed in and no account set up, the game s
 
    A zone with a child node named `Replaced` (the old part's mesh) hides it once the zone is full.
 
-   A mission can also have `"on_complete": "boot"` with `"boot_lines"` (a list of text). When its last slot is filled, the scene's monitor screen (a node named `MonitorScreen` using `scripts/parts/monitor_screen.gd`) shows the lines one after another before the success panel comes up, and the last line stays on the screen. A mission can also give `"monitor"` text for that screen: `start` is shown from the beginning (a PC that is already on) and `linked` once the screen's `link_light` comes on. The first line of each is its heading. `fault` is instead of `start` for a PC that can't start: lines on a dark screen, and `"beeps": "long"` with it gives three long beeps. A slot's `beeps` (`short` or `long`) sounds when its part goes in, and a probe's when the multimeter tests it.
+   A mission can also have `"on_complete": "boot"` with `"boot_lines"` (a list of text). When its last slot is filled, the scene's monitor screen (a node named `MonitorScreen` using `scripts/parts/monitor_screen.gd`) shows the lines one after another before the success panel comes up, and the last line stays on the screen. A mission can also give `"monitor"` text for that screen: `start` is shown from the beginning (a PC that is already on) and `linked` once the screen's `link_light` comes on. The first line of each is its heading. `fault` is instead of `start` for a PC that can't start: lines on a dark screen, and `"beeps": "long"` with it gives three long beeps. A slot's `beeps` (`short` or `long`) sounds when its part goes in, and a probe's when the multimeter tests it. A slot's `screen` is what the monitor shows when its part goes in: a list of text, `"off"` or a picture (`res://....png`).
+
+   A mission with `"teach_controls": true` always says how to move a part and how to leave, under its intro. Any mission says it to a player who hasn't finished one yet. A slot that accepts `finger` is a button: a click or a touch presses it too.
 
    A mission with `"catalog_parts": true` also uses parts from `data/parts_catalog.json`: a part whose `variant` is a catalog id (`cpu_mid`) takes its type, name, label and tier colour from there and needs no entry under `parts`. Its `parts` list still needs at least one entry of its own (the finger, in Build your own PC). `scoring` can have a `balanced_bonus` for missions that give one. The top score should stay at 100: the score API accepts 0 to 100.
 

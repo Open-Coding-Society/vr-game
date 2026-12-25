@@ -37,7 +37,7 @@ func _ready() -> void:
 	# A break can come while the tree is paused too.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().scene_changed.connect(_place_new_player)
-	get_tree().root.size_changed.connect(_show_the_whole_desk)
+	get_tree().root.size_changed.connect(show_the_whole_desk)
 	follow_headset()
 
 
@@ -85,13 +85,13 @@ func _process(_delta: float) -> void:
 	if _xr:
 		_place_new_player()
 	else:
-		_show_the_whole_desk()
+		show_the_whole_desk()
 
 
 ## Keeps the 16:9 width in view in a narrower window (half a screen, an old
 ## projector), by looking wider: a camera's angle is its height, so ports at the
 ## sides fell off the window and a mission couldn't be finished.
-func _show_the_whole_desk() -> void:
+func show_the_whole_desk() -> void:
 	var camera := get_viewport().get_camera_3d()
 	if camera == null or camera is XRCamera3D:
 		return

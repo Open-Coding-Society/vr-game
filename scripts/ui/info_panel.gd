@@ -132,6 +132,7 @@ var _footer: PackedStringArray = []
 var _stars := NO_STARS
 ## The success screen's numbers: [[name, value], ...].
 var _stats: Array = []
+var _footer_size := MenuTheme.INFO_NOTE_MIN
 ## True when the numbers and the gaps are drawn small, to leave room for words.
 var _compact := false
 ## True when the last line given to show_steps() is a miss.
@@ -357,6 +358,23 @@ func show_result(new_title: String, new_lines: PackedStringArray, new_stats: Arr
 	hint = ""
 	_end_miss()
 	_refresh()
+
+
+## Changes only the success screen's last lines, e.g. the seconds left before the
+## game goes on. The rest stays as it's drawn.
+func set_footer(new_footer: PackedStringArray) -> void:
+	if _mode != Mode.RESULT or new_footer == _footer:
+		return
+	lines = lines.slice(0, lines.size() - _footer.size()) + new_footer
+	_footer = new_footer
+	if _footer_label:
+		_footer_label.text = "\n".join(_footer)
+		_redraw()
+
+
+## The words under the success screen as they're drawn.
+func footer_drawn() -> String:
+	return _footer_label.text
 
 
 ## Everything on the panel as plain text, for tests and logs.
@@ -625,9 +643,21 @@ func _fit() -> void:
 	_draw_steps()
 
 
-## Plain text and the success screen: the words get smaller until they fit.
-## Before they're smaller than INFO_BODY_EASY, the numbers above them do.
+## Plain text and the success screen: the words get smaller until they fit. The
+## last lines are as big as they can be and still be quieter than the words.
 func _fit_words() -> void:
+	for footer_size in MenuTheme.INFO_FOOTER_SIZES if not footer_lines().is_empty() else [MenuTheme.INFO_NOTE_MIN]:
+		_footer_size = footer_size
+		step_size = body_size
+		_compact = false
+		_shrink_words()
+		if step_size >= footer_size + MenuTheme.INFO_FOOTER_LESS and _words_height() <= content_room():
+			break
+	_footer_label.add_theme_font_size_override("font_size", _footer_size)
+
+
+## Before the words are smaller than INFO_BODY_EASY, the numbers above them are.
+func _shrink_words() -> void:
 	while _words_height() > content_room() and step_size > BODY_SIZE_MIN:
 		if step_size <= MenuTheme.INFO_BODY_EASY and not _compact and not _stats.is_empty():
 			_compact = true
@@ -650,7 +680,7 @@ func _words_height() -> float:
 	if not _body.is_empty():
 		total += _gap() + _wrapped_height("\n".join(_body), step_size)
 	if not footer_lines().is_empty():
-		total += _gap() + _wrapped_height("\n".join(footer_lines()), MenuTheme.INFO_NOTE_MIN)
+		total += _gap() + _wrapped_height("\n".join(footer_lines()), _footer_size)
 	return total
 
 
