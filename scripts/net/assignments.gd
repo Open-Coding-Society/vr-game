@@ -46,14 +46,15 @@ signal minute
 ## best_score (-1 for none), due (unix, -1 for none)}], as the server orders them
 ## (soonest due first), with the finished ones at the end.
 var items: Array = []
-## The missions with a result still to send, as keys.
+## The missions with a result still to send, with the best score waiting.
 var waiting := {}
 ## When the server last answered, by its own clock (unix), or 0.
 var checked_at := 0.0
 ## Where each learner's last answer is kept.
 var list_path_format := "user://ocsvr_assigned_%s.json"
-## The device's clock and time zone. Tests set their own.
+## The device's clock, its ticks and its time zone. Tests set their own.
 var now: Callable = Time.get_unix_time_from_system
+var ticks: Callable = Time.get_ticks_msec
 var zone: Callable = Time.get_time_zone_from_system
 
 var _account: Node
@@ -61,9 +62,16 @@ var _reporter: Node
 var _timer: Timer
 ## Whose list this is.
 var _uid := ""
-## How far the server's clock is ahead of this device's (seconds).
+## How far the server's clock was ahead of this device's at the last answer
+## (seconds), and this device's {ticks, clock} then. {} for an earlier run's.
 var _ahead := 0.0
-## The last time it was asked, the server gave no answer.
+var _answered := {}
+## The missions whose results were saved since the list was last asked for, with
+## their best score, and the ones saved before that, until the answer is in. The
+## list doesn't know of them yet.
+var _saved := {}
+var _saved_before := {}
+## The list is from before: kept on this device, or the last try got no answer.
 var _failed := false
 var _busy := false
 var _again := false
@@ -82,6 +90,7 @@ func _ready() -> void:
 	_reporter = get_node_or_null("/root/ScoreReporter")
 	if _reporter:
 		_reporter.result_saved.connect(_on_result_saved)
+		_reporter.queue_changed.connect(_on_queue_changed)
 
 
 ## The menu is open: ask now, and once a minute until it's closed.
@@ -109,6 +118,8 @@ func ask() -> void:
 		_again = true
 		return
 	_busy = true
+	_saved_before = _best_of(_saved_before, _saved)
+	_saved = {}
 	var whose: String = _account.uid
 	var reply: Dictionary = await _account.api.get_assignments()
 	_busy = false
@@ -132,7 +143,7 @@ func is_old() -> bool:
 ## on its way to finish it. {} for none.
 func next_up() -> Dictionary:
 	for item in items:
-		if not is_finished(item) and not is_waiting(item):
+		if not is_finished(item) and not is_as_good_as_done(item):
 			return item
 	return {}
 
@@ -145,6 +156,11 @@ func is_waiting(item: Dictionary) -> bool:
 	return waiting.has(item.mission_id)
 
 
+## A result good enough for it is on its way, or saved and not on the list yet.
+func is_as_good_as_done(item: Dictionary) -> bool:
+	return _best_of(waiting, _best_of(_saved_before, _saved)).get(item.mission_id, -1) >= item.min_score
+
+
 func title_of(item: Dictionary) -> String:
 	return str(_registry().mission(item.mission_id).title)
 
@@ -155,31 +171,34 @@ func next_text(item: Dictionary) -> String:
 
 
 func status_text(item: Dictionary) -> String:
-	if is_waiting(item) and not is_finished(item):
-		return say("waiting")
+	if not is_finished(item):
+		if is_waiting(item):
+			return say("waiting")
+		if _saved.has(item.mission_id) or _saved_before.has(item.mission_id):
+			return say("sent")
 	return say(item.status, {"needed": item.min_score})
 
 
 ## When it's due, on the player's own clock and by the server's idea of now.
 ## `kindly` adds that work past its date can still be done, while it isn't done and
-## has no result on its way.
+## no result is on its way to finish it.
 func due_text(item: Dictionary, kindly := true) -> String:
 	if item.due < 0.0:
 		return say("no_due")
 	var left: float = item.due - server_now()
 	var words := {"day": _day(item.due), "clock": _clock(item.due)}
 	if left < 0.0:
-		return say("still_open" if kindly and not is_finished(item) and not is_waiting(item) else "was_due", words)
+		return say("still_open" if kindly and not is_finished(item) and not is_as_good_as_done(item) else "was_due", words)
 	if left < SOON_S and not is_finished(item):
 		words.left = _count(int(left / 3600.0), "hour") if left >= 3600.0 else _count(maxi(1, int(left / 60.0)), "minute")
 		return say("due_soon", words)
 	return say("due", words)
 
 
-## "Last checked 3:12 PM. ..."
+## "Last checked 3:12 PM. ...", and what will bring the page up to date.
 func checked_text() -> String:
 	var day := _day(checked_at)
-	return say("checked", {"when": _clock(checked_at) if day == say("today") else "%s %s" % [day, _clock(checked_at)]})
+	return say("checked_ran_out" if _account.ran_out() else "checked", {"when": _clock(checked_at) if day == say("today") else "%s %s" % [day, _clock(checked_at)]})
 
 
 ## For the success panel, once the server has the result: that the teacher sees
@@ -202,9 +221,12 @@ func clock_behind() -> float:
 	return _ahead
 
 
-## The server's time now: its last answer's, and the time since then.
+## The server's time now: its last answer's, and the time since then. In a run of
+## the game that has had no answer, by the device's clock.
 func server_now() -> float:
-	return now.call() + _ahead
+	if _answered.is_empty():
+		return now.call() + _ahead
+	return _answered.clock + _ahead + LocalTime.gone_by((ticks.call() - _answered.ticks) / 1000.0, now.call() - _answered.clock, _ahead)
 
 
 static func say(key: String, values := {}) -> String:
@@ -216,14 +238,14 @@ static func say(key: String, values := {}) -> String:
 
 ## "3:12 PM"
 func _clock(unix: float) -> String:
-	var t := LocalTime.local(unix, zone.call())
+	var t := LocalTime.local(unix, zone.call(), server_now())
 	return "%d:%02d %s" % [(t.hour + 11) % 12 + 1, t.minute, "AM" if t.hour < 12 else "PM"]
 
 
 ## The day as somebody would say it: today, Friday, or Friday, Jan 8.
 func _day(unix: float) -> String:
-	var then := LocalTime.local(unix, zone.call())
-	var today := LocalTime.local(server_now(), zone.call())
+	var then := LocalTime.local(unix, zone.call(), server_now())
+	var today := LocalTime.local(server_now(), zone.call(), server_now())
 	var away: int = then.days - today.days
 	if away in [-1, 0, 1]:
 		return say(["yesterday", "today", "tomorrow"][away + 1])
@@ -256,18 +278,36 @@ func _follow_account() -> void:
 	waiting = {}
 	checked_at = 0.0
 	_ahead = 0.0
+	_answered = {}
+	_saved = {}
+	_saved_before = {}
 	_failed = false
 	if _uid != "":
 		_load()
 		_look_at_the_queue()
 
 
-func _on_result_saved(learner: String, _module_id: String) -> void:
+func _on_result_saved(learner: String, module_id: String, score: int) -> void:
 	if learner != _uid or _uid == "":
 		return
+	_saved = _best_of(_saved, {module_id: score})
 	_look_at_the_queue()
 	_say_if_changed()
 	ask()
+
+
+func _on_queue_changed(learner := _uid) -> void:
+	if learner == _uid:
+		_look_at_the_queue()
+		_say_if_changed()
+
+
+## Missions with their best score, from two lists of them.
+static func _best_of(a: Dictionary, b: Dictionary) -> Dictionary:
+	var out := a.duplicate()
+	for id in b:
+		out[id] = maxi(b[id], a.get(id, 0))
+	return out
 
 
 func _on_minute() -> void:
@@ -285,7 +325,7 @@ func _look_at_the_queue() -> void:
 
 
 func _say_if_changed() -> void:
-	var shows := [_uid, items, waiting, is_old(), checked_at if is_old() else 0.0]
+	var shows := [_uid, items, waiting, _best_of(_saved_before, _saved), is_old(), checked_at if is_old() else 0.0]
 	if shows != _showed:
 		_showed = shows
 		changed.emit()
@@ -297,13 +337,16 @@ func _take(reply: Dictionary) -> void:
 		_failed = false
 		items = read_list(list, _registry())
 		var there := LocalTime.from_utc(reply.get("server_time"))
-		_ahead = there - now.call() if there >= 0.0 else 0.0
+		_answered = {"ticks": ticks.call(), "clock": now.call()}
+		_ahead = there - _answered.clock if there >= 0.0 else 0.0
+		_saved_before = {}
 		checked_at = server_now()
 		_keep()
 	elif int(reply.get("code", 0)) in [403, 404]:
 		_failed = false
 		items = []
 		checked_at = 0.0
+		_saved_before = {}
 		_forget()
 	else:
 		_failed = true
@@ -343,12 +386,16 @@ static func _number(value, low: int, high: int, otherwise: int) -> int:
 	return int(clampf(value, low, high)) if typeof(value) in [TYPE_INT, TYPE_FLOAT] and not is_nan(value) else otherwise
 
 
-## Text on one line, without the characters that don't show or that turn the
-## words after them around, cut to `longest`.
+## Text on one line, cut to `longest`. Characters that don't show, or that turn the
+## words after them around, are taken out; the two that join emoji and letters
+## stay. A letter keeps three accents: a pile of them is as tall as the page.
 static func _plain(value, longest: int) -> String:
 	if typeof(value) != TYPE_STRING:
 		return ""
-	var text := RegEx.create_from_string("[\\s\\p{C}]+").sub(value.left(longest * 4), " ", true).strip_edges()
+	var text: String = value.left(longest * 4)
+	for change in [["(?![\\x{200C}\\x{200D}])\\p{Cf}+", ""], ["[\\s\\p{Cc}]+", " "], ["(\\p{M}{3})\\p{M}+", "$1"]]:
+		text = RegEx.create_from_string(change[0]).sub(text, change[1], true)
+	text = text.strip_edges()
 	return text if text.length() <= longest else text.left(longest - 3).strip_edges() + "..."
 
 
@@ -375,5 +422,6 @@ func _load() -> void:
 	if str(kept.get("learner", "")) != _uid or typeof(kept.get("assignments")) != TYPE_ARRAY:
 		return
 	items = read_list(kept.assignments, _registry())
+	_failed = true
 	checked_at = maxf(0.0, LocalTime.from_utc(kept.get("server_time")))
 	_ahead = float(kept.ahead) if typeof(kept.get("ahead")) in [TYPE_INT, TYPE_FLOAT] else 0.0

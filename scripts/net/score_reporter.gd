@@ -55,7 +55,9 @@ const CloudSync := preload("res://scripts/save/cloud_sync.gd")
 ## when that mission is being played again, so the line isn't about this run.
 signal report_finished(ok: bool, message: String, module_id: String)
 ## The server has a result: one just played, or one that waited on this device.
-signal result_saved(learner: String, module_id: String)
+signal result_saved(learner: String, module_id: String, score: int)
+## A result left the waiting list: the server has it, or will never take it.
+signal queue_changed(learner: String)
 
 var api: TrainingApi
 var uid := ""
@@ -262,8 +264,10 @@ func _send(who: Dictionary, key: String, result: Dictionary) -> Dictionary:
 		return {"later": true, "again": true, "why": str(reply.error)}
 	if reply.has("error"):
 		return _not_sent(who, key, reply)
+	# Said before it leaves the list, so there's no moment in which it's neither
+	# waiting nor saved.
+	result_saved.emit(who.learner, str(result.module), int(result.score))
 	_cross_off(who.learner, key)
-	result_saved.emit(who.learner, str(result.module))
 	return {"learner": reply.get("learner_id", who.learner)}
 
 
@@ -333,11 +337,12 @@ func _waiting(whose: String) -> Array:
 	return items
 
 
-## The missions a learner has results waiting for, as keys.
+## The missions a learner has results waiting for, each with its best score there.
 func waiting_missions(whose: String) -> Dictionary:
 	var out := {}
 	for item in _waiting(whose):
-		out[str(item.result.module)] = true
+		var id := str(item.result.module)
+		out[id] = maxi(out.get(id, 0), item.result.score)
 	return out
 
 
@@ -355,6 +360,7 @@ func _write_down(whose: String, key: String, result: Dictionary) -> void:
 func _cross_off(whose: String, key: String) -> void:
 	_ended.erase(key)
 	_keep_list(whose, _waiting(whose).filter(func(i) -> bool: return i.key != key))
+	queue_changed.emit(whose)
 
 
 func _keep_list(whose: String, items: Array) -> void:
