@@ -21,6 +21,7 @@ extends "res://scripts/missions/mission.gd"
 
 const Compatibility := preload("res://scripts/parts/compatibility.gd")
 const BuildStats := preload("res://scripts/parts/build_stats.gd")
+const BuildAdvice := preload("res://scripts/parts/build_advice.gd")
 const MonitorScreen := preload("res://scripts/parts/monitor_screen.gd")
 
 ## The slots that sit on the board, and the board model's empty each goes to
@@ -493,13 +494,16 @@ func hint_part(zone: SnapZone, fits: Array) -> GrabbablePart:
 
 
 ## With every part in, a power button that would turn the finger away is no
-## help to someone who's stuck: say what's wrong, and which part to swap.
+## help to someone who's stuck: say what's wrong, and which part to swap. Nor is
+## one that starts a build that misses the challenge: that costs points too.
 func stuck_step() -> Dictionary:
 	for zone in goals:
 		if zone.is_filled() or not zone.is_unlocked():
 			continue
 		var problem := Compatibility.check("power", {}, build_specs()) if zone.compat == &"power" else ""
 		if problem == "":
+			if zone.compat == &"power" and config.has("challenge") and not _meets_goal(build_specs()):
+				return _challenge_step()
 			break
 		var swap := _swap_that_powers_on()
 		var part: GrabbablePart = swap.get("part")
@@ -508,6 +512,31 @@ func stuck_step() -> Dictionary:
 			"values": {"problem": problem, "part": part.display_name, "side": StuckHints.side_of(part),
 				"slot": StuckHints.the(swap.zone.display_name), "old": swap.zone.installed_part.display_name} if part else {"problem": problem}}
 	return super.stuck_step()
+
+
+## The build starts but misses its challenge: what misses, then what kind of swap
+## helps. The part to take out glows; which one to put in is the player's to find.
+func _challenge_step() -> Dictionary:
+	var build := build_specs()
+	var swap := BuildAdvice.swap(build, parts.map(func(p) -> Dictionary: return p.spec).filter(func(s) -> bool: return not s.is_empty()),
+		config.challenge)
+	var result := BuildStats.judge(build, config.challenge)
+	var missed := BuildStats.miss_lines(result, build)
+	if result.in_budget:
+		missed.remove_at(0)
+	elif result.target_met:
+		missed.resize(1)
+	var old: GrabbablePart = goals.filter(func(z) -> bool: return String(z.accepts) == swap.type)[0].installed_part
+	var values := {"problem": " ".join(missed), "old": old.display_name, "kind": StuckHints.kind_of(swap.type)}
+	if swap.has("most"):
+		values.most = swap.most
+	if swap.has("then"):
+		values.then = StuckHints.kind_of(swap.then)
+	if swap.has("socket"):
+		values.merge({"socket": swap.socket, "that_fits": " with the same CPU socket (%s)" % swap.socket})
+	elif BuildAdvice.FITS.has(swap.type):
+		values.that_fits = " that fits this motherboard"
+	return {"id": "swap:%s:%d" % [swap.how, old.get_instance_id()], "key": "swap_" + swap.how, "why": "budget", "targets": [old], "values": values}
 
 
 ## The cheapest whole build that keeps the parts already in, starts, and meets

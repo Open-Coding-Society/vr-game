@@ -83,6 +83,7 @@ func _tests() -> Array:
 		_test_hints_escalate, _test_hint_follows_the_step, _test_network_hint_follows_the_cable,
 		_test_tool_step_uses_its_own_words, _test_build_your_own_names_a_part_that_fits,
 		_test_following_every_build_hint_scores_full, _test_hint_before_a_power_button_that_fails,
+		_test_hint_on_a_build_that_misses_its_challenge, _test_hints_get_every_build_to_its_challenge,
 		_test_hint_follows_a_swapped_board, _test_interrupt_hint_sees_the_other_cable, _test_packet_hint_sees_a_missing_link,
 		_test_a_trigger_that_grabs_is_no_hint,
 		_test_second_hint_glows, _test_slot_glow_sits_on_the_slot, _test_glow_without_motion, _test_button_beside_the_panel,
@@ -302,6 +303,145 @@ func _test_hint_before_a_power_button_that_fails() -> void:
 	check("after the swap it's the power button", step.targets.size() == 2 and step.targets[1] == mission.get_node("Case/PowerButton"), step.key)
 	await _put(step.targets[0], step.targets[1])
 	check("and the PC starts with no mistake", manager.state == manager.State.SUCCESS and manager.mistakes == 0, manager.mistakes)
+
+
+const CHALLENGES := ["build_challenges.gaming_800", "build_challenges.editing_1500", "build_challenges.cheapest"]
+
+
+## Every part that a build hint's words allow, for a player who picks any of them:
+## the hint names a part, or says what the new one should be better at.
+func _parts_it_means(mission: Node3D, step: Dictionary) -> Array:
+	if not str(step.key).begins_with("swap_"):
+		return [step.targets[0]]
+	var old: GrabbablePart = step.targets[0]
+	var zone: Node3D = old.installed_zone
+	return mission.parts.filter(func(p) -> bool:
+		if p.part_type != old.part_type or p == old or zone.compat_problem(p) != "":
+			return false
+		if step.values.has("socket") and p.spec.socket != step.values.socket:
+			return false
+		match step.key:
+			"swap_faster":
+				var score := "cpu_score" if p.part_type == &"cpu" else "gpu_score"
+				return p.spec[score] > old.spec[score] and p.spec.price <= step.values.most
+			"swap_board":
+				return p.spec.socket != old.spec.socket
+		return p.spec.price < old.spec.price)
+
+
+## All parts in and it starts, but it's too dear or too slow: pressing the power
+## button would cost points, so the hint says what misses and what kind of swap
+## helps, and following it ends the challenge with nothing lost.
+func _test_hint_on_a_build_that_misses_its_challenge() -> void:
+	var high := {"Boards/High": "BoardTray", "Shelf/High/Cpu": "CpuSocket", "Shelf/High/Ram": "RamSlots",
+		"Shelf/High/Storage": "StorageBay", "Shelf/High/Gpu": "GpuSlot", "Shelf/High/Psu": "PsuBay"}
+	var starter := {}
+	for path in high:
+		starter[path.replace("High", "Starter")] = high[path]
+	for row in [[CHALLENGES[0], high, "over budget"], [CHALLENGES[0], starter, "56 fps"], [CHALLENGES[0], {"Boards/High": "BoardTray"}, ""],
+			[CHALLENGES[1], high, "over budget"], [CHALLENGES[1], starter, "Video export"], [CHALLENGES[2], high, "over budget"]]:
+		var mission := await _mission(row[0])
+		var name := "%s with %s" % [row[0].get_slice(".", 1), row[1].keys().map(func(p) -> String: return p.replace("Shelf/", ""))]
+		manager.note_grab()
+		for path in row[1]:
+			await _put(mission.get_node(path), mission.get_node("Case/" + row[1][path]))
+		if row[2] != "":
+			var says := []
+			var cut_off := []
+			for i in 3:
+				says.append(mission.ask_hint())
+				await _settle()
+				if mission.panel.overflows() or mission.panel.cut > 0:
+					cut_off.append(i + 1)
+			check("%s: the first hint says what misses, not to press the button" % name, "Don't press the power button yet" in says[0]
+				and row[2] in says[0], says[0])
+			check("%s: the second what kind of swap helps, without naming the part" % name, says[1].begins_with("Where: Swap the ")
+				and not mission.parts.any(func(p) -> bool: return not p.is_installed and p.display_name in says[1]), says[1])
+			check("%s: and they read well and fit the panel" % name, says.all(_reads) and cut_off.is_empty(), [cut_off, says])
+		var steps := 0
+		while manager.state == manager.State.ACTIVE and manager.mistakes == 0 and steps < 25:
+			steps += 1
+			var step: Dictionary = mission.stuck_step()
+			var parts := _parts_it_means(mission, step)
+			if parts.is_empty():
+				break
+			var zone: Node3D = step.targets[0].installed_zone if str(step.key).begins_with("swap_") else step.targets[1]
+			await _put(parts[0], zone)
+		check("%s: following the hints meets the challenge with no points lost" % name,
+			manager.state == manager.State.SUCCESS and manager.mistakes == 0 and manager.score == 100,
+			[steps, manager.state, manager.mistakes, manager.score, mission.stuck_step().get("key")])
+
+
+## From every set of parts that can be in the case, whichever of the parts it
+## allows the player picks, a hint never sends them to a power button that would
+## turn them away, and never round in a circle.
+func _test_hints_get_every_build_to_its_challenge() -> void:
+	for id in CHALLENGES:
+		var mission := await _mission(id)
+		manager.note_grab()
+		var seen := {}
+		var wrong := []
+		var from := Time.get_ticks_msec()
+		var slots: Array = mission.goals.filter(func(z) -> bool: return z.compat != &"power")
+		var starts := [{}]
+		for zone in slots:
+			var more := []
+			for start in starts:
+				for part in mission.parts.filter(func(p) -> bool: return p.part_type == zone.accepts):
+					var with: Dictionary = start.merged({zone: part})
+					_set_in(mission, start)
+					if zone.is_unlocked() and zone.compat_problem(part) == "":
+						more.append(with)
+			starts += more
+		for start in starts:
+			_walk_from(mission, start, seen, [], wrong)
+		check("%s: from any of %d sets of parts, the hints reach a build that meets it" % [id, starts.size()],
+			starts.size() > 1000 and wrong.is_empty(), "%d wrong, e.g. %s" % [wrong.size(), wrong.slice(0, 3)])
+		print("      %d builds, %d ms" % [seen.size(), Time.get_ticks_msec() - from])
+		_set_in(mission, {})
+
+
+## Puts just these parts in their slots (slot -> part), without carrying them.
+func _set_in(mission: Node3D, build: Dictionary) -> void:
+	for part in mission.parts:
+		part.is_installed = false
+		part.installed_zone = null
+	for zone in mission.goals:
+		zone.installed_parts.assign([build[zone]] if build.has(zone) else [])
+		zone.installed_part = build.get(zone)
+		if build.has(zone):
+			build[zone].is_installed = true
+			build[zone].installed_zone = zone
+
+
+func _walk_from(mission: Node3D, build: Dictionary, seen: Dictionary, way: Array, wrong: Array) -> void:
+	var said := str(build.values().map(func(p) -> String: return p.spec.name))
+	var key := str(mission.goals.map(func(z) -> int: return build[z].get_instance_id() if build.has(z) else 0))
+	if key in way:
+		wrong.append("round in a circle: " + said)
+	if seen.has(key):
+		return
+	seen[key] = true
+	_set_in(mission, build)
+	var step: Dictionary = mission.stuck_step()
+	if step.targets.size() == 2 and step.targets[1].compat == &"power":
+		if not mission._meets_goal(mission.build_specs()) or step.targets[1].compat_problem(step.targets[0]) != "":
+			wrong.append("sent to the power button: " + said)
+		return
+	var parts := _parts_it_means(mission, step)
+	if parts.is_empty():
+		wrong.append("%s means no part: %s" % [step.key, said])
+	var zone: Node3D = step.targets[0].installed_zone if str(step.key).begins_with("swap_") else step.targets[1]
+	if parts.any(func(p) -> bool: return zone.compat_problem(p) != ""):
+		wrong.append("%s means a part that doesn't fit: %s" % [step.key, said])
+	for part in parts:
+		var next := {}
+		for other in build:
+			# Another board sends the parts on it home.
+			if zone.accepts != &"motherboard" or not other.prerequisites.has(zone):
+				next[other] = build[other]
+		next[zone] = part
+		_walk_from(mission, next, seen, way + [key], wrong)
 
 
 ## Another board in the tray: a hint for the old board's CPU goes away.

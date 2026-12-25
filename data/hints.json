@@ -37,6 +37,22 @@
       "do": "Don't press the power button yet. {problem}",
       "where": "Swap the power supply or the graphics card, so the two work together."
     },
+    "swap_cheaper": {
+      "do": "Don't press the power button yet. The PC would start, but it misses the challenge. {problem}",
+      "where": "Swap the {old} for a cheaper {kind}{that_fits}."
+    },
+    "swap_cheaper_for": {
+      "do": "Don't press the power button yet. The PC would start, but it misses the challenge. {problem}",
+      "where": "Swap the {old} for a cheaper {kind}{that_fits}. That leaves money for a faster {then}."
+    },
+    "swap_faster": {
+      "do": "Don't press the power button yet. The PC would start, but it misses the challenge. {problem}",
+      "where": "Swap the {old} for a faster {kind}{that_fits}. You can spend up to ${most} on it."
+    },
+    "swap_board": {
+      "do": "Don't press the power button yet. The PC would start, but it misses the challenge. {problem}",
+      "where": "Swap the {old} for a motherboard that takes a faster CPU and more memory."
+    },
     "plug_port": {
       "do": "Get {device} on the network.",
       "where": "{device} has no cable yet. Plug a loose {plug} {side} into {port}."
@@ -164,6 +180,7 @@
     "goal.jobs_done": "Distributed computing: splitting a job across machines finishes it sooner than one machine alone.",
     "goal.followed": "Routing: each router passes the packet one hop closer to where it's going.",
     "goal.rerouted": "Fault tolerance: when one path breaks, routers can send packets another way.",
+    "budget": "Money spent on a part that doesn't help can't go to the one that does. Engineers make trade-offs like this all the time.",
     "dns": "DNS turns a name people remember into the IP address computers use.",
     "generic": "Each step builds on the one before, just like the parts of a real computer or network."
   }
