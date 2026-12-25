@@ -570,7 +570,9 @@ func _test_assigned_work_is_not_in_the_save() -> void:
 	list._uid = "a/b:c"
 	list.checked_at = 1798142400.0
 	list.items = list.read_list([{"id": 3, "mission_id": "build_computer.install_ram", "class_name": "Period 3", "note": "Before Friday", "min_score": 80,
-		"due_at": "2026-12-25T23:00:00Z", "status": "below", "best_score": 60}], manager.registry)
+		"due_at": "2026-12-25T23:00:00Z", "status": "below", "best_score": 60},
+		{"id": 4, "mission_id": MISSION, "class_name": "Period 3", "min_score": 80, "status": "todo", "best_score": null}], manager.registry)
+	check("a mission that was never played has no best score", list.items[1].best_score == -1, list.items[1])
 	var had: Array = list.items
 	list._keep()
 	saves.record_task_result("build_computer.install_ram", 85, 30, 2)

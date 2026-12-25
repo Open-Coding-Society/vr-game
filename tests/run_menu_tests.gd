@@ -3790,7 +3790,7 @@ func _test_assigned_pages_fit() -> void:
 			saves.problem = "This device can't save your game right now. Check that it has free space." if offline else ""
 			for name in ["modes", "assigned"]:
 				menu.show_page(name)
-				await _until(func() -> bool: return name == "modes" or _find(menu, "TaskList").get_child(0).get_child_count() == states[state].size())
+				await _until(func() -> bool: return name == "modes" or _find(menu, "AssignedRows").get_child_count() == states[state].size())
 				for i in 3:
 					await process_frame
 				var out := _whats_out(menu)
@@ -3826,7 +3826,7 @@ func _test_the_last_of_a_hundred_can_be_played() -> void:
 	menu.show_page("modes")
 	await _list_is_in()
 	menu.show_page("assigned")
-	check("only the first rows are made at once", _find(menu, "TaskList").get_child(0).get_child_count() == 8, _find(menu, "TaskList").get_child(0).get_child_count())
+	check("only the first rows are made at once", _find(menu, "AssignedRows").get_child_count() == 8, _find(menu, "AssignedRows").get_child_count())
 	menu.show_page("modes")
 	await process_frame
 	await _click(menu, "Nav_assigned")
@@ -3842,9 +3842,18 @@ func _test_the_last_of_a_hundred_can_be_played() -> void:
 		turns += 1
 	var last: Button = menu.find_button("Assigned_100")
 	check("the wheel reaches the last one", list.get_global_rect().grow(1.0).encloses(last.get_global_rect()), [last.get_global_rect(), turns])
+	check("a hundred are all there are, and nothing says otherwise", _label_text(menu, "MoreAssigned") == "")
+	_assign(lines + [_work(101, ids[0], 500.0)])
+	account.assignments._timer.timeout.emit()
+	await _list_is_in()
+	check("with more than that, the end of the list says so", _label_text(menu, "MoreAssigned") == "Only the first 100 are shown."
+		and _find(menu, "MoreAssigned").get_global_rect().position.y > menu.find_button("Assigned_100").get_global_rect().end.y, _label_text(menu, "MoreAssigned"))
+	_assign(lines)
+	account.assignments._timer.timeout.emit()
+	await _list_is_in()
 	# News while reading: the list stays where it is.
 	var at := list.scroll_vertical
-	var rows := list.get_child(0).get_children()
+	var rows := _find(menu, "AssignedRows").get_children()
 	lines[0].status = "done"
 	account.assignments._timer.timeout.emit()
 	await _until(func() -> bool: return account.assignments.items[-1].status == "done")
@@ -3852,7 +3861,7 @@ func _test_the_last_of_a_hundred_can_be_played() -> void:
 		await process_frame
 	list = _find(menu, "TaskList") as ScrollContainer
 	check("the list drawn again stays where it was", absi(list.scroll_vertical - at) <= 200, [at, list.scroll_vertical])
-	var now := _find(menu, "TaskList").get_child(0).get_children()
+	var now := _find(menu, "AssignedRows").get_children()
 	check("only the row that changed is made again, and it goes to the end", now.size() == 100 and now.filter(func(r) -> bool: return not r in rows).size() == 1
 		and now[99].name == "AssignedCard_1", [now.size(), now.filter(func(r) -> bool: return not r in rows).size()])
 	_opened.clear()

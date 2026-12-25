@@ -5,6 +5,7 @@
     "next": "Assigned: {title}.",
     "next_due": "Assigned: {title}. {due}.",
     "none": "Nothing is assigned to you right now.",
+    "more": "Only the first {count} are shown.",
     "start": "Start",
     "try_again": "Try again",
     "play_again": "Play again",

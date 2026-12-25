@@ -694,7 +694,13 @@ func _assigned_page() -> Control:
 	if _back_from_mission:
 		above = maxi(0, assignments.items.find_custom(func(i) -> bool: return _assigned_button(i) == _last_assigned))
 	_place_rows(list, above + ROWS_AT_ONCE)
-	scroll.add_child(list)
+	list.name = "AssignedRows"
+	var all := VBoxContainer.new()
+	all.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	all.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
+	all.add_child(list)
+	_say_if_more(all)
+	scroll.add_child(all)
 	column.add_child(scroll)
 	_add_rows(list)
 	return column
@@ -708,10 +714,23 @@ func _update_assigned_page() -> bool:
 	if scroll == null or _assignments().items.is_empty():
 		return false
 	_say_when_checked(scroll.get_parent())
-	var list := scroll.get_child(0)
+	var list := scroll.find_child("AssignedRows", true, false)
+	_say_if_more(list.get_parent())
 	_place_rows(list, maxi(list.get_child_count(), ROWS_AT_ONCE))
 	_add_rows(list)
 	return true
+
+
+## Under the last row, when there are more than the page shows.
+func _say_if_more(all: Node) -> void:
+	var line := all.find_child("MoreAssigned", false, false)
+	if line and not _assignments().more:
+		all.remove_child(line)
+		line.queue_free()
+	elif line == null and _assignments().more:
+		line = MenuTheme.label(_assignments().say("more", {"count": _assignments().items.size()}), MenuTheme.SIZE_SMALL, MenuTheme.MUTED)
+		line.name = "MoreAssigned"
+		all.add_child(line)
 
 
 ## Over the list, when it's from an earlier time: when, and what to do about it.

@@ -46,6 +46,8 @@ signal minute
 ## best_score (-1 for none), due (unix, -1 for none)}], as the server orders them
 ## (soonest due first), with the finished ones at the end.
 var items: Array = []
+## There are more than the MOST in `items`.
+var more := false
 ## The missions with a result still to send, with the best score waiting.
 var waiting := {}
 ## When the server last answered, by its own clock (unix), or 0.
@@ -282,6 +284,7 @@ func _follow_account() -> void:
 		return
 	_uid = _account.uid
 	items = []
+	more = false
 	waiting = {}
 	checked_at = 0.0
 	_ahead = 0.0
@@ -332,7 +335,7 @@ func _look_at_the_queue() -> void:
 
 
 func _say_if_changed() -> void:
-	var shows := [_uid, items, waiting, _best_of(_saved_before, _saved), is_old(), checked_at if is_old() else 0.0]
+	var shows := [_uid, items, more, waiting, _best_of(_saved_before, _saved), is_old(), checked_at if is_old() else 0.0]
 	if shows != _showed:
 		_showed = shows
 		changed.emit()
@@ -342,7 +345,7 @@ func _take(reply: Dictionary) -> void:
 	var list = reply.get("assignments")
 	if not reply.has("error") and typeof(list) == TYPE_ARRAY:
 		_failed = false
-		items = read_list(list, _registry())
+		_show(read_list(list, _registry()))
 		var there := LocalTime.from_utc(reply.get("server_time"))
 		_answered = {"ticks": ticks.call(), "clock": now.call()}
 		_ahead = there - _answered.clock if there >= 0.0 else 0.0
@@ -351,7 +354,7 @@ func _take(reply: Dictionary) -> void:
 		_keep()
 	elif int(reply.get("code", 0)) in [403, 404]:
 		_failed = false
-		items = []
+		_show([])
 		checked_at = 0.0
 		_saved_before = {}
 		_forget()
@@ -365,7 +368,12 @@ func _registry() -> RefCounted:
 	return get_node("/root/TrainingManager").registry
 
 
-## The server's (or the kept file's) lines as `items`.
+func _show(list: Array) -> void:
+	more = list.size() > MOST
+	items = list.slice(0, MOST)
+
+
+## The server's (or the kept file's) lines as `items`, however many.
 static func read_list(list: Array, registry: RefCounted) -> Array:
 	var open := []
 	var finished := []
@@ -380,13 +388,13 @@ static func read_list(list: Array, registry: RefCounted) -> Array:
 			"min_score": _number(line.get("min_score"), 0, 100, 0),
 			"due_at": line.due_at if typeof(line.get("due_at")) == TYPE_STRING else "",
 			"status": line.status if line.get("status") in STATUSES else "todo",
-			"best_score": _number(line.get("best_score"), 0, 100, -1),
+			"best_score": _number(line.get("best_score"), -1, 100, -1),
 			"due": LocalTime.from_utc(line.get("due_at")),
 		}
 		if item.due < 0.0:
 			item.due_at = ""
 		(finished if is_finished(item) else open).append(item)
-	return (open + finished).slice(0, MOST)
+	return open + finished
 
 
 static func _number(value, low: int, high: int, otherwise: int) -> int:
@@ -414,7 +422,7 @@ func _file() -> LocalSaveBackend:
 
 func _keep() -> void:
 	var file := _file()
-	file.save_data({"learner": _uid, "server_time": LocalTime.to_utc(checked_at), "ahead": _ahead, "assignments": items})
+	file.save_data({"learner": _uid, "server_time": LocalTime.to_utc(checked_at), "ahead": _ahead, "more": more, "assignments": items})
 	file.drop_backup()
 
 
@@ -428,7 +436,8 @@ func _load() -> void:
 	var kept := _file().load_data()
 	if str(kept.get("learner", "")) != _uid or typeof(kept.get("assignments")) != TYPE_ARRAY:
 		return
-	items = read_list(kept.assignments, _registry())
+	_show(read_list(kept.assignments, _registry()))
+	more = more or (kept.get("more") is bool and kept.more)
 	_failed = true
 	checked_at = maxf(0.0, LocalTime.from_utc(kept.get("server_time")))
 	_ahead = float(kept.ahead) if typeof(kept.get("ahead")) in [TYPE_INT, TYPE_FLOAT] else 0.0
