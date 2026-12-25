@@ -1,0 +1,218 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/story/finale_trip.gd" id="1_finale"]
+[ext_resource type="PackedScene" path="res://scenes/room.tscn" id="2_room"]
+[ext_resource type="Script" path="res://scripts/ui/menu_screen_3d.gd" id="3_screen"]
+[ext_resource type="Script" path="res://scripts/input/menu_pointer.gd" id="4_pointer"]
+[ext_resource type="PackedScene" path="res://scenes/network/cat6_cable.tscn" id="5_cable"]
+[ext_resource type="PackedScene" path="res://models/ocs/case/case.glb" id="6_case"]
+[ext_resource type="PackedScene" path="res://models/ocs/ocs_monitor/ocs_monitor.glb" id="7_monitor"]
+[ext_resource type="Script" path="res://scripts/parts/monitor_screen.gd" id="8_monitor_screen"]
+[ext_resource type="Script" path="res://scripts/story/press_spot.gd" id="10_press"]
+[ext_resource type="PackedScene" path="res://scenes/parts/cable.tscn" id="11_wire"]
+[ext_resource type="Script" path="res://scripts/network/network_device.gd" id="12_device"]
+[ext_resource type="Script" path="res://scripts/snap_zone.gd" id="13_zone"]
+[ext_resource type="Script" path="res://scripts/parts/link_light.gd" id="14_light"]
+[ext_resource type="Script" path="res://scripts/story/cloud_road.gd" id="15_road"]
+[ext_resource type="Script" path="res://scripts/network/packet_flow.gd" id="16_flow"]
+[ext_resource type="PackedScene" path="res://scenes/cloud/packet.tscn" id="17_packet"]
+[ext_resource type="PackedScene" path="res://scenes/setup_pc/props/keyboard.tscn" id="18_keyboard"]
+[ext_resource type="PackedScene" path="res://scenes/network/devices/switch_gs108.tscn" id="d_switch"]
+[ext_resource type="PackedScene" path="res://scenes/network/devices/router_glinet.tscn" id="d_router"]
+[ext_resource type="PackedScene" path="res://scenes/network/devices/wall_jack.tscn" id="d_jack"]
+[ext_resource type="PackedScene" path="res://scenes/cloud/tower.tscn" id="d_tower"]
+[ext_resource type="PackedScene" path="res://scenes/cloud/data_store.tscn" id="d_store"]
+
+[sub_resource type="BoxMesh" id="Mesh_light"]
+size = Vector3(0.007, 0.003, 0.004)
+
+[sub_resource type="StandardMaterial3D" id="Mat_mark"]
+shading_mode = 0
+albedo_color = Color(0.498, 0.698, 1, 1)
+
+[sub_resource type="TorusMesh" id="Mesh_mark"]
+material = SubResource("Mat_mark")
+inner_radius = 0.021
+outer_radius = 0.024
+ring_segments = 6
+
+[node name="FinaleTrip" type="Node3D"]
+script = ExtResource("1_finale")
+finale_id = "finale_trip"
+
+[node name="Room" parent="." instance=ExtResource("2_room")]
+focus = Vector3(0, 1.05, -0.3)
+
+[node name="BackButton" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 1.42, -0.4)
+
+[node name="Pc" type="Node3D" parent="."]
+transform = Transform3D(0.387938, 0, 0.533951, 0, 0.66, 0, -0.533951, 0, 0.387938, 0.5, 0.9, -0.16)
+
+[node name="Case" parent="Pc" instance=ExtResource("6_case")]
+
+[node name="PcPort" type="StaticBody3D" parent="."]
+transform = Transform3D(-0.587785, 0, -0.809017, 0, 1, 0, 0.809017, 0, -0.587785, 0.5, 0.9, -0.16)
+script = ExtResource("12_device")
+device_id = "pc"
+display_name = "Your PC"
+
+[node name="Eth0" type="Area3D" parent="PcPort"]
+transform = Transform3D(-1, 0, 0, 0, 0, 1, 0, 1, 0, -0.0396, 0.222, 0.148)
+script = ExtResource("13_zone")
+
+[node name="Light" type="MeshInstance3D" parent="PcPort/Eth0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0005, 0.0125)
+mesh = SubResource("Mesh_light")
+script = ExtResource("14_light")
+
+[node name="Label" type="Label3D" parent="PcPort"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.35, 0)
+pixel_size = 0.0004
+billboard = 1
+font_size = 44
+outline_size = 8
+
+[node name="Monitor" type="Node3D" parent="."]
+transform = Transform3D(0.812312, 0, 0.431914, 0, 0.92, 0, -0.431914, 0, 0.812312, -0.4, 0.9, -0.2)
+
+[node name="Model" parent="Monitor" instance=ExtResource("7_monitor")]
+
+[node name="MonitorScreen" type="Node3D" parent="Monitor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.267, 0.01)
+script = ExtResource("8_monitor_screen")
+size = Vector2(0.53, 0.3)
+pixels_per_meter = 2200
+
+[node name="Video" type="Node3D" parent="Monitor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.02, 0.008, -0.12)
+
+[node name="BehindPc" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.38, 0.906, -0.345)
+
+[node name="VideoCable" parent="." instance=ExtResource("11_wire")]
+fixed_end = NodePath("../BehindPc")
+fixed_end_b = NodePath("../Monitor/Video")
+
+[node name="Keyboard" type="Node3D" parent="."]
+transform = Transform3D(0.994522, 0, 0.104528, 0, 1, 0, -0.104528, 0, 0.994522, -0.16, 0.9, 0.07)
+
+[node name="Shape" parent="Keyboard" instance=ExtResource("18_keyboard")]
+
+[node name="Enter" type="StaticBody3D" parent="Keyboard"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.036, 0.024, 0.019)
+script = ExtResource("10_press")
+size = Vector3(0.05, 0.03, 0.05)
+key = &"ui_accept"
+
+[node name="Mark" type="MeshInstance3D" parent="Keyboard/Enter"]
+transform = Transform3D(1.1, 0, 0, 0, 1, 0, 0, 0, 0.75, 0, 0, 0)
+mesh = SubResource("Mesh_mark")
+
+[node name="Switch" parent="." instance=ExtResource("d_switch")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.19, 0.9, -0.06)
+device_id = "switch"
+display_name = "Switch"
+
+[node name="Router" parent="." instance=ExtResource("d_router")]
+transform = Transform3D(0.642788, 0, 0.766044, 0, 1, 0, -0.766044, 0, 0.642788, -0.05, 0.9, -0.18)
+device_id = "router"
+display_name = "Router"
+
+[node name="Jack" parent="." instance=ExtResource("d_jack")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 0.9, -0.27)
+device_id = "jack"
+display_name = "Wall jack"
+kind = "switch"
+
+[node name="Port2" type="Area3D" parent="Jack"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.004, -0.03)
+script = ExtResource("13_zone")
+
+[node name="CablePc" parent="." instance=ExtResource("5_cable")]
+start_ports = Array[NodePath]([NodePath("../PcPort/Eth0"), NodePath("../Switch/Port8")])
+
+[node name="Uplink" parent="." instance=ExtResource("5_cable")]
+start_ports = Array[NodePath]([NodePath("../Switch/Port1"), NodePath("../Router/Lan1")])
+
+[node name="OutsideCable" parent="." instance=ExtResource("5_cable")]
+start_ports = Array[NodePath]([NodePath("../Router/Wan"), NodePath("../Jack/Jack")])
+
+[node name="Towers" type="Node3D" parent="."]
+
+[node name="RouterA" parent="Towers" instance=ExtResource("d_tower")]
+transform = Transform3D(2.9, 0, 0, 0, 2.9, 0, 0, 0, 2.9, 0.15, 0.35, -1.35)
+device_id = "router_a"
+kind = "router"
+display_name = "Router A"
+
+[node name="Dns" parent="Towers" instance=ExtResource("d_store")]
+transform = Transform3D(2.9, 0, 0, 0, 2.9, 0, 0, 0, 2.9, -0.42, 0.35, -1.9)
+device_id = "dns"
+kind = "server"
+display_name = "DNS server"
+
+[node name="RouterB" parent="Towers" instance=ExtResource("d_tower")]
+transform = Transform3D(2.9, 0, 0, 0, 2.9, 0, 0, 0, 2.9, 0.5, 0.35, -2.35)
+device_id = "router_b"
+kind = "router"
+display_name = "Router B"
+
+[node name="RouterC" parent="Towers" instance=ExtResource("d_tower")]
+transform = Transform3D(2.9, 0, 0, 0, 2.9, 0, 0, 0, 2.9, -0.3, 0.35, -3.2)
+device_id = "router_c"
+kind = "router"
+display_name = "Router C"
+
+[node name="Server" parent="Towers" instance=ExtResource("d_store")]
+transform = Transform3D(3.625, 0, 0, 0, 3.625, 0, 0, 0, 3.625, 0.1, 0.35, -4.3)
+device_id = "server"
+kind = "server"
+display_name = "Server"
+
+[node name="Roads" type="Node3D" parent="."]
+
+[node name="Out" type="MeshInstance3D" parent="Roads"]
+script = ExtResource("15_road")
+from = NodePath("../../Jack/Port2")
+to = NodePath("../../Towers/RouterA/Port3")
+via = PackedVector3Array(0.15, 0.93, -0.42, 0.15, 0.82, -0.75)
+
+[node name="ToDns" type="MeshInstance3D" parent="Roads"]
+script = ExtResource("15_road")
+from = NodePath("../../Towers/RouterA/Port2")
+to = NodePath("../../Towers/Dns/Port3")
+
+[node name="AToB" type="MeshInstance3D" parent="Roads"]
+script = ExtResource("15_road")
+from = NodePath("../../Towers/RouterA/Port1")
+to = NodePath("../../Towers/RouterB/Port3")
+
+[node name="BToC" type="MeshInstance3D" parent="Roads"]
+script = ExtResource("15_road")
+from = NodePath("../../Towers/RouterB/Port2")
+to = NodePath("../../Towers/RouterC/Port1")
+
+[node name="CToServer" type="MeshInstance3D" parent="Roads"]
+script = ExtResource("15_road")
+from = NodePath("../../Towers/RouterC/Port4")
+to = NodePath("../../Towers/Server/Port2")
+
+[node name="PacketFlow" type="Node3D" parent="."]
+script = ExtResource("16_flow")
+packet_scene = ExtResource("17_packet")
+speed = 0.42
+pause_s = 0.25
+lift = 0.012
+
+[node name="Panel" type="Node3D" parent="."]
+transform = Transform3D(0.927184, 0.052135, -0.370961, 0, 0.990268, 0.139173, 0.374607, -0.129039, 0.918161, 0.47, 1.38, -0.38)
+script = ExtResource("3_screen")
+size = Vector2(0.4, 0.23)
+pixels_per_meter = 1500
+
+[node name="CreditsSpot" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.913545, 0.406737, 0, -0.406737, 0.913545, 0.02, 1.26, -0.22)
+
+[node name="MenuPointer" type="Node3D" parent="."]
+script = ExtResource("4_pointer")

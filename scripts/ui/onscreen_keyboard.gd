@@ -7,7 +7,9 @@ extends VBoxContainer
 const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
 
 const LETTERS := ["1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"]
-const SYMBOLS := ["1234567890", "!@#$%^&*()", "-_=+.,:;?", "/\\'\"<>~"]
+## Every symbol a real keyboard has: the password rule asks for one of the
+## first row's, ` or ~ (vr-backend model/user.py), and a password may have any.
+const SYMBOLS := ["1234567890", "!@#$%^&*()", "-_=+.,:;?|", "/\\'\"<>~`[]{}"]
 
 ## The field the keys type into.
 var target: LineEdit
@@ -24,6 +26,8 @@ func _ready() -> void:
 func type(text: String) -> void:
 	if target == null:
 		return
+	if target.has_selection():
+		target.delete_text(target.get_selection_from_column(), target.get_selection_to_column())
 	target.insert_text_at_caret(text.to_upper() if shifted else text)
 	target.text_changed.emit(target.text)
 	if shifted:
@@ -34,7 +38,10 @@ func type(text: String) -> void:
 func backspace() -> void:
 	if target and target.text != "":
 		var at := target.caret_column
-		if at > 0:
+		if target.has_selection():
+			target.delete_text(target.get_selection_from_column(), target.get_selection_to_column())
+			target.text_changed.emit(target.text)
+		elif at > 0:
 			target.text = target.text.substr(0, at - 1) + target.text.substr(at)
 			target.caret_column = at - 1
 			target.text_changed.emit(target.text)
@@ -61,6 +68,7 @@ func _build() -> void:
 	last.add_child(_key("KeySymbols", "abc" if symbols else "#+=", func() -> void:
 		symbols = not symbols
 		_build(), 2))
+	last.add_child(_key("KeySpace", "Space", type.bind(" "), 2))
 	last.add_child(_key("KeyBackspace", "Delete", backspace, 2))
 	add_child(last)
 

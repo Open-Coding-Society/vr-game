@@ -51,65 +51,65 @@ mission_id = "build_network.distribute"
 [node name="Room" parent="." instance=ExtResource("2_room")]
 
 [node name="MiniA" parent="." instance=ExtResource("d_mini")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.42, 0.9, 0.1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.46, 0.9, 0.12)
 device_id = "mini_a"
 display_name = "Mac mini A"
 
 [node name="MiniB" parent="." instance=ExtResource("d_mini")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.14, 0.9, 0.1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.215, 0.9, 0.12)
 device_id = "mini_b"
 display_name = "Mac mini B"
 
 [node name="MiniC" parent="." instance=ExtResource("d_mini")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.14, 0.9, 0.1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.215, 0.9, 0.12)
 device_id = "mini_c"
 display_name = "Mac mini C"
 
 [node name="MiniD" parent="." instance=ExtResource("d_mini")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.42, 0.9, 0.1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.46, 0.9, 0.12)
 device_id = "mini_d"
 display_name = "Mac mini D"
 
 [node name="Switch" parent="." instance=ExtResource("d_switch")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, -0.08)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0.23)
 device_id = "switch"
 display_name = "Switch"
 
 [node name="CableA" parent="." instance=ExtResource("4_cable")]
-end_a_position = Vector3(-0.5, 0.9, 0)
-end_b_position = Vector3(-0.07, 0.9, 0)
+end_a_position = Vector3(-0.42, 0.9, 0.31)
+end_b_position = Vector3(-0.3, 0.9, 0.31)
 start_ports = Array[NodePath]([NodePath("../MiniA/Eth0"), NodePath("../Switch/Port1")])
 
 [node name="CableB" parent="." instance=ExtResource("4_cable")]
-end_a_position = Vector3(-0.22, 0.9, 0)
-end_b_position = Vector3(-0.05, 0.9, 0)
+end_a_position = Vector3(-0.24, 0.9, 0.32)
+end_b_position = Vector3(-0.14, 0.9, 0.32)
 start_ports = Array[NodePath]([NodePath("../MiniB/Eth0"), NodePath("../Switch/Port2")])
 
 [node name="CableC" parent="." instance=ExtResource("4_cable")]
-end_a_position = Vector3(0.06, 0.9, 0)
-end_b_position = Vector3(-0.03, 0.9, 0)
-start_ports = Array[NodePath]([NodePath("../MiniC/Eth0"), NodePath("../Switch/Port3")])
+end_a_position = Vector3(0.24, 0.9, 0.32)
+end_b_position = Vector3(0.14, 0.9, 0.32)
+start_ports = Array[NodePath]([NodePath("../MiniC/Eth0"), NodePath("../Switch/Port8")])
 
 [node name="CableD" parent="." instance=ExtResource("4_cable")]
-end_a_position = Vector3(0.34, 0.9, 0)
-end_b_position = Vector3(0.19, 0.9, -0.04)
+end_a_position = Vector3(0.42, 0.9, 0.3)
+end_b_position = Vector3(0.3, 0.9, 0.3)
 start_ports = Array[NodePath]([NodePath("../MiniD/Eth0")])
 
 [node name="Shelf" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.903, 0.3)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.903, -0.05)
 mesh = SubResource("Mesh_shelf")
 
 [node name="ShelfLabel" type="Label3D" parent="Shelf"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.004, 0.026)
-pixel_size = 0.0003
+transform = Transform3D(1, 0, 0, 0, 0.642788, 0.766044, 0, -0.766044, 0.642788, -0.2, 0.018, -0.045)
+pixel_size = 0.0004
 text = "The job: 12 render tiles"
-font_size = 36
+font_size = 52
 outline_size = 8
 
 [node name="Tiles" type="Node3D" parent="."]
 
 [node name="Tile1" type="RigidBody3D" parent="Tiles"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.33, 0.906, 0.3)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.33, 0.906, -0.05)
 script = ExtResource("8_part")
 part_type = &"job"
 
@@ -125,11 +125,12 @@ shape = SubResource("Shape_tile")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0105, 0)
 pixel_size = 0.0003
 text = "1"
-font_size = 48
-outline_size = 8
+font_size = 66
+outline_size = 0
+modulate = Color(0.07, 0.09, 0.13, 1)
 
 [node name="Tile2" type="RigidBody3D" parent="Tiles"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.27, 0.906, 0.3)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.27, 0.906, -0.05)
 script = ExtResource("8_part")
 part_type = &"job"
 
@@ -145,11 +146,12 @@ shape = SubResource("Shape_tile")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0105, 0)
 pixel_size = 0.0003
 text = "2"
-font_size = 48
-outline_size = 8
+font_size = 66
+outline_size = 0
+modulate = Color(0.07, 0.09, 0.13, 1)
 
 [node name="Tile3" type="RigidBody3D" parent="Tiles"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.21, 0.906, 0.3)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.21, 0.906, -0.05)
 script = ExtResource("8_part")
 part_type = &"job"
 
@@ -165,11 +167,12 @@ shape = SubResource("Shape_tile")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0105, 0)
 pixel_size = 0.0003
 text = "3"
-font_size = 48
-outline_size = 8
+font_size = 66
+outline_size = 0
+modulate = Color(0.07, 0.09, 0.13, 1)
 
 [node name="Tile4" type="RigidBody3D" parent="Tiles"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.15, 0.906, 0.3)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.15, 0.906, -0.05)
 script = ExtResource("8_part")
 part_type = &"job"
 
@@ -185,11 +188,12 @@ shape = SubResource("Shape_tile")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0105, 0)
 pixel_size = 0.0003
 text = "4"
-font_size = 48
-outline_size = 8
+font_size = 66
+outline_size = 0
+modulate = Color(0.07, 0.09, 0.13, 1)
 
 [node name="Tile5" type="RigidBody3D" parent="Tiles"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.09, 0.906, 0.3)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.09, 0.906, -0.05)
 script = ExtResource("8_part")
 part_type = &"job"
 
@@ -205,11 +209,12 @@ shape = SubResource("Shape_tile")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0105, 0)
 pixel_size = 0.0003
 text = "5"
-font_size = 48
-outline_size = 8
+font_size = 66
+outline_size = 0
+modulate = Color(0.07, 0.09, 0.13, 1)
 
 [node name="Tile6" type="RigidBody3D" parent="Tiles"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.03, 0.906, 0.3)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.03, 0.906, -0.05)
 script = ExtResource("8_part")
 part_type = &"job"
 
@@ -225,11 +230,12 @@ shape = SubResource("Shape_tile")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0105, 0)
 pixel_size = 0.0003
 text = "6"
-font_size = 48
-outline_size = 8
+font_size = 66
+outline_size = 0
+modulate = Color(0.07, 0.09, 0.13, 1)
 
 [node name="Tile7" type="RigidBody3D" parent="Tiles"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.03, 0.906, 0.3)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.03, 0.906, -0.05)
 script = ExtResource("8_part")
 part_type = &"job"
 
@@ -245,11 +251,12 @@ shape = SubResource("Shape_tile")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0105, 0)
 pixel_size = 0.0003
 text = "7"
-font_size = 48
-outline_size = 8
+font_size = 66
+outline_size = 0
+modulate = Color(0.07, 0.09, 0.13, 1)
 
 [node name="Tile8" type="RigidBody3D" parent="Tiles"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.09, 0.906, 0.3)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.09, 0.906, -0.05)
 script = ExtResource("8_part")
 part_type = &"job"
 
@@ -265,11 +272,12 @@ shape = SubResource("Shape_tile")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0105, 0)
 pixel_size = 0.0003
 text = "8"
-font_size = 48
-outline_size = 8
+font_size = 66
+outline_size = 0
+modulate = Color(0.07, 0.09, 0.13, 1)
 
 [node name="Tile9" type="RigidBody3D" parent="Tiles"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 0.906, 0.3)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 0.906, -0.05)
 script = ExtResource("8_part")
 part_type = &"job"
 
@@ -285,11 +293,12 @@ shape = SubResource("Shape_tile")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0105, 0)
 pixel_size = 0.0003
 text = "9"
-font_size = 48
-outline_size = 8
+font_size = 66
+outline_size = 0
+modulate = Color(0.07, 0.09, 0.13, 1)
 
 [node name="Tile10" type="RigidBody3D" parent="Tiles"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.21, 0.906, 0.3)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.21, 0.906, -0.05)
 script = ExtResource("8_part")
 part_type = &"job"
 
@@ -305,11 +314,12 @@ shape = SubResource("Shape_tile")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0105, 0)
 pixel_size = 0.0003
 text = "10"
-font_size = 48
-outline_size = 8
+font_size = 66
+outline_size = 0
+modulate = Color(0.07, 0.09, 0.13, 1)
 
 [node name="Tile11" type="RigidBody3D" parent="Tiles"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.27, 0.906, 0.3)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.27, 0.906, -0.05)
 script = ExtResource("8_part")
 part_type = &"job"
 
@@ -325,11 +335,12 @@ shape = SubResource("Shape_tile")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0105, 0)
 pixel_size = 0.0003
 text = "11"
-font_size = 48
-outline_size = 8
+font_size = 66
+outline_size = 0
+modulate = Color(0.07, 0.09, 0.13, 1)
 
 [node name="Tile12" type="RigidBody3D" parent="Tiles"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.33, 0.906, 0.3)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.33, 0.906, -0.05)
 script = ExtResource("8_part")
 part_type = &"job"
 
@@ -345,11 +356,12 @@ shape = SubResource("Shape_tile")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0105, 0)
 pixel_size = 0.0003
 text = "12"
-font_size = 48
-outline_size = 8
+font_size = 66
+outline_size = 0
+modulate = Color(0.07, 0.09, 0.13, 1)
 
 [node name="JobBoard" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.27, 0.9, -0.1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.27, 0.9, -0.15)
 script = ExtResource("9_board")
 
 [node name="TimeBar" type="Node3D" parent="JobBoard"]
@@ -374,7 +386,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0, 0)
 mesh = SubResource("Mesh_par")
 
 [node name="SeqLabel" type="Label3D" parent="JobBoard"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.005, 0.013, 0)
+transform = Transform3D(1, 0, 0, 0, 0.642788, 0.766044, 0, -0.766044, 0.642788, -0.005, 0.02, -0.004)
 pixel_size = 0.0005
 text = "1 machine"
 font_size = 44
@@ -382,7 +394,7 @@ outline_size = 8
 horizontal_alignment = 2
 
 [node name="ParLabel" type="Label3D" parent="JobBoard"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.005, 0.013, 0.04)
+transform = Transform3D(1, 0, 0, 0, 0.642788, 0.766044, 0, -0.766044, 0.642788, -0.005, 0.02, 0.036)
 pixel_size = 0.0005
 text = "Split"
 font_size = 44

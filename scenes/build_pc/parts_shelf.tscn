@@ -23,7 +23,7 @@ roughness = 0.8
 
 [sub_resource type="BoxMesh" id="Mesh_2"]
 material = SubResource("Mat_1")
-size = Vector3(0.98, 0.002, 0.1)
+size = Vector3(0.98, 0.002, 0.108)
 
 [sub_resource type="StandardMaterial3D" id="Mat_3"]
 albedo_color = Color(0.6, 0.62, 0.66, 1)
@@ -41,14 +41,14 @@ material = SubResource("Mat_3")
 size = Vector3(0.133, 0.03, 0.006)
 
 [sub_resource type="BoxShape3D" id="Shape_7"]
-size = Vector3(0.14, 0.04, 0.05)
+size = Vector3(0.11, 0.04, 0.05)
 
 [sub_resource type="BoxMesh" id="Mesh_8"]
 material = SubResource("Mat_3")
 size = Vector3(0.08, 0.004, 0.022)
 
 [sub_resource type="BoxShape3D" id="Shape_9"]
-size = Vector3(0.1, 0.03, 0.07)
+size = Vector3(0.08, 0.03, 0.06)
 
 [sub_resource type="BoxMesh" id="Mesh_10"]
 material = SubResource("Mat_3")
@@ -59,10 +59,10 @@ size = Vector3(0.2, 0.04, 0.1)
 
 [sub_resource type="BoxMesh" id="Mesh_12"]
 material = SubResource("Mat_3")
-size = Vector3(0.14, 0.08, 0.1)
+size = Vector3(0.13, 0.062, 0.106)
 
 [sub_resource type="BoxShape3D" id="Shape_13"]
-size = Vector3(0.14, 0.08, 0.1)
+size = Vector3(0.13, 0.062, 0.106)
 
 [sub_resource type="BoxMesh" id="Mesh_14"]
 material = SubResource("Mat_3")
@@ -71,22 +71,22 @@ size = Vector3(0.1, 0.008, 0.07)
 [node name="PartsShelf" type="Node3D"]
 
 [node name="High" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.105)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.113)
 
 [node name="Board" type="MeshInstance3D" parent="High"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.01, 0.001, 0)
 mesh = SubResource("Mesh_2")
 
 [node name="Label" type="Label3D" parent="High"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.445, 0.003, 0)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.462, 0.003, 0)
 pixel_size = 0.0004
 text = "High-end"
-font_size = 56
+font_size = 46
 outline_size = 10
 modulate = Color(0.2471, 0.7255, 0.3137, 1)
 
 [node name="Cpu" type="RigidBody3D" parent="High"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.335, 0.002, -0.02)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.342, 0.002, -0.02)
 script = ExtResource("1_grabbable_part")
 variant = "cpu_high"
 
@@ -100,15 +100,16 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 shape = SubResource("Shape_5")
 
 [node name="Name" type="Label3D" parent="High/Cpu"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.001, 0.046)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0.01, 0.001, 0.043)
 pixel_size = 0.0004
 font_size = 40
-outline_size = 10
+outline_size = 0
+modulate = Color(0.0706, 0.0902, 0.1333, 1)
 autowrap_mode = 3
-width = 312
+width = 410
 
 [node name="Ram" type="RigidBody3D" parent="High"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.19, 0.002, -0.02)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.172, 0.002, -0.02)
 script = ExtResource("1_grabbable_part")
 variant = "ram_high"
 
@@ -131,12 +132,13 @@ shape = SubResource("Shape_7")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.001, 0.039)
 pixel_size = 0.0004
 font_size = 40
-outline_size = 10
+outline_size = 0
+modulate = Color(0.0706, 0.0902, 0.1333, 1)
 autowrap_mode = 3
-width = 388
+width = 390
 
 [node name="Storage" type="RigidBody3D" parent="High"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.035, 0.002, -0.02)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.018, 0.002, -0.02)
 script = ExtResource("1_grabbable_part")
 variant = "storage_high"
 
@@ -153,12 +155,13 @@ shape = SubResource("Shape_9")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.001, 0.037)
 pixel_size = 0.0004
 font_size = 40
-outline_size = 10
+outline_size = 0
+modulate = Color(0.0706, 0.0902, 0.1333, 1)
 autowrap_mode = 3
-width = 362
+width = 340
 
 [node name="Gpu" type="RigidBody3D" parent="High"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.155, 0.002, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.165, 0.002, 0)
 script = ExtResource("1_grabbable_part")
 variant = "gpu_high"
 
@@ -172,12 +175,12 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
 shape = SubResource("Shape_11")
 
 [node name="Name" type="Label3D" parent="High/Gpu"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.041, 0)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.034, 0)
 pixel_size = 0.0004
 font_size = 40
 outline_size = 10
 autowrap_mode = 3
-width = 475
+width = 500
 
 [node name="Psu" type="RigidBody3D" parent="High"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.375, 0.002, 0)
@@ -190,11 +193,11 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
 mesh = SubResource("Mesh_12")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="High/Psu"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.031, 0)
 shape = SubResource("Shape_13")
 
 [node name="Name" type="Label3D" parent="High/Psu"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.081, 0)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.066, 0)
 pixel_size = 0.0004
 font_size = 40
 outline_size = 10
@@ -209,15 +212,15 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.01, 0.001, 0)
 mesh = SubResource("Mesh_2")
 
 [node name="Label" type="Label3D" parent="Mid"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.445, 0.003, 0)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.462, 0.003, 0)
 pixel_size = 0.0004
 text = "Mid"
-font_size = 56
+font_size = 46
 outline_size = 10
 modulate = Color(0.1843, 0.5059, 0.9686, 1)
 
 [node name="Cpu" type="RigidBody3D" parent="Mid"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.335, 0.002, -0.02)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.342, 0.002, -0.02)
 script = ExtResource("1_grabbable_part")
 variant = "cpu_mid"
 
@@ -231,15 +234,16 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 shape = SubResource("Shape_5")
 
 [node name="Name" type="Label3D" parent="Mid/Cpu"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.001, 0.046)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0.01, 0.001, 0.043)
 pixel_size = 0.0004
-font_size = 40
-outline_size = 10
+font_size = 37
+outline_size = 0
+modulate = Color(0.0706, 0.0902, 0.1333, 1)
 autowrap_mode = 3
-width = 312
+width = 410
 
 [node name="Ram" type="RigidBody3D" parent="Mid"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.19, 0.002, -0.02)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.172, 0.002, -0.02)
 script = ExtResource("1_grabbable_part")
 variant = "ram_mid"
 
@@ -261,13 +265,14 @@ shape = SubResource("Shape_7")
 [node name="Name" type="Label3D" parent="Mid/Ram"]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.001, 0.039)
 pixel_size = 0.0004
-font_size = 40
-outline_size = 10
+font_size = 37
+outline_size = 0
+modulate = Color(0.0706, 0.0902, 0.1333, 1)
 autowrap_mode = 3
-width = 388
+width = 390
 
 [node name="Storage" type="RigidBody3D" parent="Mid"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.035, 0.002, -0.02)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.018, 0.002, -0.02)
 script = ExtResource("1_grabbable_part")
 variant = "storage_mid"
 
@@ -283,13 +288,14 @@ shape = SubResource("Shape_9")
 [node name="Name" type="Label3D" parent="Mid/Storage"]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.001, 0.037)
 pixel_size = 0.0004
-font_size = 40
-outline_size = 10
+font_size = 37
+outline_size = 0
+modulate = Color(0.0706, 0.0902, 0.1333, 1)
 autowrap_mode = 3
-width = 362
+width = 340
 
 [node name="Gpu" type="RigidBody3D" parent="Mid"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.155, 0.002, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.165, 0.002, 0)
 script = ExtResource("1_grabbable_part")
 variant = "gpu_mid"
 
@@ -303,12 +309,12 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
 shape = SubResource("Shape_11")
 
 [node name="Name" type="Label3D" parent="Mid/Gpu"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.041, 0)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.034, 0)
 pixel_size = 0.0004
-font_size = 40
+font_size = 37
 outline_size = 10
 autowrap_mode = 3
-width = 475
+width = 500
 
 [node name="Psu" type="RigidBody3D" parent="Mid"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.375, 0.002, 0)
@@ -321,34 +327,34 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
 mesh = SubResource("Mesh_12")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Mid/Psu"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.031, 0)
 shape = SubResource("Shape_13")
 
 [node name="Name" type="Label3D" parent="Mid/Psu"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.081, 0)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.066, 0)
 pixel_size = 0.0004
-font_size = 40
+font_size = 37
 outline_size = 10
 autowrap_mode = 3
 width = 330
 
 [node name="Starter" type="Node3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.105)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.113)
 
 [node name="Board" type="MeshInstance3D" parent="Starter"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.01, 0.001, 0)
 mesh = SubResource("Mesh_2")
 
 [node name="Label" type="Label3D" parent="Starter"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.445, 0.003, 0)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.462, 0.003, 0)
 pixel_size = 0.0004
 text = "Starter"
-font_size = 56
+font_size = 46
 outline_size = 10
 modulate = Color(0.6039, 0.6431, 0.698, 1)
 
 [node name="Cpu" type="RigidBody3D" parent="Starter"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.335, 0.002, -0.02)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.342, 0.002, -0.02)
 script = ExtResource("1_grabbable_part")
 variant = "cpu_starter"
 
@@ -362,15 +368,16 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 shape = SubResource("Shape_5")
 
 [node name="Name" type="Label3D" parent="Starter/Cpu"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.001, 0.046)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0.01, 0.001, 0.043)
 pixel_size = 0.0004
-font_size = 40
-outline_size = 10
+font_size = 36
+outline_size = 0
+modulate = Color(0.0706, 0.0902, 0.1333, 1)
 autowrap_mode = 3
-width = 312
+width = 410
 
 [node name="Ram" type="RigidBody3D" parent="Starter"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.19, 0.002, -0.02)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.172, 0.002, -0.02)
 script = ExtResource("1_grabbable_part")
 variant = "ram_starter"
 
@@ -392,13 +399,14 @@ shape = SubResource("Shape_7")
 [node name="Name" type="Label3D" parent="Starter/Ram"]
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.001, 0.039)
 pixel_size = 0.0004
-font_size = 40
-outline_size = 10
+font_size = 36
+outline_size = 0
+modulate = Color(0.0706, 0.0902, 0.1333, 1)
 autowrap_mode = 3
-width = 388
+width = 390
 
 [node name="Storage" type="RigidBody3D" parent="Starter"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.035, 0.002, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.018, 0.002, -0.031)
 script = ExtResource("1_grabbable_part")
 variant = "storage_starter"
 
@@ -412,15 +420,16 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
 shape = SubResource("Shape_9")
 
 [node name="Name" type="Label3D" parent="Starter/Storage"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.009, 0)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.001, 0.054)
 pixel_size = 0.0004
-font_size = 40
-outline_size = 10
+font_size = 36
+outline_size = 0
 autowrap_mode = 3
-width = 238
+width = 340
+modulate = Color(0.0706, 0.0902, 0.1333, 1)
 
 [node name="Gpu" type="RigidBody3D" parent="Starter"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.155, 0.002, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.165, 0.002, 0)
 script = ExtResource("1_grabbable_part")
 variant = "gpu_starter"
 
@@ -434,12 +443,12 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
 shape = SubResource("Shape_11")
 
 [node name="Name" type="Label3D" parent="Starter/Gpu"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.041, 0)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.034, 0)
 pixel_size = 0.0004
-font_size = 40
+font_size = 36
 outline_size = 10
 autowrap_mode = 3
-width = 475
+width = 500
 
 [node name="Psu" type="RigidBody3D" parent="Starter"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.375, 0.002, 0)
@@ -452,58 +461,58 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
 mesh = SubResource("Mesh_12")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Starter/Psu"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.031, 0)
 shape = SubResource("Shape_13")
 
 [node name="Name" type="Label3D" parent="Starter/Psu"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.081, 0)
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.066, 0)
 pixel_size = 0.0004
-font_size = 40
+font_size = 36
 outline_size = 10
 autowrap_mode = 3
 width = 330
 
 [node name="OcsModel" parent="Starter/Cpu" instance=ExtResource("ocs_cpu_starter")]
-transform = Transform3D(1.0666666, 0, 0, 0, 1.0666666, 0, 0, 0, 1.0666666, 0, 0, 0)
+transform = Transform3D(0.7, 0, 0, 0, 0.7, 0, 0, 0, 0.7, 0, 0, 0)
 
 [node name="OcsModel" parent="Starter/Ram" instance=ExtResource("ocs_ram_starter")]
-transform = Transform3D(0.98518515, 0, 0, 0, 0.98518515, 0, 0, 0, 0.98518515, 0, 0, 2.3283064e-10)
+transform = Transform3D(0.7, 0, 0, 0, 0.7, 0, 0, 0, 0.7, 0, 0, 0)
 
 [node name="OcsModel" parent="Starter/Storage" instance=ExtResource("ocs_storage_starter")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.05, 0, 0)
+transform = Transform3D(0.7, 0, 0, 0, 0.7, 0, 0, 0, 0.7, -0.035, 0, 0)
 
 [node name="OcsModel" parent="Starter/Gpu" instance=ExtResource("ocs_gpu_starter")]
-transform = Transform3D(0.37691045, 0, 0, 0, -1.647528e-08, -0.37691045, 0, 0.37691045, -1.647528e-08, 0.062128037, 0.016207151, -0.03994123)
+transform = Transform3D(0.7, 0, 0, 0, -0, -0.7, 0, 0.7, -0, 0.0277, 0.0028, -0.0385)
 
 [node name="OcsModel" parent="Starter/Psu" instance=ExtResource("ocs_psu_starter")]
-transform = Transform3D(-2.9140924e-08, 0, 0.6666666, 0, 0.6666666, 0, -0.6666666, 0, -2.9140924e-08, 0.053600002, 0, 0)
+transform = Transform3D(-0, 0, 0.7, 0, 0.7, 0, -0.7, 0, -0, 0.05628, 0, 0)
 
 [node name="OcsModel" parent="Mid/Cpu" instance=ExtResource("ocs_cpu_mid")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+transform = Transform3D(0.7, 0, 0, 0, 0.7, 0, 0, 0, 0.7, 0, 0, 0)
 
 [node name="OcsModel" parent="Mid/Ram" instance=ExtResource("ocs_ram_mid")]
-transform = Transform3D(0.99737537, 0, 0, 0, 0.99737537, 0, 0, 0, 0.99737537, 0, 0, 0)
+transform = Transform3D(0.7, 0, 0, 0, 0.7, 0, 0, 0, 0.7, 0, 0, 0)
 
 [node name="OcsModel" parent="Mid/Storage" instance=ExtResource("ocs_storage_mid")]
-transform = Transform3D(0.9999999, 0, 0, 0, 0.9999999, 0, 0, 0, 0.9999999, -0.04, 2e-05, 0)
+transform = Transform3D(0.7, 0, 0, 0, 0.7, 0, 0, 0, 0.7, -0.028, 1.4e-05, 0)
 
 [node name="OcsModel" parent="Mid/Gpu" instance=ExtResource("ocs_gpu_mid")]
-transform = Transform3D(0.78125, 0, 0, 0, -3.4149522e-08, -0.78125, 0, 0.78125, -3.4149522e-08, 0.0036992282, 0.0029687542, -0.04375)
+transform = Transform3D(0.7, 0, 0, 0, -0, -0.7, 0, 0.7, -0, 0.003315, 0.00266, -0.0392)
 
 [node name="OcsModel" parent="Mid/Psu" instance=ExtResource("ocs_psu_mid")]
-transform = Transform3D(-2.9140924e-08, 0, 0.6666666, 0, 0.6666666, 0, -0.6666666, 0, -2.9140924e-08, 0.0542, 0, 0)
+transform = Transform3D(-0, 0, 0.7, 0, 0.7, 0, -0.7, 0, -0, 0.05691, 0, 0)
 
 [node name="OcsModel" parent="High/Cpu" instance=ExtResource("ocs_cpu_high")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+transform = Transform3D(0.7, 0, 0, 0, 0.7, 0, 0, 0, 0.7, 0, 0, 0)
 
 [node name="OcsModel" parent="High/Ram" instance=ExtResource("ocs_ram_high")]
-transform = Transform3D(0.99737537, 0, 0, 0, 0.99737537, 0, 0, 0, 0.99737537, 0, 0, 0)
+transform = Transform3D(0.7, 0, 0, 0, 0.7, 0, 0, 0, 0.7, 0, 0, 0)
 
 [node name="OcsModel" parent="High/Storage" instance=ExtResource("ocs_storage_high")]
-transform = Transform3D(0.9166666, 0, 0, 0, 0.9166666, 0, 0, 0, 0.9166666, -0.03666667, 0.00055, 0)
+transform = Transform3D(0.7, 0, 0, 0, 0.7, 0, 0, 0, 0.7, -0.028, 0.00042, 0)
 
 [node name="OcsModel" parent="High/Gpu" instance=ExtResource("ocs_gpu_high")]
-transform = Transform3D(0.634055, 0, 0, 0, -2.7715425e-08, -0.634055, 0, 0.634055, -2.7715425e-08, 0.03629013, 0.0025362244, -0.04089655)
+transform = Transform3D(0.7, 0, 0, 0, -0, -0.7, 0, 0.7, -0, 0.040064, 0.0028, -0.04515)
 
 [node name="OcsModel" parent="High/Psu" instance=ExtResource("ocs_psu_high")]
-transform = Transform3D(-2.9140924e-08, 0, 0.6666666, 0, 0.6666666, 0, -0.6666666, 0, -2.9140924e-08, 0.06593334, 0, 0)
+transform = Transform3D(-0, 0, 0.7, 0, 0.7, 0, -0.7, 0, -0, 0.06923, 0, 0)

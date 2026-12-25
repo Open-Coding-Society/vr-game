@@ -1,6 +1,6 @@
 # Credits
 
-The 3D models and textures in `models/` are made by other people and used under their licenses. **CC BY 4.0** models need this credit wherever the game is shown or shared, so keep this file (and an in-game credits screen once there is one) up to date when a model is added or replaced.
+Most 3D models in the game are made by the OCS VR team (see "Made by the OCS VR team"). The older ones in the first table are made by other people and used under their licenses. **CC BY 4.0** models need this credit wherever the game is shown or shared, so keep this file up to date when a model is added or replaced. The game's own credits (at the end of The whole trip) are the table below, read from this file.
 
 ## 3D models (CC BY 4.0)
 
@@ -20,12 +20,6 @@ License: [Creative Commons Attribution 4.0](https://creativecommons.org/licenses
 | Power cable | "[CC0] European Power Plug" | literallylara | https://sketchfab.com/3d-models/cc0-european-power-plug-189d8288a0614781995221cf4c3e67a5 (the title says CC0, Sketchfab lists CC BY 4.0, so we credit it) |
 
 The RAM model shows the Crucial logo and the graphics card shows Nvidia's; both are trademarks of their owners and appear only because the models depict real products.
-
-## CC0 (public domain, credit not required, given anyway)
-
-| Use | Asset | Author | Source |
-|---|---|---|---|
-| Room lighting (HDRI) | "Poly Haven Studio" | Poly Haven | https://polyhaven.com/a/poly_haven_studio |
 
 ## Made by the OCS VR team
 

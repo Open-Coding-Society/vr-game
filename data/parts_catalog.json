@@ -4,13 +4,14 @@
     "cpu_starter": {"type": "cpu", "tier": "starter", "name": "Intel Core i5-6500", "socket": "LGA1151", "watts": 65, "category": "core", "price": 40, "cpu_score": 30},
     "cpu_mid": {"type": "cpu", "tier": "mid", "name": "AMD Ryzen 5 7600", "socket": "AM5", "watts": 65, "category": "core", "price": 200, "cpu_score": 70},
     "cpu_high": {"type": "cpu", "tier": "high", "name": "AMD Ryzen 9 9950X", "socket": "AM5", "watts": 170, "category": "core", "price": 650, "cpu_score": 100},
-    "board_starter": {"type": "motherboard", "tier": "starter", "name": "ASRock H110 Pro BTC+", "socket": "LGA1151", "ram": "DDR4", "m2": true, "category": "boards_cases", "ports": "board_starter", "price": 60},
+    "board_starter": {"type": "motherboard", "tier": "starter", "name": "ASRock H110 Pro BTC+", "socket": "LGA1151", "ram": "DDR4", "m2": true, "m2_nvme": false, "category": "boards_cases", "ports": "board_starter", "price": 60},
     "board_mid": {"type": "motherboard", "tier": "mid", "name": "B650", "socket": "AM5", "ram": "DDR5", "m2": true, "category": "boards_cases", "ports": "board_am5", "price": 150},
     "board_high": {"type": "motherboard", "tier": "high", "name": "X870E", "socket": "AM5", "ram": "DDR5", "m2": true, "category": "boards_cases", "ports": "board_am5", "price": 380},
     "ram_starter": {"type": "ram", "tier": "starter", "name": "DDR4-2400 2x4 GB", "ram": "DDR4", "category": "core", "price": 25, "gb": 8, "speed": 2400},
     "ram_mid": {"type": "ram", "tier": "mid", "name": "DDR5-5600 2x16 GB", "ram": "DDR5", "category": "core", "price": 90, "gb": 32, "speed": 5600},
     "ram_high": {"type": "ram", "tier": "high", "name": "DDR5-6400 2x32 GB", "ram": "DDR5", "category": "core", "price": 220, "gb": 64, "speed": 6400},
-    "gpu_starter": {"type": "gpu", "tier": "starter", "name": "GTX 1070", "watts": 150, "plug": "pcie8", "category": "core", "ports": "gpu_8pin", "price": 150, "gpu_score": 35},
+    "gpu_starter": {"type": "gpu", "tier": "starter", "name": "GTX 1070", "watts": 150, "plug": "pcie8", "category": "core", "ports": "gpu_8pin", "price": 150, "gpu_score": 35,
+      "radiator": {"pieces": ["gpu_starter_radiator", "gpu_starter_radiator_fan"], "hoses": ["gpu_starter_tubes"], "anchor": [-0.398, 0.077, -0.017], "spot": [0.164, 0.24, 0.0], "turn": 180, "from": [[-0.178, 0.092, -0.011], [-0.178, 0.092, -0.023]], "to": [[-0.37, 0.147, -0.011], [-0.37, 0.147, -0.023]], "out_from": [-1, 0, 0], "out_to": [1, 0, 0], "hose": 0.005}},
     "gpu_mid": {"type": "gpu", "tier": "mid", "name": "RTX 4060 Ti", "watts": 160, "plug": "pcie8", "category": "core", "ports": "gpu_8pin", "price": 400, "gpu_score": 60},
     "gpu_high": {"type": "gpu", "tier": "high", "name": "RTX 5090", "watts": 575, "plug": "12v2x6", "category": "core", "ports": "gpu_12v2x6", "price": 2000, "gpu_score": 100},
     "storage_starter": {"type": "storage", "tier": "starter", "name": "Samsung 860 EVO 250 GB (SATA)", "bus": "sata", "category": "core", "ports": "sata_drive", "price": 30, "read_mbs": 550},
@@ -18,7 +19,7 @@
     "storage_high": {"type": "storage", "tier": "high", "name": "4 TB NVMe Gen5", "bus": "m2", "category": "core", "price": 350, "read_mbs": 14000},
     "psu_starter": {"type": "psu", "tier": "starter", "name": "500 W Bronze", "watts": 500, "plugs": ["pcie8"], "category": "power", "ports": "psu_fixed", "price": 45},
     "psu_mid": {"type": "psu", "tier": "mid", "name": "EVGA SuperNOVA 850 P2", "watts": 850, "plugs": ["pcie8"], "category": "power", "ports": "psu_modular", "price": 130},
-    "psu_high": {"type": "psu", "tier": "high", "name": "Antec HCP 1300 W", "watts": 1300, "plugs": ["pcie8", "12v2x6"], "category": "power", "ports": "psu_modular", "price": 300}
+    "psu_high": {"type": "psu", "tier": "high", "name": "Antec NE1300G M ATX 3.1", "watts": 1300, "plugs": ["pcie8", "12v2x6"], "category": "power", "ports": "psu_modular", "price": 300}
   },
   "_world_comment": "Open World (Phase 8). categories: the spawn menu's tabs, in order. world_items: what Open World spawns besides the parts above (coolers, the case, cables, network devices, tools); every item, parts included, says its category. An item's look is models/ocs/<model>/<model>.glb at real scale (model defaults to the id), or a Phase 3 device scene; its tile picture is ui/images/part_<id>.png, made from that model's render (tools/make_part_images.gd). ports: name a set in port_sets, the places other things snap or plug into, each made at the model's own snap_* empties.",
   "categories": [
@@ -32,8 +33,9 @@
   "world_items": {
     "cooler_starter": {"type": "cooler", "tier": "starter", "name": "Stock CPU cooler", "category": "core"},
     "cooler_mid": {"type": "cooler", "tier": "mid", "name": "Tower air cooler", "category": "core"},
-    "cooler_high": {"type": "cooler", "tier": "high", "name": "Dual tower air cooler", "category": "core"},
-    "case": {"type": "case", "name": "Mid-tower case", "category": "boards_cases", "ports": "case", "turn": 90, "see_through": {"nodes": ["case_panel_left"], "alpha": 0.3}, "grab_boxes": [[0.0, 0.47, 0.0, 0.23, 0.02, 0.46], [0.11, 0.24, 0.0, 0.01, 0.48, 0.46]]},
+    "cooler_high": {"type": "cooler", "tier": "high", "name": "360 mm liquid cooler", "category": "core",
+      "radiator": {"pieces": ["cooler_high_radiator", "cooler_high_fans", "cooler_high_fan_rotors"], "hoses": ["cooler_high_tubes", "cooler_high_tube_fittings"], "anchor": [0, 0.249, 0], "spot": [-0.006, 0.474, 0.04], "turn": 90, "from": [[-0.012, 0.052, -0.06], [0.012, 0.052, -0.06]], "to": [[-0.012, 0.203, -0.19], [0.012, 0.203, -0.19]], "out_from": [0, 0, -1], "out_to": [0, -1, 0], "hose": 0.006}},
+    "case": {"type": "case", "name": "Mid-tower case", "category": "boards_cases", "ports": "case", "turn": 90, "see_through": {"nodes": ["case_panel_left"], "alpha": 0.3}, "grab_boxes": [[0.0, 0.47, 0.0, 0.23, 0.02, 0.46], [0.11, 0.24, 0.0, 0.01, 0.48, 0.46], [0.0, 0.24, 0.231, 0.23, 0.48, 0.012], [0.0, 0.24, -0.229, 0.23, 0.48, 0.012]]},
     "power_strip": {"type": "power_strip", "name": "Power strip", "category": "power", "ports": "power_strip"},
     "cable_24pin": {"type": "cable", "name": "24-pin power cable", "category": "cables", "cable": {"ends": ["atx24", "atx24"], "plug": "24-pin plug", "color": "#1C1E22", "radius": 0.008}},
     "cable_cpu_8pin": {"type": "cable", "name": "CPU 8-pin power cable", "category": "cables", "cable": {"ends": ["eps8", "eps8"], "plug": "CPU 8-pin plug", "color": "#1C1E22", "radius": 0.005}},
@@ -50,7 +52,7 @@
     "net_router": {"type": "device", "model": "net_router", "name": "Router", "category": "network", "scene": "res://scenes/network/devices/router_glinet.tscn", "port_snaps": {"Wan": "snap_port_1", "Lan1": "snap_port_2", "Lan2": "snap_port_3"}},
     "net_server": {"type": "device", "model": "server", "name": "Server", "category": "network", "scene": "res://scenes/network/devices/server.tscn", "port_snaps": {"Eth0": "snap_lan_1"}},
     "net_wall_jack": {"type": "device", "model": "net_wall_jack", "name": "Internet wall jack", "category": "network", "scene": "res://scenes/network/devices/wall_jack.tscn", "port_snaps": {"Jack": "snap_port_1"}},
-    "tool_multimeter": {"type": "tool", "name": "Multimeter", "category": "tools"},
+    "tool_multimeter": {"type": "tool", "name": "Multimeter", "category": "tools", "use": "Drop it on a part to test its power."},
     "tool_cable_tester": {"type": "tool", "name": "Cable tester", "category": "tools"},
     "tool_crimper": {"type": "tool", "name": "Crimper", "category": "tools"},
     "tool_flashlight": {"type": "tool", "name": "Flashlight", "category": "tools"},
@@ -74,7 +76,7 @@
       {"id": "cooler", "snaps": ["snap_cpu"], "accepts": "cooler", "requires": "cpu", "offset": [0, 0.0044, 0], "name": "cooler mount", "hint": "The cooler sits on top of the CPU, so the CPU goes in first.", "size": [0.1, 0.14, 0.1]},
       {"id": "ram", "snaps": ["snap_ram_?"], "accepts": "ram", "compat": "ram_type", "name": "memory slot", "hint": "The long thin slots beside the socket take memory (RAM).", "size": [0.06, 0.16, 0.06]},
       {"id": "gpu", "snaps": ["snap_pcie_x16_?"], "accepts": "gpu", "name": "PCIe x16 slot", "hint": "The long PCIe slot takes the graphics card.", "size": [0.1, 0.12, 0.03]},
-      {"id": "m2", "snaps": ["snap_m2"], "accepts": "storage", "compat": "m2_slot", "name": "M.2 slot", "hint": "The M.2 slot takes a flat NVMe drive.", "size": [0.06, 0.1, 0.03]},
+      {"id": "m2", "snaps": ["snap_m2"], "accepts": "storage", "compat": "m2_slot", "name": "M.2 slot", "hint": "This board's M.2 slot only takes SATA M.2 drives. An NVMe drive won't work in it.", "size": [0.06, 0.1, 0.03]},
       {"id": "atx24", "snaps": ["snap_24pin"], "accepts": "atx24", "name": "24-pin power socket", "hint": "This big socket takes the 24-pin cable from the power supply.", "size": [0.03, 0.03, 0.06]},
       {"id": "eps8", "snaps": ["snap_cpu_8pin"], "accepts": "eps8", "name": "CPU 8-pin power socket", "hint": "The 8-pin socket by the top edge powers the CPU.", "size": [0.025, 0.03, 0.025]},
       {"id": "sata", "snaps": ["snap_sata_?"], "accepts": "sata", "name": "SATA port", "hint": "SATA ports take the SATA data cable from a SATA drive.", "size": [0.025, 0.02, 0.02]}
@@ -82,7 +84,7 @@
     "case": [
       {"id": "board", "snaps": ["snap_board_atx"], "snap_for": {"board_starter": "snap_board_starter"}, "accepts": "motherboard", "name": "motherboard standoffs", "hint": "The motherboard stands on the posts on the case's back wall.", "size": [0.3, 0.06, 0.3]},
       {"id": "psu", "snaps": ["snap_psu"], "accepts": "psu", "name": "power supply bay", "hint": "The power supply goes in the bay at the bottom back.", "size": [0.16, 0.1, 0.2]},
-      {"id": "drive", "snaps": ["snap_drive_?"], "accepts": "storage", "compat": "drive_bay", "name": "drive bay", "hint": "The drive bays under the shroud take SATA drives.", "size": [0.1, 0.03, 0.15]}
+      {"id": "drive", "snaps": ["snap_drive_?"], "accepts": "storage", "compat": "drive_bay", "name": "drive bay", "hint": "The drive bays next to the power supply take SATA drives.", "size": [0.1, 0.03, 0.15]}
     ],
     "psu_modular": [
       {"id": "atx24", "snaps": ["snap_24pin"], "accepts": "atx24", "name": "24-pin socket", "hint": "This socket takes the 24-pin cable to the motherboard.", "size": [0.03, 0.03, 0.03]},
@@ -121,10 +123,47 @@
       {"id": "cpu", "says": "Fans spin, then nothing: there's no CPU, so nothing can run the start-up test. Put a CPU in the socket."},
       {"id": "cpu_power", "says": "Fans spin, but the CPU stays off: plug the CPU 8-pin cable from the power supply into the board."},
       {"id": "ram", "says": "Beeps, no picture: there's no memory (RAM), so the start-up memory test fails. Add RAM to the board."},
-      {"id": "gpu", "says": "It starts, but the screen stays black: there's no graphics card to make the picture. Put one in the PCIe slot."},
+      {"id": "gpu", "says": "It starts, but the screen stays black: this monitor gets its picture from a graphics card, and there isn't one. Put one in the PCIe slot."},
       {"id": "gpu_power", "says": "The screen stays black: the graphics card has no power cable. Plug its power cable into the power supply."},
       {"id": "storage", "says": "\"No boot device found\": there's no drive with the operating system. Add an M.2 drive, or a SATA drive with its data and power cables."},
       {"id": "parts_work", "says": ""}
     ]
+  },
+  "readings": {
+    "_comment": "What the multimeter reads when it's dropped on something in Open World (scripts/open_world/meter.gd). on: the part has power, by its type (some by a spec too: ram:DDR5). plugs: a plug whose cable carries power, by its type. off: why a part has none; its reading is always 0.0 V. nothing: things a voltmeter has nothing to say about; there's no reading at all. Volts: a supply's 12 V line may be 5% off (ATX), DDR4 runs on 1.2 V and DDR5 on 1.1 V (JEDEC), an M.2 slot gives 3.3 V, a SATA SSD uses the 5 V line, and a CPU's voltage moves, mostly between 1 and 1.4 V.",
+    "on": {
+      "psu": {"reads": "12.1 V", "means": "Its 12 V line is steady. Anything from 11.4 to 12.6 V is fine."},
+      "motherboard": {"reads": "12.1 V", "means": "The board gets 12 V and turns it down to what each part needs."},
+      "cpu": {"reads": "1.2 V", "means": "The board turns 12 V down to about 1.2 V for the CPU."},
+      "ram:DDR4": {"reads": "1.2 V", "means": "DDR4 memory runs on 1.2 V, made by the motherboard."},
+      "ram:DDR5": {"reads": "1.1 V", "means": "DDR5 memory runs on 1.1 V, made on the memory stick itself."},
+      "storage:m2": {"reads": "3.3 V", "means": "An M.2 drive gets 3.3 V straight from its slot."},
+      "storage:sata": {"reads": "5.0 V", "means": "This drive runs on the 5 V line of its SATA power cable."},
+      "gpu": {"reads": "12.1 V", "means": "The card gets 12 V and makes the lower voltage its chip needs."},
+      "cooler": {"reads": "12.1 V", "means": "Cooling fans run on 12 V from the motherboard."},
+      "case": {"reads": "0.0 V", "means": "That's right: a PC's metal case is joined to ground, so it should read zero."}
+    },
+    "plugs": {
+      "atx24": {"reads": "12.1 V", "means": "This big cable brings the board 12 V, 5 V and 3.3 V, each on its own wires."},
+      "eps8": {"reads": "12.1 V", "means": "This cable brings 12 V to the board, for the CPU."},
+      "pcie8": {"reads": "12.1 V", "means": "This cable brings 12 V to the graphics card."},
+      "12v2x6": {"reads": "12.1 V", "means": "This cable brings 12 V to the graphics card."},
+      "sata_power": {"reads": "5.0 V", "means": "This cable brings a drive 5 V, and 12 V for the motor in a hard drive."}
+    },
+    "off": {
+      "psu": "It isn't plugged into the power strip. Never open one, even unplugged: it can still give you a bad shock.",
+      "alone": "It has wall power, but a power supply waits for a motherboard to switch it on.",
+      "unplugged": "Its power supply isn't plugged into the power strip.",
+      "asleep": "Its power supply has wall power, but waits for a motherboard to switch it on.",
+      "no_cable": "It needs its own power cable, plugged in at both ends.",
+      "loose": "It isn't connected to a power supply.",
+      "case": "It's a metal box. The power is in the parts inside it."
+    },
+    "nothing": {
+      "mains": "Stop: that's wall power, and it can kill. Leave it to a trained adult with the right meter.",
+      "sata": "This cable carries data, not power, so there's nothing to read.",
+      "ethernet": "This cable carries data, not power, so there's nothing to read.",
+      "device": "There's nothing to read from the outside. Try the parts and power cables of a PC you build."
+    }
   }
 }

@@ -13,22 +13,25 @@ roughness = 0.8
 material = SubResource("Mat_1")
 size = Vector3(0.08, 0.04, 0.05)
 
-[sub_resource type="BoxShape3D" id="Shape_3"]
-size = Vector3(0.08, 0.04, 0.05)
+[sub_resource type="BoxShape3D" id="Shape_body"]
+size = Vector3(0.056, 0.008, 0.092)
 
-[sub_resource type="BoxShape3D" id="Shape_4"]
-size = Vector3(0.04, 0.14, 0.04)
+[sub_resource type="BoxShape3D" id="Area_Jack"]
+size = Vector3(0.05, 0.05, 0.05)
 
-[sub_resource type="StandardMaterial3D" id="Mat_5"]
-albedo_color = Color(0.106, 0.122, 0.141, 1)
-roughness = 0.8
+[sub_resource type="StandardMaterial3D" id="Rim_wan"]
+shading_mode = 0
+albedo_color = Color(0.33, 0.6, 1, 1)
 
-[sub_resource type="BoxMesh" id="Mesh_6"]
-material = SubResource("Mat_5")
-size = Vector3(0.012, 0.002, 0.012)
+[sub_resource type="TorusMesh" id="Rim_mesh_wan"]
+material = SubResource("Rim_wan")
+inner_radius = 0.6
+outer_radius = 0.75
+rings = 4
+ring_segments = 4
 
-[sub_resource type="BoxMesh" id="Mesh_7"]
-size = Vector3(0.006, 0.003, 0.006)
+[sub_resource type="BoxMesh" id="Mesh_light"]
+size = Vector3(0.007, 0.003, 0.004)
 
 [node name="WallJack" type="StaticBody3D" unique_id=1674495398]
 script = ExtResource("1_device")
@@ -41,39 +44,32 @@ visible = false
 mesh = SubResource("Mesh_2")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1257856829]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
-shape = SubResource("Shape_3")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.004, 0)
+shape = SubResource("Shape_body")
 
 [node name="Jack" type="Area3D" parent="." unique_id=1422836850]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0.0053, 0.0008)
 script = ExtResource("2_zone")
 accepts = &"ethernet"
 display_name = "Jack"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Jack" unique_id=1563329294]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, 0)
-shape = SubResource("Shape_4")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.022, 0)
+shape = SubResource("Area_Jack")
 
 [node name="SnapPoint" type="Marker3D" parent="Jack" unique_id=1498755715]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
 
 [node name="Socket" type="MeshInstance3D" parent="Jack" unique_id=1305883402]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.041, 0)
-mesh = SubResource("Mesh_6")
+transform = Transform3D(0.009192, 0, 0.009192, 0, 0.0016, 0, -0.009192, 0, 0.009192, 0, 0.0008, 0)
+mesh = SubResource("Rim_mesh_wan")
 
 [node name="Light" type="MeshInstance3D" parent="Jack" unique_id=933281709]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0415, -0.016)
-mesh = SubResource("Mesh_7")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0002, 0.013)
+mesh = SubResource("Mesh_light")
 script = ExtResource("3_light")
 
-[node name="Tag" type="Label3D" parent="Jack" unique_id=1824091897]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.042, 0.016)
-pixel_size = 0.0003
-text = "Internet"
-font_size = 28
-outline_size = 8
-
 [node name="Label" type="Label3D" parent="." unique_id=1576859256]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.09, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.075, 0)
 pixel_size = 0.0004
 billboard = 1
 text = "Internet"
@@ -81,4 +77,4 @@ font_size = 44
 outline_size = 8
 
 [node name="OcsModel" type="Node3D" parent="." unique_id=744708431 instance=ExtResource("4_6jn3a")]
-transform = Transform3D(-3.0594148e-08, 0.6999125, -3.0594148e-08, 0, -3.0594148e-08, -0.6999125, -0.6999125, -3.0594148e-08, 1.3373127e-15, 0, 0.0048643937, 0)
+transform = Transform3D(0.8, 0, 0, 0, 0, 0.8, 0, -0.8, 0, 0, 0.0005, 0)

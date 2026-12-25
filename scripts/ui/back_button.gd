@@ -6,7 +6,8 @@ extends Node3D
 ## Three ways to press it, so the laptop and the headset both work (VR rule 5):
 ## - laptop: click it with the mouse, or press Esc
 ## - headset: press B or Y (or the menu button) on either controller, or pull
-##   the trigger with a controller touching the plate
+##   the trigger with a controller touching the plate (with a part in reach
+##   the trigger picks that up instead: leaving loses the run)
 ##
 ## It only emits `pressed`; the mission decides what leaving means
 ## (scripts/missions/mission.gd, leave_early()). Its colors are the menus'
@@ -29,6 +30,8 @@ const POKE_ACTIONS: PackedStringArray = ["trigger_click"]
 var camera: Camera3D
 ## The controllers (set by room.gd in the headset; empty on a laptop).
 var hands: Array = []
+## The headset's grab layer (set by room.gd; null on a laptop).
+var grabber: Node = null
 
 var _body: StaticBody3D
 
@@ -69,8 +72,9 @@ func _ready() -> void:
 
 
 ## Called by room.gd once it knows which camera and controllers are in use.
-func setup(new_camera: Camera3D, new_hands: Array) -> void:
+func setup(new_camera: Camera3D, new_hands: Array, new_grabber: Node = null) -> void:
 	camera = new_camera
+	grabber = new_grabber
 	hands = new_hands
 	for hand in hands:
 		if hand and not hand.button_pressed.is_connected(_on_hand_pressed):
@@ -113,4 +117,5 @@ func _on_hand_pressed(action: String, hand: XRController3D) -> void:
 	if action in MENU_ACTIONS:
 		press()
 	elif action in POKE_ACTIONS and hand.global_position.distance_to(global_position) <= POKE_REACH:
-		press()
+		if grabber == null or not grabber.takes(hand, action):
+			press()

@@ -42,3 +42,7 @@ const SCALE := 0.13
 const PACKET_SCALE := 0.3
 ## The scenery towers in the distance are full size.
 const SCENERY_SCALE := 1.0
+## A tower nobody has lit yet: its shape against the sky, no more.
+const TOWER_DARK := Color("#2E3C58")
+## A lit one's own glow, on top of the light on it.
+const TOWER_GLOW := 0.22

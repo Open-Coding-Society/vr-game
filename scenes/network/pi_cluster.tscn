@@ -100,10 +100,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.903, 0.3)
 mesh = SubResource("Mesh_shelf")
 
 [node name="ShelfLabel" type="Label3D" parent="Shelf"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.004, 0.026)
-pixel_size = 0.0003
+transform = Transform3D(1, 0, 0, 0, 0.642788, 0.766044, 0, -0.766044, 0.642788, 0, 0.014, 0.042)
+pixel_size = 0.0004
 text = "The job: 12 render tiles"
-font_size = 36
+font_size = 44
 outline_size = 8
 
 [node name="Tiles" type="Node3D" parent="."]
@@ -125,8 +125,9 @@ shape = SubResource("Shape_tile")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0105, 0)
 pixel_size = 0.0003
 text = "1"
-font_size = 48
-outline_size = 8
+font_size = 66
+outline_size = 0
+modulate = Color(0.07, 0.09, 0.13, 1)
 
 [node name="Tile2" type="RigidBody3D" parent="Tiles"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.27, 0.906, 0.3)
@@ -145,8 +146,9 @@ shape = SubResource("Shape_tile")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0105, 0)
 pixel_size = 0.0003
 text = "2"
-font_size = 48
-outline_size = 8
+font_size = 66
+outline_size = 0
+modulate = Color(0.07, 0.09, 0.13, 1)
 
 [node name="Tile3" type="RigidBody3D" parent="Tiles"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.21, 0.906, 0.3)
@@ -165,8 +167,9 @@ shape = SubResource("Shape_tile")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0105, 0)
 pixel_size = 0.0003
 text = "3"
-font_size = 48
-outline_size = 8
+font_size = 66
+outline_size = 0
+modulate = Color(0.07, 0.09, 0.13, 1)
 
 [node name="Tile4" type="RigidBody3D" parent="Tiles"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.15, 0.906, 0.3)
@@ -185,8 +188,9 @@ shape = SubResource("Shape_tile")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0105, 0)
 pixel_size = 0.0003
 text = "4"
-font_size = 48
-outline_size = 8
+font_size = 66
+outline_size = 0
+modulate = Color(0.07, 0.09, 0.13, 1)
 
 [node name="Tile5" type="RigidBody3D" parent="Tiles"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.09, 0.906, 0.3)
@@ -205,8 +209,9 @@ shape = SubResource("Shape_tile")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0105, 0)
 pixel_size = 0.0003
 text = "5"
-font_size = 48
-outline_size = 8
+font_size = 66
+outline_size = 0
+modulate = Color(0.07, 0.09, 0.13, 1)
 
 [node name="Tile6" type="RigidBody3D" parent="Tiles"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.03, 0.906, 0.3)
@@ -225,8 +230,9 @@ shape = SubResource("Shape_tile")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0105, 0)
 pixel_size = 0.0003
 text = "6"
-font_size = 48
-outline_size = 8
+font_size = 66
+outline_size = 0
+modulate = Color(0.07, 0.09, 0.13, 1)
 
 [node name="Tile7" type="RigidBody3D" parent="Tiles"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.03, 0.906, 0.3)
@@ -245,8 +251,9 @@ shape = SubResource("Shape_tile")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0105, 0)
 pixel_size = 0.0003
 text = "7"
-font_size = 48
-outline_size = 8
+font_size = 66
+outline_size = 0
+modulate = Color(0.07, 0.09, 0.13, 1)
 
 [node name="Tile8" type="RigidBody3D" parent="Tiles"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.09, 0.906, 0.3)
@@ -265,8 +272,9 @@ shape = SubResource("Shape_tile")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0105, 0)
 pixel_size = 0.0003
 text = "8"
-font_size = 48
-outline_size = 8
+font_size = 66
+outline_size = 0
+modulate = Color(0.07, 0.09, 0.13, 1)
 
 [node name="Tile9" type="RigidBody3D" parent="Tiles"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 0.906, 0.3)
@@ -285,8 +293,9 @@ shape = SubResource("Shape_tile")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0105, 0)
 pixel_size = 0.0003
 text = "9"
-font_size = 48
-outline_size = 8
+font_size = 66
+outline_size = 0
+modulate = Color(0.07, 0.09, 0.13, 1)
 
 [node name="Tile10" type="RigidBody3D" parent="Tiles"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.21, 0.906, 0.3)
@@ -305,8 +314,9 @@ shape = SubResource("Shape_tile")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0105, 0)
 pixel_size = 0.0003
 text = "10"
-font_size = 48
-outline_size = 8
+font_size = 66
+outline_size = 0
+modulate = Color(0.07, 0.09, 0.13, 1)
 
 [node name="Tile11" type="RigidBody3D" parent="Tiles"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.27, 0.906, 0.3)
@@ -325,8 +335,9 @@ shape = SubResource("Shape_tile")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0105, 0)
 pixel_size = 0.0003
 text = "11"
-font_size = 48
-outline_size = 8
+font_size = 66
+outline_size = 0
+modulate = Color(0.07, 0.09, 0.13, 1)
 
 [node name="Tile12" type="RigidBody3D" parent="Tiles"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.33, 0.906, 0.3)
@@ -345,8 +356,9 @@ shape = SubResource("Shape_tile")
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.0105, 0)
 pixel_size = 0.0003
 text = "12"
-font_size = 48
-outline_size = 8
+font_size = 66
+outline_size = 0
+modulate = Color(0.07, 0.09, 0.13, 1)
 
 [node name="JobBoard" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.27, 0.9, -0.1)
@@ -374,7 +386,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0, 0)
 mesh = SubResource("Mesh_par")
 
 [node name="SeqLabel" type="Label3D" parent="JobBoard"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.005, 0.013, 0)
+transform = Transform3D(1, 0, 0, 0, 0.642788, 0.766044, 0, -0.766044, 0.642788, -0.005, 0.02, -0.004)
 pixel_size = 0.0005
 text = "1 machine"
 font_size = 44
@@ -382,7 +394,7 @@ outline_size = 8
 horizontal_alignment = 2
 
 [node name="ParLabel" type="Label3D" parent="JobBoard"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, -0.005, 0.013, 0.04)
+transform = Transform3D(1, 0, 0, 0, 0.642788, 0.766044, 0, -0.766044, 0.642788, -0.005, 0.02, 0.036)
 pixel_size = 0.0005
 text = "Split"
 font_size = 44

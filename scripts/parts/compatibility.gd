@@ -23,7 +23,7 @@ const NEEDS := {
 	"cpu_socket": {"part": "cpu", "others": ["motherboard"]},
 	"ram_type": {"part": "ram", "others": ["motherboard"]},
 	"storage_slot": {"part": "storage", "others": ["motherboard"]},
-	"m2_slot": {"part": "storage", "others": []},
+	"m2_slot": {"part": "storage", "others": ["motherboard"]},
 	"drive_bay": {"part": "storage", "others": []},
 	"gpu_plug": {"part": "", "others": ["gpu", "psu"]},
 	"enough_power": {"part": "", "others": ["cpu", "gpu", "psu"]},
@@ -55,7 +55,7 @@ static func check(rule: String, part: Dictionary, others: Array) -> String:
 		"storage_slot":
 			return storage_slot(_pick(part, others, "storage"), of_type(others, "motherboard"))
 		"m2_slot":
-			return m2_slot(_pick(part, others, "storage"))
+			return m2_slot(_pick(part, others, "storage"), of_type(others, "motherboard"))
 		"drive_bay":
 			return drive_bay(_pick(part, others, "storage"))
 		"gpu_plug":
@@ -86,18 +86,32 @@ static func ram_type(ram: Dictionary, board: Dictionary) -> String:
 	return "%s RAM won't fit a %s slot: the notch is in a different place." % [ram.ram, board.ram]
 
 
-## A SATA drive fits any board; an M.2 drive needs a board with an M.2 slot.
+## A SATA drive fits any board; an M.2 drive needs a board with an M.2 slot,
+## and an NVMe one a slot that takes NVMe ("m2_nvme", true unless the catalog
+## says otherwise: the H110's M.2 slot is SATA only).
 static func storage_slot(storage: Dictionary, board: Dictionary) -> String:
-	if storage.is_empty() or board.is_empty() or storage.bus == "sata" or board.get("m2", false):
+	if storage.is_empty() or board.is_empty() or storage.bus == "sata":
 		return ""
-	return "This board has no M.2 slot for that drive."
+	if not board.get("m2", false):
+		return "This board has no M.2 slot for that drive."
+	return nvme_problem(board)
 
 
-## An M.2 slot (Open World's boards) takes only an M.2 drive.
-static func m2_slot(storage: Dictionary) -> String:
-	if storage.is_empty() or storage.bus == "m2":
+## Why a board's M.2 slot won't take an NVMe drive, or "".
+static func nvme_problem(board: Dictionary) -> String:
+	if board.is_empty() or board.get("m2_nvme", true):
 		return ""
-	return "That's a SATA drive: it goes in a drive bay, with a SATA cable to the board."
+	return "This board's M.2 slot only takes SATA drives, not NVMe."
+
+
+## An M.2 slot (Open World's boards) takes only an M.2 drive, and only one
+## its board takes (`board`, when known: the H110's slot is SATA only).
+static func m2_slot(storage: Dictionary, board := {}) -> String:
+	if storage.is_empty():
+		return ""
+	if storage.bus != "m2":
+		return "That's a SATA drive: it goes in a drive bay, with a SATA cable to the board."
+	return nvme_problem(board)
 
 
 ## A case's drive bay (Open World) takes only a SATA drive.

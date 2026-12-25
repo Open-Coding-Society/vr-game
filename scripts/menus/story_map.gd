@@ -14,7 +14,8 @@ const NEXT := "next"
 const LOCKED := "locked"
 const PLANNED := "planned"
 
-## [{id, title, subtitle, acts: [{title, tasks: [{id, title, mission}]}]}]
+## [{id, title, subtitle, acts: [{title, tasks: [{id, title, mission}]}]}], with
+## the ending's keys when the data has them (finale_of).
 var chapters: Array = []
 var bridge: Dictionary = {}
 var errors: PackedStringArray = []
@@ -44,6 +45,9 @@ func read(data: Dictionary, registry) -> void:
 			errors.append("chapters: each chapter needs an id and a list of acts")
 			continue
 		var chapter := {"id": c.id, "title": str(c.get("title", c.id)), "subtitle": str(c.get("subtitle", "")), "acts": []}
+		for key in ["finale", "finale_title", "finale_text"]:
+			if c.has(key):
+				chapter[key] = c[key]
 		for a in c.acts:
 			var act := {"title": str(a.get("title", "")) if typeof(a) == TYPE_DICTIONARY else "", "tasks": []}
 			var tasks = a.get("tasks") if typeof(a) == TYPE_DICTIONARY else null
@@ -77,6 +81,16 @@ func _read_task(chapter_id: String, t, registry) -> Dictionary:
 		errors.append("%s: a planned task needs an id and a title" % chapter_id)
 		return {}
 	return {"id": t.id, "title": t.title, "mission": ""}
+
+
+## The ending of a chapter (or of the game: story.json's "bridge"), or {} until
+## its scene is there: {id, title, text, scene}. In the data it's "finale", the
+## scene, with a "finale_title" and "finale_text".
+static func finale_of(part: Dictionary) -> Dictionary:
+	var scene := str(part.get("finale", ""))
+	if scene == "" or not ResourceLoader.exists(scene, "PackedScene"):
+		return {}
+	return {"id": "finale", "scene": scene, "title": str(part.get("finale_title", "The end")), "text": str(part.get("finale_text", ""))}
 
 
 func chapter(id: String) -> Dictionary:

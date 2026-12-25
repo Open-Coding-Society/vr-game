@@ -40,8 +40,8 @@ func _run() -> void:
 	for spec in pages:
 		var bits: PackedStringArray = str(spec).split(":", true, 1)
 		menu.show_page(bits[0], bits[1] if bits.size() > 1 else "")
-		for i in 6:
-			await process_frame
+		# The page has faded in and everything has its place.
+		await create_timer(0.5).timeout
 		await RenderingServer.frame_post_draw
 		var image: Image = menu.screen.viewport.get_texture().get_image()
 		var file := "%s/%s.png" % [out, str(spec).replace(":", "_").replace(" ", "_")]

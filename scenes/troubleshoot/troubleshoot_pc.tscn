@@ -6,9 +6,10 @@
 [ext_resource type="Script" path="res://scripts/snap_zone.gd" id="4_snap_zone"]
 [ext_resource type="PackedScene" path="res://models/ocs/power_strip/power_strip.glb" id="5_power_strip"]
 [ext_resource type="PackedScene" path="res://scenes/tools/multimeter.tscn" id="6_multimeter"]
+[ext_resource type="Script" path="res://scripts/parts/fixed_plug.gd" id="7_fixed_plug"]
 
 [sub_resource type="BoxShape3D" id="Shape_hdmi"]
-size = Vector3(0.07, 0.14, 0.08)
+size = Vector3(0.1, 0.12, 0.1)
 
 [sub_resource type="BoxShape3D" id="Shape_wall"]
 size = Vector3(0.2, 0.14, 0.09)
@@ -17,28 +18,33 @@ size = Vector3(0.2, 0.14, 0.09)
 script = ExtResource("2_round")
 mission_id = "troubleshoot.pc"
 
-[node name="PowerInlet" type="Marker3D" parent="Case"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.25, 0.03, 0.03)
+[node name="PowerInlet" type="Node3D" parent="Case"]
+transform = Transform3D(0, 1, 0, 0.573576, 0, 0.819152, 0.819152, 0, -0.573576, 0.3139, 0.204267, -0.108731)
+script = ExtResource("7_fixed_plug")
+part_type = &"power_plug"
 
-[node name="HdmiOut" type="Marker3D" parent="Case"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, 0.03, -0.13)
+[node name="HdmiOut" type="Node3D" parent="Case"]
+transform = Transform3D(0, 1, 0, 0.819152, 0, -0.573576, 0.573576, 0, 0.819152, 0.319, 0.1875, 0.0195)
+script = ExtResource("7_fixed_plug")
 
-[node name="PowerOut" type="Marker3D" parent="Monitor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.11, 0.0475, 0.027)
+[node name="PowerOut" type="Node3D" parent="Monitor"]
+transform = Transform3D(1, 0, 0, 0, -1, 0, 0, 0, -1, 0.08, 0.07, -0.008)
+script = ExtResource("7_fixed_plug")
+part_type = &"power_plug"
 
 [node name="HdmiIn" type="Area3D" parent="Monitor"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.11, 0, -0.005)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.08, 0, -0.008)
 script = ExtResource("4_snap_zone")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Monitor/HdmiIn"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, 0.04)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0.02)
 shape = SubResource("Shape_hdmi")
 
 [node name="SnapPoint" type="Marker3D" parent="Monitor/HdmiIn"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0475, 0.027)
+transform = Transform3D(1, 0, 0, 0, -1, 0, 0, 0, -1, 0, 0.07, 0)
 
 [node name="Label" type="Label3D" parent="Monitor/HdmiIn"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.09, 0.012)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.055, 0.012)
 pixel_size = 0.0004
 text = "HDMI"
 font_size = 44
@@ -50,7 +56,7 @@ transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.545, 0.9, 0.13)
 [node name="Label" type="Label3D" parent="Wall"]
 transform = Transform3D(0, 0, -1, -1, 0, 0, 0, 1, 0, 0.115, 0.002, 0)
 pixel_size = 0.0004
-text = "Wall power"
+text = "Power strip"
 font_size = 44
 outline_size = 8
 
@@ -80,7 +86,7 @@ start_ports = Array[NodePath]([NodePath(""), NodePath("../Wall/Socket")])
 
 [node name="HdmiCable" parent="." instance=ExtResource("3_cable")]
 fixed_end = NodePath("../Case/HdmiOut")
-end_b_position = Vector3(0.3, 0.9, -0.12)
+end_b_position = Vector3(0.42, 0.9, -0.13)
 start_ports = Array[NodePath]([NodePath(""), NodePath("../Monitor/HdmiIn")])
 
 [node name="Multimeter" parent="." instance=ExtResource("6_multimeter")]

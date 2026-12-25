@@ -5,6 +5,7 @@ extends Node
 ##   POST /api/sessions/start   {module, device} -> {session_id, ...}
 ##   POST /api/sessions/complete {session_id?, module, attempts, duration_s, score, device}
 ##   GET  /api/learners/<uid>/progress -> totals, one line per mission, recent sessions
+##   GET  /api/vr/assignments   -> {server_time, assignments: [...]}, the signed-in learner's own
 ##
 ## Godot's HTTPRequest doesn't keep cookies, so the JWT is read out of the
 ## login response's Set-Cookie header and sent back as `Authorization: Bearer`,
@@ -13,6 +14,9 @@ extends Node
 ## Every request goes through `transport`, a Callable that tests can replace
 ## with a fake server. It takes (method, url, headers, body) and returns
 ## {code, headers, body}; code 0 means the server couldn't be reached.
+
+## The server no longer takes this login (401 on a signed request).
+signal refused(token: String)
 
 ## e.g. "http://127.0.0.1:8587" on the laptop. The Quest reaches the laptop's
 ## backend at the same address after `adb reverse tcp:8587 tcp:8587`.
@@ -25,10 +29,14 @@ var transport: Callable = _http_transport
 ## Signs in and keeps the token. Returns "" on success, or why it failed.
 func sign_in(uid: String, password: String) -> String:
 	var reply: Dictionary = await _send(HTTPClient.METHOD_POST, "/api/authenticate", {"uid": uid, "password": password}, false)
+	if reply.code == 401 and not _is_web_page(reply):
+		return "Wrong user ID or password. Try again."
 	if reply.code != 200:
 		return _why(reply, "Sign-in failed")
 	token = _jwt_from(reply.headers)
-	return "" if token != "" else "Sign-in worked but the server sent no login cookie"
+	if token != "":
+		return ""
+	return _why(reply, "Sign-in failed") if _is_web_page(reply) else "Sign-in worked but the server sent no login cookie"
 
 
 ## Starts a session for the signed-in learner. Returns the server's session
@@ -46,6 +54,22 @@ func complete_session(result: Dictionary) -> Dictionary:
 ## A learner's progress report. Learners get their own; Teachers and Admins anyone's.
 func get_progress(uid: String) -> Dictionary:
 	return _result(await _send(HTTPClient.METHOD_GET, "/api/learners/%s/progress" % uid.uri_encode(), {}))
+
+
+## What teachers assigned to the signed-in learner (GET /api/vr/assignments):
+## {server_time, assignments: [...]}, or {"error": why, "code"} (404 from a server
+## that doesn't have this yet).
+##
+## The server's own 404 for a route it doesn't have is a web page, as a school
+## Wi-Fi's answer is. Over https nobody else can answer in the server's name, so
+## there the page is the server's. Over http (a laptop's own backend) there's no
+## telling, and it counts as no answer.
+func get_assignments() -> Dictionary:
+	var reply: Dictionary = await _send(HTTPClient.METHOD_GET, "/api/vr/assignments", {})
+	var out := _result(reply)
+	if reply.code == 404 and base_url.to_lower().begins_with("https://"):
+		out.code = 404
+	return out
 
 
 ## Who is signed in (GET /api/id): {uid, name, role, ...}, or {"error": why, "code"}.
@@ -80,22 +104,46 @@ func _send(method: int, path: String, body: Dictionary, signed := true) -> Dicti
 	if method != HTTPClient.METHOD_GET:
 		headers.append("Content-Type: application/json")
 		payload = JSON.stringify(body)
-	if signed and token != "":
-		headers.append("Authorization: Bearer " + token)
-	return await transport.call(method, base_url.trim_suffix("/") + path, headers, payload)
+	var with := token if signed else ""
+	if with != "":
+		headers.append("Authorization: Bearer " + with)
+	var reply: Dictionary = await transport.call(method, base_url.trim_suffix("/") + path, headers, payload)
+	if reply.code == 401 and with != "" and not _is_web_page(reply):
+		refused.emit(with)
+	return reply
 
 
+## True when something other than the API answered: a web page, such as school
+## Wi-Fi's sign-in page. The API always answers in JSON, whatever it says, so
+## this says nothing about the login, the score or the saved game. (A failing
+## server's 5xx page is a failing server either way.)
+static func _is_web_page(reply: Dictionary) -> bool:
+	return reply.code > 0 and reply.code < 500 and typeof(reply.body) != TYPE_DICTIONARY
+
+
+## The API's answer, or {"error": why, "code"}. Code 0 is no answer from it.
 func _result(reply: Dictionary) -> Dictionary:
 	if reply.code in [200, 201] and typeof(reply.body) == TYPE_DICTIONARY:
 		return reply.body
-	return {"error": _why(reply, "Request failed"), "code": reply.code}
+	return {"error": _why(reply, "Request failed"), "code": 0 if _is_web_page(reply) else reply.code}
 
 
 func _why(reply: Dictionary, what: String) -> String:
 	if reply.code == 0:
-		return "Can't reach the server at %s" % base_url
+		print("No answer from %s" % base_url)  # for whoever set it up
+		return "Can't reach the OCS server. Check your internet connection."
+	if _is_web_page(reply):
+		return "A web page answered, not the server. This Wi-Fi may need you to sign in to it first"
 	var message = reply.body.get("message") if typeof(reply.body) == TYPE_DICTIONARY else null
-	return "%s (HTTP %d)%s" % [what, reply.code, ": " + str(message) if message else ""]
+	# What a student reads never has a code in it. This line is for us.
+	print("%s: HTTP %d %s" % [what, reply.code, str(message) if message else ""])
+	if reply.code >= 500:
+		return "The OCS server had a problem. Try again in a few minutes."
+	if reply.code == 429:
+		return "The OCS server is busy. Try again in a minute."
+	if message:
+		return str(message).rstrip(".! ") + "."
+	return "The OCS server said no. Try again later."
 
 
 ## The JWT from a Set-Cookie header (any cookie whose name starts with "jwt").
@@ -114,6 +162,8 @@ static func _jwt_from(headers: PackedStringArray) -> String:
 func _http_transport(method: int, url: String, headers: PackedStringArray, body: String) -> Dictionary:
 	var http := HTTPRequest.new()
 	http.timeout = 10.0
+	# The server never redirects these, and the login must not follow one elsewhere.
+	http.max_redirects = 0
 	add_child(http)
 	var error := http.request(url, headers, method, body)
 	if error != OK:

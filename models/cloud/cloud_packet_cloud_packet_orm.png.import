@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c6ncx2lew0xsk"
-path="res://.godot/imported/cloud_packet_cloud_packet_orm.png-492d96dc5fbd352d3886e4aed257d93c.ctex"
+path.s3tc="res://.godot/imported/cloud_packet_cloud_packet_orm.png-492d96dc5fbd352d3886e4aed257d93c.s3tc.ctex"
+path.etc2="res://.godot/imported/cloud_packet_cloud_packet_orm.png-492d96dc5fbd352d3886e4aed257d93c.etc2.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "2ee89e5bb03eb1c21c63ebf5b3718323"
@@ -14,21 +16,21 @@ generator_parameters={
 [deps]
 
 source_file="res://models/cloud/cloud_packet_cloud_packet_orm.png"
-dest_files=["res://.godot/imported/cloud_packet_cloud_packet_orm.png-492d96dc5fbd352d3886e4aed257d93c.ctex"]
+dest_files=["res://.godot/imported/cloud_packet_cloud_packet_orm.png-492d96dc5fbd352d3886e4aed257d93c.s3tc.ctex", "res://.godot/imported/cloud_packet_cloud_packet_orm.png-492d96dc5fbd352d3886e4aed257d93c.etc2.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=2
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
-roughness/mode=0
+roughness/mode=1
 roughness/src_normal=""
 process/channel_remap/red=0
 process/channel_remap/green=1
@@ -40,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

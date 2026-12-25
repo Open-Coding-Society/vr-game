@@ -26,14 +26,6 @@ roughness = 0.8
 material = SubResource("Mat_5")
 size = Vector3(0.11, 0.018, 0.004)
 
-[sub_resource type="StandardMaterial3D" id="Mat_7"]
-albedo_color = Color(0.75, 0.77, 0.8, 1)
-roughness = 0.8
-
-[sub_resource type="BoxMesh" id="Mesh_8"]
-material = SubResource("Mat_7")
-size = Vector3(0.022, 0.022, 0.006)
-
 [sub_resource type="StandardMaterial3D" id="Mat_9"]
 albedo_color = Color(0.62, 0.64, 0.68, 1)
 roughness = 0.8
@@ -49,30 +41,6 @@ size = Vector3(0.14, 0.04, 0.004)
 [sub_resource type="BoxMesh" id="Mesh_12"]
 material = SubResource("Mat_3")
 size = Vector3(0.14, 0.08, 0.004)
-
-[sub_resource type="StandardMaterial3D" id="Mat_13"]
-albedo_color = Color(0.18, 0.42, 0.85, 1)
-roughness = 0.8
-
-[sub_resource type="BoxMesh" id="Mesh_14"]
-material = SubResource("Mat_13")
-size = Vector3(0.022, 0.012, 0.004)
-
-[sub_resource type="StandardMaterial3D" id="Mat_15"]
-albedo_color = Color(0.85, 0.7, 0.2, 1)
-roughness = 0.8
-
-[sub_resource type="BoxMesh" id="Mesh_16"]
-material = SubResource("Mat_15")
-size = Vector3(0.026, 0.022, 0.004)
-
-[sub_resource type="BoxMesh" id="Mesh_17"]
-material = SubResource("Mat_5")
-size = Vector3(0.03, 0.012, 0.004)
-
-[sub_resource type="BoxMesh" id="Mesh_18"]
-material = SubResource("Mat_5")
-size = Vector3(0.04, 0.03, 0.004)
 
 [node name="TowerShape" type="Node3D" unique_id=2063770573]
 
@@ -91,10 +59,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.22, 0.155)
 visible = false
 mesh = SubResource("Mesh_6")
 
-[node name="PowerButton" type="MeshInstance3D" parent="." unique_id=1474087632]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.275, 0.156)
-mesh = SubResource("Mesh_8")
-
 [node name="IoPlate" type="MeshInstance3D" parent="." unique_id=1230889931]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.245, -0.152)
 visible = false
@@ -110,25 +74,5 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, -0.152)
 visible = false
 mesh = SubResource("Mesh_12")
 
-[node name="Usb1Port" type="MeshInstance3D" parent="." unique_id=1242973564]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.06, 0.24, -0.156)
-mesh = SubResource("Mesh_14")
-
-[node name="Usb2Port" type="MeshInstance3D" parent="." unique_id=1956871297]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.02, 0.24, -0.156)
-mesh = SubResource("Mesh_14")
-
-[node name="EthernetPort" type="MeshInstance3D" parent="." unique_id=1819180698]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.045, 0.245, -0.156)
-mesh = SubResource("Mesh_16")
-
-[node name="GpuHdmiPort" type="MeshInstance3D" parent="." unique_id=407752735]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.05, 0.125, -0.156)
-mesh = SubResource("Mesh_17")
-
-[node name="PowerInPort" type="MeshInstance3D" parent="." unique_id=1957470122]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.04, 0.05, -0.156)
-mesh = SubResource("Mesh_18")
-
-[node name="OcsModel" type="Node3D" parent="." unique_id=1434027367 instance=ExtResource("1_loqgm")]
+[node name="OcsModel" type="Node3D" parent="." unique_id=1434027367 groups=["wires_go_round"] instance=ExtResource("1_loqgm")]
 transform = Transform3D(0.6575053, 0, 0, 0, 0.6575053, 0, 0, 0, 0.6575053, 0.00082188845, 0, 0.00051374733)

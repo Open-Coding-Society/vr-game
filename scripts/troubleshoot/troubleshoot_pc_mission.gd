@@ -29,9 +29,11 @@ const HDMI_IN := "Monitor/HdmiIn"
 ## catch box, so it only goes in when the player puts it there.
 const PLUGS := {"pc_power": ["PcPower/EndB", WALL], "monitor_power": ["MonitorPower/EndB", WALL],
 	"hdmi": ["HdmiCable/EndB", HDMI_IN]}
-## A loose RAM kit has come out and lies flat beside its slots: this far
-## from the first slot, clear of the slots' catch box.
-const LOOSE_RAM := Vector3(0.1, 0.006, 0.0)
+## A loose RAM kit has come out and lies flat on the desk in front of the case,
+## this far from it, clear of every slot's catch box. Its tag is over the sticks
+## there: below them it would be over the next row of the shelf.
+const LOOSE_RAM := Vector3(0.16, 0.002, 0.173)
+const LOOSE_TAG := {"position": Vector3(0.0, 0.05, 0.0), "modulate": Color.WHITE, "outline_modulate": Color.BLACK, "outline_size": 10}
 
 ## Set before the scene is added (tests): the seed, and a fault to use
 ## instead of the seed's. -1 and "" pick at random.
@@ -78,7 +80,7 @@ func _build() -> void:
 			_problem('troubleshoot.build: "%s" -> "%s" isn\'t a slot and a part in the scene' % [slot, build[slot]])
 			continue
 		if slot == RAM and trouble.fault == "loose_ram":
-			TroubleshootRound.lay_loose(part, Transform3D(part.global_basis, zone.snap_transform().origin + LOOSE_RAM))
+			_lay_out_the_ram(part)
 			continue
 		_aim_storage(part)
 		part.global_transform = zone.snap_transform()
@@ -86,6 +88,14 @@ func _build() -> void:
 		if not part.is_installed:
 			part.return_home()
 			_problem('troubleshoot.build: %s doesn\'t go in %s ("%s")' % [build[slot], slot, zone.last_problem])
+
+
+func _lay_out_the_ram(part: GrabbablePart) -> void:
+	TroubleshootRound.lay_loose(part, Transform3D(part.global_basis, ($Case as Node3D).global_transform * LOOSE_RAM))
+	var tag := part.get_node_or_null("Name") as Label3D
+	if tag:
+		for look in LOOSE_TAG:
+			tag.set(look, LOOSE_TAG[look])
 
 
 ## Applies the round's fault to the working PC.

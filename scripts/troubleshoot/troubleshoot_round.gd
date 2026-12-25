@@ -221,7 +221,10 @@ func _add_clock() -> void:
 	clock.outline_size = 12
 	clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	var half: Vector2 = panel.size / 2.0
-	clock.position = Vector3(half.x + CLOCK_GAP, half.y - CLOCK_DROP, 0.002)
+	# The room's own clock hangs over the panel's right side, so this one is
+	# halfway down, unless something tall stands there (the case).
+	var case: Node = mission.get_node_or_null("Case")
+	clock.position = Vector3(half.x + CLOCK_GAP, half.y - CLOCK_DROP if case else 0.0, 0.002)
 	panel.add_child(clock)
 	update_clock()
 
