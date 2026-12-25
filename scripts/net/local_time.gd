@@ -5,6 +5,8 @@ extends RefCounted
 ## Written the way the backend reads and writes them: 2026-12-24T23:59:00Z.
 
 const DAY_S := 86400
+## Two clocks this close (seconds) say the same (gone_by).
+const CLOCKS_AGREE_S := 60.0
 ## The US time zones that change their clocks, by the first word of their name on
 ## Windows and by their letters on the Quest, with their winter minutes from UTC.
 ## Godot only says how far the player's zone is from UTC today, and work set in
@@ -70,3 +72,20 @@ static func _sunday(year: int, month: int, which: int) -> int:
 	var first := int(Time.get_unix_time_from_datetime_string("%04d-%02d-01T00:00:00" % [year, month]))
 	var weekday: int = Time.get_datetime_dict_from_unix_time(first).weekday  # 0 is Sunday
 	return first + ((7 - weekday) % 7 + 7 * (which - 1)) * DAY_S
+
+
+## How long ago something was (seconds), from two clocks that are each wrong in
+## their own way. The game's ticks can't be set, but they stand still while a
+## headset or a laptop sleeps: they're never too long. The device's clock goes on
+## in its sleep, but it can be put right in between, by any amount either way.
+## - They agree, or the clock says less: the ticks. (Less means it was set back.)
+## - The clock says more, by what it was `behind` the server's when it was last
+##   compared (0 when it was right, or never compared): it was put right. The ticks.
+## - The clock says more for any other reason: the device slept, or there's no
+##   telling. The clock: that's the earlier time, which is never the one that
+##   makes a student's work late.
+static func gone_by(by_ticks: float, by_clock: float, behind := 0.0) -> float:
+	var more := by_clock - by_ticks
+	if more <= CLOCKS_AGREE_S or absf(more - behind) <= CLOCKS_AGREE_S:
+		return by_ticks
+	return by_clock

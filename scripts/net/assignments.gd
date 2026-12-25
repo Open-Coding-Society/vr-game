@@ -196,6 +196,12 @@ func result_text(mission_id: String, score: int) -> String:
 	return say("teacher_sees") if score >= asked else say("teacher_asked", {"needed": asked, "score": score})
 
 
+## How slow this device's clock was when the server last answered (seconds; under
+## 0 is fast).
+func clock_behind() -> float:
+	return _ahead
+
+
 ## The server's time now: its last answer's, and the time since then.
 func server_now() -> float:
 	return now.call() + _ahead

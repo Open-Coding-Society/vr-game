@@ -20,8 +20,8 @@ extends Node
 ## each try says when it's made (sent_at). The server uses only the time between
 ## the two, so a result sent days later isn't late, and a headset whose clock is
 ## wrong is still right. A clock can also be put right in between, so the run of
-## the game that played it counts the time by its own ticks (_as_sent). After a
-## restart the time on the list is all there is.
+## the game that played it counts by its own ticks too: LocalTime.gone_by has the
+## rule. After a restart the time on the list is all there is.
 ##
 ## Which server and account: environment variables first, then a config file
 ## that stays on this computer (never commit a password):
@@ -87,13 +87,11 @@ signal _start_done
 ## leaves those alone.
 var _sending := {}
 var _emptying := false
-## When each result still to send was played, by this run's ticks, by key.
+## When each result still to send was played in this run of the game, by key:
+## {ticks, clock, behind} (behind: how slow the clock was, by the server's).
 var _ended := {}
-## How much longer than the ticks say the game has been running: a headset's
-## ticks stand still while it sleeps.
-var _asleep_ms := 0.0
-## The clock's time less the ticks' when the headset was put away, or -1.
-var _put_away := -1.0
+## The server doesn't use a time played longer ago than this.
+const LONGEST_AGO_S := 30 * 86400.0
 
 
 func _ready() -> void:
@@ -190,15 +188,17 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 	# answered, the player can be in the next one.
 	var run := _run
 	var whose := learner()
+	var ended: float = now.call()
 	var result := {
 		"module": module_id, "score": score, "duration_s": duration_s,
 		"attempts": _manager.attempts, "device": device_name(),
 		# Phase 9: which mode it was played in.
 		"mode": _manager.play_mode if _manager.play_mode != "" else "free_play",
-		"played_at": LocalTime.to_utc(now.call()),
+		"played_at": LocalTime.to_utc(ended),
 	}
 	var key := "%s-%d" % [Time.get_datetime_string_from_system(true), Time.get_ticks_usec()]
-	_ended[key] = _ticks()
+	var account := _account()
+	_ended[key] = {"ticks": ticks.call(), "clock": ended, "behind": account.assignments.clock_behind() if account else 0.0}
 	_sending[key] = true
 	_write_down(whose, key, result)
 	_say_if_slow(key, module_id, run)
@@ -274,22 +274,11 @@ func _as_sent(key: String, result: Dictionary) -> Dictionary:
 	var out := result.duplicate()
 	out.sent_at = LocalTime.to_utc(sent)
 	if _ended.has(key):
-		out.played_at = LocalTime.to_utc(sent - roundi((_ticks() - _ended[key]) / 1000.0))
+		var then: Dictionary = _ended[key]
+		var by_ticks: float = (ticks.call() - then.ticks) / 1000.0
+		var ago := LocalTime.gone_by(by_ticks, sent - then.clock, then.behind)
+		out.played_at = LocalTime.to_utc(sent - roundi(ago if ago <= LONGEST_AGO_S else by_ticks))
 	return out
-
-
-func _ticks() -> float:
-	return ticks.call() + _asleep_ms
-
-
-func _notification(what: int) -> void:
-	match what:
-		NOTIFICATION_APPLICATION_PAUSED:
-			_put_away = now.call() * 1000.0 - ticks.call()
-		NOTIFICATION_APPLICATION_RESUMED:
-			if _put_away >= 0.0:
-				_asleep_ms += maxf(0.0, now.call() * 1000.0 - ticks.call() - _put_away)
-			_put_away = -1.0
 
 
 func _not_sent(who: Dictionary, key: String, reply: Dictionary) -> Dictionary:

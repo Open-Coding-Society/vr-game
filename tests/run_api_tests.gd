@@ -85,7 +85,7 @@ func _run() -> void:
 			_test_a_web_page_is_not_an_answer, _test_a_wrong_clock_does_not_win, _test_an_older_game_keeps_new_fields,
 			_test_a_full_device_keeps_your_settings, _test_a_desk_left_behind_is_always_said, _test_a_late_score_is_not_the_replays,
 			_test_unsent_scores_go_later, _test_a_score_is_never_sent_twice, _test_a_score_survives_quitting,
-			_test_scores_wait_for_the_learner, _test_a_result_says_when_it_was_played, _test_a_corrected_clock_is_no_lost_time,
+			_test_scores_wait_for_the_learner, _test_a_result_says_when_it_was_played, _test_a_corrected_clock_is_no_lost_time, _test_an_offline_mission_counts_after_a_restart,
 			_test_an_old_waiting_list_still_goes, _test_a_silent_server_is_said_soon,
 			_test_the_list_comes_with_a_sign_in, _test_the_menu_asks_once_a_minute, _test_a_saved_result_asks_again,
 			_test_no_answer_keeps_the_last_list, _test_a_late_list_is_thrown_away, _test_a_damaged_list_never_stops_the_game,
@@ -1982,23 +1982,105 @@ func _test_a_corrected_clock_is_no_lost_time() -> void:
 		var sent := _sent_results()
 		var gap := Time.get_unix_time_from_datetime_string(str(sent[-1].sent_at).left(19)) - Time.get_unix_time_from_datetime_string(str(sent[-1].played_at).left(19))
 		check("the clock put to %s: still played ten minutes before it's sent" % corrected, gap == 600.0 and sent[-1].sent_at == corrected + "Z", sent)
-	# The headset slept for two hours in between: its ticks stood still, its clock didn't.
+	# It slept in between, with nothing to tell the game (a laptop's lid): its
+	# ticks stood still, its clock didn't.
 	school_scores.clear()
 	school_says = "down"
 	_clock_says(["2026-12-24T09:00:00"])
 	_ticks_say([7000])
 	await _play_and_wait()
 	_ticks_say([7060])
-	_clock_says(["2026-12-24T09:01:00"])
-	reporter.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
-	_clock_says(["2026-12-24T11:01:00"])
-	reporter.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	_clock_says(["2026-12-25T05:00:00"])
 	school_says = ""
 	await reporter.send_waiting()
 	await _until(func() -> bool: return not school_scores.is_empty(), 1.0)
-	check("time asleep counts", _sent_results()[-1].get("played_at") == "2026-12-24T09:00:00Z" and _sent_results()[-1].sent_at == "2026-12-24T11:01:00Z", _sent_results()[-1])
+	check("time asleep counts", _sent_results()[-1].get("played_at") == "2026-12-24T09:00:00Z" and _sent_results()[-1].sent_at == "2026-12-25T05:00:00Z", _sent_results()[-1])
+	# The last list said this clock was five hours slow, and then it's five hours
+	# on: it was put right. (Set back for the next test.)
+	var list: Node = root.get_node("OcsAccount").assignments
+	list._ahead = 5 * 3600.0
+	school_scores.clear()
+	school_says = "down"
+	_clock_says(["2026-12-24T09:00:00"])
+	_ticks_say([8000])
+	await _play_and_wait()
+	list._ahead = 0.0
+	_clock_says(["2026-12-24T14:10:00"])
+	_ticks_say([8600])
+	school_says = ""
+	await reporter.send_waiting()
+	await _until(func() -> bool: return not school_scores.is_empty(), 1.0)
+	check("a slow clock put right is told from sleep", _sent_results()[-1].get("played_at") == "2026-12-24T14:00:00Z", _sent_results()[-1])
+	var rule := []
+	for want in [[600.0, 600.0, 0.0, 600.0], [600.0, 640.0, 0.0, 600.0], [600.0, -9000.0, 0.0, 600.0], [600.0, 20.0, 18000.0, 600.0],
+			[600.0, 72600.0, 0.0, 72600.0], [600.0, 18600.0, 18000.0, 600.0], [600.0, 72600.0, 18000.0, 72600.0]]:
+		if LocalTime.gone_by(want[0], want[1], want[2]) != want[3]:
+			rule.append(want)
+	check("which clock is right: the rule in local_time.gd", rule.is_empty(), rule)
 	check("nothing is remembered once it has gone", reporter._ended.is_empty(), reporter._ended)
 	reporter.max_tries = 3
+	await _account()
+
+
+## The whole of it: the server goes away in the middle of a mission, the game is
+## closed, the due time passes, and the game is started again. The result goes out
+## by itself, and by the server's own sum it was played on time.
+func _test_an_offline_mission_counts_after_a_restart() -> void:
+	var account := await _school()
+	var due := "2026-12-24T22:00:00Z"
+	assigned.ada = _list([_work(1, MISSION, {"due_at": due})])
+	await _school_in("ada")
+	_clock_says(["2026-12-24T21:50:00"])
+	manager.now_ms = func() -> int: return 0
+	manager.begin(MISSION)
+	await _until(func() -> bool: return reporter.session_id != "", 1.0)
+	manager.note_grab()
+	school_says = "down"
+	assigned.ada = {"code": 0, "body": null}
+	reports.clear()
+	manager.complete()
+	await _until(func() -> bool: return not reports.is_empty())
+	check("the server is gone: the score is kept", school_scores.is_empty() and reports[0][1].contains("kept on this device"), reports)
+	manager.leave()
+	# Closed. What's left is the files; the nodes the game starts with are new ones.
+	account.name = "AccountBefore"
+	reporter.name = "ReporterBefore"
+	var file: String = account.account_path
+	account.account_path = "user://test_ocsvr_nobody.cfg"
+	school_says = ""
+	requests.clear()
+	assigned.ada = _list([_work(1, MISSION, {"due_at": due})], "2026-12-25T16:00:00Z")
+	var reporter_now: Node = ScoreReporterScript.new()
+	reporter_now.name = "ScoreReporter"
+	reporter_now.queue_path_format = reporter.queue_path_format
+	root.add_child(reporter_now)
+	reporter_now.uid = ""
+	reporter_now.password = ""
+	reporter_now.now = func() -> float: return LocalTime.from_utc("2026-12-25T16:00:00Z")
+	var account_now: Node = Account.new()
+	account_now.name = "OcsAccount"
+	account_now.account_path = "user://test_ocsvr_nobody.cfg"
+	root.add_child(account_now)
+	await process_frame
+	account_now.account_path = file
+	account_now.assignments.list_path_format = account.assignments.list_path_format
+	account_now.api.transport = _school_server
+	account_now.api.base_url = "http://test.local:8587"
+	await account_now.restore()  # as its _ready does
+	await _until(func() -> bool: return not school_scores.is_empty(), 2.0)
+	var sent := _sent_results()
+	check("started again the next day, it goes out by itself, once, to her", school_scores.size() == 1 and school_scores[0].slice(0, 2) == ["ada", MISSION]
+		and sent.size() == 1 and reporter_now.waiting_missions("ada").is_empty(), [school_scores, sent])
+	if not sent.is_empty():
+		var played := LocalTime.from_utc("2026-12-25T16:00:00Z") - (LocalTime.from_utc(sent[0].sent_at) - LocalTime.from_utc(sent[0].played_at))
+		check("and was played before it was due", sent[0].played_at == "2026-12-24T21:50:00Z" and played <= LocalTime.from_utc(due), sent[0])
+	account_now.sign_out()
+	for node in [account_now, reporter_now]:
+		root.remove_child(node)
+		node.free()
+	account.name = "OcsAccount"
+	reporter.name = "ScoreReporter"
+	account.account_path = file
 	await _account()
 
 
