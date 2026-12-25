@@ -183,7 +183,7 @@ Two gotchas:
 
 ## D. Building for the Quest
 
-Building the Android app needs the export templates, Java 17, the Android SDK and a debug keystore. Follow the team Drive guide for your computer (`OCS VR/OCSVR_Godot_Setup_macOS.md` or `OCSVR_Godot_Setup_Windows.md`); the Mac one was tested on Nov 18. The OpenXR settings, the Quest plugin and the "Quest" export preset are being added to this repo by Aryan's side.
+Building the Android app needs the export templates, Java 17, the Android SDK and a debug keystore. Follow the team Drive guide for your computer (`OCS VR/OCSVR_Godot_Setup_macOS.md` or `OCSVR_Godot_Setup_Windows.md`); the Mac one was tested on Nov 18. The OpenXR settings, the Quest plugin and the "Quest" export preset are already in this repo.
 
 ---
 
@@ -195,6 +195,6 @@ Building the Android app needs the export templates, Java 17, the Android SDK an
 | The game opens but nothing happens when you press a part | Press directly on the part (the label floats above it), hold, drag, then let go. |
 | Panel says "Score saved on this device. Sign in to keep it in your OCS account too." | Expected without part B. With part B, check the settings file or variables. |
 | "Score kept on this device." and then a reason | The score is sent later. The reason says what to fix. If the sign-in failed: wrong `uid` or password, or the account isn't activated. The seeded `hop` account works. |
-| "Can't reach the server" | The backend isn't running, or `base_url` is wrong. |
+| "Can't reach the OCS server" | The backend isn't running, or `base_url` is wrong. Godot's output says which address it tried. |
 | Models look wrong or load slowly, or `run_perf_tests.gd` says textures aren't compressed | Your copy was imported before Dec 2026, with the old settings. Close Godot, run `git clean -fd models` in `vr-game` (it only removes files Godot made there; add `-n` first to see the list), then open the project again. |
 | Tests print `SCRIPT ERROR` and no `ALL PASSED` | Run `--headless --import` first (after pulling new files), then run the tests again. |

@@ -105,7 +105,7 @@ func _tests() -> Array:
 		_test_opening_a_pc_is_taught_safely, _test_missed_challenge_can_be_tried_again,
 		_test_build_results_fit_the_panel,
 		_test_the_pc_wakes_up, _test_reduce_motion_keeps_the_fans_still, _test_only_the_build_wakes_up,
-		_test_the_word_power_is_the_button, _test_a_click_presses_the_power_button,
+		_test_the_word_power_is_the_button, _test_the_power_strip_has_one_name, _test_a_click_presses_the_power_button,
 		_test_the_power_buttons_text_says_click, _test_success_panel_has_stars,
 		_test_success_panel_has_your_best_time, _test_success_panel_says_an_act_is_complete, _test_success_panel_leads_to_the_ending,
 		_test_wires_hang_by_their_length, _test_desk_wires_go_round_things, _test_wires_stay_off_the_keyboard,
@@ -632,13 +632,17 @@ func _test_power_wall_goes_last() -> void:
 	await _drag(mission, "MonitorPower/EndA", _over(mission, "Wall/Socket"))
 	check("the end that goes into a device doesn't fit the wall",
 		manager.mistakes == 3 and "The monitor power plug doesn't go there." in mission.panel.text(), mission.panel.text())
+	check("and it says which end goes where, not when to plug in the wall", "That end goes in the tower or the monitor" in mission.panel.text()
+		and not "wall power last" in mission.panel.text(), mission.panel.text())
+	await _drag(mission, "MonitorPower/EndB", _over(mission, "Monitor/PowerIn"))
+	check("the other end on the monitor says so too", manager.mistakes == 4 and "That end goes in the power strip" in mission.panel.text(), mission.panel.text())
 	await _drag_all(mission, [["MonitorPower/EndA", "Monitor/PowerIn"], ["MonitorPower/EndB", "Wall/Socket"]])
 	check("once both devices have their cable, a wall plug goes in",
 		mission.get_node("MonitorPower/EndB").is_installed and "[  ] power strip (1 of 2)" in mission.panel.text(), mission.panel.text())
 	await _drag(mission, "TowerPower/EndB", _over(mission, "Wall/Socket"))
 	await _drag(mission, "Finger", _over(mission, "Tower/PowerButton"))
-	check("both wall plugs in and the button pressed finishes the mission, three mistakes down",
-		manager.state == manager.State.SUCCESS and manager.score == 70, "%s %s" % [manager.state, manager.score])
+	check("both wall plugs in and the button pressed finishes the mission, four mistakes down",
+		manager.state == manager.State.SUCCESS and manager.score == 60, "%s %s" % [manager.state, manager.score])
 	check("the two plugs sit side by side in the strip",
 		absf(wall_plug.global_position.x - mission.get_node("MonitorPower/EndB").global_position.x) > 0.05, wall_plug.global_position)
 
@@ -1316,6 +1320,14 @@ func _fit_all(mission: Node3D, tier: String, tiers := {}) -> void:
 
 func _press_power(mission: Node3D) -> void:
 	await _drag(mission, "Finger", _over(mission, "Case/PowerButton"))
+
+
+## What the plugs go in is a strip on the desk, called the same on its label and
+## in the hints.
+func _test_the_power_strip_has_one_name() -> void:
+	for scene in [PowerOn, GoOnline]:
+		var mission := await _fresh(scene.instantiate())
+		check("%s: the power strip's label says so" % mission.name, mission.get_node("Wall/Label").text == "Power strip", mission.get_node("Wall/Label").text)
 
 
 ## The word Power beside the button is part of the button: a finger let go on it
@@ -2103,7 +2115,7 @@ const SAVE_LINES := ["Score saved to test_student_with_a_very_long_account_id's 
 	"Score kept on this device. " + preload("res://scripts/net/score_reporter.gd").RAN_OUT,
 	"Score not saved. Request failed (HTTP 500): The server had a problem with this request.",
 	"Score saved on this device. Sign in to keep it in your OCS account too.",
-	"Score kept on this device. It will be sent later. Can't reach the server at https://vr-backend.opencodingsociety.com"]
+	"Score kept on this device. It will be sent later. Can't reach the OCS server. Check your internet connection."]
 
 
 ## Every mission's success screen, with its real words (what it taught, its

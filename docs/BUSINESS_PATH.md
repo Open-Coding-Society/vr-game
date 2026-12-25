@@ -33,11 +33,11 @@ OCS VR is further along than a usual first sprint, so sprint 1 already produced 
 
 | Stage | Where OCS VR is |
 |---|---|
-| 1. OCS-assisted | **Now.** Students build it in OCS repos, and the backend will run on OCS hosting |
+| 1. OCS-assisted | **Now.** Students build it in OCS repos, and the backend runs on OCS hosting |
 | 2. Organization-enabled | After the handoff: docs, access and admin features to manage content and accounts |
 | 3. Organization-independent | OCS VR is an OCS product, so OCS stays the owner |
 
-**Operating option: Free (prototype).** Student development, open source, and OCS hosting for vr-backend when it's deployed. Production support is not implied.
+**Operating option: Free (prototype).** Student development, open source, and OCS hosting for vr-backend. Production support is not implied.
 
 ## Ownership and the handoff
 
@@ -66,6 +66,7 @@ OCS VR is further along than a usual first sprint, so sprint 1 already produced 
 - [x] MIT license on the game and the backend
 - [x] Setup docs (SETUP.md, the vr-backend README)
 - [ ] Sprint 1 Demo and Issues Review (week 16), then the retrospective and kickoff
-- [ ] vr-backend deployed, with its backup schedule written down
+- [x] vr-backend deployed (https://vr-backend.opencodingsociety.com)
+- [ ] Its backup schedule written down
 - [ ] Operating roles assigned
 - [ ] Final review and handoff (week 28)

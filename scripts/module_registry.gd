@@ -564,7 +564,7 @@ func _read_slots(full_id: String, slots, part_types: Array) -> void:
 		# An optional slot (any of a switch's ports) doesn't have to be filled.
 		if not slot.get("pass_through", false) and not slot.get("optional", false):
 			filled[slot.accepts] = filled.get(slot.accepts, 0) + int(capacity)
-	_read_slot_options(full_id, slots)
+	_read_slot_options(full_id, slots, part_types)
 	# Every slot needs its own part, or the mission could never finish. A
 	# pass-through slot doesn't keep its part, so the part can fill several.
 	for type in filled:
@@ -578,7 +578,7 @@ func _read_slots(full_id: String, slots, part_types: Array) -> void:
 ## "screen" is what the monitor shows when the part goes in, and "beeps" what the
 ## PC's speaker does then or, in a probe,
 ## when the multimeter tests it.
-func _read_slot_options(full_id: String, slots: Dictionary) -> void:
+func _read_slot_options(full_id: String, slots: Dictionary, part_types: Array) -> void:
 	for path in slots:
 		var slot = slots[path]
 		if typeof(slot) != TYPE_DICTIONARY:
@@ -601,6 +601,10 @@ func _read_slot_options(full_id: String, slots: Dictionary) -> void:
 		if slot.has("screen") and not (_is_text_list(slot.screen) or slot.screen is String and (slot.screen == "off"
 				or slot.screen.get_extension() == "png" and ResourceLoader.exists(slot.screen))):
 			errors.append('%s: slot "%s" screen must be a list of text, "off", or a picture (.png) that exists' % [full_id, path])
+		# What to say to one kind of part that doesn't go here: {type: text}.
+		if slot.has("hints") and not (slot.hints is Dictionary and slot.hints.keys().all(func(type) -> bool:
+				return type != slot.get("accepts") and part_types.has(type) and _is_text(slot.hints[type]))):
+			errors.append('%s: slot "%s" hints must map a part type that doesn\'t go there to text' % [full_id, path])
 		if slot.has("probe_fixed") and not slot.has("probe"):
 			errors.append('%s: slot "%s" has probe_fixed but no probe' % [full_id, path])
 		if slot.has("compat") and not slot.compat in Compatibility.RULES:

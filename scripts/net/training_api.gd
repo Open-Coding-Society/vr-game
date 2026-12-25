@@ -128,7 +128,8 @@ func _result(reply: Dictionary) -> Dictionary:
 
 func _why(reply: Dictionary, what: String) -> String:
 	if reply.code == 0:
-		return "Can't reach the server at %s" % base_url
+		print("No answer from %s" % base_url)  # for whoever set it up
+		return "Can't reach the OCS server. Check your internet connection."
 	if _is_web_page(reply):
 		return "A web page answered, not the server. This Wi-Fi may need you to sign in to it first"
 	var message = reply.body.get("message") if typeof(reply.body) == TYPE_DICTIONARY else null
