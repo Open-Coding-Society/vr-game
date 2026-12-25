@@ -2051,8 +2051,10 @@ func _test_panel_success_screen() -> void:
 ## The longest lines the score reporter can put under a result: the outcomes in
 ## scripts/net/score_reporter.gd and the reasons in training_api.gd, with a
 ## user ID as long as GitHub allows.
-const SAVE_LINES := ["Score saved to nighthawkcodersocs2027studentaccountname's progress.",
-	"Score kept on this device. nighthawkcodersocs2027studentaccountname signed out, so it will be sent when they sign in again.",
+const SAVE_LINES := ["Score saved to test_student_with_a_very_long_account_id's progress.",
+	"Score saved to test_student_with_a_very_long_account_id's progress. Your teacher can see this result.",
+	"Score saved to test_student_with_a_very_long_account_id's progress. Your teacher asked for 100. You got 90.",
+	"Score kept on this device. test_student_with_a_very_long_account_id signed out, so it will be sent when they sign in again.",
 	"Score kept on this device. " + preload("res://scripts/net/score_reporter.gd").RAN_OUT,
 	"Score not saved. Request failed (HTTP 500): The server had a problem with this request.",
 	"Score saved on this device. Sign in to keep it in your OCS account too.",

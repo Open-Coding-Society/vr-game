@@ -2315,7 +2315,7 @@ func _test_long_user_id_fits_the_header() -> void:
 	var menu := await _menu()
 	account.api.token = "TOK"
 	var wrong := []
-	for id in ["nighthawkcoders", "nighthawkcodersocs2027studentaccountname"]:
+	for id in ["test_student", "test_student_with_a_very_long_account_id"]:
 		account.uid = id
 		for spec in [["home", ""], ["modes", ""], ["free_play", "computer"], ["story", ""], ["roadmap", "irl"], ["roadmap", "cloud"], ["settings", ""]]:
 			menu.show_page(spec[0], spec[1])
@@ -3778,7 +3778,7 @@ func _test_assigned_pages_fit() -> void:
 		account.assignments._timer.timeout.emit()
 		await _list_is_in()
 		for offline in [false, true]:
-			account.uid = "nighthawkcodersocs2027studentaccountname" if offline else "ada"
+			account.uid = "test_student_with_a_very_long_account_id" if offline else "ada"
 			account.assignments._uid = account.uid
 			account.assignments._failed = offline
 			saves.problem = "This device can't save your game right now. Check that it has free space." if offline else ""
