@@ -103,8 +103,6 @@ func _ready() -> void:
 		var job := devices[id].get_node_or_null("Job") as SnapZone
 		if job and zones.has(job):
 			job_zones[id] = job
-			for port in devices[id].ports():
-				port.passes_on = job
 			job.gate = func(_part) -> String: return "" if _on_network(id) else \
 				say("off_network", {"name": _name(id), "host": _in_text(job_host)})
 	for cable in cables:
@@ -183,10 +181,10 @@ func goal_devices() -> Array:
 func _on_snapped(zone: SnapZone, part: GrabbablePart) -> void:
 	super(zone, part)
 	# "Linked!" is no news while something is still wrong: that stays up. (Both
-	# ends in one device is what's wrong, and _installed_text has said it.)
+	# ends in one device has its own words, unless the cut test has had its say.)
 	var cable := part.get_parent()
 	if cables.has(cable) and cable.is_plugged() and not finished and not testing_cuts and manager.state == manager.State.ACTIVE \
-			and _is_something_wrong() and cable.port_a.get_parent() != cable.port_b.get_parent():
+			and _is_something_wrong() and (_cut_note != "" or cable.port_a.get_parent() != cable.port_b.get_parent()):
 		_show_checklist("")
 	var entry: Dictionary = config.parts.get(str(get_path_to(part)), {})
 	var device := zone.get_parent()

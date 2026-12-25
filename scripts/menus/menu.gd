@@ -623,6 +623,11 @@ func place_bench(on_page := page) -> void:
 	if in_vr:
 		bench.place_in_vr()
 	else:
+		# The camera's own view for this window first: a menu that opens in a
+		# narrow one hasn't got it yet.
+		var session := get_node_or_null("/root/PlayerSession")
+		if session:
+			session.show_the_whole_desk()
 		var window := get_viewport().get_visible_rect().size
 		bench.place_on_laptop($Camera3D, screen.size.x / 2.0, $Camera3D.global_position.z - screen.global_position.z, window.x / window.y)
 

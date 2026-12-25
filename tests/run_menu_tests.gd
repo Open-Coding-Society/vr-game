@@ -3251,6 +3251,15 @@ func _on_bench(menu: Node3D) -> Array:
 	return menu.bench.find_children("Piece_*", "", true, false).map(func(n) -> String: return String(n.name).trim_prefix("Piece_"))
 
 
+## True when both sides of the bench are up and inside the laptop's window.
+func _bench_in_view(menu: Node3D) -> bool:
+	menu.bench.finish()
+	var camera: Camera3D = menu.get_node("Camera3D")
+	var view: Vector2 = root.get_visible_rect().size
+	var edge := rad_to_deg(atan(tan(deg_to_rad(camera.fov / 2.0)) * view.x / view.y))
+	return menu.bench.visible and ["irl", "cloud"].all(func(side) -> bool: return _seen_from(menu, side, camera.global_position).y < edge)
+
+
 func _test_bench_follows_the_save() -> void:
 	var saves := root.get_node("SaveService")
 	_clear_progress(saves)
@@ -3282,8 +3291,14 @@ func _test_bench_follows_the_save() -> void:
 	check("Room extras: Hide puts it away at once", not menu.bench.visible)
 	menu.choose_setting("room_extras", "show")
 	check("and Show brings it back", menu.bench.visible)
+	# A narrow window looks wider (player_session.gd), so the bench stays in view,
+	# in one that was narrow before the menu opened too.
 	root.size = Vector2i(800, 720)
-	check("a window made too narrow for it has none", not menu.bench.visible)
+	check("it stays when the window is made narrow", _bench_in_view(menu))
+	menu.queue_free()
+	await process_frame
+	menu = await _menu()
+	check("and it's there when the menu opens in a narrow one", _bench_in_view(menu))
 	root.size = window
 	_clear_progress(saves)
 	menu.queue_free()
@@ -3342,6 +3357,8 @@ func _seen_from(menu: Node3D, side: String, eye: Vector3) -> Vector2:
 func _test_bench_stands_clear_of_the_menu() -> void:
 	var saves := root.get_node("SaveService")
 	_clear_progress(saves)
+	var shape := root.size
+	root.size = Vector2i(1280, 720)  # the camera's own view, not a narrow window's
 	var menu := await _menu()
 	var camera: Camera3D = menu.get_node("Camera3D")
 	var ahead: float = camera.global_position.z - menu.screen.global_position.z
@@ -3379,6 +3396,7 @@ func _test_bench_stands_clear_of_the_menu() -> void:
 			menu.show_page(spec[0], spec[1])
 	_forget_mission(root.get_node("TrainingManager"))
 	check("and still reaches the menu", missed.is_empty(), missed)
+	root.size = shape
 	_clear_progress(saves)
 	menu.queue_free()
 	await process_frame
