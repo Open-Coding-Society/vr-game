@@ -2715,7 +2715,7 @@ func _test_login_page_signs_in() -> void:
 	await menu.sign_in_with("ada", "wrong")
 	await process_frame
 	var problem := menu.screen.ui_root.find_child("LoginProblem", true, false) as Label
-	check("a refused sign-in says why on the page", problem != null and problem.text.contains("Invalid user id or password"))
+	check("a refused sign-in says why on the page", problem != null and problem.text.contains("Wrong user ID or password. Try again."), problem.text if problem else "")
 	_menu_replies = [{"code": 200, "headers": ["Set-Cookie: jwt_python_flask=TOK; Path=/"], "body": {}},
 		{"code": 200, "headers": [], "body": {"uid": "ada", "name": "Ada Lovelace"}}]
 	await menu.sign_in_with("ada", "right")
@@ -2862,7 +2862,7 @@ func _test_sign_in_shows_it_is_waiting() -> void:
 	button = menu.find_button("SignInButton")
 	check("then it can be pressed again", not button.disabled and button.text == "Sign in", [button.disabled, button.text])
 	check("a wrong password keeps the user ID", (menu.screen.ui_root.find_child("UidField", true, false) as LineEdit).text == "ada-lovelace"
-		and _label_text(menu, "LoginProblem").contains("Invalid user id"))
+		and _label_text(menu, "LoginProblem").contains("Wrong user ID or password"))
 	check("and the next key goes into the password", (menu.screen.ui_root.find_child("Keyboard", true, false) as Node).target.name == "PasswordField")
 	account.sign_out()
 	menu.queue_free()
@@ -3615,7 +3615,7 @@ func _test_enter_signs_in() -> void:
 	await _until(func() -> bool: return not account.signing_in)
 	for i in 3:
 		await process_frame
-	check("a wrong password says so", _label_text(menu, "LoginProblem").contains("Invalid user id"), _label_text(menu, "LoginProblem"))
+	check("a wrong password says so", _label_text(menu, "LoginProblem").contains("Wrong user ID or password"), _label_text(menu, "LoginProblem"))
 	_menu_replies = _sign_in_replies([])
 	await _type("right\n")
 	await _until(func() -> bool: return account.is_signed_in())
@@ -3680,7 +3680,7 @@ func _test_a_late_answer_keeps_what_you_type() -> void:
 	await _until(func() -> bool: return not account.signing_in)
 	for i in 3:
 		await process_frame
-	check("a late answer says why", _label_text(menu, "LoginProblem").contains("Invalid user id"), _label_text(menu, "LoginProblem"))
+	check("a late answer says why", _label_text(menu, "LoginProblem").contains("Wrong user ID or password"), _label_text(menu, "LoginProblem"))
 	var left := menu.screen.ui_root.find_child("UidField", true, false) as LineEdit
 	var left_password := menu.screen.ui_root.find_child("PasswordField", true, false) as LineEdit
 	check("and keeps what was typed while it was on its way", [left.text, left_password.text] == ["ada-lovelace", "new one"], [left.text, left_password.text.length()])

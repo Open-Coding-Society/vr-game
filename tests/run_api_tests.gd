@@ -61,7 +61,7 @@ func _run() -> void:
 	reporter.report_finished.connect(func(ok, message, _id): reports.append([ok, message]))
 	for test in [_test_jwt_from_cookie, _test_full_round_trip, _test_retries_when_unreachable,
 			_test_no_retry_on_client_error, _test_not_configured, _test_practice_is_sent_when_signed_in, _test_practice_panel_says_it_is_saving,
-			_test_sign_in_refused, _test_start_failed_still_completes, _test_panel_shows_save_status, _test_a_late_result_stays_off_the_next_panel,
+			_test_sign_in_refused, _test_refusals_in_plain_words, _test_start_failed_still_completes, _test_panel_shows_save_status, _test_a_late_result_stays_off_the_next_panel,
 			_test_story_result_says_its_mode, _test_account_sign_in, _test_account_sign_in_refused, _test_account_kept_login_expired,
 			_test_scores_go_to_the_signed_in_account, _test_merge_keeps_both_devices, _test_sync_first_time_sends_the_save,
 			_test_sync_takes_the_accounts_save, _test_sync_merges_two_devices, _test_sync_after_a_save, _test_sync_offline,
@@ -305,7 +305,27 @@ func _test_sign_in_refused() -> void:
 		{"code": 401, "headers": [], "body": {"message": "Invalid user id or password"}}]
 	await _play()
 	check("a refused sign-in sends no scores", not _paths().has("/api/sessions/complete"), _paths())
-	check("and says sign-in failed", reports.size() == 1 and not reports[0][0] and "Sign-in failed (HTTP 401)" in reports[0][1], reports)
+	check("and says why", reports.size() == 1 and not reports[0][0] and "Wrong user ID or password. Try again." in reports[0][1], reports)
+
+
+## What a student reads when the server says no: what to do, never a code.
+func _test_refusals_in_plain_words() -> void:
+	var out := []
+	for row in [[401, {"message": "Invalid user id or password"}, "Wrong user ID or password. Try again."],
+			[403, {"message": "This account has expired"}, "This account has expired."],
+			[404, {"message": "Error fetching auth token!"}, "Error fetching auth token."],
+			[400, {}, "The OCS server said no. Try again later."],
+			[429, {}, "The OCS server is busy. Try again in a minute."],
+			[500, {"message": "KeyError: 'uid'"}, "The OCS server had a problem. Try again in a few minutes."],
+			[503, {}, "The OCS server had a problem. Try again in a few minutes."]]:
+		replies = [{"code": row[0], "headers": ["Content-Type: application/json"], "body": row[1]}]
+		var said: String = await reporter.api.sign_in("ada", "test-password")
+		if said != row[2]:
+			out.append([row[0], said])
+	check("a refused sign-in is said in plain words", out.is_empty(), out)
+	replies = [{"code": 500, "headers": ["Content-Type: application/json"], "body": {"message": "The server had a problem with this request."}}]
+	var reply: Dictionary = await reporter.api.get_profile()
+	check("so is any other request, and its code is kept for the game", not "HTTP" in str(reply.error) and reply.code == 500, reply)
 
 
 func _test_start_failed_still_completes() -> void:
@@ -440,7 +460,7 @@ func _test_account_sign_in_refused() -> void:
 	var account := await _account()
 	replies = [{"code": 401, "headers": [], "body": {"message": "Invalid user id or password"}}]
 	var why: String = await account.sign_in("ada", "wrong")
-	check("a refused sign-in says why and isn't signed in", why.contains("Invalid user id or password") and not account.is_signed_in(), why)
+	check("a refused sign-in says why and isn't signed in", why.contains("Wrong user ID or password") and not account.is_signed_in(), why)
 	why = await account.sign_in("", "")
 	check("an empty form asks for both", why.contains("user ID and password") and requests.size() == 1, why)
 
