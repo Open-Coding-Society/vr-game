@@ -1796,8 +1796,14 @@ func _test_build_parts_land_on_the_board_model() -> void:
 	# A SATA drive still goes in the bay, beside the board.
 	var bay: SnapZone = mission.get_node("Case/StorageBay")
 	var m2 := _build_part(mission, "storage", "mid")
-	await _fit(mission, "storage", "starter")
 	var sata := _build_part(mission, "storage", "starter")
+	sata.grab()
+	sata.drop()
+	bay.remove(m2)
+	bay.put_back(m2, 0)
+	check("an M.2 drive put back after the SATA drive was held goes to its own slot again", m2.is_installed
+		and m2.global_position.distance_to((model.find_child("snap_m2_1", true, false) as Node3D).global_position) < 0.001, m2.global_position)
+	await _fit(mission, "storage", "starter")
 	check("a SATA drive swapped in goes to the drive bay, not the M.2 slot",
 		sata.is_installed and sata.global_position.distance_to(bay.global_transform * Vector3(0, 0.004, 0)) < 0.001, sata.global_position)
 	check("and the M.2 drive it replaced has its shelf look again", not m2.is_installed and not m2.get_node("OcsModel").position.is_zero_approx())
