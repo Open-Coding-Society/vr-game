@@ -88,7 +88,8 @@ func _tests() -> Array:
 		_test_second_path_hint_names_the_step, _test_second_path_hint_finishes_a_cable_first, _test_a_plug_in_the_wrong_place_is_moved,
 		_test_hint_sees_a_cable_with_both_ends_in_one_place, _test_dns_hint_joins_the_server_first, _test_reroute_hint_names_the_missions_router,
 		_test_hint_moves_a_job_to_an_idle_machine,
-		_test_hints_end_every_network_from_a_tangle, _test_registry_checks_stuck_links, _test_the_controls_say_hints_are_free,
+		_test_hints_end_every_network_from_a_tangle, _test_registry_checks_stuck_links,
+		_test_every_hint_on_the_way_reads_well, _test_the_controls_say_hints_are_free,
 		_test_a_trigger_that_grabs_is_no_hint,
 		_test_second_hint_glows, _test_slot_glow_sits_on_the_slot, _test_glow_without_motion, _test_button_beside_the_panel,
 		_test_button_clear_of_back_to_menu, _test_button_in_view_and_clear_of_everything, _test_button_by_mouse_and_key, _test_button_by_pointing, _test_no_hint_after_the_end,
@@ -302,7 +303,7 @@ func _test_hint_before_a_power_button_that_fails() -> void:
 	check("a build that won't start: the hint says why, not to press the button", "Don't press the power button yet" in first
 		and mission.get_node("Case/PowerButton").is_unlocked(), first)
 	var step: Dictionary = mission.stuck_step()
-	check("and names a part to swap", step.key == "power_swap" and "takes the place of the" in where, where)
+	check("and names a part to swap", step.key == "power_swap" and "takes the place of the" in where and step.targets[0].display_name in where, where)
 	await _put(step.targets[0], step.targets[1])
 	step = mission.stuck_step()
 	check("after the swap it's the power button", step.targets.size() == 2 and step.targets[1] == mission.get_node("Case/PowerButton"), step.key)
@@ -608,6 +609,12 @@ func _test_dns_hint_joins_the_server_first() -> void:
 		and step.targets == [end, port], says)
 	if step.targets[0] == end:
 		_plug(end, step.targets[1])
+	var laptop: GrabbablePart = mission.get_node("Link1/EndA")
+	port = laptop.installed_zone
+	port.remove(laptop)
+	says = _say_all(mission)
+	check("DNS: no hint gives the address away before it's looked up", not "10.0.0.2" in " ".join(says), says)
+	_plug(laptop, port)
 	check("DNS: and once it's in, the tray", mission.stuck_step().key == "lookup", mission.stuck_step().key)
 
 
@@ -729,6 +736,47 @@ func _test_registry_checks_stuck_links() -> void:
 	var bad = ModuleRegistry.new()
 	bad.read(JSON.parse_string(text.replace('"stuck_links": [["sw1", "sw2"]]', '"stuck_links": [["sw1"]]')))
 	check("registry: stuck_links that aren't pairs are caught", Array(bad.errors).any(func(e) -> bool: return "stuck_links" in e), bad.errors)
+
+
+## What no hint should say: names without their "the", a capital in the middle of
+## a sentence, "1 more packets".
+const ODD := ["(the|a) Your ", "[a-z,] Your ", "[a-z] (Server|Router|Switch|Internet)( (?!port|wall)[a-z]|[.,'])", "\\b1 more packets", "the server \\d",
+	"the rack bay", "the (Switch|Router|Server)[A-Z \\d]* port \\d", "in DNS server's", "finger in the"]
+
+
+## Every hint of all 30 missions, from the first step to the last, done as it says.
+func _test_every_hint_on_the_way_reads_well() -> void:
+	var odd := []
+	var unfinished := []
+	var press := []
+	var said := 0
+	for id in manager.registry.missions:
+		var mission := await _mission(id)
+		manager.note_grab()
+		if mission.get("cut_step_s") != null:
+			mission.cut_step_s = 0.0
+			if mission.flow:
+				mission.flow.set_process(false)
+		var steps := []
+		var problem := ""
+		while problem == "" and manager.state == manager.State.ACTIVE and steps.size() < 40:
+			var says := _say_all(mission)
+			said += says.size()
+			for text in says:
+				for pattern in ODD:
+					if RegEx.create_from_string(pattern).search(text):
+						odd.append("%s: %s" % [id, text])
+				if mission.manager.registry.words_for(mission.config).cable != "cable" and "cable" in text:
+					odd.append("%s says cable: %s" % [id, text])
+			if mission.stuck_step().get("targets", []).any(func(t) -> bool: return t.get("accepts") == &"finger"):
+				press.append(says[0])
+			problem = _do_step(mission, steps)
+		if manager.state != manager.State.SUCCESS or manager.mistakes > 0:
+			unfinished.append("%s: %s %s" % [id, problem, steps])
+	check("following the hints from the start ends all 30 missions with no mistake", unfinished.is_empty(), unfinished)
+	check("all %d hints on the way read well" % said, odd.is_empty() and said > 300, "%d odd: %s" % [odd.size(), odd])
+	check("the power buttons' hints say it can be clicked or touched", press.size() == 5
+		and press.all(func(h) -> bool: return "Press the power button" in h and "click" in h and "touch" in h), press)
 
 
 func _test_the_controls_say_hints_are_free() -> void:

@@ -743,7 +743,7 @@ func stuck_step() -> Dictionary:
 		if step.is_empty():
 			step = _first_slot_step()
 		if step.is_empty():
-			step = _goal_step("wait_delivery", {"from": _name(d.from), "to": _name(d.to)}, [devices.get(d.to)])
+			step = _goal_step("wait_delivery", {"from": _in_text(d.from), "to": _destination_text(d.to)}, [devices.get(d.to)])
 	elif goal.has("cut_then_restore"):
 		step = _cut_step()
 	elif goal.has("survives_any_single_cut"):
@@ -783,7 +783,7 @@ func _first_slot_step() -> Dictionary:
 				step.why = "dns"
 			elif entry.has("to"):
 				step.key = "send"
-				step.values.merge({"from": _name(str(zone.get_parent().get("device_id"))), "to": _name(str(entry.to))}, true)
+				step.values.merge({"from": _in_text(str(zone.get_parent().get("device_id"))), "to": _in_text(str(entry.to))}, true)
 			return step
 	return {}
 
@@ -799,7 +799,7 @@ func _join_step(ids: Array, target: String) -> Dictionary:
 			break
 	if lonely == "":
 		return {}
-	var values := {"device": _name(lonely), "toward": _name(anchor)}
+	var values := {"device": _in_text(lonely), "toward": _destination_text(anchor)}
 	var side := _component(lonely)
 	var step := _other_end_step(values)
 	if not step.is_empty():
@@ -893,7 +893,7 @@ func _other_end_step(values: Dictionary) -> Dictionary:
 			else:
 				to = _free_port(loose.part_type, _component(at), true)
 			if to:
-				return _goal_step("plug_other_end", values.merged({"device": _name(at), "port": StuckHints.the(plugged_in.display_name),
+				return _goal_step("plug_other_end", values.merged({"device": _in_text(at), "port": StuckHints.the(plugged_in.display_name),
 					"target": StuckHints.the(to.display_name), "plug": loose.display_name}, true), [loose, to])
 	return {}
 
@@ -978,7 +978,7 @@ func _cut_step() -> Dictionary:
 		return {}
 	var zones_marked: Array = marked.map(func(p) -> Area3D: return zone_of.get(p))
 	var stream: Dictionary = config.get("stream", {})
-	var values := {"from": _name(NetworkGraph.device_of(marked[0])), "to": _name(NetworkGraph.device_of(marked[1]))}
+	var values := {"from": _in_text(NetworkGraph.device_of(marked[0])), "to": _in_text(NetworkGraph.device_of(marked[1]))}
 	if not was_cut:
 		values.port = StuckHints.the(zones_marked[0].display_name) if zones_marked[0] else ""
 		return _goal_step("cut", values, zones_marked)
@@ -997,7 +997,7 @@ func _cut_step() -> Dictionary:
 		var join := _join_step([stream.from], str(stream.to))
 		if not join.is_empty():
 			return join
-		values = {"from": _name(str(stream.from)), "to": _name(str(stream.to))}
+		values = {"from": _in_text(str(stream.from)), "to": _in_text(str(stream.to))}
 	return _goal_step("wait_flow", values, [])
 
 

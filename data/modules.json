@@ -603,7 +603,6 @@
                 "Case/PsuBay"
               ],
               "name": "power button",
-              "stuck": "Press the power button with the finger.",
               "hint": "Press the power button once every part is in. Click it, touch it in the headset, or drop the finger on it.",
               "role": "Power on!"
             }

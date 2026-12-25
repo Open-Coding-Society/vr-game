@@ -723,6 +723,8 @@ func ask_hint() -> String:
 	if manager.state != manager.State.INTRO and manager.state != manager.State.ACTIVE:
 		return ""
 	var step := stuck_step()
+	# In this mission's own words: a link in the Cloud where the desk has a cable.
+	step.values = manager.registry.words_for(config).merged(step.get("values", {}), true)
 	var text := stuck.next(step)
 	manager.note_hint()
 	if stuck.level >= 2:
