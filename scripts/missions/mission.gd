@@ -562,9 +562,10 @@ func _on_report_finished(ok: bool, message: String, of_mission: String) -> void:
 		return
 	_save_message = message
 	# Assigned by a teacher: they can see it now, or it's under what they asked.
+	# On a line of its own.
 	var account := get_node_or_null("/root/OcsAccount")
 	if ok and account:
-		_save_message = (message + " " + account.assignments.result_text(mission_id, manager.score)).strip_edges()
+		_save_message = (message + "\n" + account.assignments.result_text(mission_id, manager.score)).strip_edges()
 	if not _result_lines.is_empty() and is_inside_tree():
 		_show_result()
 

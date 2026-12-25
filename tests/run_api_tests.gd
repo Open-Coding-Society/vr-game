@@ -2318,11 +2318,11 @@ func _test_the_panel_says_the_teacher_sees_it() -> void:
 	var account := await _school()
 	var list: Node = account.assignments
 	manager.auto_advance = false
-	for want in [["todo", 80, 0, "", "Score saved to ada's progress. Your teacher can see this result."],
-			["below", 80, 4, "", "Score saved to ada's progress. Your teacher asked for 80. You got 60."],
-			["todo", 80, 2, "", "Score saved to ada's progress. Your teacher can see this result."],
-			["done", 80, 4, "", "Score saved to ada's progress. Your teacher can see this result."],
-			["todo", 0, 9, "", "Score saved to ada's progress. Your teacher can see this result."],
+	for want in [["todo", 80, 0, "", "Score saved to ada's progress.\nYour teacher can see this result."],
+			["below", 80, 4, "", "Score saved to ada's progress.\nYour teacher asked for 80. You got 60."],
+			["todo", 80, 2, "", "Score saved to ada's progress.\nYour teacher can see this result."],
+			["done", 80, 4, "", "Score saved to ada's progress.\nYour teacher can see this result."],
+			["todo", 0, 9, "", "Score saved to ada's progress.\nYour teacher can see this result."],
 			["todo", 80, 4, "down", "Score kept on this device."], ["none", 80, 4, "", "Score saved to ada's progress."]]:
 		school_says = ""
 		assigned.ada = _list([_work(1, MISSION, {"status": want[0], "min_score": want[1]})] if want[0] != "none" else [_work(1, OTHER_MISSION)])
