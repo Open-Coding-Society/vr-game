@@ -108,7 +108,7 @@ func _tests() -> Array:
 		_test_the_word_power_is_the_button, _test_a_click_presses_the_power_button,
 		_test_the_power_buttons_text_says_click, _test_success_panel_has_stars,
 		_test_success_panel_has_your_best_time, _test_success_panel_says_an_act_is_complete, _test_success_panel_leads_to_the_ending,
-		_test_wires_hang_by_their_length, _test_desk_wires_go_round_things, _test_wires_stay_off_the_keyboard, _test_a_seated_player_reads_the_panel,
+		_test_wires_hang_by_their_length, _test_desk_wires_go_round_things, _test_wires_stay_off_the_keyboard, _test_a_seated_player_reads_the_panel, _test_the_desks_words_are_big_enough, _test_build_parts_are_one_size, _test_an_ssd_on_the_board_has_a_name, _test_every_slot_takes_a_part_held_upright,
 		_test_sorted_jobs_keep_their_names, _test_a_held_shelf_part_can_be_read]
 
 
@@ -723,7 +723,7 @@ func _test_no_plain_box_stands_in_for_a_model() -> void:
 	const FINE := ["Room/", "CloudSpace/Platform/", "Laptop/Mesh/",  # Cloud's floor and laptop, drawn in its own style
 		"Box/Floor",  # the open carton: models/ocs/shipping_box is a closed one
 		"SwitchUnit/Mesh/Bracket",  # the thin shelf the switch is on
-		"Case/", "Shelf/"]  # Build your own PC
+		"Shelf/"]  # the build levels' parts lie on three cream boards
 	var boxes := []
 	for module in manager.registry.modules:
 		for id in module.mission_ids:
@@ -1733,21 +1733,20 @@ func _test_build_near_misses_on_the_board() -> void:
 	var socket: SnapZone = mission.get_node("Case/CpuSocket")
 	var slots: SnapZone = mission.get_node("Case/RamSlots")
 	# The corner of the board nearest the CPU's spot, well off the socket itself.
-	var off_the_socket: Vector3 = socket.snap_transform().origin + Vector3(-0.035, 0.0, -0.03)
+	var board: Basis = _build_part(mission, "board", "mid").global_basis
+	var off_the_socket: Vector3 = socket.snap_transform().origin + board * Vector3(-0.03, 0.0, -0.026)
 	await _drag(mission, "Shelf/Mid/Cpu", off_the_socket)
 	check("a CPU let go on its part of the board, off the socket, still goes into the socket with no mistake",
 		_build_part(mission, "cpu", "mid").is_installed and socket.is_filled() and manager.mistakes == 0, manager.mistakes)
 	# The far side of the memory slots from the socket (Phase 8: the slots are
 	# the board model's own, a few centimeters apart).
-	var away: Vector3 = (slots.snap_transform().origin - socket.snap_transform().origin)
-	away.y = 0.0
-	await _drag(mission, "Shelf/High/Cpu", slots.snap_transform().origin + away.normalized() * 0.03)
+	await _drag(mission, "Shelf/High/Cpu", slots.snap_transform().origin + board * Vector3(-0.026, 0.0, 0.0))
 	check("a CPU on the memory side of the board is told what that side is for",
 		manager.mistakes == 1 and "The AMD Ryzen 9 9950X doesn't go there. The slots to the left of the CPU take memory (RAM)" in mission.panel.text(),
 		mission.panel.text())
 	var tray: SnapZone = mission.get_node("Case/BoardTray")
 	# The board's front edge, clear of the real slots' catch boxes (Phase 8).
-	await _drag(mission, "Shelf/Mid/Ram", tray.global_position + Vector3(0.06, 0.0, 0.115))
+	await _drag(mission, "Shelf/Mid/Ram", tray.global_transform * Vector3(0.05, 0.0, 0.1))
 	check("a part on the board's name strip is told every part has its own place",
 		manager.mistakes == 2 and "This tray holds the motherboard. Every other part has its own place" in mission.panel.text(), mission.panel.text())
 
@@ -1884,10 +1883,10 @@ func _test_part_tags_say_what_fits() -> void:
 				var said: String = "%d W" % int(spec.watts) if fact == "watts" else spec[fact]
 				if tag.text.count(said) != 1:
 					silent.append("%s: %s" % [tag.text, said])
-			# A shelf tag's name may wrap; the line under it, and a board's one line, not.
+			# A shelf tag's name may wrap; the line under it, and a board's lines, not.
 			var plate := tag.get_node_or_null("Plate") as MeshInstance3D
 			var line := tag.text if plate else tag.text.get_slice("\n", 1) if "\n" in tag.text else ""
-			var wide := ThemeDB.fallback_font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, tag.font_size).x
+			var wide := ThemeDB.fallback_font.get_multiline_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, tag.font_size).x
 			var room: float = plate.mesh.get_aabb().size.x * plate.scale.x / tag.pixel_size if plate else tag.width
 			if wide > room:
 				hangs.append("%s: %d in %d" % [tag.text, wide, room])
@@ -1976,8 +1975,7 @@ func _test_seated_cards_stay_over_the_case() -> void:
 			touching.append(tier)
 		if tier == "starter":
 			var cooler := _build_part(mission, "gpu", "starter").find_child("gpu_starter_radiator", true, false) as Node3D
-			await _fit(mission, "gpu", "mid")
-			check("the GTX 1070 has its water cooler again back on the shelf", cooler.visible)
+			check("the GTX 1070 is without the water cooler that hangs beside it", not cooler.visible)
 	check("no installed graphics card reaches into the motherboards on the stand", touching.is_empty(), touching)
 
 
@@ -2724,7 +2722,7 @@ func _test_missed_challenge_can_be_tried_again() -> void:
 	check("the monitor shows what the build can do", screen.is_on and "Game: 56 fps, set by the graphics card" in screen.text(), screen.text())
 	check("no slot is locked and the finger is free again", mission.zones.all(func(z) -> bool: return not z.locked)
 		and not mission.get_node("Case/PowerButton").is_filled() and not mission.get_node("Finger").is_installed)
-	check("it did start: its fans turn and it beeps once", _fans(mission) == ["gpu_starter_fan", "psu_starter_fan"] and heard == [["short"]], [_fans(mission), heard])
+	check("it did start: its fans turn and it beeps once", _fans(mission) == ["case_fan_rear", "gpu_starter_fan", "psu_starter_fan"] and heard == [["short"]], [_fans(mission), heard])
 	await _fit(mission, "gpu", "high")
 	check("changing a part stops them", _fans(mission).is_empty(), _fans(mission))
 	check("a part can be swapped, and the monitor goes off until the next try", _build_part(mission, "gpu", "high").is_installed
@@ -2997,7 +2995,7 @@ func _test_only_the_build_wakes_up() -> void:
 	await _settle()
 	var on := _fans(mission)
 	on.sort()
-	check("the fans in the build turn: the graphics card's two and the power supply's", on == ["gpu_high_fan_1", "gpu_high_fan_2", "psu_high_fan"], on)
+	check("the fans in the build turn: the case's, the graphics card's two and the power supply's", on == ["case_fan_rear", "gpu_high_fan_1", "gpu_high_fan_2", "psu_high_fan"], on)
 	check("and the memory's light bar comes on", _is_lit(mission.get_node("Shelf/High/Ram"), "ram_high_lightbar"))
 	mission = await _build_mission()
 	await _fit_all(mission, "mid")
@@ -3259,6 +3257,21 @@ func _test_a_seated_player_reads_the_panel() -> void:
 			check("%s: seated, nothing covers the instructions" % id, hidden[0] <= PANEL_FRAME and over.is_empty(), "%.0f%% %s; %s" % [hidden[0] * 100.0, hidden[1], over])
 
 
+## An RTX 5090 at 0.63 lay beside an RTX 4060 Ti at 0.78, so the smaller card
+## looked as big. Every PC part of the build levels has the case's scale.
+func _test_build_parts_are_one_size() -> void:
+	var mission := await _build_mission()
+	var case := mission.get_node_or_null("Case/OcsModel") as Node3D
+	var wanted: float = case.global_basis.get_scale().x if case else 0.7
+	var other := []
+	for part: GrabbablePart in mission.parts:
+		if not part.spec.is_empty():
+			var size: float = part.get_node("OcsModel").global_basis.get_scale().x
+			if absf(size - wanted) > 0.005:
+				other.append("%s %.2f" % [part.spec.name, size])
+	check("the case and every part to build with have one scale", case != null and other.is_empty(), "case %s; %s" % [case != null, "; ".join(other)])
+
+
 ## The slots' names were 4 to 6 pixels high on a laptop.
 func _test_the_desks_words_are_big_enough() -> void:
 	root.size = Vector2i(1280, 720)
@@ -3327,6 +3340,54 @@ func _test_sorted_jobs_keep_their_names() -> void:
 func _flat_label_rect(tag: Label3D) -> Rect2:
 	var text := ThemeDB.fallback_font.get_multiline_string_size(tag.text, HORIZONTAL_ALIGNMENT_CENTER, tag.width if tag.autowrap_mode else -1, tag.font_size) * tag.pixel_size
 	return Rect2(Vector2(tag.global_position.x, tag.global_position.z) - text / 2.0, text)
+
+
+## An M.2 drive on the board is a dark stick on a dark board: once it was in,
+## nobody could tell where.
+func _test_an_ssd_on_the_board_has_a_name() -> void:
+	root.size = Vector2i(1280, 720)
+	for row in [["identify_components", "Ssd", [["Ssd", "Motherboard/M2Slot"]]], ["diagnose_failure", "Ssd", [["Ram", "RamProblem"], ["Ssd", "DriveProblem"]]],
+			["build_your_own", "Shelf/Mid/Storage", []]]:
+		var mission: Node3D
+		if row[0] == "build_your_own":
+			mission = await _build_mission()
+			for kind in ["board", "storage", "gpu"]:
+				await _fit(mission, kind, "mid")
+		else:
+			mission = await _act_2_3(row[0])
+			await _drag_all(mission, row[2])
+		var camera: Camera3D = mission.get_node("Room/Camera3D")
+		var tag: Label3D = mission.get_node(row[1] + "/Name")
+		var mine := func(line: String) -> bool: return line.begins_with(row[1] + "/Name")
+		var wrong := Array(PortChecks.labels_too_small(mission, camera, 7.0)).filter(mine) + Array(PortChecks.labels_out_of_sight(mission, camera.global_position)).filter(mine)
+		check("%s: the SSD on the board has a light name the player can read" % row[0], mission.get_node(row[1]).is_installed and tag.is_visible_in_tree()
+			and "SSD" in tag.text and tag.modulate.get_luminance() > 0.8 and tag.outline_size >= 6 and wrong.is_empty(),
+			[mission.get_node(row[1]).is_installed, tag.visible, tag.text, wrong])
+
+
+## A hand holds a part upright while the case leans back. Let go on its slot, or
+## a little over it, on any of the three boards, it goes in.
+func _test_every_slot_takes_a_part_held_upright() -> void:
+	for tier in ["starter", "mid", "high"]:
+		var mission := await _build_mission()
+		var out := []
+		for kind in BUILD_ORDER:
+			var part := _build_part(mission, kind, tier)
+			await _carry_and_drop(part, mission.get_node(BUILD_SLOTS[kind] + "/CollisionShape3D").global_position)
+			if not part.is_installed:
+				out.append("%s: %s" % [part.display_name, mission.panel.text().right(90)])
+		check("%s tier: each part let go in the middle of its slot's box goes in" % tier, out.is_empty() and manager.mistakes == 0, out)
+	for row in [["starter", 0.0], ["mid", 0.0], ["high", 0.0], ["starter", 0.05], ["mid", 0.05], ["high", 0.05]]:
+		var tier: String = row[0]
+		var mission := await _build_mission()
+		var out := []
+		for kind in BUILD_ORDER:
+			var part := _build_part(mission, kind, tier)
+			await _carry_and_drop(part, _over(mission, BUILD_SLOTS[kind]) + Vector3(0, row[1], 0))
+			if not part.is_installed:
+				out.append("%s: %s" % [part.display_name, mission.panel.text().get_slice("\n", mission.panel.text().get_slice_count("\n") - 1)])
+		check("%s tier: each part let go by hand %.0f cm over its slot goes in, with no mistake" % [tier, row[1] * 100.0], out.is_empty() and manager.mistakes == 0, out)
+		check("%s tier: and the board covers its mark" % tier, not mission.get_node("Case/BoardTray/Mesh").visible)
 
 
 ## The shelf's names are dark, for its cream boards; in the hand they were dark
