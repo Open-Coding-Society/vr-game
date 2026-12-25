@@ -1087,12 +1087,15 @@ func _sound(sound: StringName, at: Vector3) -> void:
 
 ## Turns the fans and lights the lights of the parts that have power now, and
 ## stops the ones that lost it. Each part's own model only: what's snapped into
-## it has its own say (a graphics card can be missing its cable).
+## it has its own say (a graphics card can be missing its cable). With no
+## motherboard on, the hum of the fans stops too.
 func _wake_parts() -> void:
+	var board_on := false
 	for n in items():
 		if not n is GrabbablePart or n.part_type in [&"device", &"tool", &"power_strip"]:
 			continue
 		var on := Meter.has_power(n)
+		board_on = board_on or (on and n.part_type == &"motherboard")
 		if on == n.get_meta("has_power", false):
 			continue
 		n.set_meta("has_power", on)
@@ -1102,6 +1105,9 @@ func _wake_parts() -> void:
 			drawing.forget(n)
 		if _leds:
 			_leds.call("on" if on else "off", look)
+	var sfx := get_node_or_null("/root/Sfx")
+	if sfx and not board_on:
+		sfx.fans_stopped()
 
 
 ## Which PC a line is about: the motherboard is what tells them apart.
