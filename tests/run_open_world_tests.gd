@@ -81,7 +81,7 @@ func _run() -> void:
 			_test_a_loaded_desk_shows_no_note, _test_the_note_count,
 			# A light desk for the Quest
 			_test_panels_draw_only_when_they_change, _test_panels_rest_after_a_slow_start, _test_everything_is_drawn_once,
-			_test_wires_dont_lift_whats_carried]:
+			_test_wires_dont_lift_whats_carried, _test_a_model_is_joined_once]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -2637,3 +2637,32 @@ func _test_wires_dont_lift_whats_carried() -> void:
 	_mouse_button(to, false)
 	await _settle(2)
 	root.size = size
+
+
+## Joining a big model's pieces costs a dropped frame or two on a Quest: once,
+## not every time it's put down.
+func _test_a_model_is_joined_once() -> void:
+	var world := await _world()
+	var card = world.place("gpu_high", _spot(0.0, 0.0))
+	await _all_joined(world)
+	var first: Mesh = world.drawing._known[card].groups[0].node.mesh
+	world.remove_item(card)
+	await _settle()
+	check("put away, its mesh doesn't hold on to its pictures", first.surface_get_material(0) == null)
+	card = world.place("gpu_high", _spot(0.1, 0.0))
+	await _settle(2)
+	check("put down again, it's one mesh at once", world.drawing._known[card].groups[0].node.mesh == first and not world.drawing.is_joining()
+		and first.surface_get_material(0) != null and _drawn_wrong(world) == [], _drawn_wrong(world))
+	# Everything there is, one after another: what's kept has a limit.
+	for id in world.item_ids():
+		var one = world.place(id, _spot(0.0, 0.2))
+		await _all_joined(world)
+		world.remove_item(one)
+		await _settle(1)
+	var kept: int = world.drawing.kept_points()
+	check("the joined meshes it keeps are at most %d points (%d)" % [world.drawing.KEEP_POINTS, kept], kept > 0 and kept <= world.drawing.KEEP_POINTS, kept)
+	var drawing: Node = world.drawing
+	world.queue_free()
+	await process_frame
+	await process_frame
+	check("and they go with the desk", not is_instance_valid(drawing))

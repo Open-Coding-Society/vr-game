@@ -41,13 +41,20 @@ const LOD_LEAVES := 0.8
 var _known := {}
 var _items: Array = []
 
-## Joined meshes for the pieces they're made of, and those still to be made:
+## The most points of joined meshes that are kept with nothing using them. About
+## 40 bytes each.
+const KEEP_POINTS := 250000
+
+## Joined meshes for the pieces they're made of, the one used last at the end.
+## They're kept while Open World is open, up to KEEP_POINTS, so only the first
+## of a model costs the joining. One that's not in use has no material, or it
+## would keep the model's pictures in memory. And those still to be made:
 ## a bit every frame, so putting a thing on the desk doesn't freeze the picture.
 ## Until then the pieces are drawn as they are.
 var _joined := {}
 var _to_join: Array[Dictionary] = []
 
-## The points of the small things' meshes: {mesh: [points, normals, corners]}.
+## The points of the small things' meshes: {_id of the mesh: [points, normals, corners]}.
 var _shapes := {}
 var _small: MeshInstance3D
 ## What's in the small mesh now, and its corners and colors.
@@ -122,6 +129,7 @@ func _add_units(part: Node3D, units: Array, small: Array) -> void:
 			group.node.visible = _joined.has(group.key)
 		if group.node and group.node.visible:
 			group.node.mesh = _joined[group.key]
+			group.node.mesh.surface_set_material(0, group.paint)
 			units.append([group.node, group.node.mesh, casts])
 			for piece in group.pieces:
 				_give_up(piece[0])
@@ -218,7 +226,7 @@ func _give_up(piece: MeshInstance3D) -> void:
 
 ## Pieces of `part` that share a material. More than one are joined, soon.
 func _group(part: Node3D, rows: Array, number: int) -> Dictionary:
-	var out := {"pieces": rows, "casts": rows.any(func(row) -> bool: return row[1]), "node": null, "key": null}
+	var out := {"pieces": rows, "casts": rows.any(func(row) -> bool: return row[1]), "node": null, "key": null, "paint": rows[0][0].get_active_material(0)}
 	if rows.size() < 2:
 		return out
 	var node := part.get_node_or_null("%s%d" % [JOINED, number]) as MeshInstance3D
@@ -230,24 +238,49 @@ func _group(part: Node3D, rows: Array, number: int) -> Dictionary:
 	out.node = node
 	# The same model again, with its pieces in the same places, is the same mesh.
 	var places := rows.map(func(row) -> Transform3D: return WorldItem.relative(row[0], part))
-	out.key = rows.map(func(row) -> Mesh: return row[0].mesh) + places.map(func(at) -> Array:
+	out.key = rows.map(func(row) -> String: return _id(row[0].mesh)) + places.map(func(at) -> Array:
 		return [at.origin.snappedf(0.0001), at.basis.x.snappedf(0.001), at.basis.y.snappedf(0.001)])
 	if not _joined.has(out.key) and not _to_join.any(func(job) -> bool: return job.key == out.key):
-		_to_join.append({"key": out.key, "paint": rows[0][0].get_active_material(0), "pieces": rows.map(func(row) -> Mesh: return row[0].mesh),
+		_to_join.append({"key": out.key, "pieces": rows.map(func(row) -> Mesh: return row[0].mesh),
 			"places": places, "next": 0, "has_points": false, "tool": SurfaceTool.new(), "levels": [], "start": 0, "corners": 0})
 	return out
 
 
+## What a mesh is called when it isn't held on to: with it go its pictures.
+static func _id(mesh: Mesh) -> String:
+	return mesh.resource_path if mesh.resource_path != "" else str(mesh.get_instance_id())
+
+
+## How many points the joined meshes have, those in use too.
+func kept_points() -> int:
+	return _joined.values().reduce(func(sum: int, mesh: ArrayMesh) -> int: return sum + mesh.surface_get_array_len(0), 0)
+
+
+## Lets go of what isn't used: the pictures at once, the longest unused meshes
+## when there are too many.
 func _drop_unused_joins() -> void:
 	var used := {}
 	for part in _known:
 		for group in _known[part].groups:
 			if group.key:
 				used[group.key] = true
+	_to_join = _to_join.filter(func(job) -> bool: return used.has(job.key))
+	var points := 0
+	for key in used:
+		if _joined.has(key):
+			var mesh: ArrayMesh = _joined[key]
+			_joined.erase(key)
+			_joined[key] = mesh
 	for key in _joined.keys():
 		if not used.has(key):
+			_joined[key].surface_set_material(0, null)
+			points += _joined[key].surface_get_array_len(0)
+	for key in _joined.keys():
+		if points <= KEEP_POINTS:
+			break
+		if not used.has(key):
+			points -= _joined[key].surface_get_array_len(0)
 			_joined.erase(key)
-	_to_join = _to_join.filter(func(job) -> bool: return used.has(job.key))
 
 
 ## Does a little more of the next join, and says whether a mesh was finished.
@@ -317,7 +350,6 @@ static func _joined_mesh(job: Dictionary) -> ArrayMesh:
 			last = corners.size()
 	var out := ArrayMesh.new()
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], lods)
-	out.surface_set_material(0, job.paint)
 	return out
 
 
@@ -425,13 +457,14 @@ static func _paint(small: Dictionary, look: Array, count: int) -> void:
 
 
 func _shape(mesh: Mesh) -> Array:
-	if not _shapes.has(mesh):
+	var id := _id(mesh)
+	if not _shapes.has(id):
 		var arrays: Array = mesh.get_mesh_arrays() if mesh is PrimitiveMesh else mesh.surface_get_arrays(0)
 		var corners = arrays[Mesh.ARRAY_INDEX]
 		if corners == null:
 			corners = PackedInt32Array(range(arrays[Mesh.ARRAY_VERTEX].size()))
-		_shapes[mesh] = [arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], corners]
-	return _shapes[mesh]
+		_shapes[id] = [arrays[Mesh.ARRAY_VERTEX], arrays[Mesh.ARRAY_NORMAL], corners]
+	return _shapes[id]
 
 
 func _fill_small(small: Array) -> void:
