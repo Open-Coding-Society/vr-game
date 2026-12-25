@@ -2112,7 +2112,7 @@ const SAVE_LINES := ["Score saved to test_student_with_a_very_long_account_id's 
 	"Score kept on this device. test_student_with_a_very_long_account_id signed out, so it will be sent when they sign in again.",
 	"Score kept on this device. " + preload("res://scripts/net/score_reporter.gd").RAN_OUT,
 	"Score kept on this device. It will be sent later. The OCS server had a problem. Try again in a few minutes.",
-	"Score saved on this device. Sign in to keep it in your OCS account too.",
+	"Score saved on this device. Sign in before you play to save scores to your OCS account.",
 	"Score kept on this device. It will be sent later. Can't reach the OCS server. Check your internet connection."]
 
 
