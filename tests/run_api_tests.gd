@@ -84,7 +84,7 @@ func _run() -> void:
 			_test_a_late_answer_about_the_old_login, _test_the_login_is_not_sent_on,
 			_test_a_web_page_is_not_an_answer, _test_a_wrong_clock_does_not_win, _test_an_older_game_keeps_new_fields,
 			_test_a_full_device_keeps_your_settings, _test_a_desk_left_behind_is_always_said, _test_a_late_score_is_not_the_replays,
-			_test_unsent_scores_go_later, _test_a_score_is_never_sent_twice, _test_a_score_sent_while_an_older_one_goes,
+			_test_unsent_scores_go_later, _test_a_score_is_never_sent_twice, _test_a_score_sent_while_an_older_one_goes, _test_a_mission_left_open_for_days,
 			_test_a_score_survives_quitting,
 			_test_scores_wait_for_the_learner, _test_a_result_says_when_it_was_played, _test_a_corrected_clock_is_no_lost_time, _test_an_offline_mission_counts_after_a_restart,
 			_test_an_old_waiting_list_still_goes, _test_a_silent_server_is_said_soon,
@@ -1944,6 +1944,20 @@ func _test_a_score_sent_while_an_older_one_goes() -> void:
 	account.api.transport = usual
 	await _settled()
 	await _account()
+
+
+## The server takes a day at most, and would refuse the whole score.
+func _test_a_mission_left_open_for_days() -> void:
+	replies = [LOGIN_OK, _session(), _session({"status": "completed"})]
+	manager.now_ms = func() -> int: return 0
+	manager.begin(MISSION)
+	await _until(func() -> bool: return requests.size() >= 2)
+	manager.note_grab()
+	manager.now_ms = func() -> int: return 90000 * 1000
+	manager.complete()
+	await _until(func() -> bool: return not reports.is_empty())
+	check("a mission left open for over a day still sends its score, as a day", requests.size() == 3 and requests[2].body.duration_s == 86400 and reports[0][0],
+		[requests.map(func(r) -> Variant: return r.body), reports])
 
 
 ## Quitting before the server has answered: the score is already written down.

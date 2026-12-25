@@ -94,6 +94,9 @@ var _emptying := false
 var _ended := {}
 ## The server doesn't use a time played longer ago than this.
 const LONGEST_AGO_S := 30 * 86400.0
+## The longest time a mission can take, for the server (DURATION_MAX_S there):
+## it refuses the whole score over that, e.g. for one left open for two days.
+const LONGEST_RUN_S := 86400
 
 
 func _ready() -> void:
@@ -192,7 +195,7 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 	var whose := learner()
 	var ended: float = now.call()
 	var result := {
-		"module": module_id, "score": score, "duration_s": duration_s,
+		"module": module_id, "score": score, "duration_s": mini(duration_s, LONGEST_RUN_S),
 		"attempts": _manager.attempts, "device": device_name(),
 		# Phase 9: which mode it was played in.
 		"mode": _manager.play_mode if _manager.play_mode != "" else "free_play",
