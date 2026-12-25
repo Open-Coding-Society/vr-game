@@ -130,7 +130,7 @@ Story Mode's roadmap is one winding path down the page, act by act (`scripts/ui/
 
 ## Assigned
 
-- **Choose how to play** has one line for the assigned mission that's due first. Its Start is the page's main button only when Continue isn't there.
+- **Choose how to play** has one line for the assigned mission that's due first. Its Start is the page's main button only when Continue isn't there. The cards' pictures get smaller when the lines over them need the room.
 - **The Assigned page** has a row for each: picture, name, due date, class and note on the left; status, scores and what a press does on the right. The whole row is the button.
 - **Calm about dates.** Past its date it says "Was due Monday 3:00 PM. You can still do it." in the ordinary text color, never in red.
 - **Offline** one amber line says when the list is from.
