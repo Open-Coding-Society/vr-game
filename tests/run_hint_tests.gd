@@ -88,7 +88,7 @@ func _tests() -> Array:
 		_test_second_path_hint_names_the_step, _test_second_path_hint_finishes_a_cable_first, _test_a_plug_in_the_wrong_place_is_moved,
 		_test_hint_sees_a_cable_with_both_ends_in_one_place, _test_dns_hint_joins_the_server_first, _test_reroute_hint_names_the_missions_router,
 		_test_hint_moves_a_job_to_an_idle_machine,
-		_test_hints_end_every_network_from_a_tangle, _test_registry_checks_stuck_links,
+		_test_hints_end_every_network_from_a_tangle, _test_registry_checks_stuck_links, _test_the_controls_say_hints_are_free,
 		_test_a_trigger_that_grabs_is_no_hint,
 		_test_second_hint_glows, _test_slot_glow_sits_on_the_slot, _test_glow_without_motion, _test_button_beside_the_panel,
 		_test_button_clear_of_back_to_menu, _test_button_in_view_and_clear_of_everything, _test_button_by_mouse_and_key, _test_button_by_pointing, _test_no_hint_after_the_end,
@@ -729,6 +729,13 @@ func _test_registry_checks_stuck_links() -> void:
 	var bad = ModuleRegistry.new()
 	bad.read(JSON.parse_string(text.replace('"stuck_links": [["sw1", "sw2"]]', '"stuck_links": [["sw1"]]')))
 	check("registry: stuck_links that aren't pairs are caught", Array(bad.errors).any(func(e) -> bool: return "stuck_links" in e), bad.errors)
+
+
+func _test_the_controls_say_hints_are_free() -> void:
+	for key in ["controls_laptop", "controls_headset"]:
+		var line: String = manager.registry.say(key)
+		check("%s says how to ask for a hint, and that it's free" % key, "I'm stuck" in line and "free" in line
+			and ("H" if key == "controls_laptop" else "A or X") in line, line)
 
 
 ## In the headset one trigger pull does one thing: if it picked a part up, it
