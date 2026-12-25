@@ -121,6 +121,7 @@ outline_size = 8
 [node name="PsuBay" type="Area3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.978148, -0.207912, 0, 0.207912, 0.978148, 0.3444, 1.10485, 0.222407)
 script = ExtResource("4_zone")
+hides_its_part = true
 
 [node name="Mesh" type="MeshInstance3D" parent="PsuBay"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.002, 0)

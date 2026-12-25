@@ -306,6 +306,7 @@ outline_size = 10
 [node name="PsuBay" type="Area3D" parent="Case"]
 transform = Transform3D(1, 0, 0, 0, 0.819152, -0.573576, 0, 0.573576, 0.819152, 0.24005, 0.302579, -0.042885)
 script = ExtResource("5_snap_zone")
+hides_its_part = true
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Case/PsuBay"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.04, 0)

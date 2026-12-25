@@ -59,6 +59,10 @@ const Compatibility := preload("res://scripts/parts/compatibility.gd")
 const GROUP := &"snap_zones"
 ## A slot tilted less than this (the cosine of 53 degrees) lies on something that leans.
 const LEANS := 0.6
+## The look of a mark: a place drawn on the desk or in a case.
+const MARK := "res://scenes/parts/pad.gdshader"
+## A mark that stays under its parts (a queue of jobs) turns this color once full.
+const DONE_COLOR := Color("#7EE2A8")
 ## A box this close to the slot (meters) belongs to it. A drive bay's second box
 ## is over the board's M.2 slot, across the case.
 const SLOT_NEAR := 0.05
@@ -108,6 +112,9 @@ signal probed(zone, part)
 @export var required_tool: StringName = &""
 ## See above: true when the multimeter can test the part here.
 @export var probe := false
+## The part goes out of sight here (a power supply behind its shroud): the slot's
+## name stays when its mark goes, to say what's inside and where to take hold.
+@export var hides_its_part := false
 
 ## See above: may the zone take this part now? "" for yes, else why not.
 var gate: Callable
@@ -345,6 +352,7 @@ func judge(part: GrabbablePart) -> void:
 			part.install(self, at)
 		if is_filled() and has_node("Replaced"):
 			get_node("Replaced").visible = false
+		show_mark()
 		snapped.emit(self, part)
 	elif part.part_type != accepts:
 		rejected.emit(self, part)
@@ -354,6 +362,33 @@ func judge(part: GrabbablePart) -> void:
 		# Full: not a mistake, but say so (last_problem is ""), or the part just
 		# jumps home and nobody knows why.
 		refused.emit(self, part)
+
+
+## False for a slot whose mark isn't used: the board model shows the real socket,
+## or the slot is on the player's own wrist.
+var uses_mark := true
+
+## The slot's mark ("Mesh", with the pad's look) says a part is still to come, so
+## it goes when the slot is full and comes back when it isn't. So does its name,
+## unless the part is out of sight. Under a queue of several parts the mark
+## stays, in green: it's what says which queue it is.
+func show_mark() -> void:
+	var mark := get_node_or_null("Mesh") as MeshInstance3D
+	var paint := mark.get_active_material(0) as ShaderMaterial if mark and mark.mesh and mark.mesh.get_surface_count() > 0 else null
+	if not uses_mark or paint == null or paint.shader.resource_path != MARK:
+		return
+	if capacity > 1:
+		var done: ShaderMaterial = null
+		if is_filled():
+			mark.material_override = null
+			done = mark.get_active_material(0).duplicate()
+			done.set_shader_parameter("color", DONE_COLOR)
+		mark.material_override = done
+		return
+	mark.visible = not is_filled()
+	var label := get_node_or_null("Label") as Label3D
+	if label:
+		label.visible = hides_its_part or not is_filled()
 
 
 ## Turns away a part that's for this zone but was let go on something else (a
@@ -395,6 +430,7 @@ func remove(part: GrabbablePart) -> void:
 	_close_up()
 	if has_node("Replaced"):
 		get_node("Replaced").visible = true
+	show_mark()
 	removed.emit(self, part)
 
 
@@ -428,6 +464,7 @@ func eject_all() -> void:
 	installed_parts.clear()
 	installed_part = null
 	_undo_work()
+	show_mark()
 	for part in leaving:
 		part.uninstall()
 		removed.emit(self, part)

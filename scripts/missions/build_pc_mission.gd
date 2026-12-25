@@ -198,6 +198,7 @@ func fit_slots_to(board: Node3D) -> void:
 				spread = maxf(spread, slot.global_position.distance_to(slots[0].global_position))
 			size.x += spread
 		_set_catch(zone.get_node("CollisionShape3D"), middle, size, model)
+		zone.uses_mark = false
 		var mark := zone.get_node_or_null("Mesh") as Node3D
 		if mark:
 			# The board model shows the real slot now.
@@ -275,7 +276,13 @@ func _seat_on_board(part: GrabbablePart, zone: Node3D) -> void:
 		return
 	if not model.has_meta("shelf_pose"):
 		model.set_meta("shelf_pose", model.transform)
-	model.transform = Transform3D(Basis().scaled(model.transform.basis.get_scale()), Vector3.ZERO)
+	var shelf: Transform3D = model.get_meta("shelf_pose")
+	model.transform = Transform3D(Basis().scaled(shelf.basis.get_scale()), Vector3.ZERO)
+	# What the player takes hold of turns with what they see.
+	var grip := part.get_node("CollisionShape3D") as CollisionShape3D
+	if not grip.has_meta("shelf_pose"):
+		grip.set_meta("shelf_pose", grip.transform)
+	grip.transform = model.transform * shelf.affine_inverse() * grip.get_meta("shelf_pose")
 	if part.part_type == &"ram":
 		_seat_second_stick(part, model)
 
@@ -304,19 +311,13 @@ func _hide_loose_cooler(card: Node) -> void:
 
 
 ## In its slot, a part's tag would lie sideways or upside down across the other
-## parts, so it's hidden until the part comes out again, and so is the label
-## of the slot it fills.
+## parts, so it's hidden until the part comes out again. (The slot sees to its
+## own name and mark.)
 func _tidy_labels(part: GrabbablePart, zone: Node3D) -> void:
 	var tag := part.get_node_or_null("Name") as Node3D
 	if tag:
 		tag.visible = not part.is_installed
-	if part.part_type == &"motherboard" and zone.has_node("Mesh"):
-		# The starter board is narrower than its mark.
-		zone.get_node("Mesh").visible = not zone.is_filled()
 	_name_the_m2(part, part.is_installed and String(get_path_to(zone)) == STORAGE and part.spec.get("bus", "") == "m2")
-	var label := zone.get_node_or_null("Label") as Node3D
-	if label and not ON_BOARD.has(String(get_path_to(zone))):
-		label.visible = not zone.is_filled()
 
 
 ## A part left its slot (sent home): its shelf look again, and for a board
@@ -325,6 +326,7 @@ func _back_to_shelf_look(part: GrabbablePart, _zone) -> void:
 	var model := part.get_node_or_null("OcsModel") as Node3D
 	if model and model.has_meta("shelf_pose"):
 		model.transform = model.get_meta("shelf_pose")
+		part.get_node("CollisionShape3D").transform = part.get_node("CollisionShape3D").get_meta("shelf_pose")
 	if part.has_node("SecondStick"):
 		part.get_node("SecondStick").visible = false
 	if model and part.part_type == &"motherboard":

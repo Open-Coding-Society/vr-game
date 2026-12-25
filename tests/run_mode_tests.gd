@@ -108,7 +108,7 @@ func _tests() -> Array:
 		_test_the_word_power_is_the_button, _test_the_power_strip_has_one_name, _test_a_click_presses_the_power_button,
 		_test_the_power_buttons_text_says_click, _test_success_panel_has_stars,
 		_test_success_panel_has_your_best_time, _test_success_panel_says_an_act_is_complete, _test_success_panel_leads_to_the_ending,
-		_test_wires_hang_by_their_length, _test_desk_wires_go_round_things, _test_wires_stay_off_the_keyboard, _test_a_seated_player_reads_the_panel, _test_the_desks_words_are_big_enough, _test_build_parts_are_one_size, _test_an_ssd_on_the_board_has_a_name, _test_every_slot_takes_a_part_held_upright,
+		_test_wires_hang_by_their_length, _test_desk_wires_go_round_things, _test_wires_stay_off_the_keyboard, _test_a_seated_player_reads_the_panel, _test_the_desks_words_are_big_enough, _test_build_parts_are_one_size, _test_an_ssd_on_the_board_has_a_name, _test_every_slot_takes_a_part_held_upright, _test_a_filled_slots_mark_goes_away, _test_the_build_shows_whats_in,
 		_test_sorted_jobs_keep_their_names, _test_a_held_shelf_part_can_be_read]
 
 
@@ -1960,9 +1960,9 @@ func _test_installed_parts_hide_their_tags() -> void:
 	for kind in BUILD_ORDER:
 		if _build_part(mission, kind, "starter").get_node("Name").visible:
 			showing.append("the %s's name" % kind)
-		if mission.get_node(BUILD_SLOTS[kind] + "/Label").visible:
+		if kind != "psu" and mission.get_node(BUILD_SLOTS[kind] + "/Label").visible:
 			showing.append(BUILD_SLOTS[kind])
-	check("an installed part's tag and its slot's label are hidden, so they don't pile up on the board", showing.is_empty(), showing)
+	check("an installed part's tag and its slot's label are hidden, so they don't pile up on the board (the power supply's stays: it's out of sight)", showing.is_empty(), showing)
 	await _fit(mission, "gpu", "mid")
 	check("a part that goes back to the shelf has its tag again", _build_part(mission, "gpu", "starter").get_node("Name").visible
 		and not _build_part(mission, "gpu", "mid").get_node("Name").visible)
@@ -3375,6 +3375,68 @@ func _test_an_ssd_on_the_board_has_a_name() -> void:
 		check("%s: the SSD on the board has a light name the player can read" % row[0], mission.get_node(row[1]).is_installed and tag.is_visible_in_tree()
 			and "SSD" in tag.text and tag.modulate.get_luminance() > 0.8 and tag.outline_size >= 6 and wrong.is_empty(),
 			[mission.get_node(row[1]).is_installed, tag.visible, tag.text, wrong])
+
+
+## A slot's mark: its "Mesh" with the pad look, or null.
+func _mark_of(zone: Node) -> MeshInstance3D:
+	var look := zone.get_node_or_null("Mesh") as MeshInstance3D
+	var paint := look.get_active_material(0) as ShaderMaterial if look and look.mesh else null
+	return look if paint and paint.shader.resource_path == "res://scenes/parts/pad.gdshader" else null
+
+
+## A mark that stays lit under or beside its part says the slot is still empty.
+## It goes once the slot is filled, in every mission.
+func _test_a_filled_slots_mark_goes_away() -> void:
+	var lit := []
+	var seen := 0
+	for module in ModuleRegistry.load_from().modules:
+		for id in module.mission_ids:
+			if id.begins_with("build_challenges.") or id == "build_computer.build_your_own":
+				continue  # below, with parts that fit each other
+			var mission := await _fresh(load(manager.registry.mission(id).scene).instantiate())
+			manager.note_grab()
+			for zone: SnapZone in mission.zones:
+				var mark := _mark_of(zone)
+				if mark == null:
+					continue
+				zone.prerequisites.clear()
+				zone.gate = Callable()
+				if not mark.is_visible_in_tree():
+					lit.append("%s: %s has no mark before" % [id, zone.name])
+				for part in mission.parts:
+					if part.part_type == zone.accepts and not part.is_installed and not zone.is_filled():
+						zone.judge(part)
+				seen += int(zone.is_filled())
+				var done: bool = not mark.visible if zone.capacity == 1 else mark.get_active_material(0).get_shader_parameter("color") == SnapZone.DONE_COLOR
+				if not zone.is_filled() or not done:
+					lit.append("%s: %s" % [id, zone.name])
+	check("a filled slot's mark goes away, or turns green where more than one part goes", lit.is_empty() and seen >= 18, "%d: %s" % [seen, "; ".join(lit)])
+	var mission := await _act_2_3("assemble_system")
+	await _drag_all(mission, [["Motherboard", "MotherboardTray"], ["Psu", "PsuBay"], ["Ssd", "DriveBay"]])
+	check("assemble_system: the power supply is behind the shroud, so its name stays on it", mission.get_node("Psu").is_installed
+		and mission.get_node("PsuBay/Label").is_visible_in_tree() and not mission.get_node("DriveBay/Label").visible)
+
+
+## The same in the build levels, where every part can be pulled out again.
+func _test_the_build_shows_whats_in() -> void:
+	for id in ["build_computer.build_your_own", "build_challenges.gaming_800", "build_challenges.editing_1500", "build_challenges.cheapest"]:
+		for tier in ["starter", "mid"]:  # a SATA drive in its bay, an M.2 one on the board
+			var mission := await _fresh(load(manager.registry.mission(id).scene).instantiate())
+			await _fit_all(mission, tier)
+			var lit := BUILD_SLOTS.values().filter(func(slot: String) -> bool: return mission.get_node(slot + "/Mesh").visible)
+			var name_on: Label3D = mission.get_node("Case/PsuBay/Label")
+			check("%s, %s tier: no mark stays lit once every part is in" % [id, tier], mission.goals.slice(0, 6).all(func(z) -> bool: return z.is_filled()) and lit.is_empty(), lit)
+			check("%s, %s tier: the power supply's name stays on the shroud" % [id, tier], name_on.is_visible_in_tree() and name_on.text == "Power supply")
+			# Its name is where the player presses to pull it out.
+			var psu := _build_part(mission, "psu", tier)
+			var camera: Camera3D = mission.get_node("Room/Camera3D")
+			var found = mission.get_node("Room/MouseGrabber").part_at(camera.unproject_position(name_on.global_position))
+			check("%s, %s tier: a press on that name takes the power supply" % [id, tier], found == psu, found)
+			# The graphics card is in front of the M.2 drive, so it goes first.
+			for kind in ["psu", "gpu", "storage"]:
+				await _drag(mission, str(mission.get_path_to(_build_part(mission, kind, tier))), Vector3(-0.3, 0.9, 0.35))
+			var back := ["Case/PsuBay", "Case/StorageBay"].filter(func(slot: String) -> bool: return mission.get_node(slot + "/Mesh").visible and mission.get_node(slot + "/Label").visible)
+			check("%s, %s tier: pulled out, the power supply and the drive leave their marks again" % [id, tier], back.size() == 2 and not psu.is_installed, back)
 
 
 ## A hand holds a part upright while the case leans back. Let go on its slot, or
