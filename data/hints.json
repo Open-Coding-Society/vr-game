@@ -101,6 +101,10 @@
       "do": "Share the jobs out: {left} more to place.",
       "where": "Drop a {part} {side} on {slot}. Spread them out so every machine helps."
     },
+    "job_move": {
+      "do": "Give a machine with no work one of the jobs.",
+      "where": "Take a {part} off {port} and drop it on {slot}."
+    },
     "lookup": {
       "do": "Look up the address before you send.",
       "where": "Drop the {part} {side} in {slot}. DNS will write the server's address on it."

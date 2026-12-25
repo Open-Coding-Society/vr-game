@@ -922,6 +922,17 @@ func _job_step(need: int) -> Dictionary:
 		placed += zone.installed_parts.size()
 		if not zone.is_filled() and (best == null or zone.installed_parts.size() < best.installed_parts.size()):
 			best = zone
+	if placed >= need and not goal_met():
+		# Every job is on too few machines: one from the fullest goes to one with none.
+		var fullest: SnapZone = null
+		for id in job_zones:
+			if fullest == null or job_zones[id].installed_parts.size() > fullest.installed_parts.size():
+				fullest = job_zones[id]
+		var idle: Array = job_zones.values().filter(func(z) -> bool: return z.installed_parts.is_empty())
+		if not idle.is_empty() and fullest.installed_parts.size() > 1:
+			var job: GrabbablePart = fullest.installed_part
+			return _goal_step("job_move", {"part": job.display_name, "port": StuckHints.the(fullest.display_name),
+				"slot": StuckHints.the(idle[0].display_name)}, [job, idle[0]])
 	if best == null or placed >= need:
 		return {}
 	var step := StuckHints.slot_step(self, best)

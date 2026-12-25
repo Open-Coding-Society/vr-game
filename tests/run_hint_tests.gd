@@ -85,7 +85,7 @@ func _tests() -> Array:
 		_test_following_every_build_hint_scores_full, _test_hint_before_a_power_button_that_fails,
 		_test_hint_on_a_build_that_misses_its_challenge, _test_hints_get_every_build_to_its_challenge,
 		_test_hint_follows_a_swapped_board, _test_interrupt_hint_sees_the_other_cable, _test_packet_hint_sees_a_missing_link,
-		_test_dns_hint_joins_the_server_first,
+		_test_dns_hint_joins_the_server_first, _test_hint_moves_a_job_to_an_idle_machine,
 		_test_a_trigger_that_grabs_is_no_hint,
 		_test_second_hint_glows, _test_slot_glow_sits_on_the_slot, _test_glow_without_motion, _test_button_beside_the_panel,
 		_test_button_clear_of_back_to_menu, _test_button_by_mouse_and_key, _test_button_by_pointing, _test_no_hint_after_the_end,
@@ -531,6 +531,23 @@ func _test_dns_hint_joins_the_server_first() -> void:
 	if step.targets[0] == end:
 		_plug(end, step.targets[1])
 	check("DNS: and once it's in, the tray", mission.stuck_step().key == "lookup", mission.stuck_step().key)
+
+
+## All 12 jobs are placed but one Pi has none, so the goal isn't met: the hint
+## moves one.
+func _test_hint_moves_a_job_to_an_idle_machine() -> void:
+	var mission := await _network("build_network.pi_cluster")
+	for id in ["A", "B", "C", "D"]:
+		_plug(mission.get_node("Cable%s/EndB" % id), mission.get_node("Switch/Port%d" % (id.unicode_at(0) - 64)))
+	for i in 12:
+		_plug(mission.get_node("Tiles/Tile%d" % (i + 1)), mission.get_node("Pi%s/Job" % ["A", "B", "C"][i / 4]))
+	var says := _say_all(mission)
+	var step: Dictionary = mission.stuck_step()
+	check("Pi cluster: with every job on three Pis, the hint gives one to the fourth", "Pi D" in says[1]
+		and step.targets.size() == 2 and step.targets[1] == mission.get_node("PiD/Job"), says)
+	if step.targets.size() == 2:
+		_plug(step.targets[0], step.targets[1])
+	check("Pi cluster: and that ends the mission", manager.state == manager.State.SUCCESS and manager.mistakes == 0, manager.state)
 
 
 ## In the headset one trigger pull does one thing: if it picked a part up, it
