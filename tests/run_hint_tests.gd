@@ -91,7 +91,7 @@ func _tests() -> Array:
 		_test_hints_end_every_network_from_a_tangle, _test_registry_checks_stuck_links,
 		_test_a_trigger_that_grabs_is_no_hint,
 		_test_second_hint_glows, _test_slot_glow_sits_on_the_slot, _test_glow_without_motion, _test_button_beside_the_panel,
-		_test_button_clear_of_back_to_menu, _test_button_by_mouse_and_key, _test_button_by_pointing, _test_no_hint_after_the_end,
+		_test_button_clear_of_back_to_menu, _test_button_in_view_and_clear_of_everything, _test_button_by_mouse_and_key, _test_button_by_pointing, _test_no_hint_after_the_end,
 		_test_hint_count_saves, _test_merge_keeps_hint_count, _test_registry_checks_stuck]
 
 
@@ -849,6 +849,56 @@ func _test_button_clear_of_back_to_menu() -> void:
 	var local: Vector3 = mission.panel.to_local(mission.hint_button.global_position)
 	check("diagnose a failure: with Back to menu on the panel's right, I'm stuck goes on its left",
 		local.x < -mission.panel.size.x / 2.0, local)
+
+
+## A thing's outline on the laptop's screen (pixels), from its box in the room.
+func _on_screen(camera: Camera3D, at: Transform3D, box: AABB) -> Rect2:
+	var out := Rect2(camera.unproject_position(at * box.position), Vector2.ZERO)
+	for i in 8:
+		out = out.expand(camera.unproject_position(at * box.get_endpoint(i)))
+	return out
+
+
+## In every mission: the whole plate is in the window, nothing is in front of it
+## and no name is written over it. The clock on the wall can be read past it,
+## standing at the desk or sitting.
+func _test_button_in_view_and_clear_of_everything() -> void:
+	var hidden := []
+	var over_clock := []
+	var window := root.size
+	root.size = Vector2i(1280, 720)
+	for id in manager.registry.missions:
+		var mission := await _mission(id)
+		var camera: Camera3D = mission.get_node("Room/Camera3D")
+		var button: Node3D = mission.hint_button
+		var box := AABB(-Vector3(button.SIZE.x, button.SIZE.y, 0.0) / 2.0, Vector3(button.SIZE.x, button.SIZE.y, 0.0))
+		var plate := _on_screen(camera, button.global_transform, box)
+		if not Rect2(Vector2.ZERO, root.get_visible_rect().size).encloses(plate):
+			hidden.append("%s: out of the window %s" % [id, plate])
+		for x in [-0.48, -0.25, 0.0, 0.25, 0.48]:
+			for y in [-0.45, 0.0, 0.45]:
+				if not button.is_under(camera.unproject_position(button.global_transform * Vector3(x * button.SIZE.x, y * button.SIZE.y, 0.0))):
+					hidden.append("%s: something is in front" % id)
+		for name_tag in mission.find_children("*", "Label3D", true, false):
+			if not name_tag.is_visible_in_tree() or name_tag.text == "" or button.is_ancestor_of(name_tag):
+				continue
+			var at: Transform3D = name_tag.global_transform
+			if name_tag.billboard != BaseMaterial3D.BILLBOARD_DISABLED:
+				at.basis = camera.global_basis.scaled(at.basis.get_scale())
+			if not camera.is_position_behind(at.origin) and _on_screen(camera, at, name_tag.get_aabb()).intersects(plate):
+				hidden.append("%s: the words %s" % [id, name_tag.text])
+		var extras := mission.get_node_or_null("Room/LabExtras")  # none in the Cloud
+		var clock: Node3D = extras.clock if extras else null
+		if clock and clock.is_visible_in_tree():
+			for eyes in [1.6, 1.4]:
+				camera.global_position.y = eyes
+				for face in clock.find_children("*", "MeshInstance3D", true, false):
+					if _on_screen(camera, face.global_transform, face.get_aabb()).intersects(_on_screen(camera, button.global_transform, box)):
+						over_clock.append("%s from %.1f m" % [id, eyes])
+						break
+	root.size = window
+	check("the I'm stuck plate is in view and clear in every mission", hidden.is_empty(), hidden)
+	check("and the clock can be read past it, standing and sitting", over_clock.is_empty(), over_clock)
 
 
 func _test_button_by_mouse_and_key() -> void:
