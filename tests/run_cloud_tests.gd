@@ -73,6 +73,7 @@ func _tests() -> Array:
 		_test_rebuild_one_link_is_not_enough, _test_rebuild_perfect_run, _test_split_job_needs_a_link,
 		_test_split_job_even_run, _test_cloud_ports_are_the_models_own, _test_cloud_labels_can_be_read, _test_job_blocks_stand_on_the_server, _test_plugged_links_can_be_pulled_out,
 		_test_pulled_link_looks_pulled, _test_split_job_bars_and_piles, _test_trays_are_in_reach,
+		_test_dns_needs_a_way_to_the_dns_server, _test_routing_hint_is_true_with_a_link_out,
 		_test_dns_says_the_packet_is_stuck, _test_link_text_waits_for_both_ends,
 		_test_failed_cut_test_does_not_hide_the_next_step, _test_routing_packets_get_through_one_by_one,
 		_test_rebuild_needs_two_ways_to_the_server, _test_rebuild_takes_any_second_path,
@@ -411,7 +412,6 @@ func _test_dns_says_the_packet_is_stuck() -> void:
 	check("dns: a packet with no way to go says so", manager.state == manager.State.ACTIVE and _panel_text(mission).contains("no way through"), mission.panel.lines)
 
 
-# --- Act 1, task 3: Route around a broken path ----------------------------------
 ## The question to a DNS server goes over the network too.
 func _test_dns_needs_a_way_to_the_dns_server() -> void:
 	var mission := await _mission(DNS)
@@ -424,6 +424,18 @@ func _test_dns_needs_a_way_to_the_dns_server() -> void:
 	await _hand_plug(mission, "Packet", "Dns/Lookup")
 	check("dns: with the link back it answers", _panel_text(mission).contains("is at 10.0.0.2"), mission.panel.lines)
 
+
+# --- Act 1, task 3: Route around a broken path ----------------------------------
+
+func _test_routing_hint_is_true_with_a_link_out() -> void:
+	var mission := await _mission(ROUTING)
+	mission.flow.set_process(false)
+	manager.note_grab()
+	check("routing: the hint is the spare link", mission._current_hint().contains("spare link"), mission._current_hint())
+	await _hand(mission, "Link4/EndA", Vector3(0.2, 1.0, 0.35))
+	await _hand_plug(mission, "SpareLink/EndA", "RouterA/Port3")
+	await _hand_plug(mission, "SpareLink/EndB", "RouterC/Port2")
+	check("routing: with Router C's own link out, it says to plug that back in", mission.panel.hint == "Plug the loose link back in.", mission.panel.hint)
 
 
 func _test_routing_broken_ports_take_nothing() -> void:

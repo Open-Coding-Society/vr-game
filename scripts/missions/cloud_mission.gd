@@ -257,11 +257,16 @@ func _status_lines() -> PackedStringArray:
 	return out
 
 
-## With a path made, the stream does the rest.
+## With a path made, the stream does the rest. The goal's own hint counts on the
+## links that were in at the start, so one of those that's out comes first.
 func _current_hint() -> String:
 	var want: Dictionary = config.get("goal", {}).get("rerouted", {})
-	if not want.is_empty() and not graph.path(str(want.from), str(want.to)).is_empty():
+	if want.is_empty():
+		return super()
+	if _stream_has_a_way():
 		return ""
+	if cables.any(func(c) -> bool: return not c.start_ports.is_empty() and not c.is_plugged()):
+		return say("fix_loose")
 	return super()
 
 
