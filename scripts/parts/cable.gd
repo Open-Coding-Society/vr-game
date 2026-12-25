@@ -8,9 +8,12 @@ extends Node3D
 ## This script only looks after the wire, bending it between the two ends as
 ## they move, and puts the ends where the mission scene wants them.
 ##
-## The wire hangs a little and bows to one side, each cable by its own amount,
-## and a second cable between the same two devices bows further: two paths look
-## like two. wire_point() is the curve, for whatever travels along it (packets).
+## The wire leaves each plug along the plug's own back, hangs by its length and
+## lies on the desk where it would sink below it. It bows a little to one side,
+## each cable by its own amount, and a second cable between the same two devices
+## bows further: two paths look like two. Once its ends lie still it looks for a
+## way that goes over or round the devices, not through them (_find_way).
+## wire_point() is the curve, for whatever travels along it (packets).
 ##
 ## It also tells whoever listens (a network mission) when the cable joins two
 ## ports: `plugged` once both ends are in, `unplugged` when either comes out.
@@ -52,15 +55,41 @@ signal unplugged(cable, port_a, port_b)
 @export var start_ports: Array[NodePath] = []
 ## Every cable is in this group.
 const GROUP := &"cables"
+## Models with no body of their own (a pre-built PC's things on the desk) are in
+## this group, so wires go round them too. The hands and the mouse don't see it.
+const ROUND := &"wires_go_round"
 ## How much the wire's middle bows to the side: a little for every cable, and
 ## this much more for each one that joins the same two devices already (meters).
 const BOW := 0.003
 const BESIDE := 0.028
-## How much of its length it hangs, at most: it never dips below its lower end.
-const HANG := 0.1
+## How much of its length it hangs.
+const HANG := 0.075
+## A stiff link (the Cloud's) hangs this much of its length at most, and never
+## below its lower end.
+const HANG_STIFF := 0.1
+## How far the wire goes on straight behind a plug before it turns (meters).
+const STEM := 0.036
 ## The wire's mesh: how many straight pieces, and how many sides.
-const PIECES := 8
+const PIECES := 16
 const SIDES := 6
+## The ways a wire tries to go, best first: how much of its hang it keeps, how
+## far over the straight line it rises and how far to the side it goes (meters).
+const WAYS: Array[Vector3] = [
+	Vector3(1.0, 0.0, 0.0), Vector3(0.5, 0.0, 0.0), Vector3(0.0, 0.0, 0.0),
+	Vector3(0.0, 0.03, 0.0), Vector3(0.0, 0.06, 0.0), Vector3(1.0, 0.0, 0.05), Vector3(1.0, 0.0, -0.05),
+	Vector3(0.0, 0.09, 0.0), Vector3(1.0, 0.0, 0.1), Vector3(1.0, 0.0, -0.1),
+	Vector3(0.0, 0.05, 0.08), Vector3(0.0, 0.05, -0.08), Vector3(0.0, 0.12, 0.0),
+	Vector3(1.0, 0.0, 0.16), Vector3(1.0, 0.0, -0.16), Vector3(0.0, 0.08, 0.14), Vector3(0.0, 0.08, -0.14),
+	Vector3(1.0, 0.0, 0.24), Vector3(1.0, 0.0, -0.24), Vector3(0.0, 0.16, 0.0), Vector3(0.0, 0.2, 0.0),
+]
+## The wire this close to a plug is in its boot or its port (meters).
+const IN_THE_PORT := 0.015
+## It looks for a way this long after its ends stop, and again this often, as
+## something may have been put in its way (seconds).
+const LOOK_AFTER := 0.05
+const LOOK_AGAIN := 0.5
+## How fast it moves to a new way (meters a second).
+const MOVE := 0.5
 ## A plug let go over nothing lies at least this far from any port (meters), so
 ## it can't be taken for plugged in.
 const CLEAR_OF_PORTS := 0.05
@@ -68,6 +97,8 @@ const CLEAR_OF_PORTS := 0.05
 ## How far behind a plug's origin the wire leaves it (meters): along the plug's
 ## own up, so a plug lying in its port has the wire at its back too.
 @export var wire_lift := 0.012
+## True for a link that is a straight band, not a cable that hangs (the Cloud's).
+@export var stiff := false
 
 var _from: Node3D
 var _to: Node3D
@@ -82,8 +113,19 @@ var port_b: Area3D = null
 ## make its triangles.
 static var _corners := PackedVector2Array()
 static var _triangles := PackedInt32Array()
-## The wire as last drawn: its two ends and the bend between them.
-var _drawn := PackedVector3Array()
+## The wire's line: PIECES + 1 points, how far along it each is, and what it
+## was worked out from.
+var _line := PackedVector3Array()
+var _along := PackedFloat32Array()
+var _made_from := []
+## How the wire goes now and where it's moving to: one of WAYS.
+var _way := WAYS[0]
+var _to_way := WAYS[0]
+## The height of the desk under the wire, or of its lower end.
+var _floor := -INF
+var _drawn_from := []
+var _still_for := 0.0
+var _look_in := 0.0
 ## Half the wire's width and half its height (a Cloud link is a flat band).
 var _radius := Vector2(0.004, 0.004)
 var _number := 0
@@ -152,6 +194,9 @@ func _on_end_installed(end: Node, zone: Area3D) -> void:
 		port_b = zone
 	if is_plugged():
 		_beside = _first_free_way()
+	_find_way()
+	_way = _to_way
+	if is_plugged():
 		plugged.emit(self, port_a, port_b)
 
 
@@ -240,7 +285,21 @@ func _is_open(end: Node3D, at: Vector3, up: Vector3) -> bool:
 		return space.intersect_ray(look).is_empty())
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if not stiff:
+		var before := _made_from
+		_update_line()
+		if is_same(before, _made_from):
+			_still_for += delta
+			_look_in -= delta
+			if _still_for > LOOK_AFTER and _look_in <= 0.0:
+				_find_way()
+				_look_in = LOOK_AGAIN
+		elif _way == _to_way:  # an end moved, not only the wire
+			_still_for = 0.0
+			_look_in = 0.0
+			_floor = -INF
+		_way = _way.move_toward(_to_way, MOVE * delta)
 	_stretch()
 
 
@@ -266,30 +325,124 @@ func lead_out(plug: Node3D, at: Node3D) -> void:
 
 
 ## The point at `t` along the wire, from EndA's side (0) to EndB's (1), in
-## world space. Straight on from wire_ends() when the cable has no ends.
+## world space: half way is half its length. Where the cable is, when it has no ends.
 func wire_point(t: float) -> Vector3:
+	if not _update_line():
+		return global_position
+	var far := clampf(t, 0.0, 1.0) * _along[PIECES]
+	var i := clampi(_along.bsearch(far) - 1, 0, PIECES - 1)
+	return _line[i].lerp(_line[i + 1], clampf(inverse_lerp(_along[i], _along[i + 1], far), 0.0, 1.0)) if _along[i + 1] > _along[i] else _line[i]
+
+
+## How long the wire is (meters).
+func wire_length() -> float:
+	return _along[PIECES] if _update_line() else 0.0
+
+
+## Works the wire's line out again if anything it depends on has changed. False
+## when the cable has no ends.
+func _update_line() -> bool:
 	var ends := wire_ends()
-	return _bend(ends[0], ends[1], _hang(ends[0], ends[1]), t) if not ends.is_empty() else global_position
+	if ends.is_empty():
+		return false
+	var from := [ends[0], ends[1], _from.global_basis.y, _to.global_basis.y, _way, _floor, _beside]
+	if from == _made_from:
+		return true
+	_made_from = from
+	_line = _points(ends[0], ends[1], _way)
+	_along.resize(PIECES + 1)
+	_along[0] = 0.0
+	for i in PIECES:
+		_along[i + 1] = _along[i] + _line[i].distance_to(_line[i + 1])
+	return true
 
 
-static func _bend(a: Vector3, b: Vector3, hang: Vector3, t: float) -> Vector3:
-	return a.lerp(b, t) + hang * (4.0 * t * (1.0 - t))
+## The wire's points between a and b, going one of the WAYS.
+func _points(a: Vector3, b: Vector3, way: Vector3) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	out.resize(PIECES + 1)
+	var length := a.distance_to(b)
+	if stiff:
+		var hang := _bow(a, b) + Vector3.DOWN * minf(length * HANG_STIFF, absf(b.y - a.y) * 0.25)
+		for i in PIECES + 1:
+			var t := float(i) / PIECES
+			out[i] = a.lerp(b, t) + hang * (4.0 * t * (1.0 - t))
+		return out
+	# A curve with two handles, one behind each plug: its middle goes 3/4 as far
+	# as the handles do, and a turn right behind a plug 4/9.
+	var stem := minf(STEM * 9.0 / 4.0, length * 0.4)
+	var aside := Vector3(a.z - b.z, 0.0, b.x - a.x).normalized() * way.z
+	var off := (_bow(a, b) + aside + Vector3.UP * (way.y - way.x * length * HANG)) * 4.0 / 3.0
+	var handle_a := a + _from.global_basis.y.normalized() * stem + off
+	var handle_b := b + _to.global_basis.y.normalized() * stem + off
+	var lowest := minf(_floor + _radius.y, minf(a.y, b.y)) if _floor > -INF else minf(a.y, b.y)
+	for i in PIECES + 1:
+		out[i] = a.bezier_interpolate(handle_a, handle_b, b, float(i) / PIECES)
+		out[i].y = maxf(out[i].y, lowest)
+	return out
 
 
-## How far the middle of the wire is from the straight line between its ends.
-func _hang(a: Vector3, b: Vector3) -> Vector3:
-	var along := b - a
-	var flat := Vector3(along.x, 0.0, along.z)
-	var down := Vector3.DOWN * minf(along.length() * HANG, absf(along.y) * 0.25)
+## How far the middle bows aside: a little more for each cable, and further for
+## one beside another.
+func _bow(a: Vector3, b: Vector3) -> Vector3:
+	var flat := Vector3(b.x - a.x, 0.0, b.z - a.z)
 	if flat.length() < 0.001:
-		return down
+		return Vector3.ZERO
 	# To the side, the same side whichever way round the cable is. Seen end on
 	# there's no telling the sides apart, so there it goes over the top instead,
 	# and nothing jumps as the player carries the end round.
 	var heading := flat.normalized()
 	var across := clampf(heading.x / 0.35, -1.0, 1.0) * PI / 2.0
 	var bow := Vector3(-heading.z, 0.0, heading.x) * sin(across) + Vector3.UP * cos(across)
-	return down + bow * (BOW * (_number % 3) + BESIDE * _beside) * minf(1.0, flat.length() / 0.15)
+	return bow * (BOW * (_number % 3) + BESIDE * _beside) * minf(1.0, flat.length() / 0.15)
+
+
+## Picks the first of the WAYS that goes through nothing solid, or keeps the
+## one it has when there is none.
+func _find_way() -> void:
+	var ends := wire_ends()
+	if stiff or ends.is_empty() or not is_inside_tree() or ends[0].distance_to(ends[1]) < 0.001:
+		return
+	var space := get_world_3d().direct_space_state
+	var plugs: Array[RID] = []
+	for cable in get_tree().get_nodes_in_group(GROUP):
+		for end in [cable.get_node_or_null("EndA"), cable.get_node_or_null("EndB")]:
+			if end is CollisionObject3D:
+				plugs.append(end.get_rid())
+	var down := PhysicsRayQueryParameters3D.create((ends[0] + ends[1]) * 0.5, (ends[0] + ends[1]) * 0.5 + Vector3.DOWN)
+	down.exclude = plugs
+	var under := space.intersect_ray(down)
+	_floor = under.position.y if under else -INF
+	var things := _things_to_go_round()
+	for way in WAYS:
+		if _is_clear(space, plugs, things, _points(ends[0], ends[1], way)):
+			_to_way = way
+			return
+
+
+## [into the thing's own space, its box there] for every mesh in the ROUND group.
+func _things_to_go_round() -> Array:
+	var out := []
+	for thing in get_tree().get_nodes_in_group(ROUND):
+		for mesh: MeshInstance3D in thing.find_children("*", "MeshInstance3D", true, false):
+			if mesh.is_visible_in_tree() and mesh.mesh:
+				out.append([mesh.global_transform.affine_inverse(), mesh.get_aabb()])
+	return out
+
+
+func _is_clear(space: PhysicsDirectSpaceState3D, plugs: Array[RID], things: Array, points: PackedVector3Array) -> bool:
+	var last := points[points.size() - 1]
+	for i in points.size() - 1:
+		if points[i].distance_to(points[0]) < IN_THE_PORT or points[i + 1].distance_to(last) < IN_THE_PORT:
+			continue
+		if things.any(func(thing) -> bool: return thing[1].intersects_segment(thing[0] * points[i], thing[0] * points[i + 1]) != null):
+			return false
+		var ray := PhysicsRayQueryParameters3D.create(points[i], points[i + 1])
+		ray.exclude = plugs
+		ray.hit_from_inside = true
+		if not space.intersect_ray(ray).is_empty():
+			return false
+	return true
 
 
 ## The wire's thickness and colour come from the scene's (or Open World's)
@@ -311,31 +464,31 @@ func _take_wire_look() -> void:
 				_triangles.append_array([a, b, a + SIDES, b, b + SIDES, a + SIDES])
 
 
-## Draws the wire again if one of its ends has moved.
+## Draws the wire again if its line has changed.
 func _stretch() -> void:
-	var ends := wire_ends()
-	if ends.is_empty() or ends[0].distance_to(ends[1]) < 0.001:
+	if not _update_line() or _along[PIECES] < 0.001:
 		wire.visible = false
 		return
 	wire.visible = true
-	var now := PackedVector3Array([ends[0], ends[1], _hang(ends[0], ends[1])])
-	if _drawn.size() == 3 and now[0].is_equal_approx(_drawn[0]) and now[1].is_equal_approx(_drawn[1]) and now[2].is_equal_approx(_drawn[2]):
+	if is_same(_made_from, _drawn_from):
 		return
-	_drawn = now
-	wire.global_transform = Transform3D(Basis(), (now[0] + now[1]) * 0.5)
+	_drawn_from = _made_from
+	var middle := (_line[0] + _line[PIECES]) * 0.5
+	wire.global_transform = Transform3D(Basis(), middle)
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
 	points.resize((PIECES + 1) * SIDES)
 	normals.resize(points.size())
-	var along := now[1] - now[0]
-	var side := along.cross(Vector3.UP if absf(along.normalized().y) < 0.9 else Vector3.RIGHT)
+	var ahead := (_line[1] - _line[0]).normalized()
+	var side := ahead.cross(Vector3.UP if absf(ahead.y) < 0.9 else Vector3.RIGHT)
 	var n := 0
 	for i in PIECES + 1:
-		var t := float(i) / PIECES
-		var at := along * (t - 0.5) + now[2] * (4.0 * t * (1.0 - t))
-		var ahead := (along + now[2] * (4.0 - 8.0 * t)).normalized()
+		var next := _line[mini(i + 1, PIECES)] - _line[maxi(i - 1, 0)]
+		if next.length() > 0.0001:
+			ahead = next.normalized()
 		side = (side - ahead * side.dot(ahead)).normalized()
 		var top := side.cross(ahead)
+		var at := _line[i] - middle
 		for corner in _corners:
 			points[n] = at + side * (corner.x * _radius.x) + top * (corner.y * _radius.y)
 			normals[n] = (side * (corner.x * _radius.y) + top * (corner.y * _radius.x)).normalized()

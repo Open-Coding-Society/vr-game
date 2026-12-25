@@ -103,7 +103,17 @@
             "Motherboard/RamSlot": {
               "accepts": "ram",
               "name": "RAM slot",
-              "hint": "Put the RAM stick in one of the slots to the left of the CPU: memory (RAM) holds what the CPU is working on right now."
+              "hint": "Put the RAM stick in one of the slots marked RAM slot, left of the processor: memory (RAM) holds what the CPU is working on right now."
+            },
+            "Motherboard/CpuSocket": {
+              "working": true,
+              "name": "CPU socket",
+              "hint": "That's the socket for the processor (CPU). The RAM slots are the long thin ones to its left."
+            },
+            "Motherboard/GpuSlot": {
+              "working": true,
+              "name": "graphics card slot",
+              "hint": "That long slot is for a graphics card. The RAM slots stand side by side, left of the processor."
             }
           }
         },
@@ -161,6 +171,11 @@
               "name": "M.2 storage slot",
               "hint": "Put the SSD in the flat M.2 slot: storage keeps files and programs even when the power is off.",
               "role": "The SSD is the storage: it keeps files and programs even when the power is off."
+            },
+            "Motherboard/GpuSlot": {
+              "working": true,
+              "name": "graphics card slot",
+              "hint": "That long slot is for a graphics card, and this computer doesn't need one."
             },
             "UsbPad": {
               "accepts": "input",
@@ -222,7 +237,7 @@
             "DriveBay": {
               "accepts": "drive",
               "name": "drive bay",
-              "hint": "Put the SSD in the small bay at the front left: it keeps files when the power is off.",
+              "hint": "Put the SSD on its place on the case's tray, behind the motherboard: it keeps files when the power is off.",
               "role": "The SSD stores the operating system, programs and files."
             },
             "PowerSocket": {
@@ -246,7 +261,7 @@
           "difficulty": "Intermediate",
           "scene": "res://scenes/build_computer/execute_task.tscn",
           "intro": [
-            "Open a photo. The photo file (the glowing cube) starts on the SSD.",
+            "Open a photo. The photo file (the small print of it) starts on the SSD.",
             "Carry it the way data really moves: into memory, through the processor, and onto the screen."
           ],
           "success": [

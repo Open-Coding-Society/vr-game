@@ -102,8 +102,8 @@ func _tests() -> Array:
 		_test_network_ports_are_the_models_own, _test_pulled_plugs_lie_in_the_open,
 		_test_marked_cable_is_marked, _test_second_path_can_be_seen, _test_no_cable_crosses_a_tile,
 		_test_router_is_a_sane_size, _test_speedup_is_never_more_than_the_machines,
-		_test_unplugged_mini_says_its_work_waits,
-		_test_a_lost_path_is_announced, _test_finished_jobs_are_announced]
+		_test_unplugged_mini_says_its_work_waits, _test_no_wire_goes_through_a_device,
+		_test_labels_can_be_read, _test_a_lost_path_is_announced, _test_finished_jobs_are_announced]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1071,9 +1071,10 @@ func _run_flow(flow: Node, done: Callable, seconds := 30.0, dt := 0.05) -> void:
 func _test_packet_is_cheap() -> void:
 	var packet: Node = load("res://scenes/network/packet.tscn").instantiate()
 	check("packet: a plain Node3D with no physics", packet.get_class() == "Node3D" and packet.find_children("*", "PhysicsBody3D", true, false).is_empty())
-	var mesh := packet.get_node("Mesh") as MeshInstance3D
-	check("packet: a small white cube", mesh.mesh is BoxMesh and (mesh.mesh as BoxMesh).size.x <= 0.02
-		and ((mesh.mesh as BoxMesh).material as StandardMaterial3D).albedo_color == Color.WHITE)
+	var looks := packet.find_children("*", "MeshInstance3D", true, false)
+	check("packet: the same envelope as in the Cloud missions, one small mesh", looks.size() == 1
+		and packet.get_node("Mesh/Model").scene_file_path == "res://models/cloud/cloud_packet.glb"
+		and (looks[0].mesh.get_aabb().size * packet.get_node("Mesh/Model").scale).length() < 0.05, looks)
 	packet.free()
 
 
@@ -1913,6 +1914,21 @@ func _test_network_ports_are_the_models_own() -> void:
 			check("%s: %s" % [scene_name, row[0]], row[1].is_empty(), "; ".join(row[1]))
 
 
+## The words on the desk can be read from the laptop: none is a smear of a few
+## pixels, and none prints over another, also with a cable pulled out.
+func _test_labels_can_be_read() -> void:
+	root.size = Vector2i(1280, 720)
+	for scene_name in NETWORK_SCENES:
+		var mission := await _network_scene(scene_name)
+		var camera: Camera3D = mission.get_node("Room/Camera3D")
+		var small := PortChecks.labels_too_small(mission, camera, 7.0)
+		check("%s: every word is 7 pixels high or more" % scene_name, small.is_empty(), "; ".join(small))
+		if scene_name == "interrupt":
+			await _carry_and_drop(mission.get_node("MarkedCable/EndB"), Vector3(0.3, 0.95, 0.35))
+		var piled := PortChecks.labels_on_each_other(mission, camera)
+		check("%s: no word lies on another" % scene_name, piled.is_empty(), "; ".join(piled))
+
+
 ## A plug pulled out and let go of lies where the mouse can take it again.
 func _test_pulled_plugs_lie_in_the_open() -> void:
 	for scene_name in ["router", "send_packets", "interrupt", "redundancy", "distribute", "pi_cluster"]:
@@ -1983,3 +1999,33 @@ func _test_router_is_a_sane_size() -> void:
 	var body := router.find_child("net_router_body", true, false) as MeshInstance3D
 	var wide: float = (body.global_transform * body.get_aabb()).size.x
 	check("device: the router is at least as wide as the switch beside it (its model was 35 mm)", wide >= 0.15, wide)
+
+
+## The cables as each mission ends with them, besides the ones that start plugged in.
+const LAST_CABLES := {
+	"connect_two": [["Cable/EndA", "PcA/Eth0"], ["Cable/EndB", "PcB/Eth0"]],
+	"switch": [["CableA/EndA", "PcA/Eth0"], ["CableA/EndB", "Switch/Port1"], ["CableB/EndA", "PcB/Eth0"], ["CableB/EndB", "Switch/Port2"],
+		["CableC/EndA", "PcC/Eth0"], ["CableC/EndB", "Switch/Port3"]],
+	"router": [["Uplink/EndA", "Switch/Port8"], ["Uplink/EndB", "Router/Lan1"], ["InternetCable/EndA", "Jack/Jack"], ["InternetCable/EndB", "Router/Wan"]],
+	"send_packets": [], "interrupt": [],
+	"redundancy": [["Spare/EndA", "Sw1/Port7"], ["Spare/EndB", "Sw2/Port7"]],
+	"distribute": [["CableD/EndB", "Switch/Port6"]],
+	"pi_cluster": [["CableA/EndB", "Switch/Port1"], ["CableB/EndB", "Switch/Port2"], ["CableC/EndB", "Switch/Port3"], ["CableD/EndB", "Switch/Port6"]],
+	"server_rack": [["Server1", "Rack/Bay1"], ["Server2", "Rack/Bay2"], ["Server3", "Rack/Bay3"], ["SwitchUnit", "Rack/Bay4"],
+		["CableA/EndA", "Server1/Device/Eth0"], ["CableA/EndB", "SwitchUnit/Device/Port1"], ["CableB/EndA", "Server2/Device/Eth0"],
+		["CableB/EndB", "SwitchUnit/Device/Port2"], ["CableC/EndA", "Server3/Device/Eth0"], ["CableC/EndB", "SwitchUnit/Device/Port3"]],
+}
+
+
+## A wire went into a switch's lid by number 6 and came out of port 3, in the
+## levels that teach which port a cable is in.
+func _test_no_wire_goes_through_a_device() -> void:
+	for scene_name in LAST_CABLES:
+		var mission := await _network_scene(scene_name)
+		manager.note_grab()
+		for pair in LAST_CABLES[scene_name]:
+			await _carry_and_drop(mission.get_node(pair[0]), _over(mission, pair[1]))
+		var out: Array = LAST_CABLES[scene_name].filter(func(pair) -> bool: return not mission.get_node(pair[0]).is_installed)
+		await create_timer(0.6).timeout
+		var through := PortChecks.wires_through_things(mission)
+		check("%s: no wire goes through anything" % scene_name, through.is_empty() and out.is_empty(), "%s %s" % ["; ".join(through), out])

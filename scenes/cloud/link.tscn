@@ -42,6 +42,7 @@ size = Vector3(0.024, 1, 0.01)
 [node name="CloudLink" type="Node3D" unique_id=1497713113]
 script = ExtResource("1_hgh6y")
 wire_lift = 0.0
+stiff = true
 
 [node name="EndA" type="RigidBody3D" parent="." unique_id=906958612]
 script = ExtResource("2_nvali")

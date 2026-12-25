@@ -71,10 +71,10 @@ mesh = SubResource("Mesh_light")
 script = ExtResource("3_light")
 
 [node name="Tag" type="Label3D" parent="Eth0" unique_id=1261803326]
-transform = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, 0, 0.035001, -0.01059)
+transform = Transform3D(-1, 0, 0, 0, -1, 0, 0, 0, 1, -0.036, 0.035001, -0.01059)
 pixel_size = 0.0004
 text = "LAN"
-font_size = 36
+font_size = 40
 outline_size = 10
 
 [node name="Job" type="Area3D" parent="." unique_id=971915906]
@@ -95,8 +95,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.05, 0.036, 0)
 transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.037, 0.045)
 pixel_size = 0.0004
 text = "Job"
-font_size = 44
+font_size = 52
 outline_size = 8
+modulate = Color(0.07, 0.09, 0.13, 1)
+outline_modulate = Color(0.93, 0.95, 0.97, 1)
 
 [node name="Label" type="Label3D" parent="." unique_id=1752581317]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
@@ -105,6 +107,8 @@ billboard = 1
 text = "Mac mini"
 font_size = 44
 outline_size = 8
+modulate = Color(0.07, 0.09, 0.13, 1)
+outline_modulate = Color(0.93, 0.95, 0.97, 1)
 
 [node name="OcsModel" type="Node3D" parent="." unique_id=882044236 instance=ExtResource("4_g27ox")]
 transform = Transform3D(-1.014199, 0, 0, 0, 1.014199, 0, 0, 0, -1.014199, 0, 0, 0.0001)
