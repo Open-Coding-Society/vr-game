@@ -108,7 +108,7 @@ func _tests() -> Array:
 		_test_the_word_power_is_the_button, _test_a_click_presses_the_power_button,
 		_test_the_power_buttons_text_says_click, _test_success_panel_has_stars,
 		_test_success_panel_has_your_best_time, _test_success_panel_says_an_act_is_complete, _test_success_panel_leads_to_the_ending,
-		_test_wires_hang_by_their_length, _test_desk_wires_go_round_things, _test_wires_stay_off_the_keyboard,
+		_test_wires_hang_by_their_length, _test_desk_wires_go_round_things, _test_wires_stay_off_the_keyboard, _test_a_seated_player_reads_the_panel,
 		_test_sorted_jobs_keep_their_names, _test_a_held_shelf_part_can_be_read]
 
 
@@ -3241,10 +3241,41 @@ func _test_desk_wires_go_round_things() -> void:
 		check("%s: no wire goes through anything" % mission.name, through.is_empty() and row[1].all(func(pair) -> bool: return mission.get_node(pair[0]).is_installed), "; ".join(through))
 
 
+## A seated player's eye (meters): lower than the laptop's camera, so tall
+## things on the desk stand in front of the panel.
+const SEATED_EYE := Vector3(0, 1.2, 0.55)
+## Only the panel's frame may be covered: this share of its height, from below.
+const PANEL_FRAME := 0.05
+
+
+## Assemble's case hid the panel's last lines, and the routers' names printed
+## over them in the Cloud.
+func _test_a_seated_player_reads_the_panel() -> void:
+	for module in ModuleRegistry.load_from().modules:
+		for id in module.mission_ids:
+			var mission := await _fresh(load(manager.registry.mission(id).scene).instantiate())
+			var hidden := PortChecks.panel_hidden(mission, mission.panel, SEATED_EYE)
+			var over := Array(PortChecks.labels_out_of_sight(mission, SEATED_EYE)).filter(func(line: String) -> bool: return line.ends_with("prints over " + str(mission.get_path_to(mission.panel))))
+			check("%s: seated, nothing covers the instructions" % id, hidden[0] <= PANEL_FRAME and over.is_empty(), "%.0f%% %s; %s" % [hidden[0] * 100.0, hidden[1], over])
+
+
+## The slots' names were 4 to 6 pixels high on a laptop.
+func _test_the_desks_words_are_big_enough() -> void:
+	root.size = Vector2i(1280, 720)
+	for module in ModuleRegistry.load_from().modules:
+		for id in module.mission_ids:
+			if id.begins_with("cloud_") or id.begins_with("build_network."):
+				continue  # run_cloud_tests and run_network_tests look at those
+			var mission := await _fresh(load(manager.registry.mission(id).scene).instantiate())
+			# The multimeter's own digits are as big as its screen.
+			var small := Array(PortChecks.labels_too_small(mission, mission.get_node("Room/Camera3D"), 7.0)).filter(func(line: String) -> bool: return not "/Display" in line)
+			check("%s: every word on the desk is 7 pixels high or more" % id, small.is_empty(), "; ".join(small))
+
+
 ## The screen's, the mouse's and the tower's wires hung across the keys, as the
 ## player sees them.
 func _test_wires_stay_off_the_keyboard() -> void:
-	for row in [[ConnectPeripherals, [["HdmiCable/EndA", "Tower/GpuHdmi"], ["HdmiCable/EndB", "Monitor/HdmiIn"], ["MouseCable/EndB", "Tower/Usb2"]]], [GoOnline, []]]:
+	for row in [[ConnectPeripherals, [["HdmiCable/EndA", "Tower/GpuHdmi"], ["HdmiCable/EndB", "Monitor/HdmiIn"], ["MouseCable/EndB", "Tower/Usb2"]]], [GoOnline, []], [PowerOn, []]]:
 		var mission := await _fresh(row[0].instantiate())
 		await _drag_all(mission, row[1])
 		await create_timer(0.6).timeout

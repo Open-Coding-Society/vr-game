@@ -278,6 +278,24 @@ static func _behind_is_panel(panel: Node3D, eye: Vector3, point: Vector3) -> boo
 	return absf(on.x) < panel.size.x / 2.0 and absf(on.y) < panel.size.y / 2.0
 
 
+## Which rows of the instruction panel things on the desk hide from `eye`, as
+## the share of the panel's height from its bottom edge up to the highest point
+## that's covered (0 = all of it can be read).
+static func panel_hidden(scene: Node, panel: Node3D, eye: Vector3) -> Array:
+	var solid := _solids(scene)
+	var top := 0.0
+	var by := ""
+	for row in 20:
+		for column in 21:
+			var share := (row + 0.5) / 20.0
+			var point := panel.global_transform * Vector3((column / 20.0 - 0.5) * panel.size.x * 0.94, (share - 0.5) * panel.size.y, 0.002)
+			var hit := _first_hit(solid, eye, point.move_toward(eye, 0.002))
+			if hit != "" and share > top:
+				top = share
+				by = hit
+	return [top, by]
+
+
 ## Pairs of words that print over each other from the player's camera: more
 ## than a quarter of the smaller one is covered.
 static func labels_on_each_other(scene: Node, camera: Camera3D) -> PackedStringArray:
