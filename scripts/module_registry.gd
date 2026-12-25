@@ -307,6 +307,10 @@ func _read_mission(module_id: String, module_title: String, m, category := "comp
 	# How to reach the goal: the hint box shows it once the intro is gone.
 	if m.has("goal_hint") and not _is_text(m.goal_hint):
 		errors.append("%s.goal_hint: must be text" % full_id)
+	# The links the player adds to reach the goal, for the "I'm stuck" hints.
+	if m.has("stuck_links") and (typeof(m.stuck_links) != TYPE_ARRAY or not m.stuck_links.all(
+			func(pair) -> bool: return _is_text_list(pair) and pair.size() == 2)):
+		errors.append("%s.stuck_links: must be a list of [device, device] pairs" % full_id)
 	_read_cloud(full_id, m)
 	if m.has("teach_controls") and typeof(m.teach_controls) != TYPE_BOOL:
 		errors.append("%s.teach_controls: must be true or false" % full_id)

@@ -69,6 +69,14 @@
       "do": "Join {device} to {toward}.",
       "where": "Something between {device} and {toward} isn't cabled. Follow {device}'s cable and look for a loose end."
     },
+    "move_loop": {
+      "do": "Both ends of one cable are in {device}, so it joins nothing. Move one end.",
+      "where": "Pull the {plug} out of {port} and plug it into {target}."
+    },
+    "move_end": {
+      "do": "One cable doesn't help where it is. Move one end.",
+      "where": "Pull the {plug} out of {port} and plug it into {target}."
+    },
     "send": {
       "do": "Send the message from {from} to {to}.",
       "where": "Drop the {part} {side} in {slot}."
@@ -91,7 +99,7 @@
     },
     "second_path": {
       "do": "Add a second path, so no single cable can split the network.",
-      "where": "If the cable from {link} breaks, it cuts off {cut_off}. Use the spare {plug} {side} to join {cut_off} to the others another way."
+      "where": "If the cable from {link} breaks, it cuts off {cut_off}. Plug the spare {plug} {side} into {port}, then its other end into {target}."
     },
     "testing": {
       "do": "Wait while the game tests each cable.",

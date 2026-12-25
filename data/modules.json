@@ -1140,6 +1140,7 @@
             "per_mistake": 10
           },
           "goal_hint": "Plug one end of the blue cable into PC A's LAN port and the other end into PC B's.",
+          "stuck_links": [["pc_a", "pc_b"]],
           "goal": {
             "connected": [
               "pc_a",
@@ -1206,6 +1207,7 @@
             "per_mistake": 10
           },
           "goal_hint": "Each PC needs its own cable: one end in its LAN port, the other in any free port on the switch.",
+          "stuck_links": [["pc_a", "switch"], ["pc_b", "switch"], ["pc_c", "switch"]],
           "goal": {
             "connected": [
               "pc_a",
@@ -1366,6 +1368,7 @@
             "per_mistake": 10
           },
           "goal_hint": "Two cables to add: the switch to a LAN port on the router, and the wall's Internet jack to the router's WAN port.",
+          "stuck_links": [["switch", "router"], ["router", "internet"]],
           "goal": {
             "reach": "internet",
             "from": [
@@ -1911,6 +1914,7 @@
             "per_mistake": 10
           },
           "goal_hint": "Plug the spare cable into a free port on Switch 1 and a free port on Switch 2.",
+          "stuck_links": [["sw1", "sw2"]],
           "goal": {
             "survives_any_single_cut": [
               "pc_a",
@@ -2182,6 +2186,7 @@
             "balanced_bonus": 10
           },
           "goal_hint": "Cable Mac mini D to the switch too. The busiest machine sets the time, so share the tiles evenly.",
+          "stuck_links": [["mini_d", "switch"]],
           "goal": {
             "jobs_done": 12,
             "min_machines": 3
@@ -2424,6 +2429,7 @@
             "per_mistake": 10
           },
           "goal_hint": "Fill all four bays first. Then run a cable from each server's LAN port to the switch.",
+          "stuck_links": [["server_1", "switch"], ["server_2", "switch"], ["server_3", "switch"]],
           "goal": {
             "connected": [
               "server_1",
@@ -2624,6 +2630,7 @@
             "machines": "Pis"
           },
           "goal_hint": "Cable every Pi to the switch first. Then give each Pi the same number of tiles.",
+          "stuck_links": [["pi_a", "switch"], ["pi_b", "switch"], ["pi_c", "switch"], ["pi_d", "switch"]],
           "goal": {
             "jobs_done": 12,
             "min_machines": 4
@@ -3501,6 +3508,7 @@
             "cable": "link"
           },
           "goal_hint": "Router C already links to the server. Join Router A to Router C with the spare link.",
+          "stuck_links": [["router_a", "router_c"]],
           "goal": {
             "rerouted": {
               "from": "laptop",
@@ -3757,6 +3765,7 @@
             "between": "the routers and the server"
           },
           "goal_hint": "Link Router A to Router C, then Router C to the server.",
+          "stuck_links": [["router_a", "router_c"], ["router_c", "server"]],
           "goal": {
             "survives_any_single_cut": [
               "laptop",
@@ -3976,6 +3985,7 @@
             "machines": "servers"
           },
           "goal_hint": "Link Server 4 to the router with the spare link. The busiest server sets the time, so share the blocks evenly.",
+          "stuck_links": [["server_4", "router"]],
           "goal": {
             "jobs_done": 12,
             "min_machines": 3
