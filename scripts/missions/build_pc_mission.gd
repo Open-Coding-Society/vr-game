@@ -270,6 +270,11 @@ func _put_on_standoffs(board: GrabbablePart) -> void:
 ## with no turn of its own, so it stands exactly on the slot.
 func _seat_on_board(part: GrabbablePart, zone: Node3D) -> void:
 	var slot := String(get_path_to(zone))
+	if slot == STORAGE:
+		# Put back without being dropped (a click, a grab called off), so the slot
+		# may still be aimed for the last drive that was.
+		_aim_storage(part)
+		part.global_transform = zone.snap_transform()
 	var is_m2: bool = slot == STORAGE and part.spec.get("bus", "") == "m2" and _m2_at != null
 	var model := part.get_node_or_null("OcsModel") as Node3D
 	if model == null or not (is_m2 or slot == PSU_BAY or ON_BOARD.has(slot)):

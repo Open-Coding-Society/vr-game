@@ -802,6 +802,12 @@ func _stop_hum() -> void:
 	_hum_of = null
 
 
+## No PC has power any more, though the monitor may still be saying so
+## (Open World): their fans have stopped.
+func fans_stopped() -> void:
+	_stop_hum()
+
+
 ## The monitor went dark: the PC is off.
 func _on_screen_changed(screen: Node3D) -> void:
 	if _hum_of == screen and not screen.visible:

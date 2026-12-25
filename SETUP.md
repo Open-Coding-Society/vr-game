@@ -195,7 +195,7 @@ Building the Android app needs the export templates, Java 17, the Android SDK an
 |---|---|
 | Godot says the project is from another version | You have the wrong Godot. Use 4.7.2 standard. |
 | The game opens but nothing happens when you press a part | Press directly on the part (the label floats above it), hold, drag, then let go. |
-| Panel says "Score saved on this device. Sign in to keep it in your OCS account too." | Expected without part B. With part B, check the settings file or variables. |
+| Panel says "Score saved on this device. Sign in before you play to save scores to your OCS account." | Expected without part B. With part B, check the settings file or variables. |
 | "Score kept on this device." and then a reason | The score is sent later. The reason says what to fix. If the sign-in failed: wrong `uid` or password, or the account isn't activated. The seeded `hop` account works. |
 | "Can't reach the OCS server" | The backend isn't running, or `base_url` is wrong. Godot's output says which address it tried. |
 | Models look wrong or load slowly, or `run_perf_tests.gd` says textures aren't compressed | Your copy was imported before Dec 2026, with the old settings. Close Godot, run `git clean -fd models` in `vr-game` (it only removes files Godot made there; add `-n` first to see the list), then open the project again. |

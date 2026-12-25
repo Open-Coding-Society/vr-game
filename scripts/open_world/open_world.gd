@@ -475,14 +475,22 @@ func _mount_radiators() -> void:
 
 
 ## Takes an item away: what's snapped into it or plugged into it is let go
-## and set down on the desk first, and so is it, from what it was in.
+## and set down on the desk first, and so is it, from what it was in. What
+## holds it in (the cooler on a CPU) comes off with it.
 func remove_item(target: Node3D) -> void:
 	if target == null or not is_instance_valid(target):
 		return
 	var plugs: Array = target.get_meta("ends") if target.has_meta("ends") else [target]
 	for part in plugs:
 		if part.is_installed:
-			part.installed_zone.remove(part)
+			var was_in: Area3D = part.installed_zone
+			was_in.remove(part)
+			var host := WorldPower.owner_of(was_in)
+			for zone in host.find_children("*", "Area3D", true, false) if host else []:
+				if zone.get("prerequisites") != null and was_in in zone.prerequisites:
+					for on_top in zone.installed_parts.duplicate():
+						zone.remove(on_top)
+						_set_down(on_top)
 	for zone in target.find_children("*", "Area3D", true, false):
 		if zone.get("installed_parts") == null or WorldPower.owner_of(zone) != target:
 			continue
@@ -1079,12 +1087,15 @@ func _sound(sound: StringName, at: Vector3) -> void:
 
 ## Turns the fans and lights the lights of the parts that have power now, and
 ## stops the ones that lost it. Each part's own model only: what's snapped into
-## it has its own say (a graphics card can be missing its cable).
+## it has its own say (a graphics card can be missing its cable). With no
+## motherboard on, the hum of the fans stops too.
 func _wake_parts() -> void:
+	var board_on := false
 	for n in items():
 		if not n is GrabbablePart or n.part_type in [&"device", &"tool", &"power_strip"]:
 			continue
 		var on := Meter.has_power(n)
+		board_on = board_on or (on and n.part_type == &"motherboard")
 		if on == n.get_meta("has_power", false):
 			continue
 		n.set_meta("has_power", on)
@@ -1094,6 +1105,9 @@ func _wake_parts() -> void:
 			drawing.forget(n)
 		if _leds:
 			_leds.call("on" if on else "off", look)
+	var sfx := get_node_or_null("/root/Sfx")
+	if sfx and not board_on:
+		sfx.fans_stopped()
 
 
 ## Which PC a line is about: the motherboard is what tells them apart.
@@ -1259,8 +1273,12 @@ func _number_device(part: GrabbablePart) -> void:
 	var shown = device_of(part).screen() if device_of(part) else null
 	if shown:
 		shown.draw_only_changes()
-	var same := devices().filter(func(d) -> bool: return d.get_meta("item") == part.get_meta("item"))
-	part.display_name = "%s %d" % [catalog.item(part.get_meta("item")).name, same.size()]
+	# The lowest number that's free: with PC 1 put away, the next PC is PC 1.
+	var taken := devices().filter(func(d) -> bool: return d != part).map(func(d) -> String: return d.display_name)
+	var number := 1
+	while "%s %d" % [catalog.item(part.get_meta("item")).name, number] in taken:
+		number += 1
+	part.display_name = "%s %d" % [catalog.item(part.get_meta("item")).name, number]
 	var nd := device_of(part)
 	if nd:
 		nd.display_name = part.display_name

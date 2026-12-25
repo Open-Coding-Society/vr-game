@@ -84,6 +84,7 @@ func _tests() -> Array:
 		_test_stuck_packets_wait_in_line, _test_interrupt_other_cable_is_not_the_cut,
 		_test_interrupt_list_matches_the_network,
 		_test_interrupt_any_way_through_counts,
+		_test_interrupt_pc_a_cut_off_too, _test_interrupt_pc_a_cut_off_first,
 		_test_interrupt_screen_stays_on_at_the_end,
 		_test_message_waits_for_a_cut_link,
 		_test_message_says_there_is_no_way, _test_redundancy_scene, _test_redundancy_second_path,
@@ -1368,6 +1369,38 @@ func _test_interrupt_any_way_through_counts() -> void:
 	check("interrupt: PC A cabled straight to the server is a way through", mission.graph.path("pc_a", "server") == ["pc_a", "server"])
 	await _run_flow(flow, func() -> bool: return manager.state == manager.State.SUCCESS)
 	check("interrupt: so the packets that arrive that way finish it", manager.state == manager.State.SUCCESS, mission.panel.lines)
+
+
+## The packets already at the switch get through when the marked cable is back,
+## but PC A is still cut off, so nothing flows again yet.
+func _test_interrupt_pc_a_cut_off_too() -> void:
+	var mission := await _interrupt_mission()
+	var flow: Node = mission.flow
+	await _run_flow(flow, func() -> bool: return flow.arrived_count("pc_a", "server") >= 1)
+	await _drag(mission, "MarkedCable/EndB", Vector3(0.3, 0.9, 0.3))
+	await _run_flow(flow, func() -> bool: return flow.live.any(func(p) -> bool: return p.at == "switch" and p.stuck))
+	await _drag(mission, "CableA/EndA", Vector3(-0.3, 0.9, 0.35))
+	await _plug(mission, "MarkedCable/EndB", "Server/Eth0")
+	var arrived: int = flow.arrived_count("pc_a", "server")
+	await _run_flow(flow, func() -> bool: return false, 6.0)
+	check("interrupt: with PC A cut off too, the packets left over don't finish it", flow.arrived_count("pc_a", "server") > arrived
+		and manager.state == manager.State.ACTIVE, [arrived, flow.arrived_count("pc_a", "server"), manager.state])
+	await _plug(mission, "CableA/EndA", "PcA/Eth0")
+	await _run_flow(flow, func() -> bool: return manager.state == manager.State.SUCCESS)
+	check("interrupt: PC A plugged in again finishes it", manager.state == manager.State.SUCCESS, mission.panel.lines)
+
+
+func _test_interrupt_pc_a_cut_off_first() -> void:
+	var mission := await _interrupt_mission()
+	var flow: Node = mission.flow
+	await _run_flow(flow, func() -> bool: return flow.arrived_count("pc_a", "server") >= 1)
+	await _drag(mission, "CableA/EndA", Vector3(-0.3, 0.9, 0.35))
+	await _run_flow(flow, func() -> bool: return flow.live.is_empty(), 8.0)
+	await _drag(mission, "MarkedCable/EndB", Vector3(0.3, 0.9, 0.3))
+	await _plug(mission, "MarkedCable/EndB", "Server/Eth0")
+	await _run_flow(flow, func() -> bool: return false, 6.0)
+	check("interrupt: with PC A's cable still out, the panel says there's no way through and what to do", manager.state == manager.State.ACTIVE
+		and "There's no way through from PC A to the server. Plug the loose cable back in." in mission.panel.text(), mission.panel.text())
 
 
 func _test_interrupt_screen_stays_on_at_the_end() -> void:
