@@ -101,6 +101,7 @@ const MESSAGE_DEFAULTS := {
 	"bonus_missed": "{how} for {points} more points.",
 	"back_to": "Back to {label} in {seconds} seconds",
 	"back_to_act": "Act {number} complete. Back to {label} in {seconds} seconds",
+	"back_to_ending": "{chapter} complete. Next: {title}. Back to {label} in {seconds} seconds",
 	"next_mission": "Next: {title} in {seconds} seconds",
 	"saving": "Saving your score...",
 }

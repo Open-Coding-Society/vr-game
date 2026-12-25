@@ -366,6 +366,7 @@ func _on_module_completed(_module_id: String, score: int, duration_s: int) -> vo
 	# Read before the boot plays: a save from another device can come in while
 	# it does.
 	var act := _act_just_finished()
+	var ending := _ending_just_opened()
 	var time_name := _time_name(duration_s)
 	if config.get("on_complete", "") == "boot":
 		var screen := _monitor_screen()
@@ -384,8 +385,9 @@ func _on_module_completed(_module_id: String, score: int, duration_s: int) -> vo
 	next_mission = manager.next_mission_id(mission_id)
 	var stay := reading_seconds(_result_lines, manager.advance_delay_s)
 	if manager.return_scene != "":
-		_say_next("back_to" if act.is_empty() else "back_to_act",
-			{"label": manager.return_label, "number": act.get("number", 0)}, stay)
+		_say_next("back_to_ending" if not ending.is_empty() else "back_to" if act.is_empty() else "back_to_act",
+			{"label": manager.return_label, "number": act.get("number", 0),
+			"chapter": ending.get("chapter", ""), "title": ending.get("title", "")}, stay)
 		get_tree().create_timer(stay).timeout.connect(_return_to_menu)
 	elif next_mission != "" and manager.auto_advance:
 		_say_next("next_mission", {"title": manager.registry.mission(next_mission).title}, stay)
@@ -445,6 +447,22 @@ func _act_just_finished() -> Dictionary:
 				and in_chapter[act.number - 1].tasks.any(func(task) -> bool: return task.id == mission_id):
 			return act
 	return {}
+
+
+## The chapter this run finished, when it has an ending to watch: {chapter,
+## title}. {} for any other run. The map opens at the ending (menu.gd).
+func _ending_just_opened() -> Dictionary:
+	var saves := get_node_or_null("/root/SaveService")
+	if saves == null or manager.play_mode != "story" or not saves.last_before.is_empty():
+		return {}
+	var map = StoryMap.load_from(manager.registry)
+	var chapter: Dictionary = map.chapter(manager.story_chapter)
+	var finale: Dictionary = StoryMap.finale_of(chapter)
+	if finale.is_empty() or not map.tasks_of(manager.story_chapter).any(func(task) -> bool: return task.id == mission_id) \
+			or not map.chapter_complete(manager.story_chapter,
+			func(task: String) -> bool: return saves.is_story_done(manager.story_chapter, task)):
+		return {}
+	return {"chapter": chapter.title, "title": finale.title}
 
 
 ## How long the success panel stays up (seconds): 4, plus a third of a second

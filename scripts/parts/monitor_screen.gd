@@ -63,6 +63,7 @@ var is_booting := false
 var model_screen: MeshInstance3D
 var _model_on: StandardMaterial3D
 var _picture_rect: TextureRect
+var _page: Control
 
 
 func _ready() -> void:
@@ -161,8 +162,23 @@ func show_picture(new_picture: Texture2D) -> void:
 	visible = true
 
 
+## Fills the screen with a page of a script's own (the web page in the game's
+## ending), until something else is shown.
+func show_page(page: Control) -> void:
+	_set_picture(null)
+	_page = page
+	if page.get_parent() == null:
+		page.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_viewport.add_child(page)
+	page.visible = true
+	is_on = true
+	visible = true
+
+
 func _set_picture(new_picture: Texture2D) -> void:
 	picture = new_picture
+	if _page:
+		_page.visible = false
 	if _picture_rect:
 		_picture_rect.texture = new_picture
 		_picture_rect.visible = new_picture != null
