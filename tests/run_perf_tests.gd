@@ -18,10 +18,9 @@ const OPEN_WORLD := "res://scenes/open_world/open_world.tscn"
 ## If a change goes over, merge meshes or switch shadows off before raising it.
 const DRAWS_MOST := 170
 const CASTERS_MOST := 30
-## A busy Open World desk, counted the same way. In the headset's worst
-## direction less than this is in view: it was 171, and is 80 (reports in
-## tools/measure_scenes.gd's window). A desk of other things may cost a little
-## more, but the same things again hardly do.
+## A busy Open World desk, counted the same way. It was 195, with 171 in view in
+## the headset's worst direction; now it's 108, with 80 in view. Another kind of
+## thing may cost a few more, the same thing again hardly does.
 const DESK_DRAWS_MOST := 120
 const DESK_CASTERS_MOST := 22
 
