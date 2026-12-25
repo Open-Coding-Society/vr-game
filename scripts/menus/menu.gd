@@ -539,7 +539,9 @@ func sign_out() -> void:
 	var shown := screen.ui_root.get_child(0) if page == "login" and screen.ui_root.get_child_count() > 0 else null
 	if account:
 		account.sign_out()
-	show_page("login")
+	# The account's page draws itself again as they're signed out.
+	if shown == null or not is_instance_valid(shown) or shown.get_parent() == screen.ui_root:
+		show_page("login")
 
 
 ## On the Log in page a laptop's real keyboard types into the panel's fields.
@@ -554,7 +556,7 @@ func _modes_page() -> Control:
 	var next := next_story_step()
 	if not next.is_empty():
 		var go_on := _button("ContinueButton", MenuTheme.primary_button("Continue: " + next.task.title),
-			func(): play_step(next.chapter, next.task))
+			func(): open_finale(next.task.scene, next.back_to) if next.task.has("scene") else play_step(next.chapter, next.task))
 		go_on.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		column.add_child(go_on)
 	var assigned := _assigned_line(next.is_empty())
@@ -897,8 +899,10 @@ static var _last_assigned := ""
 
 
 ## The step Continue starts: the next one in the chapter they played last, or in
-## the other one when that's finished. {chapter, task}, or {} for a new player
-## and when both chapters are done.
+## the other one when that's finished. A finished chapter's ending comes first
+## while they haven't watched it, and the whole trip after both. {chapter, task}
+## (an ending is a task with a "scene", and a page to come back to), or {} for a
+## new player and when all of it is done.
 func next_story_step() -> Dictionary:
 	var saves := get_node_or_null("/root/SaveService")
 	var last: String = Progress.last_chapter(saves.profile) if saves else ""
@@ -909,6 +913,12 @@ func next_story_step() -> Dictionary:
 		for task in story.tasks_of(id):
 			if states[task.id] == StoryMap.NEXT:
 				return {"chapter": id, "task": task}
+		var ending: Dictionary = StoryMap.finale_of(story.chapter(id))
+		if not ending.is_empty() and story.chapter_complete(id, _story_done(id)) and not saves.activity("seen").has(Progress.FINALE + id):
+			return {"chapter": id, "task": ending, "back_to": "roadmap:" + id}
+	var trip: Dictionary = StoryMap.finale_of(story.bridge)
+	if not trip.is_empty() and not saves.activity("seen").has(Progress.FINALE + "trip"):
+		return {"chapter": "bridge", "task": trip, "back_to": "story"}
 	return {}
 
 
