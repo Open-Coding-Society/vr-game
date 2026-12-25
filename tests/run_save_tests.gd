@@ -50,7 +50,7 @@ func _run() -> void:
 			_test_a_streak_counts_school_days, _test_a_streak_over_new_year_and_clock_changes,
 			_test_the_days_played_are_kept, _test_an_old_save_gets_the_lists, _test_notes_and_endings_are_kept_once,
 			_test_resets_keep_days_and_notes, _test_the_result_before_this_one,
-			_test_a_crash_fails_a_suite]:
+			_test_assigned_work_is_not_in_the_save, _test_a_crash_fails_a_suite]:
 		_clear()
 		saves.use_backend(LocalSaveBackend.new(TEST_PATH))
 		await test.call()
@@ -561,6 +561,41 @@ func _test_the_result_before_this_one() -> void:
 
 ## A test that crashes prints a script error and stops. The suite it's in must
 ## fail, not say ALL PASSED.
+## What's assigned and what waits to be sent have files of their own: the saved
+## game, which syncs, never has them. The practice mission still counts as any
+## other in the save.
+func _test_assigned_work_is_not_in_the_save() -> void:
+	var list: Node = root.get_node("OcsAccount").assignments
+	list.list_path_format = "user://test_ocsvr_assigned_%s.json"
+	list._uid = "a/b:c"
+	list.checked_at = 1798142400.0
+	list.items = list.read_list([{"id": 3, "mission_id": "build_computer.install_ram", "class_name": "Period 3", "note": "Before Friday", "min_score": 80,
+		"due_at": "2026-12-25T23:00:00Z", "status": "below", "best_score": 60},
+		{"id": 4, "mission_id": MISSION, "class_name": "Period 3", "min_score": 80, "status": "todo", "best_score": null}], manager.registry)
+	check("a mission that was never played has no best score", list.items[1].best_score == -1, list.items[1])
+	var had: Array = list.items
+	list._keep()
+	saves.record_task_result("build_computer.install_ram", 85, 30, 2)
+	var text := FileAccess.get_file_as_string(TEST_PATH)
+	check("the save has the practice mission's result and stars", saves.task_progress("build_computer.install_ram").best_score == 85
+		and Progress.stars(saves.task_progress("build_computer.install_ram")) == 2, saves.task_progress("build_computer.install_ram"))
+	check("and nothing of what's assigned", text.contains("install_ram") and not text.contains("Before Friday") and not text.contains("Period 3"))
+	list.items = []
+	list.checked_at = 0.0
+	list._load()
+	check("the list is read back as it was, for a user ID that can't be a file name too", list.items == had and list.checked_at == 1798142400.0, list.items)
+	list._uid = "a/b_c"
+	list.items = []
+	list._load()
+	check("and never for another one", list.items.is_empty(), list.items)
+	list._uid = "a/b:c"
+	list._forget()
+	check("a list that's put away leaves no file", not Array(DirAccess.get_files_at("user://")).any(func(f) -> bool: return f.begins_with("test_ocsvr_assigned_")))
+	list._uid = ""
+	list.items = []
+	list.checked_at = 0.0
+
+
 func _test_a_crash_fails_a_suite() -> void:
 	var said := []
 	var code := OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"),

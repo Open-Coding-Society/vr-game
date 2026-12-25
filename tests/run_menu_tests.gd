@@ -92,7 +92,9 @@ func _tests() -> Array:
 		_test_endings_open_when_built, _test_bench_follows_the_save, _test_bench_data,
 		_test_bench_stands_clear_of_the_menu, _test_bench_is_light,
 		_test_play_locally_is_never_somebody_elses, _test_enter_signs_in,
-		_test_play_locally_calls_off_a_sign_in]
+		_test_play_locally_calls_off_a_sign_in, _test_nothing_assigned_shows_nothing, _test_the_assigned_line_starts_it,
+		_test_assigned_pages_fit, _test_the_last_of_a_hundred_can_be_played, _test_news_does_not_take_a_press_away,
+		_test_signing_out_takes_the_list_away]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -2314,7 +2316,7 @@ func _test_long_user_id_fits_the_header() -> void:
 	var menu := await _menu()
 	account.api.token = "TOK"
 	var wrong := []
-	for id in ["nighthawkcoders", "nighthawkcodersocs2027studentaccountname"]:
+	for id in ["test_student", "test_student_with_a_very_long_account_id"]:
 		account.uid = id
 		for spec in [["home", ""], ["modes", ""], ["free_play", "computer"], ["story", ""], ["roadmap", "irl"], ["roadmap", "cloud"], ["settings", ""]]:
 			menu.show_page(spec[0], spec[1])
@@ -2670,7 +2672,15 @@ func _test_free_play_keeps_its_tiles() -> void:
 var _menu_replies: Array = []
 
 
-func _menu_server(_method: int, _url: String, _headers: PackedStringArray, _body: String) -> Dictionary:
+## What the fake server says has been assigned: {code, body}. An older server's
+## answer (404) unless a test sets it.
+var _assigned_reply := {}
+
+
+func _menu_server(_method: int, url: String, _headers: PackedStringArray, _body: String) -> Dictionary:
+	if url.ends_with("/api/vr/assignments"):
+		var assigned: Dictionary = _assigned_reply if not _assigned_reply.is_empty() else {"code": 404, "body": {"message": "none"}}
+		return {"code": assigned.code, "headers": PackedStringArray(), "body": assigned.body}
 	var reply: Dictionary = _menu_replies.pop_front() if not _menu_replies.is_empty() else {"code": 404, "headers": [], "body": {"message": "none"}}
 	return {"code": reply.code, "headers": PackedStringArray(reply.headers), "body": reply.body}
 
@@ -3610,3 +3620,316 @@ func _test_play_locally_calls_off_a_sign_in() -> void:
 	root.size = window
 	await process_frame
 	_login_test_files()
+
+
+# --- what a teacher assigned ------------------------------------------------------
+
+func _from_now(hours: float) -> String:
+	return Time.get_datetime_string_from_unix_time(int(Time.get_unix_time_from_system() + hours * 3600.0)) + "Z"
+
+
+func _work(id: int, mission: String, hours = 50.0, more := {}) -> Dictionary:
+	var line := {"id": id, "class_name": "Period 3", "mission_id": mission, "title": "x", "note": "", "min_score": 80,
+		"due_at": _from_now(hours) if hours != null else null, "status": "todo", "overdue": false, "score": null, "best_score": null, "played_at": null}
+	line.merge(more, true)
+	return line
+
+
+func _assign(lines: Array) -> void:
+	_assigned_reply = {"code": 200, "body": {"server_time": _from_now(0.0), "assignments": lines}}
+
+
+## Ada, signed in on throwaway files, with these missions assigned.
+func _ada_has(lines: Array) -> Node:
+	var account := await _login_test_setup()
+	account.assignments.list_path_format = "user://test_ocsvr_save_assigned_%s.json"
+	root.get_node("ScoreReporter").queue_path_format = "user://test_ocsvr_save_scores_%s.json"
+	_assign(lines)
+	_menu_replies = _sign_in_replies([])
+	await account.sign_in("ada", "right")
+	await _list_is_in()
+	return account
+
+
+func _list_is_in() -> void:
+	var list: Node = root.get_node("OcsAccount").assignments
+	await _until(func() -> bool: return not list._busy)
+	await process_frame
+	await process_frame
+
+
+func _ada_goes(menu: Node3D) -> void:
+	root.get_node("OcsAccount").sign_out()
+	_assigned_reply = {}
+	menu.queue_free()
+	await process_frame
+	_login_test_files()
+	_clear_progress(root.get_node("SaveService"))
+
+
+## Every control on the page that isn't in the scrolled list, and every row of
+## the list, holds what's in it: nothing is past the screen, a card or a row.
+func _whats_out(menu: Node3D) -> Array:
+	var out := []
+	var page := menu.screen.ui_root.get_child(0) as Control
+	if page.size.y > menu.screen.viewport.size.y + 1.0 or page.size.x > menu.screen.viewport.size.x + 1.0:
+		out.append("the page is %s" % page.size)
+	for card in page.find_children("*Card*", "Control", true, false) + page.find_children("AssignedLine", "", true, false) + page.find_children("Rail", "", true, false):
+		if not (card is Button or card is PanelContainer or card.name == "Rail"):
+			continue
+		for part in card.find_children("*", "Control", true, false):
+			if part.is_visible_in_tree() and (part is Label or part is PanelContainer or part is Button) and not card.get_global_rect().grow(1.0).encloses(part.get_global_rect()):
+				out.append("%s: %s %s" % [card.name, part.name, part.text if part is Label else ""])
+	for label in page.find_children("*", "Label", true, false):
+		if label.autowrap_mode != TextServer.AUTOWRAP_OFF and label.get_visible_line_count() < label.get_line_count():
+			out.append("cut: " + label.text.left(30))
+		if label.get_theme_font_size("font_size") < MenuTheme.SIZE_CAPTION:
+			out.append("too small: " + label.text.left(30))
+	return out
+
+
+func _test_nothing_assigned_shows_nothing() -> void:
+	var account := await _ada_has([])
+	var menu := await _menu()
+	menu.show_page("modes")
+	await _list_is_in()
+	var rail := _find(menu, "Rail")
+	var gaps := []
+	var at := -1.0
+	for item in rail.get_children().slice(2):
+		if at >= 0.0:
+			gaps.append(roundi(item.position.y - at))
+		at = item.position.y
+	check("with nothing assigned the rail has its five items, evenly", rail.get_child_count() == 7 and gaps.min() == gaps.max(), gaps)
+	check("and Choose how to play has no line about it", _find(menu, "AssignedLine") == null)
+	menu.show_page("assigned")
+	await process_frame
+	check("the page itself says so plainly", _label_text(menu, "EmptyList") == "Nothing is assigned to you right now." and _whats_out(menu).is_empty())
+	# Something is assigned while the menu is open, on a page that isn't drawn again.
+	menu.show_page("settings")
+	await process_frame
+	var page: Node = menu.screen.ui_root.get_child(0)
+	_assign([_work(1, "build_network.switch")])
+	account.assignments._timer.timeout.emit()
+	await _list_is_in()
+	var names: Array = _find(menu, "Rail").get_children().slice(2).map(func(n) -> String: return n.name)
+	check("a new one puts Assigned in the rail, over Settings, and leaves the page alone", names == ["Nav_home", "Nav_free_play", "Nav_story",
+		"Nav_open_world", "Nav_assigned", "Nav_settings"] and menu.screen.ui_root.get_child(0) == page, names)
+	_assign([])
+	account.assignments._timer.timeout.emit()
+	await _list_is_in()
+	check("and it goes when there's nothing any more", _find(menu, "Nav_assigned") == null)
+	await _ada_goes(menu)
+
+
+func _test_the_assigned_line_starts_it() -> void:
+	var manager := root.get_node("TrainingManager")
+	var account := await _ada_has([_work(7, "build_network.switch", 2.5), _work(8, "build_computer.swap_ssd", 90.0)])
+	var menu := await _menu()
+	menu.show_page("modes")
+	await _list_is_in()
+	var words: String = _find(menu, "AssignedLine").find_children("*", "Label", true, false)[0].text
+	check("Choose how to play names the one due first", words.begins_with("Assigned: Add a switch. Due in 2 hours, at ") and words.ends_with("M."), words)
+	check("its Start is the page's main button when Continue isn't there", menu.find_button("AssignedStart").get_theme_color("font_color") == MenuTheme.ON_PRIMARY)
+	_finish(menu, "irl", 1)
+	menu.show_page("modes")
+	await process_frame
+	check("and an ordinary one beside Continue", menu.find_button("ContinueButton") != null
+		and menu.find_button("AssignedStart").get_theme_color("font_color") == MenuTheme.TEXT)
+	account.assignments._ahead += 7200.0
+	var had := _assigned_reply
+	_assigned_reply = {"code": 0, "body": null}
+	account.assignments._timer.timeout.emit()
+	words = _find(menu, "AssignedLine").find_children("*", "Label", true, false)[0].text
+	check("the words keep up with the clock", words.contains("Due in 30 minutes") or words.contains("Due in 29 minutes"), words)
+	_assigned_reply = had
+	_opened.clear()
+	await _click(menu, "AssignedStart")
+	check("Start opens it as Free Play does, and comes back to Assigned", _opened == [manager.registry.mission("build_network.switch").scene]
+		and manager.play_mode == "free_play" and manager.return_page == "assigned" and manager.return_label == "Assigned", [_opened, manager.play_mode, manager.return_page])
+	_assign([_work(7, "build_network.switch", 2.5, {"status": "done", "best_score": 90}), _work(8, "build_computer.swap_ssd", 90.0, {"status": "late"})])
+	check("the menu keeps the list up to date while it's open", not account.assignments._timer.is_stopped())
+	menu.queue_free()
+	await process_frame
+	check("and not once it's closed", account.assignments._timer.is_stopped())
+	menu = await _menu()
+	await _list_is_in()
+	check("back from it, the page is open and has the new status", menu.page == "assigned" and menu.screen.ui_root.find_children("Status", "", true, false).all(
+		func(c) -> bool: return c.find_child("Tick", true, false) != null) and manager.return_page == "", menu.page)
+	menu.show_page("modes")
+	await process_frame
+	check("with everything done the line is gone, and the page is still in the rail", _find(menu, "AssignedLine") == null and _find(menu, "Nav_assigned") != null)
+	_forget_mission(manager)
+	await _ada_goes(menu)
+
+
+## What each row says, and that every state of both pages fits.
+func _test_assigned_pages_fit() -> void:
+	var ids: Array = root.get_node("TrainingManager").registry.missions.keys()
+	var note := "Play it twice, once alone and once with your partner reading the hints out loud, and be ready to say why. ".repeat(3).left(280)
+	var states := {
+		"one": [_work(1, ids[0])],
+		"three": [_work(1, "setup_pc.connect_peripherals", -30.0, {"status": "below", "best_score": 60, "note": note, "class_name": "Advanced Placement Computer Science Principles, Period 3, with Mr. Mortensen, A101"}),
+			_work(2, "build_challenges.editing_1500", 700.0, {"status": "started", "min_score": 100, "class_name": "W".repeat(80), "note": "W".repeat(280)}),
+			_work(3, "build_computer.install_ram", null, {"status": "late", "best_score": 100, "min_score": 100, "note": "[b]Bold[/b]\nor not"})],
+		"a hundred": range(100).map(func(i) -> Dictionary: return _work(i + 1, ids[i % ids.size()], i - 20.0, {"status": ["todo", "started", "below", "done", "late"][i % 5],
+			"best_score": 60, "note": note if i % 7 == 0 else ""}))}
+	var account := await _ada_has([])
+	var saves := root.get_node("SaveService")
+	var menu := await _menu()
+	_finish(menu, "irl", 1)
+	for state in states:
+		_assign(states[state])
+		menu.show_page("assigned")
+		account.assignments._timer.timeout.emit()
+		await _list_is_in()
+		for offline in [false, true]:
+			account.uid = "test_student_with_a_very_long_account_id" if offline else "ada"
+			account.assignments._uid = account.uid
+			account.assignments._failed = offline
+			saves.problem = "This device can't save your game right now. Check that it has free space." if offline else ""
+			for name in ["modes", "assigned"]:
+				menu.show_page(name)
+				await _until(func() -> bool: return name == "modes" or _find(menu, "AssignedRows").get_child_count() == states[state].size())
+				for i in 3:
+					await process_frame
+				var out := _whats_out(menu)
+				if name == "modes" and state == "one" and not offline:
+					var tall: float = _find(menu, "FreePlayCard").find_child("Image_mode_free_play", true, false).size.y
+					check("  the cards' pictures keep their shape when there's room", tall >= 230.0, tall)
+				check("%s, %s assigned%s: everything fits" % [name, state, ", offline with a note" if offline else ""], out.is_empty(), out.slice(0, 5))
+				check("  and it %s when the list is from" % ("says" if offline and name == "assigned" else "doesn't say"),
+					_label_text(menu, "DueChecked").begins_with("Last checked ") == (offline and name == "assigned"), _label_text(menu, "DueChecked"))
+		account.uid = "ada"
+		account.assignments._uid = "ada"
+		account.assignments._failed = false
+		saves.problem = ""
+		if state == "three":
+			menu.show_page("assigned")
+			for i in 3:
+				await process_frame
+			var said: Array = menu.screen.ui_root.find_children("AssignedCard_*", "", true, false).map(func(c) -> Array:
+				return c.find_children("*", "Label", true, false).map(func(l) -> String: return l.text))
+			check("a row says what, when, whose, why, how it's going and the scores", said[0].slice(4) == ["Below 80: try again", "Best score 60", "Needs 80", "Try again  ›"]
+				and said[0][0] == "Connect the monitor, keyboard and mouse" and said[0][1].begins_with("Was due ") and said[0][1].ends_with("You can still do it."), said[0])
+			check("a finished one is last, and plain text stays plain", said[2].has("Done late") and said[2].has("[b]Bold[/b] or not") and said[2].has("No due date"), said[2])
+	await _ada_goes(menu)
+
+
+## The mouse, the wheel and coming back in a long list.
+func _test_the_last_of_a_hundred_can_be_played() -> void:
+	var ids: Array = root.get_node("TrainingManager").registry.missions.keys()
+	var manager := root.get_node("TrainingManager")
+	var lines := range(100).map(func(i) -> Dictionary: return _work(i + 1, ids[i % ids.size()], i + 1.0))
+	var account := await _ada_has(lines)
+	var menu := await _menu()
+	menu.show_page("modes")
+	await _list_is_in()
+	menu.show_page("assigned")
+	check("only the first rows are made at once", _find(menu, "AssignedRows").get_child_count() == 8, _find(menu, "AssignedRows").get_child_count())
+	menu.show_page("modes")
+	await process_frame
+	await _click(menu, "Nav_assigned")
+	check("the rail opens it", menu.page == "assigned", menu.page)
+	await _until(func() -> bool: return menu.find_button("Assigned_100") != null)
+	for i in 3:
+		await process_frame
+	var list := _find(menu, "TaskList") as ScrollContainer
+	var turns := 0
+	while list.scroll_vertical < list.get_v_scroll_bar().max_value - list.size.y - 1.0 and turns < 1000:
+		menu.screen.pointer_scroll(list.get_global_rect().get_center(), 1)
+		await process_frame
+		turns += 1
+	var last: Button = menu.find_button("Assigned_100")
+	check("the wheel reaches the last one", list.get_global_rect().grow(1.0).encloses(last.get_global_rect()), [last.get_global_rect(), turns])
+	check("a hundred are all there are, and nothing says otherwise", _label_text(menu, "MoreAssigned") == "")
+	_assign(lines + [_work(101, ids[0], 500.0)])
+	account.assignments._timer.timeout.emit()
+	await _list_is_in()
+	check("with more than that, the end of the list says so", _label_text(menu, "MoreAssigned") == "Only the first 100 are shown."
+		and _find(menu, "MoreAssigned").get_global_rect().position.y > menu.find_button("Assigned_100").get_global_rect().end.y, _label_text(menu, "MoreAssigned"))
+	_assign(lines)
+	account.assignments._timer.timeout.emit()
+	await _list_is_in()
+	# News while reading: the list stays where it is.
+	var at := list.scroll_vertical
+	var rows := _find(menu, "AssignedRows").get_children()
+	lines[0].status = "done"
+	account.assignments._timer.timeout.emit()
+	await _until(func() -> bool: return account.assignments.items[-1].status == "done")
+	for i in 4:
+		await process_frame
+	list = _find(menu, "TaskList") as ScrollContainer
+	check("the list drawn again stays where it was", absi(list.scroll_vertical - at) <= 200, [at, list.scroll_vertical])
+	var now := _find(menu, "AssignedRows").get_children()
+	check("only the row that changed is made again, and it goes to the end", now.size() == 100 and now.filter(func(r) -> bool: return not r in rows).size() == 1
+		and now[99].name == "AssignedCard_1", [now.size(), now.filter(func(r) -> bool: return not r in rows).size()])
+	_opened.clear()
+	await _click(menu, "Assigned_100")
+	check("a click starts it", _opened == [manager.registry.mission(ids[99 % ids.size()]).scene], _opened)
+	menu.queue_free()
+	await process_frame
+	menu = await _menu()
+	await create_timer(0.3).timeout
+	list = _find(menu, "TaskList") as ScrollContainer
+	last = menu.find_button("Assigned_100")
+	check("back from it, the page is at the same row", menu.page == "assigned" and last != null and list.get_global_rect().intersects(last.get_global_rect()),
+		last.get_global_rect() if last else null)
+	_forget_mission(manager)
+	await _ada_goes(menu)
+
+
+## News that comes while a button is held waits: the press still counts.
+func _test_news_does_not_take_a_press_away() -> void:
+	var manager := root.get_node("TrainingManager")
+	var account := await _ada_has([_work(1, "build_network.switch"), _work(2, "build_computer.swap_ssd", 90.0)])
+	for spec in [["assigned", "Assigned_1"], ["modes", "AssignedStart"]]:
+		_assign([_work(1, "build_network.switch"), _work(2, "build_computer.swap_ssd", 90.0)])
+		var menu := await _menu()
+		menu.show_page(spec[0])
+		await _list_is_in()
+		while not menu.screen.takes_clicks():
+			await process_frame
+		_opened.clear()
+		var at: Vector2 = menu.find_button(spec[1]).get_global_rect().get_center()
+		menu.screen.pointer_move(at)
+		menu.screen.pointer_button(at, true)
+		_assign([_work(1, "build_network.switch", 50.0, {"status": "started", "min_score": 60, "note": "New"}), _work(2, "build_computer.swap_ssd", 90.0)])
+		account.assignments._timer.timeout.emit()
+		await _list_is_in()
+		check("%s: the new list is in, and the button still held" % spec[0], account.assignments.items[0].status == "started")
+		menu.screen.pointer_button(at, false)
+		check("  letting go starts the mission", _opened == [manager.registry.mission("build_network.switch").scene], _opened)
+		await process_frame
+		await process_frame
+		if spec[0] == "assigned":
+			check("  and then the page has the news", _find(menu, "AssignedCard_1").find_children("*", "Label", true, false).any(func(l) -> bool: return l.text == "Started"))
+		_forget_mission(manager)
+		menu.queue_free()
+		await process_frame
+	var last := await _menu()
+	await _ada_goes(last)
+
+
+## Nothing of Ada's list stays on any page, the kept Free Play ones too.
+func _test_signing_out_takes_the_list_away() -> void:
+	var account := await _ada_has([_work(1, "build_network.switch", 5.0, {"note": "For ada"})])
+	var menu := await _menu()
+	menu.show_page("free_play", "computer")
+	await _list_is_in()
+	check("Free Play's rail has it", _find(menu, "Nav_assigned") != null)
+	menu.show_page("assigned")
+	await process_frame
+	account.sign_out()
+	await process_frame
+	var left := func() -> Array: return menu.screen.viewport.find_children("*", "Label", true, false).filter(func(l) -> bool:
+		return l.is_visible_in_tree() and (l.text.contains("ada") or l.text.contains("Add a switch")))
+	check("signed out on the page itself, it's empty at once", menu.page == "assigned" and _label_text(menu, "EmptyList") != "" and _find(menu, "Nav_assigned") == null
+		and left.call().is_empty(), left.call())
+	menu.show_page("free_play", "computer")
+	await process_frame
+	check("a kept page has lost its Assigned too", _find(menu, "Nav_assigned") == null)
+	menu.show_page("modes")
+	await process_frame
+	check("and so has Choose how to play", _find(menu, "AssignedLine") == null)
+	await _ada_goes(menu)

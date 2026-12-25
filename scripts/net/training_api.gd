@@ -5,6 +5,7 @@ extends Node
 ##   POST /api/sessions/start   {module, device} -> {session_id, ...}
 ##   POST /api/sessions/complete {session_id?, module, attempts, duration_s, score, device}
 ##   GET  /api/learners/<uid>/progress -> totals, one line per mission, recent sessions
+##   GET  /api/vr/assignments   -> {server_time, assignments: [...]}, the signed-in learner's own
 ##
 ## Godot's HTTPRequest doesn't keep cookies, so the JWT is read out of the
 ## login response's Set-Cookie header and sent back as `Authorization: Bearer`,
@@ -51,6 +52,22 @@ func complete_session(result: Dictionary) -> Dictionary:
 ## A learner's progress report. Learners get their own; Teachers and Admins anyone's.
 func get_progress(uid: String) -> Dictionary:
 	return _result(await _send(HTTPClient.METHOD_GET, "/api/learners/%s/progress" % uid.uri_encode(), {}))
+
+
+## What teachers assigned to the signed-in learner (GET /api/vr/assignments):
+## {server_time, assignments: [...]}, or {"error": why, "code"} (404 from a server
+## that doesn't have this yet).
+##
+## The server's own 404 for a route it doesn't have is a web page, as a school
+## Wi-Fi's answer is. Over https nobody else can answer in the server's name, so
+## there the page is the server's. Over http (a laptop's own backend) there's no
+## telling, and it counts as no answer.
+func get_assignments() -> Dictionary:
+	var reply: Dictionary = await _send(HTTPClient.METHOD_GET, "/api/vr/assignments", {})
+	var out := _result(reply)
+	if reply.code == 404 and base_url.to_lower().begins_with("https://"):
+		out.code = 404
+	return out
 
 
 ## Who is signed in (GET /api/id): {uid, name, role, ...}, or {"error": why, "code"}.

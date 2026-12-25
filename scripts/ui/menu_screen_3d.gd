@@ -208,6 +208,11 @@ func takes_clicks() -> bool:
 	return not _page_is_new or Time.get_ticks_msec() - _clicked_ms >= DOUBLE_CLICK_MS
 
 
+## True while the pointer's button is held down on the screen.
+func is_held() -> bool:
+	return _button_down
+
+
 ## The pointer's button went down or up over the screen (a click is both).
 func pointer_button(pixel: Vector2, pressed: bool, button := MOUSE_BUTTON_LEFT) -> void:
 	if button == MOUSE_BUTTON_LEFT:

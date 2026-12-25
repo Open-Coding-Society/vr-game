@@ -17,6 +17,7 @@ const IdentifyComponents := preload("res://scenes/build_computer/identify_compon
 
 const MISSION := "build_computer.identify_components"
 const OTHER_MISSION := "build_computer.execute_task"
+const PRACTICE := "build_computer.install_ram"
 const LOGIN_OK := {"code": 200, "headers": ["Content-Type: application/json", "Set-Cookie: jwt_python_flask=TOKEN123; Expires=Thu, 26 Nov 2026 00:00:00 GMT; HttpOnly; Path=/"], "body": {"message": "ok"}}
 
 const ScriptErrors := preload("res://tests/script_errors.gd")
@@ -59,7 +60,7 @@ func _run() -> void:
 	reporter.retry_wait_s = 0.0
 	reporter.report_finished.connect(func(ok, message, _id): reports.append([ok, message]))
 	for test in [_test_jwt_from_cookie, _test_full_round_trip, _test_retries_when_unreachable,
-			_test_no_retry_on_client_error, _test_not_configured, _test_practice_not_sent,
+			_test_no_retry_on_client_error, _test_not_configured, _test_practice_is_sent_when_signed_in, _test_practice_panel_says_it_is_saving,
 			_test_sign_in_refused, _test_start_failed_still_completes, _test_panel_shows_save_status, _test_a_late_result_stays_off_the_next_panel,
 			_test_story_result_says_its_mode, _test_account_sign_in, _test_account_sign_in_refused, _test_account_kept_login_expired,
 			_test_scores_go_to_the_signed_in_account, _test_merge_keeps_both_devices, _test_sync_first_time_sends_the_save,
@@ -84,7 +85,11 @@ func _run() -> void:
 			_test_a_web_page_is_not_an_answer, _test_a_wrong_clock_does_not_win, _test_an_older_game_keeps_new_fields,
 			_test_a_full_device_keeps_your_settings, _test_a_desk_left_behind_is_always_said, _test_a_late_score_is_not_the_replays,
 			_test_unsent_scores_go_later, _test_a_score_is_never_sent_twice, _test_a_score_survives_quitting,
-			_test_scores_wait_for_the_learner]:
+			_test_scores_wait_for_the_learner, _test_a_result_says_when_it_was_played, _test_a_corrected_clock_is_no_lost_time, _test_an_offline_mission_counts_after_a_restart,
+			_test_an_old_waiting_list_still_goes, _test_a_silent_server_is_said_soon,
+			_test_the_list_comes_with_a_sign_in, _test_the_menu_asks_once_a_minute, _test_a_saved_result_asks_again,
+			_test_no_answer_keeps_the_last_list, _test_results_on_their_way, _test_a_late_list_is_thrown_away, _test_a_damaged_list_never_stops_the_game,
+			_test_due_dates_in_words, _test_the_panel_says_the_teacher_sees_it]:
 		_reset()
 		await test.call()
 	_errors.add_to(_failures)
@@ -104,6 +109,10 @@ func _reset() -> void:
 	replies.clear()
 	reports.clear()
 	delay = 0.0
+	asked.clear()
+	assigned.clear()
+	assigned_else = {"code": 404, "body": {"message": "Not Found"}}
+	assigned_delay = 0.0
 	reporter.api.token = ""
 	reporter.api.transport = _fake_server
 	reporter.api.base_url = "http://test.local:8587"
@@ -111,16 +120,48 @@ func _reset() -> void:
 	reporter.password = "test-password"
 	reporter.session_id = ""
 	reporter.set("queue_path_format", "user://test_ocsvr_scores_%s.json")
+	reporter.set("now", Time.get_unix_time_from_system)
+	reporter.set("ticks", Time.get_ticks_msec)
 	_clear_files()
 
 
 ## The fake transport: records the request, returns the next scripted reply.
 func _fake_server(method: int, url: String, headers: PackedStringArray, body: String) -> Dictionary:
+	if url.ends_with("/api/vr/assignments"):
+		return await _assignments_server(headers)
 	requests.append({"method": method, "path": url.replace("http://test.local:8587", ""), "headers": headers, "body": JSON.parse_string(body), "raw": body})
 	if delay > 0.0:
 		await create_timer(delay).timeout
 	var reply: Dictionary = replies.pop_front() if not replies.is_empty() else {"code": 500, "headers": [], "body": null}
 	return {"code": reply.code, "headers": PackedStringArray(reply.headers), "body": reply.body}
+
+
+## GET /api/vr/assignments on both fake servers, apart from the scripted replies:
+## who asked (their logins), and what each gets. A learner who isn't in
+## `assigned` gets `assigned_else`, an older server's 404 to begin with.
+var asked: Array = []
+var assigned := {}
+var assigned_else := {"code": 404, "body": {"message": "Not Found"}}
+var assigned_delay := 0.0
+## How many are waiting for an answer now, and the most there were at once.
+var asking := 0
+var asking_most := 0
+
+
+func _assignments_server(headers: PackedStringArray) -> Dictionary:
+	var token := ""
+	for h in headers:
+		if h.begins_with("Authorization: Bearer "):
+			token = h.trim_prefix("Authorization: Bearer ")
+	asked.append(token)
+	# What it answers is settled when it's asked, however late that comes.
+	var reply: Dictionary = assigned.get(token.trim_prefix("T-"), assigned_else)
+	asking += 1
+	asking_most = maxi(asking_most, asking)
+	if assigned_delay > 0.0:
+		await create_timer(assigned_delay).timeout
+	asking -= 1
+	return {"code": reply.code, "headers": PackedStringArray(), "body": reply.body}
 
 
 func _session(extra := {}) -> Dictionary:
@@ -143,6 +184,19 @@ func _play(mission_id := MISSION, mistakes := 0) -> void:
 		await process_frame
 
 
+## The headset's clock, for ScoreReporter: these times in turn, then the last.
+func _clock_says(times: Array) -> void:
+	var left := times.duplicate()
+	reporter.set("now", func() -> float:
+		return Time.get_unix_time_from_datetime_string(left.pop_front() if left.size() > 1 else left[0]))
+
+
+## And the ticks of the run of the game, in seconds, the same way.
+func _ticks_say(times: Array) -> void:
+	var left := times.duplicate()
+	reporter.set("ticks", func() -> int: return int(1000 * (left.pop_front() if left.size() > 1 else left[0])))
+
+
 func _paths() -> Array:
 	return requests.map(func(r): return r.path)
 
@@ -154,6 +208,7 @@ func _test_jwt_from_cookie() -> void:
 
 
 func _test_full_round_trip() -> void:
+	_clock_says(["2026-12-24T22:59:05"])
 	replies = [LOGIN_OK, _session(), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed", "score": 90}}]
 	await _play(MISSION, 1)
 	check("it signs in, starts a session, then completes it",
@@ -163,7 +218,7 @@ func _test_full_round_trip() -> void:
 		"Authorization: Bearer TOKEN123" in requests[1].headers and "Authorization: Bearer TOKEN123" in requests[2].headers)
 	check("start sends the mission and device", requests[1].body == {"module": MISSION, "device": "desktop"}, requests[1].body)
 	var expected := {"session_id": "abc-123", "module": MISSION, "score": 90, "duration_s": 184, "attempts": 2, "device": "desktop",
-		"mode": "free_play"}
+		"mode": "free_play", "played_at": "2026-12-24T22:59:05Z", "sent_at": "2026-12-24T22:59:05Z"}
 	# Parsed JSON numbers come back as floats, so compare through JSON both ways.
 	check("complete sends the API's fields with the session_id",
 		requests[2].body == JSON.parse_string(JSON.stringify(expected)), requests[2].body)
@@ -203,9 +258,46 @@ func _test_not_configured() -> void:
 		and not reports[0][1].contains("not saved"), reports)
 
 
-func _test_practice_not_sent() -> void:
-	await _play("build_computer.install_ram")
-	check("a practice mission sends nothing and reports nothing", requests.is_empty() and reports.is_empty(), [_paths(), reports])
+## Install the RAM can be assigned like any other mission, and the game may not
+## know yet that it is.
+func _test_practice_is_sent_when_signed_in() -> void:
+	replies = [LOGIN_OK, _session({"module": PRACTICE}), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
+	await _play(PRACTICE)
+	check("signed in, the practice mission sends its score like the others",
+		_paths() == ["/api/authenticate", "/api/sessions/start", "/api/sessions/complete"] and requests[-1].body.get("module") == PRACTICE
+		and reports == [[true, "Score saved to hop's progress."]], [_paths(), reports])
+	requests.clear()
+	reports.clear()
+	reporter.uid = ""
+	reporter.password = ""
+	await _play(PRACTICE)
+	check("signed out, it sends nothing and says nothing", requests.is_empty() and reports.is_empty(), [_paths(), reports])
+
+
+## The panel of the practice mission says how the saving went when there is any.
+func _test_practice_panel_says_it_is_saving() -> void:
+	for signed_in in [true, false]:
+		reporter.api.token = "TOKEN123"
+		reporter.uid = "hop" if signed_in else ""
+		reporter.password = "pw" if signed_in else ""
+		replies = [_session(), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
+		delay = 0.2
+		var mission: Node = load(manager.registry.mission(PRACTICE).scene).instantiate()
+		root.add_child(mission)
+		for i in 3:
+			await physics_frame
+		manager.note_grab()
+		manager.complete()
+		await process_frame
+		var early: String = mission.panel.text()
+		await create_timer(0.8).timeout
+		var late: String = mission.panel.text()
+		delay = 0.0
+		check("the practice mission's panel, %s" % ("signed in: saving, then saved" if signed_in else "signed out: nothing about a score"),
+			(early.contains("Saving your score...") and late.contains("Score saved to hop's progress.")) if signed_in
+			else not early.contains("Saving") and not late.contains("Sav") and not late.contains("Score saved"), [early, late])
+		mission.queue_free()
+		await process_frame
 
 
 func _test_sign_in_refused() -> void:
@@ -290,6 +382,7 @@ const TEST_SYNC := "user://test_ocsvr_sync_%s.cfg"
 func _account() -> Node:
 	var account := root.get_node("OcsAccount")
 	account.account_path = TEST_ACCOUNT
+	account.assignments.list_path_format = "user://test_ocsvr_assigned_%s.json"
 	account.api.transport = _fake_server
 	account.api.base_url = "http://test.local:8587"
 	var saves := root.get_node("SaveService")
@@ -807,6 +900,8 @@ func _on_server(uid: String) -> Dictionary:
 
 
 func _school_server(method: int, url: String, headers: PackedStringArray, text: String) -> Dictionary:
+	if url.ends_with("/api/vr/assignments"):
+		return await _assignments_server(headers)
 	var path := url.replace("http://test.local:8587", "")
 	var token := ""
 	for h in headers:
@@ -909,6 +1004,7 @@ func _second_headset() -> Array:
 	var account: Node = Account.new()
 	account.account_path = "user://test_ocsvr_b_account.cfg"
 	root.add_child(account)
+	account.assignments.list_path_format = "user://test_ocsvr_b_assigned_%s.json"
 	var saves: Node = SaveServiceScript.new()
 	# Its own files from the start: with the first headset signed in, it would
 	# open that learner's save among the real ones, and sync it.
@@ -1668,6 +1764,23 @@ func _play_and_wait(id := MISSION) -> void:
 	await _settled()
 
 
+## The server doesn't answer at all: the panel says the score is safe before
+## the player leaves, not only once every try has run out.
+func _test_a_silent_server_is_said_soon() -> void:
+	await _school()
+	await _school_in("ada")
+	reporter.slow_after_s = 0.1
+	delay = 0.6
+	_play(MISSION)
+	await create_timer(0.3).timeout
+	check("no answer yet: the panel already says the score is kept on this device",
+		reports.size() == 1 and not reports[0][0] and reports[0][1].begins_with("Score kept on this device"), reports)
+	delay = 0.0
+	await _until(func() -> bool: return reports.size() >= 2, 5.0)
+	check("then the server answers, and it says it's saved", reports.size() == 2 and reports[1][0] and "Score saved" in reports[1][1], reports)
+	reporter.slow_after_s = 3.0
+
+
 ## A score that can't be sent is kept on this device and sent later, once, to
 ## the learner who earned it.
 func _test_unsent_scores_go_later() -> void:
@@ -1780,6 +1893,674 @@ func _test_scores_wait_for_the_learner() -> void:
 		_read_json("user://test_ocsvr_scores_ada.json").get("results", []).size())
 	school_says = ""
 	account.sign_out()
+	await _account()
+
+
+func _sent_results() -> Array:
+	return requests.filter(func(r) -> bool: return r.path == "/api/sessions/complete").map(func(r) -> Dictionary: return r.body)
+
+
+## played_at is taken once, when the mission ends, and outlives the game being
+## closed. sent_at is the time of each try, and is never kept: the server works
+## with the time between the two (the backend contract, decisions 17 and 18).
+func _test_a_result_says_when_it_was_played() -> void:
+	await _school()
+	await _school_in("ada")
+	school_says = "down"
+	_clock_says(["2026-12-24T09:05:07", "2026-12-24T09:05:08", "2026-12-24T09:05:18", "2026-12-24T09:05:38"])
+	await _play_and_wait()
+	var sent := _sent_results()
+	# The start didn't get through either, so nothing was sent to /complete yet.
+	school_says = "lost reply"
+	_clock_says(["2026-12-24T10:00:00"])
+	await reporter.send_waiting()
+	await _settled()
+	school_says = ""
+	var kept := FileAccess.get_file_as_string("user://test_ocsvr_scores_ada.json")
+	var item: Dictionary = _read_json("user://test_ocsvr_scores_ada.json").get("results", [{}])[0].get("result", {})
+	check("a waiting result keeps when it was played", item.get("played_at") == "2026-12-24T09:05:07Z", item)
+	check("and never when it was sent", kept.contains(MISSION) and not kept.contains("sent_at"), kept)
+	# The game is closed, and opened again two days later: a new ScoreReporter,
+	# which knows only what's in the file.
+	var again: Node = ScoreReporterScript.new()
+	again.queue_path_format = reporter.queue_path_format
+	root.add_child(again)
+	again.now = func() -> float: return Time.get_unix_time_from_datetime_string("2026-12-26T08:00:00")
+	await again.send_waiting()
+	await _until(func() -> bool: return not school_scores.is_empty(), 1.0)
+	again.queue_free()
+	await process_frame
+	sent = _sent_results()
+	check("sent later, it still says when it was played, and that it's sent now", not sent.is_empty()
+		and sent[-1].get("played_at") == "2026-12-24T09:05:07Z" and sent[-1].get("sent_at") == "2026-12-26T08:00:00Z", sent)
+	# The server is there but in trouble: every try has its own sent_at.
+	requests.clear()
+	reports.clear()
+	school_says = ""
+	manager.now_ms = func() -> int: return 0
+	manager.begin(MISSION)
+	await _until(func() -> bool: return reporter.session_id != "", 1.0)
+	manager.note_grab()
+	school_says = "lost reply"
+	_clock_says(["2026-12-26T09:00:00", "2026-12-26T09:00:01", "2026-12-26T09:00:11", "2026-12-26T09:00:31"])
+	_ticks_say([100, 101, 111, 131])
+	manager.complete()
+	await _until(func() -> bool: return not reports.is_empty())
+	sent = _sent_results()
+	check("each try says when it was made, and all say the same time played", sent.map(func(r) -> Array: return [r.get("played_at"), r.get("sent_at")]) ==
+		["01", "11", "31"].map(func(at) -> Array: return ["2026-12-26T09:00:00Z", "2026-12-26T09:00:%sZ" % at]), sent)
+	school_says = ""
+	reporter.set("now", Time.get_unix_time_from_system)
+	reporter.set("ticks", Time.get_ticks_msec)
+	requests.clear()
+	await _play_and_wait(OTHER_MISSION)
+	var form := RegEx.create_from_string("^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$")
+	sent = _sent_results().filter(func(r) -> bool: return r.module == OTHER_MISSION)
+	var odd := []
+	for r in sent:
+		for at in [str(r.get("played_at")), str(r.get("sent_at"))]:
+			if form.search(at) == null or absf(Time.get_unix_time_from_datetime_string(at.left(19)) - Time.get_unix_time_from_system()) > 60.0:
+				odd.append(at)
+	check("with the real clock both are written YYYY-MM-DDTHH:MM:SSZ, in UTC", not sent.is_empty() and odd.is_empty(), [sent, odd])
+	await _account()
+
+
+## The headset's clock is put right between playing and sending. The same run of
+## the game knows by its ticks how long ago it was; a new one has only the time
+## it wrote down.
+func _test_a_corrected_clock_is_no_lost_time() -> void:
+	await _school()
+	reporter._ended.clear()  # the other tests' files went without it
+	await _school_in("ada")
+	for corrected in ["2027-03-01T12:00:00", "2020-01-01T00:00:00"]:
+		school_scores.clear()
+		requests.clear()
+		school_says = "down"
+		reporter.max_tries = 1
+		_clock_says(["2026-12-24T09:00:00"])
+		_ticks_say([5000])
+		await _play_and_wait()
+		_clock_says([corrected])
+		_ticks_say([5000 + 600])
+		school_says = ""
+		await reporter.send_waiting()
+		await _until(func() -> bool: return not school_scores.is_empty(), 1.0)
+		var sent := _sent_results()
+		var gap := Time.get_unix_time_from_datetime_string(str(sent[-1].sent_at).left(19)) - Time.get_unix_time_from_datetime_string(str(sent[-1].played_at).left(19))
+		check("the clock put to %s: still played ten minutes before it's sent" % corrected, gap == 600.0 and sent[-1].sent_at == corrected + "Z", sent)
+	# It slept in between, with nothing to tell the game (a laptop's lid): its
+	# ticks stood still, its clock didn't.
+	school_scores.clear()
+	school_says = "down"
+	_clock_says(["2026-12-24T09:00:00"])
+	_ticks_say([7000])
+	await _play_and_wait()
+	_ticks_say([7060])
+	_clock_says(["2026-12-25T05:00:00"])
+	school_says = ""
+	await reporter.send_waiting()
+	await _until(func() -> bool: return not school_scores.is_empty(), 1.0)
+	check("time asleep counts", _sent_results()[-1].get("played_at") == "2026-12-24T09:00:00Z" and _sent_results()[-1].sent_at == "2026-12-25T05:00:00Z", _sent_results()[-1])
+	# The last list said this clock was five hours slow, and then it's five hours
+	# on: it was put right. (Set back for the next test.)
+	var list: Node = root.get_node("OcsAccount").assignments
+	list._ahead = 5 * 3600.0
+	school_scores.clear()
+	school_says = "down"
+	_clock_says(["2026-12-24T09:00:00"])
+	_ticks_say([8000])
+	await _play_and_wait()
+	list._ahead = 0.0
+	_clock_says(["2026-12-24T14:10:00"])
+	_ticks_say([8600])
+	school_says = ""
+	await reporter.send_waiting()
+	await _until(func() -> bool: return not school_scores.is_empty(), 1.0)
+	check("a slow clock put right is told from sleep", _sent_results()[-1].get("played_at") == "2026-12-24T14:00:00Z", _sent_results()[-1])
+	var rule := []
+	for want in [[600.0, 600.0, 0.0, 600.0], [600.0, 640.0, 0.0, 600.0], [600.0, -9000.0, 0.0, 600.0], [600.0, 20.0, 18000.0, 600.0],
+			[600.0, 72600.0, 0.0, 72600.0], [600.0, 18600.0, 18000.0, 600.0], [600.0, 72600.0, 18000.0, 72600.0]]:
+		if LocalTime.gone_by(want[0], want[1], want[2]) != want[3]:
+			rule.append(want)
+	check("which clock is right: the rule in local_time.gd", rule.is_empty(), rule)
+	check("nothing is remembered once it has gone", reporter._ended.is_empty(), reporter._ended)
+	reporter.max_tries = 3
+	await _account()
+
+
+## The whole of it: the server goes away in the middle of a mission, the game is
+## closed, the due time passes, and the game is started again. The result goes out
+## by itself, and by the server's own sum it was played on time.
+func _test_an_offline_mission_counts_after_a_restart() -> void:
+	var account := await _school()
+	var due := "2026-12-24T22:00:00Z"
+	assigned.ada = _list([_work(1, MISSION, {"due_at": due})])
+	await _school_in("ada")
+	_clock_says(["2026-12-24T21:50:00"])
+	manager.now_ms = func() -> int: return 0
+	manager.begin(MISSION)
+	await _until(func() -> bool: return reporter.session_id != "", 1.0)
+	manager.note_grab()
+	school_says = "down"
+	assigned.ada = {"code": 0, "body": null}
+	reports.clear()
+	manager.complete()
+	await _until(func() -> bool: return not reports.is_empty())
+	check("the server is gone: the score is kept", school_scores.is_empty() and reports[0][1].contains("kept on this device"), reports)
+	manager.leave()
+	# Closed. What's left is the files; the nodes the game starts with are new ones.
+	account.name = "AccountBefore"
+	reporter.name = "ReporterBefore"
+	var file: String = account.account_path
+	account.account_path = "user://test_ocsvr_nobody.cfg"
+	school_says = ""
+	requests.clear()
+	assigned.ada = _list([_work(1, MISSION, {"due_at": due})], "2026-12-25T16:00:00Z")
+	var reporter_now: Node = ScoreReporterScript.new()
+	reporter_now.name = "ScoreReporter"
+	reporter_now.queue_path_format = reporter.queue_path_format
+	root.add_child(reporter_now)
+	reporter_now.uid = ""
+	reporter_now.password = ""
+	reporter_now.now = func() -> float: return LocalTime.from_utc("2026-12-25T16:00:00Z")
+	var account_now: Node = Account.new()
+	account_now.name = "OcsAccount"
+	account_now.account_path = "user://test_ocsvr_nobody.cfg"
+	root.add_child(account_now)
+	await process_frame
+	account_now.account_path = file
+	account_now.assignments.list_path_format = account.assignments.list_path_format
+	account_now.api.transport = _school_server
+	account_now.api.base_url = "http://test.local:8587"
+	await account_now.restore()  # as its _ready does
+	await _until(func() -> bool: return not school_scores.is_empty(), 2.0)
+	var sent := _sent_results()
+	check("started again the next day, it goes out by itself, once, to her", school_scores.size() == 1 and school_scores[0].slice(0, 2) == ["ada", MISSION]
+		and sent.size() == 1 and reporter_now.waiting_missions("ada").is_empty(), [school_scores, sent])
+	if not sent.is_empty():
+		var played := LocalTime.from_utc("2026-12-25T16:00:00Z") - (LocalTime.from_utc(sent[0].sent_at) - LocalTime.from_utc(sent[0].played_at))
+		check("and was played before it was due", sent[0].played_at == "2026-12-24T21:50:00Z" and played <= LocalTime.from_utc(due), sent[0])
+	account_now.sign_out()
+	for node in [account_now, reporter_now]:
+		root.remove_child(node)
+		node.free()
+	account.name = "OcsAccount"
+	reporter.name = "ScoreReporter"
+	account.account_path = file
+	await _account()
+
+
+## A list left by a game from before played_at.
+func _test_an_old_waiting_list_still_goes() -> void:
+	await _school()
+	LocalSaveBackend.new("user://test_ocsvr_scores_ada.json").save_data({"learner": "ada", "results": [{"key": "2026-12-20T10:00:00-1",
+		"result": {"module": MISSION, "score": 80, "duration_s": 60, "attempts": 3, "device": "quest", "mode": "story"}}]})
+	await _school_in("ada")
+	await _until(func() -> bool: return not school_scores.is_empty(), 1.0)
+	var sent := _sent_results()
+	check("a result from an older game's list goes, without a time played", school_scores.size() == 1 and sent.size() == 1
+		and not sent[0].has("played_at") and int(sent[0].score) == 80 and sent[0].mode == "story", sent)
+	await _account()
+
+
+# --- what a teacher assigned ------------------------------------------------------
+
+const LocalTime := preload("res://scripts/net/local_time.gd")
+const PACIFIC := {"bias": -480, "name": "Pacific Standard Time"}
+## Thursday, Dec 24, 12:00 PM Pacific.
+const NOON := "2026-12-24T20:00:00Z"
+
+
+## One line of the server's answer.
+func _work(id: int, mission := MISSION, more := {}) -> Dictionary:
+	var line := {"id": id, "class_name": "Period 3", "mission_id": mission, "title": "From the server", "note": "", "min_score": 80,
+		"due_at": "2026-12-25T23:00:00Z", "status": "todo", "overdue": false, "score": null, "best_score": null, "played_at": null}
+	line.merge(more, true)
+	return line
+
+
+func _list(lines: Array, at := NOON) -> Dictionary:
+	return {"code": 200, "body": {"server_time": at, "assignments": lines}}
+
+
+func _ids(assignments: Node) -> Array:
+	return assignments.items.map(func(item) -> int: return item.id)
+
+
+## The list on the headset, with the clocks these tests want: the time is noon
+## by the server, and the headset's own is hours off.
+func _desk_clock(assignments: Node) -> void:
+	assignments.now = func() -> float: return LocalTime.from_utc(NOON) - 5 * 3600.0
+	assignments.zone = func() -> Dictionary: return PACIFIC
+
+
+func _real_clock(assignments: Node) -> void:
+	assignments.now = Time.get_unix_time_from_system
+	assignments.zone = Time.get_time_zone_from_system
+
+
+func _quiet(assignments: Node) -> void:
+	await _until(func() -> bool: return not assignments._busy)
+	for i in 3:
+		await process_frame
+
+
+func _test_the_list_comes_with_a_sign_in() -> void:
+	var account := await _school()
+	var list: Node = account.assignments
+	var news := [0]
+	var count := func() -> void: news[0] += 1
+	list.changed.connect(count)
+	list.menu_opened(root)
+	await _quiet(list)
+	check("signed out: nothing is asked and nothing is assigned", asked.is_empty() and list.items.is_empty() and not list.is_old(), asked)
+	assigned.ada = _list([_work(4), _work(5, OTHER_MISSION, {"status": "done", "best_score": 100}), _work(6, "build_network.switch", {"due_at": null}),
+		_work(7, "build_rockets.launch")])
+	await _school_in("ada")
+	await _quiet(list)
+	check("signing in asks, on that learner's own login", not asked.is_empty() and asked.all(func(t) -> bool: return t == "T-ada"), asked)
+	check("a mission this game doesn't have is skipped, and the finished ones come last", _ids(list) == [4, 6, 5], list.items)
+	check("the names are the game's own", list.title_of(list.items[0]) == "Identify the components", list.title_of(list.items[0]))
+	check("what changed is said", news[0] >= 1, news[0])
+	news[0] = 0
+	asked.clear()
+	await list.ask()
+	check("the same answer again is no news", asked.size() == 1 and news[0] == 0, [asked, news])
+	assigned.ada = _list([_work(4, MISSION, {"status": "below", "best_score": 60})])
+	await list.ask()
+	check("a new status is", news[0] == 1 and list.items[0].status == "below" and list.items[0].best_score == 60, [news, list.items])
+	# The saved game that syncs knows nothing of it.
+	check("the list isn't in the saved game", not JSON.stringify(root.get_node("SaveService").profile).contains("Period 3")
+		and FileAccess.get_file_as_string("user://test_ocsvr_assigned_ada.json").contains("Period 3"))
+	news[0] = 0
+	account.sign_out()
+	check("signing out puts it away at once", list.items.is_empty() and news[0] == 1, [list.items, news])
+	list.changed.disconnect(count)
+	list.menu_closed(root)
+	await _account()
+
+
+func _test_the_menu_asks_once_a_minute() -> void:
+	var account := await _school()
+	var list: Node = account.assignments
+	assigned.ada = _list([_work(1)])
+	await _school_in("ada")
+	await _quiet(list)
+	asked.clear()
+	asking_most = 0
+	assigned_delay = 0.05
+	list.menu_opened(root)
+	await _quiet(list)
+	check("opening the menu asks", asked.size() == 1, asked)
+	check("and then once a minute", is_equal_approx(list._timer.wait_time, 60.0) and not list._timer.is_stopped() and not list._timer.one_shot)
+	list._timer.timeout.emit()
+	list._timer.timeout.emit()
+	await _quiet(list)
+	await _quiet(list)
+	check("never two at once: one more when the first is in", asked.size() in [2, 3] and asking_most == 1, [asked, asking_most])
+	assigned_delay = 0.0
+	asked.clear()
+	reporter.result_saved.emit("bob", MISSION, 100)
+	await _quiet(list)
+	check("somebody else's saved result asks nothing", asked.is_empty(), asked)
+	list.menu_closed(root)
+	check("a closed menu doesn't", list._timer.is_stopped())
+	asked.clear()
+	manager.begin(MISSION)
+	await list.ask()
+	check("nothing is asked while a mission is being played", asked.is_empty(), asked)
+	manager.leave()
+	await _account()
+
+
+## Two results in a hurry, and ones that waited offline: each really saved one
+## asks again, and one that wasn't saved doesn't.
+func _test_a_saved_result_asks_again() -> void:
+	var account := await _school()
+	var list: Node = account.assignments
+	assigned.ada = _list([_work(1), _work(2, OTHER_MISSION)])
+	await _school_in("ada")
+	await _quiet(list)
+	asked.clear()
+	school_says = "down"
+	await _play_and_wait()
+	await _quiet(list)
+	check("a result that couldn't be sent asks nothing", asked.is_empty(), asked)
+	list.menu_opened(root)
+	await _quiet(list)
+	check("it's on its way: Waiting to send", list.status_text(list.items[0]) == "Waiting to send" and list.status_text(list.items[1]) == "To do"
+		and list.next_up().id == 2, [list.waiting, list.next_up()])
+	list.items[0].due = 0.0
+	check("and nobody is told they can still do it", list.due_text(list.items[0]).begins_with("Was due ") and not list.due_text(list.items[0]).contains("still"), list.due_text(list.items[0]))
+	list.menu_closed(root)
+	school_says = ""
+	asked.clear()
+	assigned.ada = _list([_work(1, MISSION, {"status": "done", "best_score": 100}), _work(2, OTHER_MISSION)])
+	await root.get_node("SaveService").cloud.sync_now()
+	await _until(func() -> bool: return not school_scores.is_empty() and not asked.is_empty(), 2.0)
+	await _quiet(list)
+	check("once it has gone, the list is asked for and says it's done", not asked.is_empty() and list.items[-1].status == "done"
+		and list.waiting.is_empty(), [asked, list.items, list.waiting])
+	asked.clear()
+	assigned_delay = 0.2
+	await _play_and_wait()
+	# From here the server knows of both, but the first answer left before.
+	assigned.ada = _list([_work(1, MISSION, {"status": "done"}), _work(2, OTHER_MISSION, {"status": "done"})])
+	await _play_and_wait(OTHER_MISSION)
+	await _until(func() -> bool: return list.next_up().is_empty(), 2.0)
+	check("two results quickly: the list ends up right, one request at a time", list.next_up().is_empty() and asked.size() <= 3, [asked, list.items])
+	assigned_delay = 0.0
+	await _quiet(list)
+	await _account()
+
+
+func _test_no_answer_keeps_the_last_list() -> void:
+	var account := await _school()
+	var list: Node = account.assignments
+	_desk_clock(list)
+	assigned.ada = _list([_work(1, MISSION, {"due_at": "2026-12-24T23:00:00Z"})])
+	await _school_in("ada")
+	await _quiet(list)
+	check("a fresh list doesn't say when it's from", not list.is_old())
+	for answer in [{"code": 0, "body": null}, {"code": 500, "body": {"message": "x"}}, {"code": 503, "body": null}, {"code": 404, "body": null},
+			{"code": 200, "body": null}, {"code": 200, "body": [_work(9)]}, {"code": 200, "body": {}}, {"code": 200, "body": {"assignments": "none"}}]:
+		assigned.ada = answer
+		await list.ask()
+		check("%s with %s: the last list stays, and says when it's from" % [answer.code, str(answer.body).left(24)], _ids(list) == [1] and list.is_old()
+			and list.checked_text().begins_with("Last checked 12:00 PM."), [_ids(list), list.checked_text()])
+	# The game started again, still offline: a second node reads the same file.
+	var there := await _second_headset()
+	there[1].assignments.list_path_format = list.list_path_format
+	_desk_clock(there[1].assignments)
+	assigned.ada = {"code": 0, "body": null}
+	assigned_delay = 0.3
+	await _school_in("ada", there)
+	check("started again, it says when it's from before the first answer is in", there[1].assignments._busy and _ids(there[1].assignments) == [1] and there[1].assignments.is_old())
+	assigned_delay = 0.0
+	await _quiet(there[1].assignments)
+	check("started again offline, it's still there", _ids(there[1].assignments) == [1] and there[1].assignments.is_old()
+		and there[1].assignments.due_text(there[1].assignments.items[0]) == "Due in 3 hours, at 3:00 PM", there[1].assignments.items)
+	await _put_away(there)
+	assigned.ada = _list([_work(1), _work(2)])
+	await list.ask()
+	check("back online it's fresh again", _ids(list) == [1, 2] and not list.is_old())
+	for code in [404, 403]:
+		assigned.ada = _list([_work(1)])
+		await list.ask()
+		assigned.ada = {"code": code, "body": {"message": "no"}}
+		await list.ask()
+		check("%d from the server itself: nothing is assigned, and nothing is wrong" % code, list.items.is_empty() and not list.is_old()
+			and account.is_signed_in() and not FileAccess.file_exists("user://test_ocsvr_assigned_ada.json"), list.items)
+	# A server without the route answers 404 with a web page. Over https that can
+	# only be the server; over http it can be the school's Wi-Fi.
+	for address in [["https://test.local:8587", []], ["http://test.local:8587", [1]]]:
+		assigned.ada = _list([_work(1)])
+		await list.ask()
+		assigned.ada = {"code": 404, "body": null}
+		account.api.base_url = address[0]
+		await list.ask()
+		check("a 404 page over %s: %s" % [address[0].get_slice(":", 0), "nothing is assigned" if address[1].is_empty() else "the last list stays"],
+			_ids(list) == address[1] and list.is_old() != address[1].is_empty(), [_ids(list), list.is_old()])
+	assigned.ada = _list([_work(3)])
+	await list.ask()
+	check("and it's asked again the next time", _ids(list) == [3])
+	assigned.ada = {"code": 401, "body": {"message": "Token has expired!"}}
+	await list.ask()
+	check("a login that ran out is dropped as anywhere else, and the list stays, from then", account.ran_out() and _ids(list) == [3] and list.is_old())
+	check("and says what to do about it", list.checked_text() == "Last checked 12:00 PM. Sign in again to update this page.", list.checked_text())
+	asked.clear()
+	await list.ask()
+	check("nothing is asked without a login", asked.is_empty())
+	_real_clock(list)
+	account.play_locally()
+	check("and playing without an account shows none of it", list.items.is_empty() and not list.is_old())
+	await _account()
+
+
+## A waiting result that isn't good enough doesn't take the mission off the menu.
+## A saved one is never "To do" again while the list is on its way, and one the
+## server turned down isn't waiting any more.
+func _test_results_on_their_way() -> void:
+	await _school()
+	var list: Node = root.get_node("OcsAccount").assignments
+	assigned.ada = _list([_work(1, MISSION, {"due_at": "2026-12-23T23:00:00Z"}), _work(2, OTHER_MISSION)])
+	await _school_in("ada")
+	await _quiet(list)
+	_desk_clock(list)
+	await list.ask()
+	list.menu_opened(root)
+	await _quiet(list)
+	reporter._write_down("ada", "k1", {"module": MISSION, "score": 50, "duration_s": 5, "attempts": 6})
+	list._on_queue_changed()
+	check("a waiting 50 for one that needs 80: it's still the next one, and can still be done", list.next_up().get("id") == 1
+		and list.status_text(list.items[0]) == "Waiting to send" and list.due_text(list.items[0]).contains("You can still do it"), [list.next_up(), list.waiting])
+	reporter._write_down("ada", "k2", {"module": MISSION, "score": 90, "duration_s": 5, "attempts": 2})
+	list._on_queue_changed()
+	check("with a 90 waiting too, the other one is next", list.next_up().get("id") == 2 and not list.due_text(list.items[0]).contains("still"), [list.next_up(), list.waiting])
+	_real_clock(list)
+	assigned_delay = 0.4
+	assigned.ada = _list([_work(1, MISSION, {"status": "done", "best_score": 90}), _work(2, OTHER_MISSION)])
+	var said := []
+	var hear := func() -> void: said.append(list.status_text(list.items.filter(func(i) -> bool: return i.id == 1)[0]))
+	list.changed.connect(hear)
+	await reporter.send_waiting()
+	await create_timer(0.1).timeout
+	var now_says: String = list.status_text(list.items[0])
+	check("saved, and the new list on its way: not to do again", now_says == "Sent" and list.next_up().get("id") == 2, [now_says, said])
+	await _until(func() -> bool: return list.items[-1].status == "done", 2.0)
+	check("then done, and it never said To do in between", not said.has("To do") and said[-1] == "Done", said)
+	list.changed.disconnect(hear)
+	# The answer to that never comes: it was sent all the same.
+	assigned_delay = 0.0
+	assigned.ada = {"code": 0, "body": null}
+	list._reporter.result_saved.emit("ada", OTHER_MISSION, 100)
+	await _quiet(list)
+	check("without an answer it still says sent", list.status_text(list.items[0]) == "Sent" and list.next_up().is_empty(), list.items)
+	# Turned down for good.
+	assigned.ada = _list([_work(1)])
+	await list.ask()
+	reporter._write_down("ada", "k3", {"module": MISSION, "score": 90, "duration_s": 5, "attempts": 2, "session_id": "s1-ada"})
+	list._on_queue_changed()
+	check("waiting", list.status_text(list.items[0]) == "Waiting to send")
+	root.get_node("OcsAccount").api.transport = func(_m: int, url: String, headers: PackedStringArray, _b: String) -> Dictionary:
+		return await _assignments_server(headers) if url.ends_with("/api/vr/assignments") else _answer(400, {"message": "no"})
+	await reporter.send_waiting()
+	await _quiet(list)
+	check("a result the server won't take isn't waiting any more", list.status_text(list.items[0]) == "To do" and list.waiting.is_empty(), list.waiting)
+	list.menu_closed(root)
+	await _account()
+
+
+## Ada's answer comes when bob is signed in, or nobody: it's nobody's.
+func _test_a_late_list_is_thrown_away() -> void:
+	var account := await _school()
+	var list: Node = account.assignments
+	assigned.ada = _list([_work(1)])
+	assigned.bob = _list([_work(2)])
+	await _school_in("ada")
+	await _quiet(list)
+	assigned_delay = 0.4
+	list.ask()
+	account.sign_out()
+	await _school_in("bob")
+	check("ada's list is gone before bob's has come", not _ids(list).has(1), _ids(list))
+	await _until(func() -> bool: return _ids(list) == [2], 3.0)
+	check("then bob has his own, not her late one", _ids(list) == [2], _ids(list))
+	check("nor is hers in his file", not FileAccess.get_file_as_string("user://test_ocsvr_assigned_bob.json").contains('"id": 1'))
+	await _quiet(list)
+	list.ask()
+	account.sign_out()
+	await _until(func() -> bool: return not list._busy, 2.0)
+	check("an answer after signing out stays away", list.items.is_empty(), list.items)
+	assigned_delay = 0.0
+	# A kept file that says it's somebody else's isn't used.
+	LocalSaveBackend.new("user://test_ocsvr_assigned_ada.json").save_data({"learner": "bob", "server_time": NOON, "assignments": [_work(2)]})
+	assigned.ada = {"code": 0, "body": null}
+	await _school_in("ada")
+	await _quiet(list)
+	check("nor a kept list with another learner's name on it", list.items.is_empty(), list.items)
+	await _account()
+
+
+func _is_sane(i: Dictionary) -> bool:
+	return i.status == "todo" and i.min_score >= 0 and i.min_score <= 100 and i.best_score >= -1 and i.best_score <= 100 and i.due == -1.0 \
+		and i.note.length() <= 280 and i["class_name"].length() <= 80
+
+
+func _test_a_damaged_list_never_stops_the_game() -> void:
+	var account := await _school()
+	var list: Node = account.assignments
+	assigned.ada = _list([])
+	await _school_in("ada")
+	await _quiet(list)
+	var odd := [null, true, 7, "text", [], {}, {"mission_id": 5}, {"mission_id": null}, {"mission_id": MISSION},
+		_work(1, MISSION, {"id": "x", "class_name": 5, "note": {"a": 1}, "min_score": "80", "due_at": 12, "status": "exploded", "best_score": []}),
+		_work(2, MISSION, {"id": 1e300, "min_score": -4, "best_score": 1e300, "due_at": "2026-02-31T10:00:00Z", "status": null, "surprise": {"deep": [1]}}),
+		_work(3, MISSION, {"due_at": "tomorrow", "note": "Read [b]this[/b]\n\n\tfirst.\u202e\u0007", "class_name": "C".repeat(5000), "status": ["done"]}),
+		_work(4, MISSION, {"note": "word ".repeat(100000), "due_at": "9999-99-99T99:99:99Z", "min_score": 1000})]
+	assigned.ada = _list(odd, "not a time")
+	await list.ask()
+	check("odd fields are left out one by one, and the rest is shown", list.items.size() == 5 and list.items.all(_is_sane), list.items)
+	var joined: Array = list.read_list([_work(1, MISSION, {"note": "👩‍👩‍👧 co\u00adop می‌خواهم \u202eabc\u2069 a%s" % "\u0301".repeat(200)})], manager.registry).map(func(i) -> String: return i.note)
+	check("joined emoji and words stay whole, and accents don't pile up", joined[0].begins_with("👩‍👩‍👧 coop می‌خواهم abc a") and joined[0].length() < 40, joined)
+	check("a note is plain text on one line", list.items.any(func(i) -> bool: return i.note == "Read [b]this[/b] first."), list.items.map(func(i) -> String: return i.note.left(40)))
+	check("without the server's time, the headset's own does", absf(list.server_now() - Time.get_unix_time_from_system()) < 5.0)
+	for item in list.items:
+		for words in [list.status_text(item), list.due_text(item), list.next_text(item), list.title_of(item)]:
+			if words == "" or words.contains("{"):
+				check("every item can be put into words", false, words)
+	var many := range(1, 100001).map(func(i) -> Dictionary: return _work(i, MISSION, {"status": "done" if i <= 200 else "todo"}))
+	assigned.ada = _list(many)
+	var t := Time.get_ticks_msec()
+	await list.ask()
+	t = Time.get_ticks_msec() - t
+	check("a huge list is cut to 100, with what's still to do first", list.items.size() == 100 and list.items[0].id == 201 and t < 1000, [list.items.size(), t])
+	check("and it's known that there are more", list.get("more") == true)
+	assigned.ada = _list(many.slice(0, 100))
+	await list.ask()
+	check("a hundred are all there are", list.items.size() == 100 and list.get("more") == false)
+	# The file on this device, damaged.
+	for bad in ["", "{", "[]", '{"learner": "ada", "assignments": {"a": 1}}', '{"learner": "ada", "ahead": "x", "server_time": 4, "assignments": [5, null]}']:
+		account.sign_out()
+		var file := FileAccess.open("user://test_ocsvr_assigned_ada.json", FileAccess.WRITE)
+		file.store_string(bad)
+		file.close()
+		assigned.ada = {"code": 0, "body": null}
+		await _school_in("ada")
+		await _quiet(list)
+		check("a kept list that says %s is no list" % bad.left(30), list.items.is_empty(), list.items)
+	await _account()
+
+
+func _test_due_dates_in_words() -> void:
+	var list: Node = root.get_node("OcsAccount").assignments
+	_desk_clock(list)
+	list._ahead = 5 * 3600.0
+	check("the server's clock counts, not the headset's", LocalTime.to_utc(list.server_now()) == NOON, LocalTime.to_utc(list.server_now()))
+	var wrong := []
+	for want in [["2026-12-24T20:00:30Z", "Due in 1 minute, at 12:00 PM"], ["2026-12-24T20:25:00Z", "Due in 25 minutes, at 12:25 PM"],
+			["2026-12-24T21:10:00Z", "Due in 1 hour, at 1:10 PM"], ["2026-12-24T22:59:00Z", "Due in 2 hours, at 2:59 PM"],
+			["2026-12-25T08:30:00Z", "Due tomorrow 12:30 AM"], ["2026-12-25T23:00:00Z", "Due tomorrow 3:00 PM"],
+			["2026-12-29T23:00:00Z", "Due Tuesday 3:00 PM"], ["2027-01-09T07:59:00Z", "Due Friday, Jan 8, 11:59 PM"],
+			["2028-01-09T07:59:00Z", "Due Saturday, Jan 8, 2028, 11:59 PM"],
+			["2026-12-24T19:59:00Z", "Was due today 11:59 AM. You can still do it."], ["2026-12-23T23:00:00Z", "Was due yesterday 3:00 PM. You can still do it."],
+			["2026-12-21T23:00:00Z", "Was due Monday 3:00 PM. You can still do it."], ["2026-12-05T07:59:00Z", "Was due Friday, Dec 4, 11:59 PM. You can still do it."],
+			["2027-03-13T23:00:00Z", "Due Saturday, Mar 13, 3:00 PM"], ["2027-03-15T22:00:00Z", "Due Monday, Mar 15, 3:00 PM"], [null, "No due date"]]:
+		var item: Dictionary = list.read_list([_work(1, "build_network.switch", {"due_at": want[0]})], manager.registry)[0]
+		if list.due_text(item) != want[1]:
+			wrong.append([want, list.due_text(item)])
+	check("due dates read as somebody would say them, in the player's own time", wrong.is_empty(), wrong)
+	var still := []
+	for status in list.STATUSES:
+		if list.due_text(list.read_list([_work(1, MISSION, {"due_at": "2026-12-23T23:00:00Z", "status": status})], manager.registry)[0]).contains("You can still do it"):
+			still.append(status)
+	check("only what isn't done can still be done", still == ["todo", "started", "below"], still)
+	# Offline after an answer: ten minutes go by, and what the headset's clock does
+	# meanwhile is its own business.
+	assigned.ada = _list([_work(1, MISSION, {"due_at": "2026-12-24T23:00:00Z"})])
+	list._uid = "ada"
+	list.set("ticks", func() -> int: return 1000000)
+	list._take({"server_time": NOON, "assignments": [_work(1, MISSION, {"due_at": "2026-12-24T23:00:00Z"})]})
+	list.set("ticks", func() -> int: return 1600000)
+	for clock in [["was 5 hours slow and is put right", "2026-12-24T20:10:00Z", "Due in 2 hours, at 3:00 PM"], ["goes back a year", "2025-12-24T20:10:00Z", "Due in 2 hours, at 3:00 PM"],
+			["just goes on", "2026-12-24T15:10:00Z", "Due in 2 hours, at 3:00 PM"], ["went on while it slept", "2026-12-24T17:30:00Z", "Due in 30 minutes, at 3:00 PM"]]:
+		list.now = func() -> float: return LocalTime.from_utc(clock[1])
+		check("the clock %s: %s" % [clock[0], clock[2]], list.due_text(list.items[0]) == clock[2], list.due_text(list.items[0]))
+	list._forget()
+	list.set("ticks", Time.get_ticks_msec)
+	list._uid = ""
+	list.items = []
+	list.checked_at = 0.0
+	list.set("_answered", {})
+	_desk_clock(list)
+	list._ahead = 5 * 3600.0
+	var item: Dictionary = list.read_list([_work(1, "build_network.switch", {"due_at": "2026-12-29T23:00:00Z"})], manager.registry)[0]
+	check("the menu's line", list.next_text(item) == "Assigned: Add a switch. Due Tuesday 3:00 PM.", list.next_text(item))
+	var said := []
+	for status in list.STATUSES:
+		item.status = status
+		said.append(list.status_text(item))
+	check("the statuses in plain words", said == ["To do", "Started", "Below 80: try again", "Done", "Done late"], said)
+	_real_clock(list)
+	list._ahead = 0.0
+	# Summer time starts Mar 14, 2027 at 10:00 UTC and ends Nov 7 at 9:00 UTC in California.
+	var minutes := []
+	var july := LocalTime.from_utc("2027-07-01T12:00:00Z")
+	check("in July, a place without summer time says so by its clock", [{"bias": -420, "name": "MST"}, {"bias": -300, "name": "EST"}, {"bias": -360, "name": "CST"},
+		{"bias": -360, "name": "MDT"}].map(func(zone) -> int: return LocalTime.minutes_from_utc(july, zone, july)) == [-420, -300, -360, -360])
+	for at in ["2027-03-14T09:59:59Z", "2027-03-14T10:00:00Z", "2027-11-07T08:59:59Z", "2027-11-07T09:00:00Z"]:
+		for zone in [PACIFIC, {"bias": -420, "name": "PDT"}, {"bias": -420, "name": "US Mountain Standard Time"}, {"bias": 330, "name": "IST"}, {"bias": 480, "name": "CST"}]:
+			minutes.append(LocalTime.minutes_from_utc(LocalTime.from_utc(at), zone, LocalTime.from_utc("2027-07-01T00:00:00Z" if zone.name == "PDT" else "2026-12-24T00:00:00Z")))
+	check("a date after the clocks change is right too, and zones that don't change stay", minutes ==
+		[-480, -480, -420, 330, 480, -420, -420, -420, 330, 480, -420, -420, -420, 330, 480, -480, -480, -420, 330, 480], minutes)
+	check("times with an offset are read, and what isn't a time is not", LocalTime.from_utc("2026-12-24T12:00:00-08:00") == LocalTime.from_utc(NOON)
+		and ["", "2026-12-24", "2026-12-24T20:00:00", "2026-13-01T00:00:00Z", "2026-02-29T00:00:00Z", "2026-12-24T24:00:00Z", 5, null].all(
+			func(t) -> bool: return LocalTime.from_utc(t) == -1.0))
+	var texts: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/assignments.json")).texts
+	var source := FileAccess.get_file_as_string("res://scripts/net/assignments.gd") + FileAccess.get_file_as_string("res://scripts/menus/menu.gd")
+	check("every text is used, and none has a long dash", texts.keys().all(func(k) -> bool: return source.contains('"%s"' % k) and not texts[k].contains("\u2014")),
+		texts.keys().filter(func(k) -> bool: return not source.contains('"%s"' % k)))
+
+
+## The success panel of an assigned mission, once the server has the result.
+func _test_the_panel_says_the_teacher_sees_it() -> void:
+	var account := await _school()
+	var list: Node = account.assignments
+	manager.auto_advance = false
+	for want in [["todo", 80, 0, "", "Score saved to ada's progress.\nYour teacher can see this result."],
+			["below", 80, 4, "", "Score saved to ada's progress.\nYour teacher asked for 80. You got 60."],
+			["todo", 80, 2, "", "Score saved to ada's progress.\nYour teacher can see this result."],
+			["done", 80, 4, "", "Score saved to ada's progress.\nYour teacher can see this result."],
+			["todo", 0, 9, "", "Score saved to ada's progress.\nYour teacher can see this result."],
+			["todo", 80, 4, "down", "Score kept on this device."], ["none", 80, 4, "", "Score saved to ada's progress."]]:
+		school_says = ""
+		assigned.ada = _list([_work(1, MISSION, {"status": want[0], "min_score": want[1]})] if want[0] != "none" else [_work(1, OTHER_MISSION)])
+		await _school_in("ada")
+		await _quiet(list)
+		reports.clear()
+		var mission := IdentifyComponents.instantiate()
+		root.add_child(mission)
+		for i in 3:
+			await physics_frame
+		manager.note_grab()
+		for i in want[2]:
+			manager.note_mistake()
+		school_says = want[3]
+		delay = 0.1
+		manager.complete()
+		await process_frame
+		delay = 0.0
+		var early: String = mission.panel.text()
+		await _until(func() -> bool: return not reports.is_empty())
+		for i in 3:
+			await process_frame
+		var said: String = mission.panel.lines[-1]
+		check("assigned (%s, needs %d), %d mistakes, server %s: %s" % [want[0], want[1], want[2], want[3] if want[3] != "" else "up", want[4]],
+			(said == want[4] if want[3] == "" else said.begins_with(want[4]) and not said.contains("teacher")) and not early.contains("teacher") and not mission.panel.overflows(), [said, early])
+		mission.queue_free()
+		await process_frame
+	school_says = ""
+	await _settled()
 	await _account()
 
 

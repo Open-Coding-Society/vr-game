@@ -14,7 +14,7 @@ The menus should look like a finished Quest store app, not a test prototype: cal
 - **Tiles** are big rounded cards with an image on top, used for modes, chapters and tasks.
 - **Pointing reacts.** A button or tile under the mouse or controller ray gets lighter, and a tile grows slightly toward you. Pressing darkens it. Disabled controls are dim and don't react.
 - **Same frame everywhere.** After the welcome screen, every page has:
-  - the nav rail on the left: Home, Free Play, Story Mode, Open World, Settings
+  - the nav rail on the left: Home, Free Play, Story Mode, Open World, Settings (and Assigned, when something is)
   - a header with Back on the left and the page title in the middle
   - a "Playing locally" or "Signed in: ..." chip on the right (a long user ID ends in "...")
 - **Motion is short and quiet:**
@@ -127,6 +127,17 @@ Story Mode's roadmap is one winding path down the page, act by act (`scripts/ui/
 - **Days:** one quiet line, "3 days in a row. 12 days played." Days in a row are said from two on. A broken streak is never mentioned.
 - **Continue** on Choose how to play is the page's one main button. New players, and those who have finished both chapters, don't see it.
 - **Settings > Stars and streak: Hide** takes the stars, badges and days away.
+
+## Assigned
+
+- **Choose how to play** has one line for the assigned mission that's due first. Its Start is the page's main button only when Continue isn't there. The cards' pictures get smaller when the lines over them need the room.
+- **The Assigned page** has a row for each: picture, name, due date, class and note on the left; status, scores and what a press does on the right. The whole row is the button.
+- **Calm about dates.** Past its date it says "Was due Monday 3:00 PM. You can still do it." in the ordinary text color, never in red.
+- **Offline** one amber line says when the list is from.
+
+| | |
+|---|---|
+| ![Assigned](polish/assigned.png) | ![Offline](polish/assigned_offline.png) |
 
 ## The bench beside the menu
 

@@ -575,10 +575,15 @@ func _open_next() -> void:
 
 ## A score's result can come late, with the player already in the next
 ## mission: only this mission's own goes on its panel.
-func _on_report_finished(_ok: bool, message: String, of_mission: String) -> void:
+func _on_report_finished(ok: bool, message: String, of_mission: String) -> void:
 	if of_mission != mission_id:
 		return
 	_save_message = message
+	# Assigned by a teacher: they can see it now, or it's under what they asked.
+	# On a line of its own.
+	var account := get_node_or_null("/root/OcsAccount")
+	if ok and account:
+		_save_message = (message + "\n" + account.assignments.result_text(mission_id, manager.score)).strip_edges()
 	if not _result_lines.is_empty() and is_inside_tree():
 		_show_result()
 
@@ -593,9 +598,18 @@ func _footer() -> PackedStringArray:
 	var footer := PackedStringArray()
 	if _next_line != "":
 		footer.append(_next_line)
-	if not config.practice:
-		footer.append(_save_message if _save_message != "" else say("saving"))
+	if _save_message != "":
+		footer.append(_save_message)
+	elif not config.practice or _is_sent():
+		footer.append(say("saving"))
 	return footer
+
+
+## True when somebody is signed in for the score to go to. Without anybody, the
+## practice mission says nothing about it.
+func _is_sent() -> bool:
+	var reporter := get_node_or_null("/root/ScoreReporter")
+	return reporter != null and reporter.is_configured()
 
 
 ## One line per slot, ticked once its part is in, then any feedback.

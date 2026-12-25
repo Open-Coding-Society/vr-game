@@ -6,7 +6,8 @@ extends Node
 ## server; when the mission is completed, it completes that session with the
 ## score, time and attempts. Completing with a session_id is safe to retry (the
 ## server returns the saved result), so a dropped Wi-Fi request is retried.
-## Practice missions aren't sent.
+## The practice mission too (it can be assigned), but only for somebody signed in:
+## without an account its panel doesn't ask for one.
 ##
 ## A result is written down before it's sent (user://ocsvr_scores_<uid>.json,
 ## one file per learner) and crossed off once the server has it. So one that
@@ -14,6 +15,13 @@ extends Node
 ## score that gets through, after a sign-in, or when the saved game next syncs.
 ## It only ever goes to the learner who earned it. It's always sent with a
 ## session_id, so sending it again never makes a second score.
+##
+## A result says when it was played (played_at, once, when the mission ended) and
+## each try says when it's made (sent_at). The server uses only the time between
+## the two, so a result sent days later isn't late, and a headset whose clock is
+## wrong is still right. A clock can also be put right in between, so the run of
+## the game that played it counts by its own ticks too: LocalTime.gone_by has the
+## rule. After a restart the time on the list is all there is.
 ##
 ## Which server and account: environment variables first, then a config file
 ## that stays on this computer (never commit a password):
@@ -30,6 +38,7 @@ extends Node
 ## once the player signs out the account set up here is used again.
 
 const TrainingApi := preload("res://scripts/net/training_api.gd")
+const LocalTime := preload("res://scripts/net/local_time.gd")
 const CONFIG_PATH := "user://ocsvr_api.cfg"
 ## The team's live backend (vr-backend, deployed Dec 10), so a headset reaches
 ## it with no cable or setup. To test against a laptop's backend instead, set
@@ -45,6 +54,10 @@ const CloudSync := preload("res://scripts/save/cloud_sync.gd")
 ## Emitted after each report: ok, plus a line for the student. `module_id` is ""
 ## when that mission is being played again, so the line isn't about this run.
 signal report_finished(ok: bool, message: String, module_id: String)
+## The server has a result: one just played, or one that waited on this device.
+signal result_saved(learner: String, module_id: String, score: int)
+## A result left the waiting list: the server has it, or will never take it.
+signal queue_changed(learner: String)
 
 var api: TrainingApi
 var uid := ""
@@ -52,10 +65,16 @@ var password := ""
 ## Retry settings for completing a session.
 var max_tries := 3
 var retry_wait_s := 1.0
+## How long the panel may say it's still saving (see _say_if_slow).
+var slow_after_s := 3.0
 ## Where the scores still to send wait, per learner, and how many at most (the
 ## oldest go first; the save on this device has every result anyway).
 var queue_path_format := "user://ocsvr_scores_%s.json"
 var queue_max := 200
+## The time now (unix seconds). Tests set their own.
+var now: Callable = Time.get_unix_time_from_system
+## Milliseconds since the game started, whatever the clock is set to. Tests too.
+var ticks: Callable = Time.get_ticks_msec
 ## The server session for the mission being played ("" if none).
 var session_id := ""
 
@@ -70,6 +89,11 @@ signal _start_done
 ## leaves those alone.
 var _sending := {}
 var _emptying := false
+## When each result still to send was played in this run of the game, by key:
+## {ticks, clock, behind} (behind: how slow the clock was, by the server's).
+var _ended := {}
+## The server doesn't use a time played longer ago than this.
+const LONGEST_AGO_S := 30 * 86400.0
 
 
 func _ready() -> void:
@@ -141,7 +165,7 @@ func _on_mission_started(module_id: String) -> void:
 	var run := {"learner": "", "session_id": "", "starting": false}
 	_run = run
 	_run_module = module_id
-	if _is_practice() or not is_configured():
+	if not is_configured():
 		return
 	run.starting = true
 	var who := await _signed_in()
@@ -156,9 +180,9 @@ func _on_mission_started(module_id: String) -> void:
 
 
 func _on_module_completed(module_id: String, score: int, duration_s: int) -> void:
-	if _is_practice():
-		return
 	if not is_configured():
+		if _is_practice():
+			return
 		# SaveService has the score, so this never reads as lost progress.
 		report_finished.emit(false, "Score saved on this device. Sign in to keep it in your OCS account too.", module_id)
 		return
@@ -166,16 +190,20 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 	# answered, the player can be in the next one.
 	var run := _run
 	var whose := learner()
+	var ended: float = now.call()
 	var result := {
 		"module": module_id, "score": score, "duration_s": duration_s,
 		"attempts": _manager.attempts, "device": device_name(),
-		# Phase 9: which mode it was played in, an extra field the training
-		# API ignores today, so Phase 16's backend can tell them apart.
+		# Phase 9: which mode it was played in.
 		"mode": _manager.play_mode if _manager.play_mode != "" else "free_play",
+		"played_at": LocalTime.to_utc(ended),
 	}
 	var key := "%s-%d" % [Time.get_datetime_string_from_system(true), Time.get_ticks_usec()]
+	var account := _account()
+	_ended[key] = {"ticks": ticks.call(), "clock": ended, "behind": account.assignments.clock_behind() if account else 0.0}
 	_sending[key] = true
 	_write_down(whose, key, result)
+	_say_if_slow(key, module_id, run)
 	while run.get("starting", false):
 		await _start_done
 	if run.get("session_id", "") != "" and run.learner == whose:
@@ -204,6 +232,15 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 		send_waiting()
 
 
+## No answer yet after slow_after_s: the panel says the score is safe here,
+## instead of "Saving your score..." until the player has left. When the server
+## does answer, that takes its place.
+func _say_if_slow(key: String, module_id: String, run: Dictionary) -> void:
+	await get_tree().create_timer(slow_after_s).timeout
+	if _sending.has(key) and is_same(run, _run):
+		report_finished.emit(false, "Score kept on this device. It's sent as soon as the server answers.", module_id)
+
+
 ## Sends one result once, starting a session first if it has none. Crossed off
 ## the list when the server has it, or will never take it. Returns {learner}
 ## when saved, or {why} with later: it stays on the list, and again: the same
@@ -219,7 +256,7 @@ func _send(who: Dictionary, key: String, result: Dictionary) -> Dictionary:
 		_write_down(who.learner, key, result)
 		if not _still(who):
 			return {"later": true, "why": "%s signed out, so it will be sent when they sign in again." % who.learner}
-	var reply: Dictionary = await who.api.complete_session(result)
+	var reply: Dictionary = await who.api.complete_session(_as_sent(key, result))
 	if int(reply.get("code", 200)) == 404:
 		# The server doesn't have that session (any more): the next try starts one.
 		result.erase("session_id")
@@ -227,8 +264,25 @@ func _send(who: Dictionary, key: String, result: Dictionary) -> Dictionary:
 		return {"later": true, "again": true, "why": str(reply.error)}
 	if reply.has("error"):
 		return _not_sent(who, key, reply)
+	# Said before it leaves the list, so there's no moment in which it's neither
+	# waiting nor saved.
+	result_saved.emit(who.learner, str(result.module), int(result.score))
 	_cross_off(who.learner, key)
 	return {"learner": reply.get("learner_id", who.learner)}
+
+
+## A result as it goes out now, with when this try is made. That's never on the
+## list: the next try has its own.
+func _as_sent(key: String, result: Dictionary) -> Dictionary:
+	var sent := int(now.call())
+	var out := result.duplicate()
+	out.sent_at = LocalTime.to_utc(sent)
+	if _ended.has(key):
+		var then: Dictionary = _ended[key]
+		var by_ticks: float = (ticks.call() - then.ticks) / 1000.0
+		var ago := LocalTime.gone_by(by_ticks, sent - then.clock, then.behind)
+		out.played_at = LocalTime.to_utc(sent - roundi(ago if ago <= LONGEST_AGO_S else by_ticks))
+	return out
 
 
 func _not_sent(who: Dictionary, key: String, reply: Dictionary) -> Dictionary:
@@ -283,6 +337,15 @@ func _waiting(whose: String) -> Array:
 	return items
 
 
+## The missions a learner has results waiting for, each with its best score there.
+func waiting_missions(whose: String) -> Dictionary:
+	var out := {}
+	for item in _waiting(whose):
+		var id := str(item.result.module)
+		out[id] = maxi(out.get(id, 0), item.result.score)
+	return out
+
+
 ## Puts a result on the list, or updates it there (its session).
 func _write_down(whose: String, key: String, result: Dictionary) -> void:
 	var items := _waiting(whose)
@@ -295,7 +358,9 @@ func _write_down(whose: String, key: String, result: Dictionary) -> void:
 
 
 func _cross_off(whose: String, key: String) -> void:
+	_ended.erase(key)
 	_keep_list(whose, _waiting(whose).filter(func(i) -> bool: return i.key != key))
+	queue_changed.emit(whose)
 
 
 func _keep_list(whose: String, items: Array) -> void:
