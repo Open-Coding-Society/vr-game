@@ -48,7 +48,7 @@ func _run() -> void:
 			_test_failed_save_says_so, _test_desk_is_stamped_when_it_changes, _test_untouched_desk_keeps_the_newer_one,
 			_test_stars_come_from_the_best_score, _test_acts_say_how_far_they_are, _test_the_last_chapter_played,
 			_test_a_streak_counts_school_days, _test_a_streak_over_new_year_and_clock_changes,
-			_test_the_days_played_are_kept, _test_an_old_save_gets_the_lists, _test_notes_and_endings_are_kept_once,
+			_test_the_days_played_are_kept, _test_an_old_save_gets_the_lists, _test_an_old_save_has_its_days, _test_notes_and_endings_are_kept_once,
 			_test_resets_keep_days_and_notes, _test_the_result_before_this_one,
 			_test_assigned_work_is_not_in_the_save, _test_a_crash_fails_a_suite]:
 		_clear()
@@ -479,6 +479,33 @@ func _test_the_days_played_are_kept() -> void:
 	check("only the newest 400 days are kept", saves.activity("days").size() == 400 and saves.activity("days")[-1] == saves.today.call()
 		and saves.activity("days")[0] == Time.get_date_string_from_unix_time(20101 * 86400), [saves.activity("days").size(), saves.activity("days")[0]])
 	saves.today = real
+
+
+## A save from before days were kept has no list of them, but it does say when each
+## task was last finished. Those are its days, so the days line and an ending
+## agree with the badges beside them.
+func _test_an_old_save_has_its_days() -> void:
+	var load_it := func(text: String) -> void:
+		var f := FileAccess.open(TEST_PATH, FileAccess.WRITE)
+		f.store_string(text)
+		f.close()
+		saves.load_profile()
+	var old := '{"schema_version":2,"updated_at":"2026-12-15T20:00:00.000Z","free_play":{"build_computer.install_ram":{"completed_at":"2026-12-03T20:00:00.000Z"},"setup_pc.go_online":{"completed_at":""}},' \
+		+ '"story":{"irl":{"current":"","completed":["setup_pc.unbox","setup_pc.power_on"],"results":{"setup_pc.unbox":{"completed_at":"2026-12-06T20:00:00.000Z"},"setup_pc.power_on":{"completed_at":"2026-12-06T20:10:00.000Z"},"setup_pc.go_online":{"completed_at":"1970-01-01T20:00:00Z"}}}}%s}'
+	var want := ["2026-12-03T20:00:00.000Z", "2026-12-06T20:00:00.000Z"].map(func(at) -> String: return Progress.local_date(at))
+	load_it.call(old % "")
+	check("a save from before days were kept has the days its missions were finished, each once", saves.activity("days") == want, saves.activity("days"))
+	load_it.call(old % ',"activity":{"days":[],"notes":["two_ways"],"seen":[]}')
+	check("also when an update gave it the empty list first", saves.activity("days") == want and saves.activity("notes") == ["two_ways"], saves.profile.activity)
+	var real: Callable = saves.today
+	saves.today = func() -> String: return "2026-12-24"
+	saves.record_task_result(MISSION, 70, 60, 1)
+	saves.record_task_result("build_computer.install_ram", 70, 60, 1)
+	saves.today = real
+	saves.load_profile()
+	check("today comes after them, and a replay doesn't take its old day away", saves.activity("days") == want + ["2026-12-24"], saves.activity("days"))
+	load_it.call(old % ',"activity":{"days":["2026-12-23"],"notes":[],"seen":[]}')
+	check("a save that keeps its days stays as it is", saves.profile.activity == {"days": ["2026-12-23"], "notes": [], "seen": []}, saves.profile.activity)
 
 
 func _test_an_old_save_gets_the_lists() -> void:

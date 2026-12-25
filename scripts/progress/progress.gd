@@ -192,3 +192,69 @@ static func tidy(list: String, entries: Array) -> Array:
 	if list == "days" and order.size() > MAX_DAYS:
 		order = order.slice(-MAX_DAYS)
 	return order.map(func(key): return once[key])
+
+
+
+# ---------------------------------------------------------------- an old save's days
+
+## The list in "activity" that says which days were worked out (with_days), and
+## from which time: "2026-12-07T04:30:00.000Z 2026-12-06". Two devices can put one
+## evening on different days, and this tells them it's the same one (joined_days).
+const WORKED_OUT := "worked_out"
+
+
+## `activity`, with its days worked out when it has none: the day each mission was
+## last finished, all that a save from before days were kept still knows. One that
+## has days is left as it is, and so is one with nothing finished.
+static func with_days(activity: Dictionary, profile: Dictionary, minutes_from_utc := int(Time.get_time_zone_from_system().bias)) -> Dictionary:
+	if not activity.days.is_empty():
+		return activity
+	var out := activity.duplicate()
+	var from := []
+	for at in _finished(profile):
+		var day := local_date(at, minutes_from_utc)
+		if day_number(day) > 0:
+			from.append("%s %s" % [at, day])
+			out.days = tidy("days", out.days + [day])
+	if not from.is_empty():
+		out[WORKED_OUT] = tidy(WORKED_OUT, from)
+	return out
+
+
+## This side's activity, to be joined with another device's: a day both worked out
+## from the same time is the other's then, unless something else was done here on
+## that day too.
+static func joined_days(activity: Dictionary, profile: Dictionary, theirs: Dictionary) -> Dictionary:
+	var other := _worked_out(theirs)
+	var mine := _worked_out(activity)
+	var drop := {}
+	var keep := {}
+	for at in mine:
+		(drop if other.get(at, mine[at]) != mine[at] else keep)[mine[at]] = at
+	if drop.is_empty():
+		return activity
+	for at in _finished(profile):
+		if not mine.has(at):
+			keep[local_date(at)] = at
+	var out := activity.duplicate()
+	out.days = activity.days.filter(func(day) -> bool: return keep.has(day) or not drop.has(day))
+	out[WORKED_OUT] = activity[WORKED_OUT].filter(func(entry) -> bool: return not drop.has(str(entry).get_slice(" ", 1)) or not other.has(str(entry).get_slice(" ", 0)))
+	return out
+
+
+## When a day was worked out from -> that day.
+static func _worked_out(activity: Dictionary) -> Dictionary:
+	var out := {}
+	var list = activity.get(WORKED_OUT)
+	for entry in list if typeof(list) == TYPE_ARRAY else []:
+		if typeof(entry) == TYPE_STRING and entry.count(" ") == 1:
+			out[entry.get_slice(" ", 0)] = entry.get_slice(" ", 1)
+	return out
+
+
+## When each mission was last finished, in both modes.
+static func _finished(profile: Dictionary) -> Array:
+	var all: Array = profile.get("free_play", {}).values()
+	for chapter in profile.get("story", {}):
+		all += _results(profile, chapter).values()
+	return all.map(func(result) -> String: return str(result.get("completed_at", ""))).filter(func(at) -> bool: return at != "")

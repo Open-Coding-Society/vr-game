@@ -122,7 +122,21 @@ func again() -> void:
 	if state != State.OVER or _leaving:
 		return
 	_stop_fades()
+	_stop_the_chord()
 	_wait()
+
+
+## Skip: the end state, at once.
+func skip() -> void:
+	_stop_the_chord()
+	finish()
+
+
+## It's six seconds long, longer than what it was under when that's cut short.
+func _stop_the_chord() -> void:
+	var sfx := get_node_or_null("/root/Sfx")
+	if sfx:
+		sfx.stop(&"finale_pad")
 
 
 ## Back to menu, whenever. Nothing is kept of an ending that wasn't finished.
@@ -194,7 +208,7 @@ func find_button(button_name: String) -> Button:
 
 
 func skip_button() -> Array:
-	return ["Skip", words.skip, finish]
+	return ["Skip", words.skip, skip]
 
 
 func again_button() -> Array:
