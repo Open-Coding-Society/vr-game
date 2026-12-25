@@ -19,7 +19,9 @@ extends Node
 ## A result says when it was played (played_at, once, when the mission ended) and
 ## each try says when it's made (sent_at). The server uses only the time between
 ## the two, so a result sent days later isn't late, and a headset whose clock is
-## wrong is still right.
+## wrong is still right. A clock can also be put right in between, so the run of
+## the game that played it counts the time by its own ticks (_as_sent). After a
+## restart the time on the list is all there is.
 ##
 ## Which server and account: environment variables first, then a config file
 ## that stays on this computer (never commit a password):
@@ -67,6 +69,8 @@ var queue_path_format := "user://ocsvr_scores_%s.json"
 var queue_max := 200
 ## The time now (unix seconds). Tests set their own.
 var now: Callable = Time.get_unix_time_from_system
+## Milliseconds since the game started, whatever the clock is set to. Tests too.
+var ticks: Callable = Time.get_ticks_msec
 ## The server session for the mission being played ("" if none).
 var session_id := ""
 
@@ -81,6 +85,13 @@ signal _start_done
 ## leaves those alone.
 var _sending := {}
 var _emptying := false
+## When each result still to send was played, by this run's ticks, by key.
+var _ended := {}
+## How much longer than the ticks say the game has been running: a headset's
+## ticks stand still while it sleeps.
+var _asleep_ms := 0.0
+## The clock's time less the ticks' when the headset was put away, or -1.
+var _put_away := -1.0
 
 
 func _ready() -> void:
@@ -185,6 +196,7 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 		"played_at": LocalTime.to_utc(now.call()),
 	}
 	var key := "%s-%d" % [Time.get_datetime_string_from_system(true), Time.get_ticks_usec()]
+	_ended[key] = _ticks()
 	_sending[key] = true
 	_write_down(whose, key, result)
 	while run.get("starting", false):
@@ -230,8 +242,7 @@ func _send(who: Dictionary, key: String, result: Dictionary) -> Dictionary:
 		_write_down(who.learner, key, result)
 		if not _still(who):
 			return {"later": true, "why": "%s signed out, so it will be sent when they sign in again." % who.learner}
-	# Only in what's sent, never on the list: the next try has its own.
-	var reply: Dictionary = await who.api.complete_session(result.merged({"sent_at": LocalTime.to_utc(now.call())}, true))
+	var reply: Dictionary = await who.api.complete_session(_as_sent(key, result))
 	if int(reply.get("code", 200)) == 404:
 		# The server doesn't have that session (any more): the next try starts one.
 		result.erase("session_id")
@@ -242,6 +253,31 @@ func _send(who: Dictionary, key: String, result: Dictionary) -> Dictionary:
 	_cross_off(who.learner, key)
 	result_saved.emit(who.learner, str(result.module))
 	return {"learner": reply.get("learner_id", who.learner)}
+
+
+## A result as it goes out now, with when this try is made. That's never on the
+## list: the next try has its own.
+func _as_sent(key: String, result: Dictionary) -> Dictionary:
+	var sent := int(now.call())
+	var out := result.duplicate()
+	out.sent_at = LocalTime.to_utc(sent)
+	if _ended.has(key):
+		out.played_at = LocalTime.to_utc(sent - roundi((_ticks() - _ended[key]) / 1000.0))
+	return out
+
+
+func _ticks() -> float:
+	return ticks.call() + _asleep_ms
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED:
+			_put_away = now.call() * 1000.0 - ticks.call()
+		NOTIFICATION_APPLICATION_RESUMED:
+			if _put_away >= 0.0:
+				_asleep_ms += maxf(0.0, now.call() * 1000.0 - ticks.call() - _put_away)
+			_put_away = -1.0
 
 
 func _not_sent(who: Dictionary, key: String, reply: Dictionary) -> Dictionary:
@@ -316,6 +352,7 @@ func _write_down(whose: String, key: String, result: Dictionary) -> void:
 
 
 func _cross_off(whose: String, key: String) -> void:
+	_ended.erase(key)
 	_keep_list(whose, _waiting(whose).filter(func(i) -> bool: return i.key != key))
 
 

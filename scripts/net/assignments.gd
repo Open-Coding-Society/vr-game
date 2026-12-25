@@ -161,14 +161,15 @@ func status_text(item: Dictionary) -> String:
 
 
 ## When it's due, on the player's own clock and by the server's idea of now.
-## `kindly` adds that work past its date can still be done.
+## `kindly` adds that work past its date can still be done, while it isn't done and
+## has no result on its way.
 func due_text(item: Dictionary, kindly := true) -> String:
 	if item.due < 0.0:
 		return say("no_due")
 	var left: float = item.due - server_now()
 	var words := {"day": _day(item.due), "clock": _clock(item.due)}
 	if left < 0.0:
-		return say("still_open" if kindly and not is_finished(item) else "was_due", words)
+		return say("still_open" if kindly and not is_finished(item) and not is_waiting(item) else "was_due", words)
 	if left < SOON_S and not is_finished(item):
 		words.left = _count(int(left / 3600.0), "hour") if left >= 3600.0 else _count(maxi(1, int(left / 60.0)), "minute")
 		return say("due_soon", words)

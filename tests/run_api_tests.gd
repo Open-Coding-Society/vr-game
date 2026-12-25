@@ -85,7 +85,7 @@ func _run() -> void:
 			_test_a_web_page_is_not_an_answer, _test_a_wrong_clock_does_not_win, _test_an_older_game_keeps_new_fields,
 			_test_a_full_device_keeps_your_settings, _test_a_desk_left_behind_is_always_said, _test_a_late_score_is_not_the_replays,
 			_test_unsent_scores_go_later, _test_a_score_is_never_sent_twice, _test_a_score_survives_quitting,
-			_test_scores_wait_for_the_learner, _test_a_result_says_when_it_was_played,
+			_test_scores_wait_for_the_learner, _test_a_result_says_when_it_was_played, _test_a_corrected_clock_is_no_lost_time,
 			_test_an_old_waiting_list_still_goes,
 			_test_the_list_comes_with_a_sign_in, _test_the_menu_asks_once_a_minute, _test_a_saved_result_asks_again,
 			_test_no_answer_keeps_the_last_list, _test_a_late_list_is_thrown_away, _test_a_damaged_list_never_stops_the_game,
@@ -121,6 +121,7 @@ func _reset() -> void:
 	reporter.session_id = ""
 	reporter.set("queue_path_format", "user://test_ocsvr_scores_%s.json")
 	reporter.set("now", Time.get_unix_time_from_system)
+	reporter.set("ticks", Time.get_ticks_msec)
 	_clear_files()
 
 
@@ -182,6 +183,12 @@ func _clock_says(times: Array) -> void:
 	var left := times.duplicate()
 	reporter.set("now", func() -> float:
 		return Time.get_unix_time_from_datetime_string(left.pop_front() if left.size() > 1 else left[0]))
+
+
+## And the ticks of the run of the game, in seconds, the same way.
+func _ticks_say(times: Array) -> void:
+	var left := times.duplicate()
+	reporter.set("ticks", func() -> int: return int(1000 * (left.pop_front() if left.size() > 1 else left[0])))
 
 
 func _paths() -> Array:
@@ -1890,10 +1897,16 @@ func _test_a_result_says_when_it_was_played() -> void:
 	var item: Dictionary = _read_json("user://test_ocsvr_scores_ada.json").get("results", [{}])[0].get("result", {})
 	check("a waiting result keeps when it was played", item.get("played_at") == "2026-12-24T09:05:07Z", item)
 	check("and never when it was sent", kept.contains(MISSION) and not kept.contains("sent_at"), kept)
-	# The game is closed, and opened again two days later.
-	_clock_says(["2026-12-26T08:00:00"])
-	await reporter.send_waiting()
+	# The game is closed, and opened again two days later: a new ScoreReporter,
+	# which knows only what's in the file.
+	var again: Node = ScoreReporterScript.new()
+	again.queue_path_format = reporter.queue_path_format
+	root.add_child(again)
+	again.now = func() -> float: return Time.get_unix_time_from_datetime_string("2026-12-26T08:00:00")
+	await again.send_waiting()
 	await _until(func() -> bool: return not school_scores.is_empty(), 1.0)
+	again.queue_free()
+	await process_frame
 	sent = _sent_results()
 	check("sent later, it still says when it was played, and that it's sent now", not sent.is_empty()
 		and sent[-1].get("played_at") == "2026-12-24T09:05:07Z" and sent[-1].get("sent_at") == "2026-12-26T08:00:00Z", sent)
@@ -1907,6 +1920,7 @@ func _test_a_result_says_when_it_was_played() -> void:
 	manager.note_grab()
 	school_says = "lost reply"
 	_clock_says(["2026-12-26T09:00:00", "2026-12-26T09:00:01", "2026-12-26T09:00:11", "2026-12-26T09:00:31"])
+	_ticks_say([100, 101, 111, 131])
 	manager.complete()
 	await _until(func() -> bool: return not reports.is_empty())
 	sent = _sent_results()
@@ -1914,6 +1928,7 @@ func _test_a_result_says_when_it_was_played() -> void:
 		["01", "11", "31"].map(func(at) -> Array: return ["2026-12-26T09:00:00Z", "2026-12-26T09:00:%sZ" % at]), sent)
 	school_says = ""
 	reporter.set("now", Time.get_unix_time_from_system)
+	reporter.set("ticks", Time.get_ticks_msec)
 	requests.clear()
 	await _play_and_wait(OTHER_MISSION)
 	var form := RegEx.create_from_string("^\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ$")
@@ -1924,6 +1939,49 @@ func _test_a_result_says_when_it_was_played() -> void:
 			if form.search(at) == null or absf(Time.get_unix_time_from_datetime_string(at.left(19)) - Time.get_unix_time_from_system()) > 60.0:
 				odd.append(at)
 	check("with the real clock both are written YYYY-MM-DDTHH:MM:SSZ, in UTC", not sent.is_empty() and odd.is_empty(), [sent, odd])
+	await _account()
+
+
+## The headset's clock is put right between playing and sending. The same run of
+## the game knows by its ticks how long ago it was; a new one has only the time
+## it wrote down.
+func _test_a_corrected_clock_is_no_lost_time() -> void:
+	await _school()
+	reporter._ended.clear()  # the other tests' files went without it
+	await _school_in("ada")
+	for corrected in ["2027-03-01T12:00:00", "2020-01-01T00:00:00"]:
+		school_scores.clear()
+		requests.clear()
+		school_says = "down"
+		reporter.max_tries = 1
+		_clock_says(["2026-12-24T09:00:00"])
+		_ticks_say([5000])
+		await _play_and_wait()
+		_clock_says([corrected])
+		_ticks_say([5000 + 600])
+		school_says = ""
+		await reporter.send_waiting()
+		await _until(func() -> bool: return not school_scores.is_empty(), 1.0)
+		var sent := _sent_results()
+		var gap := Time.get_unix_time_from_datetime_string(str(sent[-1].sent_at).left(19)) - Time.get_unix_time_from_datetime_string(str(sent[-1].played_at).left(19))
+		check("the clock put to %s: still played ten minutes before it's sent" % corrected, gap == 600.0 and sent[-1].sent_at == corrected + "Z", sent)
+	# The headset slept for two hours in between: its ticks stood still, its clock didn't.
+	school_scores.clear()
+	school_says = "down"
+	_clock_says(["2026-12-24T09:00:00"])
+	_ticks_say([7000])
+	await _play_and_wait()
+	_ticks_say([7060])
+	_clock_says(["2026-12-24T09:01:00"])
+	reporter.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	_clock_says(["2026-12-24T11:01:00"])
+	reporter.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	school_says = ""
+	await reporter.send_waiting()
+	await _until(func() -> bool: return not school_scores.is_empty(), 1.0)
+	check("time asleep counts", _sent_results()[-1].get("played_at") == "2026-12-24T09:00:00Z" and _sent_results()[-1].sent_at == "2026-12-24T11:01:00Z", _sent_results()[-1])
+	check("nothing is remembered once it has gone", reporter._ended.is_empty(), reporter._ended)
+	reporter.max_tries = 3
 	await _account()
 
 
@@ -2059,6 +2117,8 @@ func _test_a_saved_result_asks_again() -> void:
 	await _quiet(list)
 	check("it's on its way: Waiting to send", list.status_text(list.items[0]) == "Waiting to send" and list.status_text(list.items[1]) == "To do"
 		and list.next_up().id == 2, [list.waiting, list.next_up()])
+	list.items[0].due = 0.0
+	check("and nobody is told they can still do it", list.due_text(list.items[0]).begins_with("Was due ") and not list.due_text(list.items[0]).contains("still"), list.due_text(list.items[0]))
 	list.menu_closed(root)
 	school_says = ""
 	asked.clear()
@@ -2223,6 +2283,11 @@ func _test_due_dates_in_words() -> void:
 		if list.due_text(item) != want[1]:
 			wrong.append([want, list.due_text(item)])
 	check("due dates read as somebody would say them, in the player's own time", wrong.is_empty(), wrong)
+	var still := []
+	for status in list.STATUSES:
+		if list.due_text(list.read_list([_work(1, MISSION, {"due_at": "2026-12-23T23:00:00Z", "status": status})], manager.registry)[0]).contains("You can still do it"):
+			still.append(status)
+	check("only what isn't done can still be done", still == ["todo", "started", "below"], still)
 	var item: Dictionary = list.read_list([_work(1, "build_network.switch", {"due_at": "2026-12-29T23:00:00Z"})], manager.registry)[0]
 	check("the menu's line", list.next_text(item) == "Assigned: Add a switch. Due Tuesday 3:00 PM.", list.next_text(item))
 	var said := []
