@@ -132,6 +132,13 @@ var _number := 0
 ## How many cables between the same two devices this one goes around.
 var _beside := 0
 
+## Open World draws every wire on its desk at once (lend_wire): these are the
+## wire's points and normals in the room, and how many times it has been bent.
+var wire_points := PackedVector3Array()
+var wire_normals := PackedVector3Array()
+var wire_drawn := 0
+var _lent := false
+
 @onready var wire: MeshInstance3D = $Wire
 
 
@@ -464,9 +471,31 @@ func _take_wire_look() -> void:
 				_triangles.append_array([a, b, a + SIDES, b, b + SIDES, a + SIDES])
 
 
+## From now on something else draws the wire, from `wire_points`: it's bent as
+## before, but draws nothing itself.
+func lend_wire() -> void:
+	if _lent:
+		return
+	_lent = true
+	(wire.mesh as ArrayMesh).clear_surfaces()
+	wire_points.resize((PIECES + 1) * SIDES)
+	wire_normals.resize(wire_points.size())
+	_drawn_from = []
+	_stretch()
+
+
+## Which of the wire's points make its triangles.
+static func wire_corners() -> PackedInt32Array:
+	return _triangles
+
+
 ## Draws the wire again if its line has changed.
 func _stretch() -> void:
 	if not _update_line() or _along[PIECES] < 0.001:
+		if _lent and wire.visible:
+			wire_points.fill(Vector3.ZERO)
+			wire_drawn += 1
+			_drawn_from = []
 		wire.visible = false
 		return
 	wire.visible = true
@@ -493,6 +522,11 @@ func _stretch() -> void:
 			points[n] = at + side * (corner.x * _radius.x) + top * (corner.y * _radius.y)
 			normals[n] = (side * (corner.x * _radius.y) + top * (corner.y * _radius.x)).normalized()
 			n += 1
+	if _lent:
+		wire_points = Transform3D(Basis(), middle) * points
+		wire_normals = normals
+		wire_drawn += 1
+		return
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = points
