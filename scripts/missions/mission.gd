@@ -557,10 +557,14 @@ func _open_next() -> void:
 
 ## A score's result can come late, with the player already in the next
 ## mission: only this mission's own goes on its panel.
-func _on_report_finished(_ok: bool, message: String, of_mission: String) -> void:
+func _on_report_finished(ok: bool, message: String, of_mission: String) -> void:
 	if of_mission != mission_id:
 		return
 	_save_message = message
+	# Assigned by a teacher: they can see it now, or it's under what they asked.
+	var account := get_node_or_null("/root/OcsAccount")
+	if ok and account:
+		_save_message = (message + " " + account.assignments.result_text(mission_id, manager.score)).strip_edges()
 	if not _result_lines.is_empty() and is_inside_tree():
 		_show_result()
 
