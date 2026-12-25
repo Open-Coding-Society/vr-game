@@ -1267,8 +1267,12 @@ func _number_device(part: GrabbablePart) -> void:
 	var shown = device_of(part).screen() if device_of(part) else null
 	if shown:
 		shown.draw_only_changes()
-	var same := devices().filter(func(d) -> bool: return d.get_meta("item") == part.get_meta("item"))
-	part.display_name = "%s %d" % [catalog.item(part.get_meta("item")).name, same.size()]
+	# The lowest number that's free: with PC 1 put away, the next PC is PC 1.
+	var taken := devices().filter(func(d) -> bool: return d != part).map(func(d) -> String: return d.display_name)
+	var number := 1
+	while "%s %d" % [catalog.item(part.get_meta("item")).name, number] in taken:
+		number += 1
+	part.display_name = "%s %d" % [catalog.item(part.get_meta("item")).name, number]
 	var nd := device_of(part)
 	if nd:
 		nd.display_name = part.display_name
