@@ -45,24 +45,30 @@ static func _days_in(year: int, month: int) -> int:
 
 ## The player's own date and time then, as Time's dictionaries have it (year,
 ## month, day, weekday, hour, minute), plus "days", a number that goes up by one
-## each midnight. `zone` is Time.get_time_zone_from_system().
-static func local(unix: float, zone: Dictionary) -> Dictionary:
-	var there := int(unix) + minutes_from_utc(unix, zone) * 60
+## each midnight. `zone` is Time.get_time_zone_from_system(), as it is at `now`.
+static func local(unix: float, zone: Dictionary, now: float) -> Dictionary:
+	var there := int(unix) + minutes_from_utc(unix, zone, now) * 60
 	var out := Time.get_datetime_dict_from_unix_time(there)
 	out.days = floori(there / float(DAY_S))
 	return out
 
 
-## How far `zone` is from UTC at that moment (minutes).
-static func minutes_from_utc(unix: float, zone: Dictionary) -> int:
+## How far `zone` is from UTC at that moment (minutes). Arizona is "MST" as Denver
+## is: when the US rule doesn't give what the zone says `now`, it isn't used. In
+## winter there's no telling them apart.
+static func minutes_from_utc(unix: float, zone: Dictionary, now: float) -> int:
 	var today := int(zone.get("bias", 0))
 	var name := RegEx.create_from_string("^(\\w+) (?:Standard|Daylight) Time$|^(\\w+)[SD]T$").search(str(zone.get("name", "")))
 	var winter = US_ZONES.get(name.get_string(1) + name.get_string(2)) if name else null
-	if winter == null or not today in [winter, winter + 60]:
+	if winter == null or today != _us_minutes(now, winter):
 		return today
-	# Summer time runs from 2:00 on March's second Sunday to 2:00, which is 1:00
-	# winter time, on November's first.
-	var there := int(unix) + int(winter) * 60
+	return _us_minutes(unix, winter)
+
+
+## Summer time runs from 2:00 on March's second Sunday to 2:00, which is 1:00
+## winter time, on November's first.
+static func _us_minutes(unix: float, winter: int) -> int:
+	var there := int(unix) + winter * 60
 	var year: int = Time.get_datetime_dict_from_unix_time(there).year
 	return winter + 60 if there >= _sunday(year, 3, 2) + 2 * 3600 and there < _sunday(year, 11, 1) + 3600 else winter
 
