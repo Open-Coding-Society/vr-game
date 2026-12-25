@@ -14,6 +14,8 @@ const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
 const PartLights := preload("res://scripts/parts/part_lights.gd")
 const Passthrough := preload("res://scripts/passthrough.gd")
 const HeadsetRig := preload("res://tests/headset_rig.gd")
+const ScriptErrors := preload("res://tests/script_errors.gd")
+const Cable := preload("res://scripts/parts/cable.gd")
 const Menu := preload("res://scenes/menus/menu.tscn")
 const IRL := "res://scenes/story/finale_irl.tscn"
 const CLOUD := "res://scenes/story/finale_cloud.tscn"
@@ -26,6 +28,7 @@ const DRAWS_MOST := 170
 const TRIP_DRAWS_MOST := 200
 const CASTERS_MOST := 30
 
+var _errors := ScriptErrors.watch()
 var _failures: Array[String] = []
 var _opened: Array = []
 var manager: Node
@@ -51,6 +54,7 @@ func _run() -> void:
 		_test_skipping_ends_the_same, _test_leaving_keeps_nothing, _test_play_again, _test_reduce_motion,
 		_test_after_both_chapters_the_trip_is_next, _test_a_headset_can_play_them, _test_on_a_real_desk,
 		_test_everything_is_in_view, _test_the_words_fit, _test_they_are_light, _test_other_scenes_keep_their_light,
+		_test_wires_hang_clear, _test_every_sound_is_heard,
 	]:
 		saves.reset_story()
 		saves.reset_free_play()
@@ -63,6 +67,7 @@ func _run() -> void:
 		await test.call()
 	manager.return_scene = ""
 	manager.return_page = ""
+	_errors.add_to(_failures)
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
 	quit(0 if _failures.is_empty() else 1)
 
@@ -725,3 +730,54 @@ func _test_other_scenes_keep_their_light() -> void:
 	for id in ALL:
 		await _open(ALL[id])
 	check("a mission after the endings looks as it did before", look.call(await _open("res://scenes/setup_pc/go_online.tscn")) == before, before)
+
+
+## The desk's wires, once they have found their way: over or round everything,
+## not through it, and not under the desk.
+func _test_wires_hang_clear() -> void:
+	for path in [IRL, TRIP]:
+		var scene := await _open(path)
+		for i in 120:
+			await physics_frame
+		var through := []
+		var under := []
+		var wires := scene.find_children("*", "Node3D", true, false).filter(func(n) -> bool: return n.get_script() == Cable)
+		for wire in wires:
+			for i in 101:
+				var at: Vector3 = wire.wire_point(i / 100.0)
+				if at.y < 0.9:
+					under.append([wire.name, at])
+				var ends: Array = wire.wire_ends()
+				if minf(at.distance_to(ends[0]), at.distance_to(ends[1])) < 0.03:
+					continue
+				for id in scene.devices:
+					var model: Node = scene.get_node("Pc/Case") if id == "pc" else scene.devices[id].get_node_or_null("OcsModel")
+					if model == null:
+						continue
+					for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+						if mesh.is_visible_in_tree() and mesh.get_aabb().grow(-0.002).has_point(mesh.global_transform.affine_inverse() * at) and not id in through.map(func(t) -> String: return t[1] if t[0] == wire.name else ""):
+							through.append([wire.name, id])
+		check("%s: no wire goes through a device" % path.get_file(), through.is_empty() and wires.size() >= 4, through)
+		check("%s: or under the desk's top" % path.get_file(), under.is_empty(), under.slice(0, 3))
+
+
+## Every sound an ending asks for by name is one the game has, and is played.
+func _test_every_sound_is_heard() -> void:
+	var sfx := root.get_node("Sfx")
+	sfx.stream_for(&"click")  # waits until they're all made
+	var asked := {}
+	var heard := {}
+	for file in ["finale", "finale_irl", "finale_cloud", "finale_trip"]:
+		for found in RegEx.create_from_string("sound\\(&\"([a-z_]+)\"").search_all(FileAccess.get_file_as_string("res://scripts/story/%s.gd" % file)):
+			asked[found.get_string(1)] = true
+	var listen := func(sound: StringName, _at) -> void: heard[String(sound)] = true
+	sfx.played.connect(listen)
+	for path in ALL.values():
+		var scene := await _open(path)
+		scene.start()
+		while scene.state == Finale.State.PLAYING:
+			_play(scene, Callable(), 0.2)
+			await process_frame  # the same sound twice in a frame is heard once
+	sfx.played.disconnect(listen)
+	check("every sound the endings ask for is heard", asked.size() >= 8 and asked.keys().all(func(s) -> bool: return heard.has(s)), [asked.keys(), heard.keys()])
+	check("and the PC's own start and the packets", ["boot", "fan", "packet"].all(func(s) -> bool: return heard.has(s)), heard.keys())

@@ -16,6 +16,7 @@ const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const InfoPanel := preload("res://scripts/ui/info_panel.gd")
 const FanSpin := preload("res://scripts/parts/fan_spin.gd")
 const PartLights := preload("res://scripts/parts/part_lights.gd")
+const PressButton := preload("res://scripts/input/press_button.gd")
 const Progress := preload("res://scripts/progress/progress.gd")
 const StoryMap := preload("res://scripts/menus/story_map.gd")
 
@@ -75,6 +76,7 @@ func _ready() -> void:
 	PartLights.off(self)
 	_apply_monitor_text()
 	$Room.grabber.part_grabbed.connect(_on_part_grabbed)
+	$Room.grabber.part_dropped.connect(_on_part_dropped)
 	$Room.back_button.pressed.connect(leave_early)
 	for zone in zones:
 		zone.snapped.connect(_on_snapped)
@@ -84,12 +86,25 @@ func _ready() -> void:
 		zone.removed.connect(_on_removed)
 		zone.refused.connect(_on_refused)
 		zone.probed.connect(_on_probed)
+		if zone.accepts == &"finger":
+			_let_it_be_pressed(zone)
 	manager.module_completed.connect(_on_module_completed)
 	var reporter := get_node_or_null("/root/ScoreReporter")
 	if reporter:
 		reporter.report_finished.connect(_on_report_finished)
 	panel.set_header(str(config.get("module_title", "")), str(config.get("image", "")))
-	panel.show_text(config.title, PackedStringArray(config.intro))
+	var intro := PackedStringArray(config.intro)
+	if config.teach_controls or _is_new_player():
+		intro.append(say("controls_headset" if $Room.in_vr else "controls_laptop"))
+	panel.show_text(config.title, intro)
+
+
+## True until the player has finished a mission: whichever they open first says
+## how to hold things and how to leave.
+func _is_new_player() -> bool:
+	var saves := get_node_or_null("/root/SaveService")
+	return saves != null and saves.profile.free_play.is_empty() and saves.profile.story.values().all(
+		func(chapter) -> bool: return chapter.completed.is_empty())
 
 
 ## Gives the scene's parts and slots their registry data. The registry is the
@@ -157,7 +172,36 @@ func _apply_registry() -> void:
 			_problem('"%s" is in the scene but not in the registry' % get_path_to(node))
 
 
+## A slot for the finger is a button, so a click or a touch presses it too: the
+## same as picking the finger up and dropping it there.
+func _let_it_be_pressed(zone: SnapZone) -> void:
+	var room := $Room
+	var button := PressButton.new()
+	button.name = "Press" + zone.name
+	add_child(button)
+	button.setup(zone, room.camera, room.back_button.hands, room.grabber)
+	button.pressed.connect(func() -> void:
+		for part in parts:
+			if part.part_type == zone.accepts and part.can_grab() and not zone.locked:
+				_on_part_grabbed(part)
+				zone.judge(part)
+				return)
+
+
+## The panel still shows the last mistake.
+var _shows_mistake := false
+## Something was said since the last part was picked up.
+var _spoke := false
+
+
+## A part let go on nothing: the last mistake was about another drop, so it goes.
+func _on_part_dropped(_part: GrabbablePart) -> void:
+	if _shows_mistake and not _spoke and manager.state == manager.State.ACTIVE:
+		_show_checklist("")
+
+
 func _on_part_grabbed(part: GrabbablePart) -> void:
+	_spoke = false
 	var was_intro: bool = manager.state == manager.State.INTRO
 	manager.note_grab()
 	if config.needs_strap and sensitive_parts.has(part) and not is_strap_on():
@@ -270,7 +314,7 @@ func _on_probed(zone: SnapZone, meter: GrabbablePart) -> void:
 		meter.show_reading(reading.reads)
 	if reading.has("beeps") and _monitor_screen():
 		_monitor_screen().beep(StringName(reading.beeps))
-	_show_checklist(say("probe", {"slot": zone.display_name, "reads": reading.reads, "means": reading.means}))
+	_show_checklist(say("probe", {"slot": reading.get("name", zone.display_name), "reads": reading.reads, "means": reading.means}))
 
 
 func _empty_dependents(zone: SnapZone, seen: Array) -> void:
@@ -291,8 +335,23 @@ func _on_blocked(zone: SnapZone, part: GrabbablePart) -> void:
 	if step == null or zone.missing_prerequisites().has(step):
 		step = zone
 	var first := [step.display_name] if step != zone and step.is_unlocked() else \
-		step.missing_prerequisites().map(func(z) -> String: return z.display_name)
+		_to_do_first(step).map(func(z) -> String: return z.display_name)
 	_show_checklist(say("too_early", {"first": name_list(first), "hint": step.hint}), true)
+
+
+## The steps `zone` still waits for. When none of them can be done yet either,
+## the ones before those: not "drive screw back in" to a player who hasn't taken
+## it out.
+func _to_do_first(zone: SnapZone) -> Array:
+	var missing: Array = zone.missing_prerequisites()
+	if missing.any(func(z) -> bool: return z.is_unlocked()):
+		return missing
+	var out := []
+	for need in missing:
+		for step in _to_do_first(need):
+			if not out.has(step):
+				out.append(step)
+	return out
 
 
 ## The first slot still to fill that takes this kind of part, or null.
@@ -326,16 +385,36 @@ func _on_module_completed(_module_id: String, score: int, duration_s: int) -> vo
 	next_mission = manager.next_mission_id(mission_id)
 	var stay := reading_seconds(_result_lines, manager.advance_delay_s)
 	if manager.return_scene != "":
-		_next_line = say("back_to_ending" if not ending.is_empty() else "back_to" if act.is_empty() else "back_to_act",
-			{"label": manager.return_label, "seconds": roundi(stay), "number": act.get("number", 0),
-			"chapter": ending.get("chapter", ""), "title": ending.get("title", "")})
+		_say_next("back_to_ending" if not ending.is_empty() else "back_to" if act.is_empty() else "back_to_act",
+			{"label": manager.return_label, "number": act.get("number", 0),
+			"chapter": ending.get("chapter", ""), "title": ending.get("title", "")}, stay)
 		get_tree().create_timer(stay).timeout.connect(_return_to_menu)
 	elif next_mission != "" and manager.auto_advance:
-		_next_line = say("next_mission", {"title": manager.registry.mission(next_mission).title, "seconds": roundi(stay)})
+		_say_next("next_mission", {"title": manager.registry.mission(next_mission).title}, stay)
 		get_tree().create_timer(stay).timeout.connect(_open_next)
 	_result_stars = Progress.stars({"best_score": score}) if _rewards_shown() else InfoPanel.NO_STARS
 	_show_result()
 	result_shown.emit(maxi(0, _result_stars), not act.is_empty())
+
+
+## The line that says where the game goes in `stay` seconds: the message `key`,
+## said again as the seconds pass with the time that's left.
+func _say_next(key: String, values: Dictionary, stay: float) -> void:
+	var goes_at := Time.get_ticks_msec() + roundi(stay * 1000.0)
+	var tick := Timer.new()
+	tick.name = "CountDown"
+	add_child(tick)
+	var say_it := func() -> void:
+		var left := maxi(1, roundi((goes_at - Time.get_ticks_msec()) / 1000.0))
+		_next_line = say(key, values.merged({"seconds": left}))
+		if left == 1:
+			_next_line = _next_line.replace(" 1 seconds", " 1 second")
+			tick.stop()
+	say_it.call()
+	tick.timeout.connect(func() -> void:
+		say_it.call()
+		panel.set_footer(_footer()))
+	tick.start(0.25)
 
 
 ## "Stars and streak" in Settings: the stars, the best time and an act's end
@@ -505,19 +584,26 @@ func _on_report_finished(_ok: bool, message: String, of_mission: String) -> void
 
 
 func _show_result() -> void:
+	panel.set_tone(panel.TONE_DONE)
+	panel.show_result(say("result_title"), _result_lines, _result_stats, _footer(), _result_stars)
+
+
+## The success screen's last lines: where the game goes next, and the saving.
+func _footer() -> PackedStringArray:
 	var footer := PackedStringArray()
 	if _next_line != "":
 		footer.append(_next_line)
 	if not config.practice:
 		footer.append(_save_message if _save_message != "" else say("saving"))
-	panel.set_tone(panel.TONE_DONE)
-	panel.show_result(say("result_title"), _result_lines, _result_stats, footer, _result_stars)
+	return footer
 
 
 ## One line per slot, ticked once its part is in, then any feedback.
 ## A slot still waiting on another says so. `missed` marks the feedback as
 ## a mistake: the panel shows it for a moment with its icon (Phase 7).
 func _show_checklist(feedback: String, missed := false) -> void:
+	_spoke = true
+	_shows_mistake = missed
 	panel.show_steps(config.title, _status_lines(), feedback, missed, _current_hint())
 
 

@@ -106,14 +106,6 @@ func judge(part: GrabbablePart) -> void:
 		label.visible = false
 
 
-## In the headset the zone goes wherever your free hand goes, so whatever else
-## you let go near that hand isn't "on your wrist": only the strap counts.
-func _on_body_entered(body: Node) -> void:
-	if not hands.is_empty() and body is GrabbablePart and body.part_type != accepts:
-		return
-	super._on_body_entered(body)
-
-
 ## A faint ring on the free wrist: where the strap goes.
 func _make_guide() -> MeshInstance3D:
 	var ring := TorusMesh.new()

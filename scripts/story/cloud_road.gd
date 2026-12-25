@@ -57,6 +57,11 @@ func wire_point(t: float) -> Vector3:
 	return _curve.sample_baked(clampf(t, 0.0, 1.0) * _curve.get_baked_length())
 
 
+## How long the ride is, not the road: out here the packets go faster.
+func wire_length() -> float:
+	return _curve.get_baked_length() / pace
+
+
 func _tube() -> ArrayMesh:
 	var points := PackedVector3Array()
 	var corners := PackedInt32Array()

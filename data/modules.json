@@ -1,5 +1,7 @@
 {
   "messages": {
+    "controls_laptop": "To move a part, press on it, drag it to its place and let go. Esc goes back to the menu.",
+    "controls_headset": "To move a part, hold the grip near it, carry it to its place and let go. B or Y goes back to the menu.",
     "installed": "Yes! The {part} goes in the {slot}.",
     "installed_role": "Yes! {role}",
     "next_step": "Yes! On to the next step.",
@@ -82,9 +84,9 @@
           "practice": true,
           "scene": "res://scenes/workbench.tscn",
           "intro": [
-            "Laptop: press on the RAM stick, drag it over the RAM slot and let go.",
-            "Headset: hold the grip near the RAM stick, move it over the slot and let go. B or Y goes back to the menu."
+            "This motherboard has no memory (RAM) yet. Put the RAM stick in one of the slots to the left of the CPU."
           ],
+          "teach_controls": true,
           "success": [
             "RAM installed! Memory holds what the CPU is working on right now."
           ],
@@ -102,7 +104,17 @@
             "Motherboard/RamSlot": {
               "accepts": "ram",
               "name": "RAM slot",
-              "hint": "Put the RAM stick in the long slot: memory (RAM) holds what the CPU is working on right now."
+              "hint": "Put the RAM stick in one of the slots marked RAM slot, left of the processor: memory (RAM) holds what the CPU is working on right now."
+            },
+            "Motherboard/CpuSocket": {
+              "working": true,
+              "name": "CPU socket",
+              "hint": "That's the socket for the processor (CPU). The RAM slots are the long thin ones to its left."
+            },
+            "Motherboard/GpuSlot": {
+              "working": true,
+              "name": "graphics card slot",
+              "hint": "That long slot is for a graphics card. The RAM slots stand side by side, left of the processor."
             }
           }
         },
@@ -152,7 +164,7 @@
             "Motherboard/RamSlot": {
               "accepts": "ram",
               "name": "RAM slot",
-              "hint": "Put the RAM stick in the long slot: memory (RAM) holds what the CPU is working on right now.",
+              "hint": "Put the RAM stick in one of the slots to the left of the CPU: memory (RAM) holds what the CPU is working on right now.",
               "role": "RAM is the memory: it holds what the CPU is working on right now."
             },
             "Motherboard/M2Slot": {
@@ -160,6 +172,11 @@
               "name": "M.2 storage slot",
               "hint": "Put the SSD in the flat M.2 slot: storage keeps files and programs even when the power is off.",
               "role": "The SSD is the storage: it keeps files and programs even when the power is off."
+            },
+            "Motherboard/GpuSlot": {
+              "working": true,
+              "name": "graphics card slot",
+              "hint": "That long slot is for a graphics card, and this computer doesn't need one."
             },
             "UsbPad": {
               "accepts": "input",
@@ -221,7 +238,7 @@
             "DriveBay": {
               "accepts": "drive",
               "name": "drive bay",
-              "hint": "Put the SSD in the small bay at the front left: it keeps files when the power is off.",
+              "hint": "Put the SSD on its place on the case's tray, behind the motherboard: it keeps files when the power is off.",
               "role": "The SSD stores the operating system, programs and files."
             },
             "PowerSocket": {
@@ -245,7 +262,7 @@
           "difficulty": "Intermediate",
           "scene": "res://scenes/build_computer/execute_task.tscn",
           "intro": [
-            "Open a photo. The photo file (the glowing cube) starts on the SSD.",
+            "Open a photo. The photo file (the small print of it) starts on the SSD.",
             "Carry it the way data really moves: into memory, through the processor, and onto the screen."
           ],
           "success": [
@@ -478,8 +495,8 @@
           "difficulty": "Intermediate",
           "scene": "res://scenes/build_pc/build_your_own.tscn",
           "intro": [
-            "Pick a motherboard first: its socket and slots decide which parts fit.",
-            "Then add a CPU, memory, storage, a graphics card and a power supply from any row, and press the power button with the finger."
+            "Pick a motherboard first: its tag says which CPU socket and memory type it takes.",
+            "Then add a CPU, memory, storage, a graphics card and a power supply from any row, and press the power button: click it, or touch it in the headset."
           ],
           "success": [
             "It boots! The CPU's socket and the RAM type match the motherboard, and the power supply is big enough for every part."
@@ -487,7 +504,8 @@
           "says": {
             "old_board": "The parts from the old board went back to the shelf.",
             "missed": "It boots, but it misses the challenge",
-            "try_again": "Swap any part for another one, then press the power button again."
+            "try_again": "Swap any part for another one, then press the power button again.",
+            "tag_facts": {"motherboard": "{socket}, {ram}", "cpu": "{socket} socket", "gpu": "{watts} W", "psu": "{watts} W"}
           },
           "scoring": {
             "full": 90,
@@ -520,6 +538,7 @@
               "accepts": "cpu",
               "compat": "cpu_socket",
               "swappable": true,
+              "removable": true,
               "requires": [
                 "Case/BoardTray"
               ],
@@ -531,17 +550,19 @@
               "accepts": "ram",
               "compat": "ram_type",
               "swappable": true,
+              "removable": true,
               "requires": [
                 "Case/BoardTray"
               ],
               "name": "memory slots",
-              "hint": "The long slots take memory (RAM): it holds what the CPU is working on right now.",
+              "hint": "The slots to the left of the CPU take memory (RAM): it holds what the CPU is working on right now.",
               "role": "Memory holds what the CPU is working on right now."
             },
             "Case/StorageBay": {
               "accepts": "storage",
               "compat": "storage_slot",
               "swappable": true,
+              "removable": true,
               "requires": [
                 "Case/BoardTray"
               ],
@@ -552,16 +573,18 @@
             "Case/GpuSlot": {
               "accepts": "gpu",
               "swappable": true,
+              "removable": true,
               "requires": [
                 "Case/BoardTray"
               ],
               "name": "graphics card slot",
-              "hint": "The long slot takes the graphics card: it makes the picture.",
+              "hint": "The long slot behind the CPU takes the graphics card: it makes the picture.",
               "role": "The graphics card makes the picture. A big one needs its own power cable."
             },
             "Case/PsuBay": {
               "accepts": "psu",
               "swappable": true,
+              "removable": true,
               "name": "power supply bay",
               "hint": "The power supply goes here: it feeds every part.",
               "role": "The power supply feeds every part, so it has to be big enough for all of them."
@@ -578,7 +601,7 @@
                 "Case/PsuBay"
               ],
               "name": "power button",
-              "hint": "Press the power button with the finger once every part is in.",
+              "hint": "Press the power button once every part is in. Click it, touch it in the headset, or drop the finger on it.",
               "role": "Power on!"
             }
           }
@@ -629,7 +652,8 @@
               "tool": "screwdriver",
               "capacity": 4,
               "name": "side panel screws out",
-              "hint": "Use the screwdriver on the four screws that hold the side panel on."
+              "hint": "Use the screwdriver on the four screws that hold the side panel on.",
+              "role": "The screws are out, so the side panel is loose. Keep them together: you need all four again."
             },
             "PanelSpot": {
               "accepts": "side_panel",
@@ -647,7 +671,8 @@
                 "PanelSpot"
               ],
               "name": "drive screw out",
-              "hint": "Use the screwdriver on the one screw that holds the old SSD."
+              "hint": "Use the screwdriver on the one screw that holds the old SSD.",
+              "role": "The old SSD is loose now. One small screw was all that held it."
             },
             "OldTray": {
               "accepts": "old_ssd",
@@ -673,7 +698,8 @@
                 "Case/DriveBay"
               ],
               "name": "drive screw back in",
-              "hint": "Use the screwdriver to screw the new SSD down, so it can't shake loose."
+              "hint": "Use the screwdriver to screw the new SSD down, so it can't shake loose.",
+              "role": "The new SSD can't shake loose now."
             },
             "Case/CloseCase": {
               "accepts": "side_panel",
@@ -704,12 +730,6 @@
             "full": 100,
             "per_mistake": 10
           },
-          "monitor": {
-            "start": [
-              "Last reading: CPU 95 °C",
-              "Too hot! The CPU slowed itself down to stay safe."
-            ]
-          },
           "on_complete": "boot",
           "boot_lines": [
             "Plugged in again. Starting...",
@@ -732,7 +752,7 @@
               "capacity": 2,
               "name": "cooler screws out",
               "hint": "Use the screwdriver on the two screws that hold the cooler down on the CPU.",
-              "screen": "off"
+              "role": "The cooler is loose. Its screws are what presses it onto the CPU."
             },
             "CoolerSpot": {
               "accepts": "cooler",
@@ -778,7 +798,8 @@
                 "CoolerBack"
               ],
               "name": "cooler screws back in",
-              "hint": "Use the screwdriver to screw the cooler down, so it presses on the CPU."
+              "hint": "Use the screwdriver to screw the cooler down, so it presses on the CPU.",
+              "role": "The screws press the cooler flat onto the CPU, so heat can flow into it."
             },
             "FanHeader": {
               "accepts": "fan_plug",
@@ -809,6 +830,7 @@
             "A new PC comes as four things: the tower, a monitor, a keyboard and a mouse.",
             "Lift each one out of the box and put it on its marked spot on the desk."
           ],
+          "teach_controls": true,
           "success": [
             "Unboxed! The tower does the computing, the monitor shows the output, and the keyboard and mouse are how you give it input."
           ],
@@ -938,7 +960,7 @@
           "scene": "res://scenes/setup_pc/power_on.tscn",
           "intro": [
             "Everything is connected except power. Plug a power cable into the tower and one into the monitor, which then turns to face you.",
-            "Then plug both into the power strip: wall power always comes last. When all of it is in, press the power button on top of the tower with the finger."
+            "Then plug both into the power strip: wall power always comes last. When all of it is in, press the power button on top of the tower: click it, or touch it in the headset."
           ],
           "success": [
             "It boots! First the PC tests its own hardware (POST), then the BIOS finds the drive, then the operating system loads from storage into memory."
@@ -1006,7 +1028,7 @@
                 "Wall/Socket"
               ],
               "name": "power button",
-              "hint": "Press the power button on top of the tower with the finger, once the power is in. With no power, nothing happens.",
+              "hint": "Press the power button on top of the tower once the power is in. Click it, touch it in the headset, or drop the finger on it. With no power, nothing happens.",
               "role": "The button tells the motherboard to start."
             }
           }
@@ -1023,7 +1045,7 @@
             "Plug one end of the Ethernet cable into the tower and the other into the router."
           ],
           "success": [
-            "You're online! The cable links the PC to the router, and the router passes its messages on to other networks."
+            "Connected! The cable links the PC to the router, and the router passes its messages on. With an internet cable in its WAN port, they can go anywhere online."
           ],
           "scoring": {
             "full": 100,
@@ -1678,7 +1700,7 @@
             },
             "PcA/Outbox": {
               "accepts": "message",
-              "name": "PC A's Outbox",
+              "name": "Outbox on PC A",
               "hint": "Drop the message card in PC A's Outbox to send it.",
               "role": "PC A splits the message into numbered packets and sends each one to PC C."
             }
@@ -1852,7 +1874,7 @@
           "title": "Add redundancy",
           "description": "Add a second path so that cutting a cable between the switches doesn't split the network.",
           "topic": "Fault tolerance",
-          "difficulty": "Advanced",
+          "difficulty": "Intermediate",
           "image": "task_build_network_redundancy",
           "scene": "res://scenes/network/redundancy.tscn",
           "intro": [
@@ -2236,7 +2258,7 @@
             },
             "MiniA/Job": {
               "accepts": "job",
-              "name": "Mac mini A's Job slot",
+              "name": "Job slot on Mac mini A",
               "hint": "Render tiles go on a Mac mini's Job slot. The machines then work on them at the same time.",
               "role": "Mac mini A works on its tiles at the same time as the others.",
               "capacity": 4,
@@ -2253,7 +2275,7 @@
             },
             "MiniB/Job": {
               "accepts": "job",
-              "name": "Mac mini B's Job slot",
+              "name": "Job slot on Mac mini B",
               "hint": "Render tiles go on a Mac mini's Job slot. The machines then work on them at the same time.",
               "role": "Mac mini B works on its tiles at the same time as the others.",
               "capacity": 4,
@@ -2270,7 +2292,7 @@
             },
             "MiniC/Job": {
               "accepts": "job",
-              "name": "Mac mini C's Job slot",
+              "name": "Job slot on Mac mini C",
               "hint": "Render tiles go on a Mac mini's Job slot. The machines then work on them at the same time.",
               "role": "Mac mini C works on its tiles at the same time as the others.",
               "capacity": 4,
@@ -2287,7 +2309,7 @@
             },
             "MiniD/Job": {
               "accepts": "job",
-              "name": "Mac mini D's Job slot",
+              "name": "Job slot on Mac mini D",
               "hint": "Render tiles go on a Mac mini's Job slot. The machines then work on them at the same time.",
               "role": "Mac mini D works on its tiles at the same time as the others.",
               "capacity": 4,
@@ -2678,7 +2700,7 @@
             },
             "PiA/Job": {
               "accepts": "job",
-              "name": "Pi A's Job slot",
+              "name": "Job slot on Pi A",
               "hint": "Render tiles go on a Raspberry Pi's Job slot. The machines then work on them at the same time.",
               "role": "Pi A works on its tiles at the same time as the others.",
               "capacity": 4,
@@ -2695,7 +2717,7 @@
             },
             "PiB/Job": {
               "accepts": "job",
-              "name": "Pi B's Job slot",
+              "name": "Job slot on Pi B",
               "hint": "Render tiles go on a Raspberry Pi's Job slot. The machines then work on them at the same time.",
               "role": "Pi B works on its tiles at the same time as the others.",
               "capacity": 4,
@@ -2712,7 +2734,7 @@
             },
             "PiC/Job": {
               "accepts": "job",
-              "name": "Pi C's Job slot",
+              "name": "Job slot on Pi C",
               "hint": "Render tiles go on a Raspberry Pi's Job slot. The machines then work on them at the same time.",
               "role": "Pi C works on its tiles at the same time as the others.",
               "capacity": 4,
@@ -2729,7 +2751,7 @@
             },
             "PiD/Job": {
               "accepts": "job",
-              "name": "Pi D's Job slot",
+              "name": "Job slot on Pi D",
               "hint": "Render tiles go on a Raspberry Pi's Job slot. The machines then work on them at the same time.",
               "role": "Pi D works on its tiles at the same time as the others.",
               "capacity": 4,
@@ -4182,7 +4204,7 @@
             },
             "Server1/Job": {
               "accepts": "job",
-              "name": "Server 1's job tray",
+              "name": "job tray on Server 1",
               "hint": "Job blocks go on top of a server. Splitting a job across servers lets them all work at once.",
               "role": "Server 1 works on its jobs at the same time as the others.",
               "capacity": 4,
@@ -4191,7 +4213,7 @@
             },
             "Server2/Job": {
               "accepts": "job",
-              "name": "Server 2's job tray",
+              "name": "job tray on Server 2",
               "hint": "Job blocks go on top of a server. Splitting a job across servers lets them all work at once.",
               "role": "Server 2 works on its jobs at the same time as the others.",
               "capacity": 4,
@@ -4200,7 +4222,7 @@
             },
             "Server3/Job": {
               "accepts": "job",
-              "name": "Server 3's job tray",
+              "name": "job tray on Server 3",
               "hint": "Job blocks go on top of a server. Splitting a job across servers lets them all work at once.",
               "role": "Server 3 works on its jobs at the same time as the others.",
               "capacity": 4,
@@ -4209,7 +4231,7 @@
             },
             "Server4/Job": {
               "accepts": "job",
-              "name": "Server 4's job tray",
+              "name": "job tray on Server 4",
               "hint": "Job blocks go on top of a server. Splitting a job across servers lets them all work at once.",
               "role": "Server 4 works on its jobs at the same time as the others.",
               "capacity": 4,

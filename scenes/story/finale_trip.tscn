@@ -115,7 +115,7 @@ device_id = "switch"
 display_name = "Switch"
 
 [node name="Router" parent="." instance=ExtResource("d_router")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.02, 0.9, -0.17)
+transform = Transform3D(0.642788, 0, 0.766044, 0, 1, 0, -0.766044, 0, 0.642788, -0.05, 0.9, -0.18)
 device_id = "router"
 display_name = "Router"
 

@@ -33,6 +33,8 @@ const SWAY := [0.0, 0.55, 1.0, 0.55, 0.0, -0.55, -1.0, -0.55]
 ## The next step's holder, so the page can scroll it into view; null when
 ## the chapter has none (all done, or only planned tasks).
 var next_step: Control = null
+## Every step's holder by its task's id, top to bottom.
+var steps := {}
 
 ## One entry per row, top to bottom:
 ## {kind: "act", control} or {kind: "step" / "goal", control, label, lit, k, d}.
@@ -42,8 +44,9 @@ var _rows: Array = []
 ## Builds the path for one chapter. `states` is task id -> state
 ## (story_map.gd's states()), `stars` task id -> stars, `acts` act number -> its
 ## progress (progress.gd's acts()); both empty with Stars and streak hidden.
-## `finale` is the chapter's ending with its "state", or {}.
-func build(chapter: Dictionary, states: Dictionary, stars := {}, acts := {}, finale := {}) -> void:
+## `finale` is the chapter's ending with its "state", or {}. `bests` is task id
+## -> best score, for the done ones.
+func build(chapter: Dictionary, states: Dictionary, stars := {}, acts := {}, finale := {}, bests := {}) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var k := 0
 	var last_act := 0
@@ -65,7 +68,7 @@ func build(chapter: Dictionary, states: Dictionary, stars := {}, acts := {}, fin
 		_rows.append({"kind": "act", "control": banner})
 		for task in act.tasks:
 			var state: String = states.get(task.id, StoryMap.LOCKED)
-			_add_step(task, state, k, stars.get(task.id, 0))
+			_add_step(task, state, k, stars.get(task.id, 0), bests.get(task.id, -1))
 			k += 1
 		var reached: bool = playable.size() > 0 and done.size() == playable.size()
 		_add_goal(act_number, reached, k, acts.get(act_number, {}))
@@ -122,9 +125,20 @@ func _banner(number: int, title: String, done: int, total: int) -> PanelContaine
 	return banner
 
 
+## A task's step, so the page can scroll it into view, or null.
+func step(task_id: String) -> Control:
+	return steps.get(task_id)
+
+
+## True when `next_step` is the one right after this task's.
+func is_just_before_next(task_id: String) -> bool:
+	var order := steps.values()
+	return next_step != null and order.find(next_step) == order.find(step(task_id)) + 1
+
+
 ## One task's step: a round button on the trail and its title beside it, with
-## its stars under that once it's done.
-func _add_step(task: Dictionary, state: String, k: int, stars := 0) -> void:
+## its stars and best score under that once it's done.
+func _add_step(task: Dictionary, state: String, k: int, stars := 0, best := -1) -> void:
 	var id: String = task.id.replace(".", "_")
 	var d: float = MenuTheme.PATH_STEP_NEXT if state == StoryMap.NEXT else MenuTheme.PATH_STEP
 	var holder := Control.new()
@@ -155,13 +169,14 @@ func _add_step(task: Dictionary, state: String, k: int, stars := 0) -> void:
 		MenuTheme.lift_on_hover(holder, layer)
 	if state == StoryMap.NEXT:
 		next_step = holder
+	steps[task.id] = holder
 	add_child(holder)
 	var text_color := MenuTheme.TEXT if state == StoryMap.DONE or state == StoryMap.NEXT else MenuTheme.MUTED
 	var start: Control = null
 	if state == StoryMap.NEXT:
 		start = MenuTheme.link("Start")
 		start.name = "StartPill"
-	var under: Control = start if start else MenuTheme.star_row(stars) if stars > 0 else null
+	var under: Control = start if start else _earned_row(stars, best) if best >= 0 else null
 	var label := _side_label("Title_" + id, task.title, text_color, k, under)
 	if start:
 		# The pill reads as a button, so it is one: it starts the step too.
@@ -171,6 +186,22 @@ func _add_step(task: Dictionary, state: String, k: int, stars := 0) -> void:
 		press.pressed.connect(func() -> void: step_pressed.emit(task))
 		start.add_child(press)
 	_rows.append({"kind": "step", "control": holder, "label": label, "lit": state, "k": k, "d": d})
+
+
+## Under a done step's title: its stars (none with them hidden) and its best
+## score, so the player sees what can still be a 100.
+func _earned_row(stars: int, best: int) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
+	if stars > 0:
+		var drawn := MenuTheme.star_row(stars)
+		drawn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(drawn)
+	var score := MenuTheme.label("Best score %d" % best, MenuTheme.SIZE_SMALL, MenuTheme.MUTED)
+	score.name = "BestScore"
+	score.autowrap_mode = TextServer.AUTOWRAP_OFF
+	row.add_child(score)
+	return row
 
 
 ## The star at the end of an act: lit once every playable task of the act is

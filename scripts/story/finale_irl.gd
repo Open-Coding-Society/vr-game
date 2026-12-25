@@ -120,6 +120,7 @@ static func _flat(color: Color) -> StandardMaterial3D:
 static func put_pc_together(case: Node3D) -> Dictionary:
 	for off in ["case_panel_left", "case_panel_screws"]:
 		case.find_child(off, true, false).visible = false
+	case.add_to_group(Cable.ROUND)
 	var pieces := {"case": case}
 	for piece in PC:
 		var node: Node3D = load(MODEL % [piece[3], piece[3]]).instantiate()
@@ -157,11 +158,16 @@ func start() -> void:
 	if state != State.WAITING:
 		return
 	super.start()
-	switch_spot.listening = false
-	_ring.visible = false
+	_put_the_switch_away()
 	sound(&"power_switch", switch_spot)
 	show_page(data.playing, [], [skip_button()])
 	_next_beat()
+
+
+## It has been pressed: no more clicks, and no ring.
+func _put_the_switch_away() -> void:
+	switch_spot.listening = false
+	_ring.visible = false
 
 
 func _process(delta: float) -> void:
@@ -251,6 +257,7 @@ func _set_pool(level: float) -> void:
 
 
 func _finish() -> void:
+	_put_the_switch_away()
 	var from := beat
 	beat = data.beats.size() - 1
 	for i in range(maxi(from, -1) + 1, data.beats.size()):

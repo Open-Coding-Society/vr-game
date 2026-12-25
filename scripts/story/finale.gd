@@ -402,9 +402,4 @@ func sound(id: StringName, at = null, pitch := 1.0, db := 0.0) -> void:
 	var sfx := get_node_or_null("/root/Sfx")
 	if sfx == null:
 		return
-	if at is Node3D:
-		at = at.global_position
-	if sfx.get_method_argument_count("play") > 2:
-		sfx.play(id, at, pitch, db)
-	else:
-		sfx.play(id, at)
+	sfx.play(id, at, pitch, db)

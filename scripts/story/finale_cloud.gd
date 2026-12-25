@@ -176,7 +176,7 @@ func _set_broken(on: bool) -> void:
 	if on:
 		show_link(BREAKS[0], BREAKS[1], "cut")
 	_broken_link.visible = on
-	_cable_on(ends).get_node("Wire").scale = Vector3.ONE * (0.0001 if on else 1.0)
+	_cable_on(ends).get_node("Wire").layers = 0 if on else 1  # its script says when it's visible
 
 
 func _cable_on(ends: Array) -> Node3D:

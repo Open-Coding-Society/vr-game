@@ -36,6 +36,8 @@ const GOAL_KINDS := ["connected", "reach", "delivered", "cut_then_restore", "sur
 ## data/modules.json's "messages" can reword any of them; {names} in braces
 ## are filled in. A mission's own text (intro, hints, roles) stays with it.
 const MESSAGE_DEFAULTS := {
+	"controls_laptop": "To move a part, press on it, drag it to its place and let go. Esc goes back to the menu.",
+	"controls_headset": "To move a part, hold the grip near it, carry it to its place and let go. B or Y goes back to the menu.",
 	"installed": "Yes! The {part} goes in the {slot}.",
 	"installed_role": "Yes! {role}",
 	"next_step": "Yes! On to the next step.",
@@ -306,6 +308,8 @@ func _read_mission(module_id: String, module_title: String, m, category := "comp
 	if m.has("goal_hint") and not _is_text(m.goal_hint):
 		errors.append("%s.goal_hint: must be text" % full_id)
 	_read_cloud(full_id, m)
+	if m.has("teach_controls") and typeof(m.teach_controls) != TYPE_BOOL:
+		errors.append("%s.teach_controls: must be true or false" % full_id)
 	# Phase 5: touching a "sensitive" part without the wrist strap on costs a
 	# mistake, so the mission needs somewhere to wear the strap.
 	if m.has("needs_strap") and typeof(m.needs_strap) != TYPE_BOOL:
@@ -340,6 +344,7 @@ func _read_mission(module_id: String, module_title: String, m, category := "comp
 	copy.image = str(m.get("image", "task_" + m.id))
 	copy.practice = bool(m.get("practice", false))
 	copy.catalog_parts = bool(m.get("catalog_parts", false))
+	copy.teach_controls = bool(m.get("teach_controls", false))
 	copy.needs_strap = bool(m.get("needs_strap", false))
 	copy.scoring = {"full": int(scoring.full), "per_mistake": int(scoring.per_mistake),
 		"balanced_bonus": int(scoring.get("balanced_bonus", 0))}
@@ -570,7 +575,8 @@ func _read_slots(full_id: String, slots, part_types: Array) -> void:
 ## Optional slot fields: role (text), pass_through, working, swappable,
 ## removable and optional (true/false), compat (a rule in scripts/parts/compatibility.gd) and requires
 ## (other slots of this mission that must be filled first, with no loops).
-## "beeps" is what the PC's speaker does when the part goes in or, in a probe,
+## "screen" is what the monitor shows when the part goes in, and "beeps" what the
+## PC's speaker does then or, in a probe,
 ## when the multimeter tests it.
 func _read_slot_options(full_id: String, slots: Dictionary) -> void:
 	for path in slots:
@@ -591,6 +597,10 @@ func _read_slot_options(full_id: String, slots: Dictionary) -> void:
 		for part_of in [slot, slot.get("probe"), slot.get("probe_fixed")]:
 			if typeof(part_of) == TYPE_DICTIONARY and part_of.has("beeps") and not part_of.beeps in BEEPS:
 				errors.append('%s: slot "%s" beeps must be one of %s' % [full_id, path, ", ".join(BEEPS)])
+		# What the monitor shows as the part goes in (monitor_screen.gd).
+		if slot.has("screen") and not (_is_text_list(slot.screen) or slot.screen is String and (slot.screen == "off"
+				or slot.screen.get_extension() == "png" and ResourceLoader.exists(slot.screen))):
+			errors.append('%s: slot "%s" screen must be a list of text, "off", or a picture (.png) that exists' % [full_id, path])
 		if slot.has("probe_fixed") and not slot.has("probe"):
 			errors.append('%s: slot "%s" has probe_fixed but no probe' % [full_id, path])
 		if slot.has("compat") and not slot.compat in Compatibility.RULES:

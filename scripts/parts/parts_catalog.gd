@@ -45,6 +45,8 @@ var items: Dictionary = {}
 var port_sets: Dictionary = {}
 ## Open World: {boot_lines, checks} for switching a build on.
 var power_on: Dictionary = {}
+## Open World: what the multimeter reads, and what that means.
+var readings: Dictionary = {}
 
 static var _shared
 
@@ -152,6 +154,8 @@ func _read_world(data: Dictionary) -> void:
 		_add_item(id, copy)
 	var power = data.get("power_on", {})
 	power_on = power if typeof(power) == TYPE_DICTIONARY else {}
+	var meter = data.get("readings", {})
+	readings = meter if typeof(meter) == TYPE_DICTIONARY else {}
 
 
 func _add_item(id: String, entry: Dictionary) -> void:

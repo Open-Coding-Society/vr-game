@@ -14,6 +14,9 @@ const Progress := preload("res://scripts/progress/progress.gd")
 const TEST_PATH := "user://test_ocsvr_save.json"
 const MISSION := "build_computer.identify_components"
 
+const ScriptErrors := preload("res://tests/script_errors.gd")
+
+var _errors := ScriptErrors.watch()
 var _failures: Array[String] = []
 var manager: Node
 var saves: Node
@@ -46,11 +49,13 @@ func _run() -> void:
 			_test_stars_come_from_the_best_score, _test_acts_say_how_far_they_are, _test_the_last_chapter_played,
 			_test_a_streak_counts_school_days, _test_a_streak_over_new_year_and_clock_changes,
 			_test_the_days_played_are_kept, _test_an_old_save_gets_the_lists, _test_notes_and_endings_are_kept_once,
-			_test_resets_keep_days_and_notes, _test_the_result_before_this_one]:
+			_test_resets_keep_days_and_notes, _test_the_result_before_this_one,
+			_test_a_crash_fails_a_suite]:
 		_clear()
 		saves.use_backend(LocalSaveBackend.new(TEST_PATH))
 		await test.call()
 	_clear()
+	_errors.add_to(_failures)
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
 	quit(0 if _failures.is_empty() else 1)
 
@@ -552,3 +557,17 @@ func _test_the_result_before_this_one() -> void:
 	check("a mission that ends can read it as it draws its panel", seen == [20], seen)
 	saves.load_profile()
 	check("another save doesn't inherit it", saves.last_before == {}, saves.last_before)
+
+
+## A test that crashes prints a script error and stops. The suite it's in must
+## fail, not say ALL PASSED.
+func _test_a_crash_fails_a_suite() -> void:
+	var said := []
+	var code := OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"),
+		"--script", "res://tests/broken_on_purpose.gd"], said, true)
+	check("a suite with a test that crashes fails", code == 1 and str(said).contains("1 FAILED") and not str(said).contains("ALL PASSED"), [code, str(said).right(300)])
+	var suites := Array(DirAccess.get_files_at("res://tests")).filter(func(f: String) -> bool: return f.begins_with("run_") and f.ends_with(".gd"))
+	var without := suites.filter(func(f: String) -> bool:
+		var text := FileAccess.get_file_as_string("res://tests/" + f)
+		return not text.contains("ScriptErrors.watch()") or not text.contains("add_to(_failures)"))
+	check("every suite counts its script errors", suites.size() >= 11 and without.is_empty(), without)

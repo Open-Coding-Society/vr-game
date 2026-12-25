@@ -64,7 +64,9 @@ func _ready() -> void:
 		manager.return_label = ""
 		manager.play_mode = ""
 		manager.story_chapter = ""
+		_back_from_mission = true
 		show_page(bits[0], bits[1] if bits.size() > 1 else "")
+		_back_from_mission = false
 		if page == "free_play":
 			_back_to_task(_last_free_play)
 	else:
@@ -241,11 +243,11 @@ func _home_page() -> Control:
 	var account := get_node_or_null("/root/OcsAccount")
 	var signed_in: bool = account != null and account.is_signed_in()
 	var login := MenuTheme.secondary_button("Your account (%s)" % account.uid) if signed_in \
-		else MenuTheme.primary_button("Sign in to your OCS account")
+		else MenuTheme.primary_button("Sign in again: " + account.can_sign_in_again() if account and account.can_sign_in_again() != "" else "Sign in to your OCS account")
 	login.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var play := MenuTheme.primary_button("Play") if signed_in else MenuTheme.secondary_button("Play locally")
 	column.add_child(_button("LoginButton", login, func(): show_page("login")))
-	column.add_child(_button("PlayLocallyButton", play, func(): show_page("modes")))
+	column.add_child(_button("PlayLocallyButton", play, play_locally))
 	if signed_in:
 		column.move_child(play, login.get_index())
 	if in_vr:
@@ -288,7 +290,7 @@ func _sign_in_form() -> Control:
 	form.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
 	form.custom_minimum_size = Vector2(560, 0)
 	var account := get_node_or_null("/root/OcsAccount")
-	var ran_out: bool = account != null and account.ran_out()
+	var ran_out: bool = account != null and account.can_sign_in_again() != ""
 	var note := MenuTheme.label("Your sign-in ran out. Sign in again to save your progress to your OCS account." if ran_out
 		else "Sign in to save your progress to your OCS account, so it follows you to any headset or laptop.",
 		MenuTheme.SIZE_BODY, MenuTheme.WORLD_NOTE_COLOR if ran_out else MenuTheme.TEXT)
@@ -298,7 +300,7 @@ func _sign_in_form() -> Control:
 	var password_field := _field("PasswordField", "Password", true)
 	form.add_child(uid_field)
 	form.add_child(password_field)
-	uid_field.text = _login_uid if _login_uid != "" else (account.uid if ran_out else "")
+	uid_field.text = _login_uid if _login_uid != "" else (account.can_sign_in_again() if ran_out else "")
 	var waiting: bool = account != null and account.signing_in
 	var sign_in := _button("SignInButton", MenuTheme.primary_button("Signing in..." if waiting else "Sign in"), func() -> void: sign_in_with(uid_field.text, password_field.text))
 	sign_in.disabled = waiting
@@ -309,10 +311,10 @@ func _sign_in_form() -> Control:
 		why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		form.add_child(why)
 		_login_message = ""
-	var play := _button("PlayLocallyButton", MenuTheme.secondary_button("Keep playing" if ran_out else "Play locally"), func(): show_page("modes"))
+	var play := _button("PlayLocallyButton", MenuTheme.secondary_button("Play locally"), play_locally)
 	form.add_child(play)
 	if ran_out:
-		# Somebody else's turn: this learner's save is put away.
+		# So this headset stops offering them.
 		form.add_child(_button("SignOutButton", MenuTheme.secondary_button("Sign out"), sign_out))
 	row.add_child(form)
 	var keyboard: Node = OnscreenKeyboard.new()
@@ -324,6 +326,9 @@ func _sign_in_form() -> Control:
 	password_field.focus_entered.connect(func() -> void: keyboard.target = password_field)
 	row.add_child(keyboard)
 	first.call_deferred("grab_focus")
+	# Enter goes on to the password, then signs in.
+	uid_field.text_submitted.connect(func(_text: String) -> void: password_field.edit())
+	password_field.text_submitted.connect(func(_text: String) -> void: sign_in_with(uid_field.text, password_field.text))
 	return row
 
 
@@ -332,6 +337,7 @@ func _field(field_name: String, hint: String, secret: bool) -> LineEdit:
 	field.name = field_name
 	field.placeholder_text = hint
 	field.secret = secret
+	field.keep_editing_on_text_submit = true  # Enter doesn't put it down
 	field.custom_minimum_size = Vector2(0, MenuTheme.BUTTON_HEIGHT_SMALL)
 	field.add_theme_font_size_override("font_size", MenuTheme.SIZE_BODY)
 	field.add_theme_color_override("font_color", MenuTheme.TEXT)
@@ -384,8 +390,11 @@ func _listen_to_the_account() -> void:
 ## out): a page that shows progress is drawn again. Its settings apply too
 ## (_follow_the_settings: a loaded save is also a changed one).
 func _on_profile_loaded() -> void:
-	if page not in ["modes", "free_play", "story", "roadmap", "settings"]:
-		return
+	if page in ["modes", "free_play", "story", "roadmap", "settings"]:
+		_draw_again()
+
+
+func _draw_again() -> void:
 	_remember_settings_scroll()
 	var list := screen.ui_root.find_child("TaskList", true, false) as ScrollContainer
 	var at := list.scroll_vertical if list else 0
@@ -397,13 +406,25 @@ func _on_profile_loaded() -> void:
 			list.scroll_vertical = at
 
 
-## The Log in page showed who's signed in, and their login has just run out:
-## it becomes the form, to sign in again.
+## Home's and the Sign in page's button (Play, when signed in): this is the only
+## way into the save of playing without an account, whoever's was open here.
+func play_locally() -> void:
+	var account := get_node_or_null("/root/OcsAccount")
+	if account:
+		account.play_locally()
+	show_page("modes")
+
+
+## Somebody signed in or out, or their login ran out while a page says who's
+## playing: it's drawn again. (Not the Sign in form: somebody is typing in it.)
 func _on_account_changed() -> void:
-	if page == "login" and screen.ui_root.find_child("SignedIn", true, false) and get_node("/root/OcsAccount").ran_out():
-		show_page("login")
-	else:
-		_show_account_note()
+	for kept in _kept_pages.values():
+		kept.made_from = []
+	if page != "login" or screen.ui_root.find_child("SignedIn", true, false):
+		if page == "home" or page == "login" or get_node("/root/OcsAccount").ran_out():
+			_draw_again()
+			return
+	_show_account_note()
 
 
 ## The first sync can end after the page was drawn.
@@ -424,8 +445,8 @@ func _show_account_note() -> void:
 	var saves := get_node_or_null("/root/SaveService")
 	var account := get_node_or_null("/root/OcsAccount")
 	var text: String = saves.problem if saves else ""
-	if text == "" and page == "home" and account and account.ran_out():
-		text = "%s, your sign-in ran out. Sign in again to keep your progress in your OCS account." % account.display_name
+	if text == "" and page == "home" and account and account.can_sign_in_again() != "":
+		text = "%s's sign-in ran out. Their game is kept on this device until they sign in again." % (account.display_name if account.ran_out() else account.last_name)
 	if text == "":
 		return
 	var beside := find_button("PlayLocallyButton") if page == "home" else find_button("BackButton")
@@ -602,6 +623,11 @@ func place_bench(on_page := page) -> void:
 	if in_vr:
 		bench.place_in_vr()
 	else:
+		# The camera's own view for this window first: a menu that opens in a
+		# narrow one hasn't got it yet.
+		var session := get_node_or_null("/root/PlayerSession")
+		if session:
+			session.show_the_whole_desk()
 		var window := get_viewport().get_visible_rect().size
 		bench.place_on_laptop($Camera3D, screen.size.x / 2.0, $Camera3D.global_position.z - screen.global_position.z, window.x / window.y)
 
@@ -652,6 +678,7 @@ func _settings_page() -> Control:
 			b.disabled = asleep
 			row.add_child(b)
 		rows.add_child(row)
+	rows.add_child(VolumeRow.make(saves, get_node_or_null("/root/Sfx")))
 	rows.add_child(_lineup_row())
 	rows.add_child(_reset_row())
 	_just_saved = ""
@@ -1138,9 +1165,13 @@ func _profile() -> Dictionary:
 	return saves.profile if saves else {}
 
 
+## True while the menu opens the page a mission was started from.
+var _back_from_mission := false
+
+
 ## A chapter's roadmap: one winding path of round steps, act by act
 ## (scripts/ui/story_path.gd). Done and next steps can be played; the page
-## opens scrolled to the next step.
+## opens scrolled to the next step, or where the player was (_step_to_show).
 func _roadmap_page(chapter_id: String) -> Control:
 	var c: Dictionary = story.chapter(chapter_id)
 	var column := _page_column("Story: " + str(c.get("title", chapter_id)), "story")
@@ -1148,14 +1179,18 @@ func _roadmap_page(chapter_id: String) -> Control:
 	about.add_theme_constant_override("separation", MenuTheme.SPACE_XS)
 	about.add_child(MenuTheme.label(str(c.get("subtitle", "")), MenuTheme.SIZE_BODY, MenuTheme.MUTED))
 	var stars := {}
+	var bests := {}
 	var acts := {}
+	var results: Dictionary = _profile().get("story", {}).get(chapter_id, {}).get("results", {})
+	for task in story.tasks_of(chapter_id):
+		if _story_done(chapter_id).call(task.id):
+			bests[task.id] = int(results.get(task.id, {}).get("best_score", 0))
 	if shows_rewards():
 		var rule := MenuTheme.label("One star for finishing, two for 80 points, three for 100.", MenuTheme.SIZE_SMALL, MenuTheme.MUTED)
 		rule.name = "StarRule"
 		about.add_child(rule)
-		for task in story.tasks_of(chapter_id):
-			if _story_done(chapter_id).call(task.id):
-				stars[task.id] = Progress.stars(_profile().story[chapter_id].results.get(task.id, {"best_score": 0}))
+		for id in bests:
+			stars[id] = Progress.stars(results.get(id, {"best_score": 0}))
 		for act in Progress.acts(story, _profile()):
 			if act.chapter == chapter_id:
 				acts[act.number] = act
@@ -1171,16 +1206,29 @@ func _roadmap_page(chapter_id: String) -> Control:
 		var seen: bool = saves != null and saves.activity("seen").has(Progress.FINALE + chapter_id)
 		ending.state = StoryMap.LOCKED if not story.chapter_complete(chapter_id, _story_done(chapter_id)) \
 			else StoryMap.DONE if seen else StoryMap.NEXT
-	path.build(c, story.states(chapter_id, _story_done(chapter_id)), stars, acts, ending)
+	path.build(c, story.states(chapter_id, _story_done(chapter_id)), stars, acts, ending, bests)
 	path.step_pressed.connect(func(task: Dictionary) -> void:
 		if task.has("scene"):
 			open_finale(task.scene, "roadmap:" + chapter_id)
 		else:
 			play_step(chapter_id, task))
-	path.laid_out.connect(func() -> void: _scroll_to_middle(scroll, path.next_step), CONNECT_ONE_SHOT)
+	var show_first := _step_to_show(chapter_id, path)
+	path.laid_out.connect(func() -> void: _scroll_to_middle(scroll, show_first), CONNECT_ONE_SHOT)
 	scroll.add_child(path)
 	column.add_child(scroll)
 	return column
+
+
+## The step the path opens at: the next one to play. Back from a replay it's the
+## step just replayed, and with nothing left to play the last one played.
+func _step_to_show(chapter_id: String, path: Control) -> Control:
+	var saves := get_node_or_null("/root/SaveService")
+	var last: String = saves.story_current(chapter_id) if saves else ""
+	if path.step(last) == null:
+		return path.next_step
+	if path.next_step == null or (_back_from_mission and not path.is_just_before_next(last)):
+		return path.step(last)
+	return path.next_step
 
 
 ## Starts a step of a chapter's path. Its mission comes back to the path.
@@ -1280,7 +1328,8 @@ func _page_column(heading: String, back_to: String) -> VBoxContainer:
 	side.alignment = BoxContainer.ALIGNMENT_END
 	if RAIL_SECTION.has(page):
 		var account := get_node_or_null("/root/OcsAccount")
-		var chip := MenuTheme.tag("Signed in: " + account.uid if account and account.is_signed_in() else "Playing locally",
+		var chip := MenuTheme.tag("Signed in: " + account.uid if account and account.is_signed_in() \
+			else "Sign in again: " + account.uid if account and account.ran_out() else "Playing locally",
 			MenuTheme.TAG_FILL, MenuTheme.MUTED, MenuTheme.CHIP_MAX)
 		chip.name = "PlayingChip"
 		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER

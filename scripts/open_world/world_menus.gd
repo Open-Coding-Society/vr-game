@@ -36,6 +36,8 @@ var category := ""
 var wrist_category := ""
 ## The tools panel's status line.
 var status: Label
+## How many lab notes the player has found, on the desk panel.
+var notes: Label
 
 var _clear: Button
 var _rail: Dictionary = {}
@@ -156,7 +158,17 @@ func build_tools(root: Control, actions: Dictionary) -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
 	frame.add_child(column)
-	column.add_child(MenuTheme.label("Desk", MenuTheme.SIZE_BODY))
+	var top := HBoxContainer.new()
+	var title := MenuTheme.label("Desk", MenuTheme.SIZE_BODY)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(title)
+	notes = MenuTheme.label("", MenuTheme.SIZE_CAPTION, MenuTheme.MUTED)
+	notes.name = "LabNotes"
+	notes.visible = false
+	# Beside the title it has no width of its own to wrap in.
+	notes.autowrap_mode = TextServer.AUTOWRAP_OFF
+	top.add_child(notes)
+	column.add_child(top)
 	var grid := GridContainer.new()
 	grid.columns = TOOL_COLUMNS
 	grid.add_theme_constant_override("h_separation", MenuTheme.SPACE_SM)
@@ -245,6 +257,14 @@ func _step_wrist(step: int) -> void:
 func ask_to_clear(asking: bool) -> void:
 	if _clear:
 		_clear.text = "Yes, clear it" if asking else "Clear the desk"
+
+
+## "Lab notes: 2 of 6". Nothing shows before the first one, so they stay a
+## surprise.
+func count_notes(found: int, total: int, show: bool) -> void:
+	if notes:
+		notes.text = "Lab notes: %d of %d" % [found, total]
+		notes.visible = show and found > 0
 
 
 ## Says what just happened on the tools panel's status line.

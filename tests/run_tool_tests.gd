@@ -21,8 +21,12 @@ const ModuleRegistry := preload("res://scripts/module_registry.gd")
 const TrainingManagerScript := preload("res://scripts/training_manager.gd")
 
 ## Nodes under the root that stay between tests.
-const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService", &"PlayerSession"]
+const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService", &"PlayerSession", &"Sfx"]
 
+const Vibration := preload("res://scripts/input/vibration.gd")
+const ScriptErrors := preload("res://tests/script_errors.gd")
+
+var _errors := ScriptErrors.watch()
 var _failures: Array[String] = []
 var manager: Node
 
@@ -50,6 +54,7 @@ func _run() -> void:
 		manager.now_ms = Time.get_ticks_msec
 		manager.auto_advance = false
 		await test.call()
+	_errors.add_to(_failures)
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
 	quit(0 if _failures.is_empty() else 1)
 
@@ -338,8 +343,10 @@ func _test_rack_has_one_of_each() -> void:
 	check("each tool has a plain name, for Phase 6's models", names.size() == 4, names)
 	check("each has a Mesh child for its look", names.all(func(n) -> bool: return rack.get_node(n + "/Mesh").get_child_count() > 0))
 	check("the multimeter has a display", rack.get_node("Multimeter/Display") is Label3D)
-	var on_tray := names.all(func(n) -> bool: return absf(rack.get_node(n).position.y - 0.012) < 0.001)
-	check("every tool sits on the tray", on_tray)
+	var mat: MeshInstance3D = rack.get_node("Tray")
+	var top := mat.position.y + mat.mesh.get_aabb().end.y
+	var on_mat := names.all(func(n) -> bool: return absf(rack.get_node(n).position.y - top) < 0.0015)
+	check("every tool lies on the mat", on_mat)
 
 
 func _test_rack_tools_go_home() -> void:
@@ -526,7 +533,7 @@ func _test_cooler_loads() -> void:
 	var mission := await _cooler()
 	check("Reseat the cooler loads with nothing out of place", mission.problems.is_empty(), "; ".join(mission.problems))
 	var screen = mission.get_node("Monitor/MonitorScreen")
-	check("the monitor starts at 95 °C", screen.is_on and "95 °C" in screen.text(), screen.text())
+	check("the PC is off, so its monitor is dark; the panel says it got to 95 °C", not screen.is_on and "95 °C" in mission.panel.text(), screen.text())
 	check("it has seven steps", mission.goals.size() == 7, mission.goals.size())
 	check("the old paste is on the CPU and the new dot isn't yet",
 		mission.get_node("WipePaste/Fasteners/OldPaste").visible and not mission.get_node("NewPaste/Fastens/Dot").visible)
@@ -574,6 +581,7 @@ const Workbench := preload("res://scenes/workbench.tscn")
 const PowerOn := preload("res://scenes/setup_pc/power_on.tscn")
 const Unbox := preload("res://scenes/setup_pc/unbox.tscn")
 const OpenWorld := preload("res://scenes/open_world/open_world.tscn")
+const WorldPower := preload("res://scripts/open_world/world_power.gd")
 const DeskAnchor := preload("res://scripts/desk_anchor.gd")
 
 var rig: HeadsetRig
@@ -582,9 +590,13 @@ var rig: HeadsetRig
 func _headset_tests() -> Array:
 	return [_test_vr_only_the_button_that_grabbed_lets_go, _test_vr_hand_to_hand, _test_vr_letting_go_near_a_wrist_is_free,
 		_test_vr_big_parts_by_their_edges, _test_vr_every_part_can_be_taken, _test_vr_not_through_a_closed_panel,
-		_test_vr_parts_on_a_board_dont_block_it, _test_vr_trigger_grabs_or_leaves_not_both, _test_vr_back_button_in_every_mission,
-		_test_vr_hands_feel_it, _test_vr_physics_keeps_up_with_the_headset, _test_vr_player_is_put_at_the_desk,
+		_test_vr_parts_on_a_board_dont_block_it, _test_vr_trigger_grabs_or_leaves_not_both,
+		_test_vr_hand_presses_the_power_button, _test_vr_player_is_told_the_controls,
+		_test_vr_back_button_in_every_mission, _test_vr_hands_feel_it,
+		_test_vr_physics_keeps_up_with_the_headset, _test_vr_player_is_put_at_the_desk,
+		_test_vr_a_missed_challenge_feels_wrong,
 		_test_vr_real_desk_stays_on_the_desk, _test_vr_open_world_trigger_does_one_thing, _test_vr_open_world_by_the_shell,
+		_test_vr_a_moved_board_keeps_its_parts,
 		_test_clock_stops_while_paused, _test_vr_headset_off_stops_the_clock, _test_open_world_saves_on_the_way_out,
 		_test_headset_picture_settings]
 
@@ -834,6 +846,45 @@ func _test_vr_trigger_grabs_or_leaves_not_both() -> void:
 	await _headset_off()
 
 
+## Unbox the PC, where people start, says how to hold a part with a controller.
+func _test_vr_player_is_told_the_controls() -> void:
+	var mission := await _in_headset(Unbox)
+	var said: String = mission.panel.text()
+	check("in the headset it's the grip, and B or Y to leave", "grip" in said and "B or Y" in said and not "Esc" in said, said)
+	await _headset_off()
+
+
+## In the headset a hand presses the power button: by touching it once the PC is
+## ready, or with the trigger, which says what's missing when it isn't.
+func _test_vr_hand_presses_the_power_button() -> void:
+	var mission := await _in_headset(PowerOn)
+	XRServer.primary_interface = rig.xr  # vibration goes out on it
+	mission.get_node("Monitor/MonitorScreen").line_seconds = 0.0
+	var button := mission.get_node("Tower/PowerButton")
+	var at: Vector3 = button.snap_transform().origin
+	var away := at + Vector3(0, 0.3, 0.1)
+	await _reach(rig.right, away)
+	await _reach(rig.right, at)
+	check("a hand that only brushes the button too early costs nothing", mission.manager.mistakes == 0, mission.panel.text())
+	await _press(rig.right, "trigger_click")
+	await _let_go(rig.right, "trigger_click")
+	check("pulling the trigger on it says what comes first", mission.manager.mistakes == 1 and "First finish: power socket on the tower" in mission.panel.text(), mission.panel.text())
+	await _reach(rig.right, away)
+	for pair in [["TowerPower/EndA", "Tower/PowerIn"], ["MonitorPower/EndA", "Monitor/PowerIn"], ["TowerPower/EndB", "Wall/Socket"], ["MonitorPower/EndB", "Wall/Socket"]]:
+		var part = mission.get_node(pair[0])
+		part.grab()
+		part.global_position = mission.get_node(pair[1]).snap_transform().origin
+		await _settle()
+		part.drop()
+		await _settle()
+	check("with every cable in, the PC waits for its button", mission.manager.state == mission.manager.State.ACTIVE, mission.panel.text())
+	rig.xr.pulses.clear()
+	await _reach(rig.right, at)
+	check("the hand feels the press", rig.xr.pulses.any(func(p) -> bool: return p[0] == &"right_hand"), str(rig.xr.pulses))
+	check("touching it starts the PC", mission.manager.state == mission.manager.State.SUCCESS and mission.manager.mistakes == 1, mission.panel.text())
+	await _headset_off()
+
+
 ## The plate can still be pressed by touching it, in every mission.
 func _test_vr_back_button_in_every_mission() -> void:
 	var dead := []
@@ -876,6 +927,10 @@ func _test_vr_hands_feel_it() -> void:
 	rig.xr.pulses.clear()
 	var offset: Vector3 = ram.global_position - hands.hand_holding().global_position
 	await _reach(rig.right, _over(mission, "Motherboard/RamSlot") - offset)
+	check("coming over a slot gives one tick, fainter than the grab", rig.xr.pulses.size() == 1 and strengths.call()[0] < light, rig.xr.pulses)
+	rig.xr.pulses.clear()
+	await _reach(rig.right, _over(mission, "Motherboard/RamSlot") - offset + Vector3(0.002, 0, 0))
+	check("and no more while it stays there", rig.xr.pulses.is_empty(), rig.xr.pulses)
 	await _let_go(rig.right)
 	check("a part going in gives one firmer buzz", ram.is_installed and rig.xr.pulses.size() == 1 and strengths.call()[0] > light, rig.xr.pulses)
 	mission = await _in_headset(SwapSsd)
@@ -883,15 +938,63 @@ func _test_vr_hands_feel_it() -> void:
 	var screwdriver: GrabbablePart = mission.get_node("ToolRack/Screwdriver")
 	await _reach(rig.right, screwdriver.grab_position())
 	await _press(rig.right)
+	# A tick over the right slot only would give the answer away.
+	var ticks := []
+	for slot in ["Case/PanelScrews", "OldTray"]:
+		await _reach(rig.right, Vector3(0.45, 1.3, 0.3))
+		rig.xr.pulses.clear()
+		await _reach(rig.right, _over(mission, slot))
+		ticks.append(rig.xr.pulses.map(func(p) -> Array: return p.slice(1, 3)))
+	check("the tick is the same over a slot that wants it and one that doesn't", ticks[0].size() >= 1 and ticks[0][0] == ticks[1][0], ticks)
 	rig.xr.pulses.clear()
-	await _reach(rig.right, _over(mission, "OldTray"))
 	await _let_go(rig.right)
+	await create_timer(0.25).timeout
 	check("a wrong drop gives two", manager.mistakes == 1 and rig.xr.pulses.size() == 2, [manager.mistakes, rig.xr.pulses])
+	check("one after the other, not at once", rig.xr.pulses.size() == 2 and rig.xr.pulses[1][3] - rig.xr.pulses[0][3] >= 60, rig.xr.pulses)
+	var saves := root.get_node("SaveService")
 	await _reach(rig.right, mission.get_node("NewSsd").global_position)
 	rig.xr.pulses.clear()
 	await _press(rig.right)
+	await create_timer(0.25).timeout
 	check("so does touching a drive before the strap is on", hands.held == null and rig.xr.pulses.size() == 2, rig.xr.pulses)
+	await _let_go(rig.right)
+	rig.xr.pulses.clear()
+	saves.set_setting("vibration", "off")
+	await _press(rig.right)
+	await create_timer(0.25).timeout
+	check("with Vibration off there's nothing to feel", rig.xr.pulses.is_empty() and manager.mistakes == 3, [rig.xr.pulses, manager.mistakes])
+	saves.set_setting("vibration", "on")
 	await _headset_off()
+
+
+## The power button takes the press, and then the build misses the challenge: a
+## mistake, so the hand must feel one.
+func _test_vr_a_missed_challenge_feels_wrong() -> void:
+	var mission := await _in_headset(load("res://scenes/build_pc/challenge_gaming_800.tscn"))
+	XRServer.primary_interface = rig.xr
+	mission.get_node("Monitor/MonitorScreen").line_seconds = 0.0
+	manager.note_grab()
+	for slot in ["Case/BoardTray", "Case/CpuSocket", "Case/RamSlots", "Case/StorageBay", "Case/GpuSlot", "Case/PsuBay"]:
+		var zone: SnapZone = mission.get_node(slot)
+		for p in mission.parts:
+			if p.part_type == zone.accepts and p.spec.get("tier", "") == "starter" and not p.is_installed:
+				p.dropped.emit(p)
+				zone.judge(p)
+				break
+	await _settle()
+	var hands = mission.get_node("Room").grabber
+	var finger: GrabbablePart = mission.get_node("Finger")
+	await _reach(rig.right, finger.grab_position())
+	await _press(rig.right)
+	var off: Vector3 = finger.global_position - (hands.hand_holding().global_position if hands.held else Vector3.ZERO)
+	rig.xr.pulses.clear()
+	await _reach(rig.right, mission.get_node("Case/PowerButton").snap_transform().origin - off)
+	# The tick over the button isn't what this is about.
+	rig.xr.pulses.clear()
+	await _let_go(rig.right)
+	await create_timer(Vibration.TWICE_S + 0.1).timeout  # the second buzz comes after the first
+	var strengths: Array = rig.xr.pulses.map(func(p) -> float: return p[1])
+	check("a build that misses its challenge buzzes twice, as a mistake does", manager.mistakes == 1 and strengths == [Vibration.MISTAKE[0], Vibration.MISTAKE[0]], [manager.mistakes, strengths])
 
 
 func _test_vr_physics_keeps_up_with_the_headset() -> void:
@@ -974,18 +1077,32 @@ func _test_vr_open_world_trigger_does_one_thing() -> void:
 			part.move_home(Transform3D(Basis(), Vector3(x, 0.9, z)))
 			rig.put(rig.right, rig.aimed(Vector3(x, 0.94, z + 0.04), Vector3(-x * 0.5, 0, -1)))
 			await _settle(2)
-			var before: int = world.items().size()
 			await _press(rig.right, "trigger_click")
 			# The front corner is over the tool rack: a tool there will do.
 			if hands.held == null:
 				missed.append([x, z])
 			await _let_go(rig.right, "trigger_click")
-			if world.items().size() != before:
-				also.append([x, z])
-				world.undo_spawn()
-				await _settle()
 	check("a trigger pull on a part picks it up", missed.is_empty(), missed)
-	check("and never presses the panel behind it too", also.is_empty(), also)
+	# With a tile of the spawn panel right behind the part.
+	var tiles: Array = world.screen.ui_root.find_children("Spawn_*", "Button", true, false).slice(0, 4)
+	for tile: Button in tiles:
+		var on: Vector3 = world.screen.control_to_world(tile)
+		var hand: Vector3 = on + world.screen.global_basis.z * 0.4
+		rig.put(rig.right, rig.aimed(hand, on - hand))
+		part.move_home(Transform3D(Basis(), hand))
+		await _settle(2)
+		var had: int = world.items().size()
+		await _press(rig.right, "trigger_click")
+		var took: bool = hands.held == part
+		await _let_go(rig.right, "trigger_click")
+		if world.items().size() != had or not took:
+			also.append([tile.name, took, world.items().size() - had])
+			if world.items().size() > had:
+				world.undo()
+			await _settle()
+	check("and never presses the panel behind it too", tiles.size() == 4 and also.is_empty(), also)
+	part.move_home(Transform3D(Basis(), Vector3(0, 0.9, 0.1)))
+	await _settle()
 	# Away from every part, the trigger is the panel's.
 	var button: Button = world.screen.ui_root.find_children("Spawn_*", "Button", true, false)[0]
 	var spot: Vector3 = world.screen.control_to_world(button)
@@ -1012,6 +1129,36 @@ func _test_vr_open_world_trigger_does_one_thing() -> void:
 
 ## Open World's items by the outside of their boxes: top, left, right, front.
 ## The case is hollow, so the parts in it can be reached: it's taken by its lid.
+## A board carried by hand, a little every frame, takes what's in it along.
+func _test_vr_a_moved_board_keeps_its_parts() -> void:
+	var world := await _in_headset(OpenWorld)
+	var board = world.place("board_mid", Transform3D(Basis(), Vector3(-0.1, 0.9, 0.0)))
+	var inside := []
+	for row in [["cpu_mid", "cpu_1"], ["ram_mid", "ram_1"], ["gpu_mid", "gpu_1"]]:
+		var part = world.place(row[0], Transform3D(Basis(), Vector3(0.3, 0.9, 0.2)))
+		await _settle()
+		for zone in WorldPower.ports(board):
+			if String(zone.name) == row[1] and world.try_install(part, zone):
+				inside.append(part)
+	await _settle()
+	var hands = world.get_node("Room").grabber
+	var hold: Vector3 = board.grab_position()
+	await _reach(rig.right, hold)
+	await _press(rig.right)
+	check("the hand holds the board, with parts in it", hands.held == board and inside.size() == 3, "%s, %d parts" % [hands.held, inside.size()])
+	var worst := 0.0
+	for i in 60:
+		rig.put(rig.right, rig.aimed(hold + Vector3(0.006, 0.003, 0.002) * (i + 1)))
+		await process_frame
+		for part in inside:
+			worst = maxf(worst, part.global_position.distance_to(part.installed_zone.snap_transform().origin))
+	await _let_go(rig.right)
+	for part in inside:
+		worst = maxf(worst, part.global_position.distance_to(part.installed_zone.snap_transform().origin))
+	check("a board carried by hand keeps its parts in their slots", worst < 0.001, "%.0f mm out" % (worst * 1000.0))
+	await _headset_off()
+
+
 func _test_vr_open_world_by_the_shell() -> void:
 	var world := await _in_headset(OpenWorld)
 	var hands = world.room.grabber
@@ -1089,6 +1236,7 @@ func _test_vr_headset_off_stops_the_clock() -> void:
 func _test_open_world_saves_on_the_way_out() -> void:
 	var saves := root.get_node("SaveService")
 	for out in [["closing the window", func() -> void: root.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)],
+			["going to another window", func() -> void: root.get_node("PlayerSession").notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)],
 			["pausing the app", func() -> void: root.propagate_notification(Node.NOTIFICATION_APPLICATION_PAUSED)],
 			["opening the Quest's menu", func() -> void: rig.xr.session_visible.emit()],
 			["taking the headset off", func() -> void: rig.xr.user_presence_changed.emit(false)]]:
@@ -1097,6 +1245,8 @@ func _test_open_world_saves_on_the_way_out() -> void:
 		world.spawn("cpu_mid")
 		await _settle()
 		out[1].call()
+		if out[0] == "going to another window":
+			await process_frame  # the mouse puts its part back first; the others save at once
 		check("%s saves the Open World desk" % out[0], saves.load_world_layout().size() == 1, saves.load_world_layout().size())
 		root.propagate_notification(Node.NOTIFICATION_APPLICATION_RESUMED)
 	saves.save_world_layout([])

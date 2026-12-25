@@ -58,7 +58,8 @@ The work follows the team build plan (`OCSVR_Training_Plan.md` section 5 in the 
 | `scripts/story/finale.gd` | The three endings of Story Mode: what they share. `finale_irl.gd`, `finale_cloud.gd` and `finale_trip.gd` are one each, their words are in `data/finales.json`, their scenes in `scenes/story/` |
 | `tests/run_tests.gd` | Headless checks (below) |
 | `tests/run_mode_tests.gd` | Headless checks for the cables, Set up a pre-built PC and Build your own PC |
-| `scripts/audio/sfx.gd` | **The `Sfx` autoload**: the sound effects (a part clicking in, a cable plugging in, a wrong move, a task finished, menu clicks, the PC booting and its fans), made in code at start-up, so there are no audio files. It listens to the SnapZone, MonitorScreen, TrainingManager and button signals, so nothing else calls it. Settings' "Sound volume" slider (`scripts/ui/volume_row.gd`) sets its bus |
+| `scripts/audio/sfx.gd` | **The `Sfx` autoload**: the sound effects (each kind of part going in, pulling out, a mistake, a task or an act finished, menu clicks, the PC booting and its fans, packets as notes), made in code at start-up, so there are no audio files. It listens to signals the game already has, so missions need no sound code: a new kind of part needs a line in `PART_SOUNDS`. Only what the player does is heard. Settings' "Sound volume" slider (`scripts/ui/volume_row.gd`) sets its bus. `docs/polish/sounds.png` shows them all, and `tools/export_sounds.gd` writes them as `.wav` files to listen to |
+| `scripts/input/vibration.gd` | What the controllers let the hands feel: a slot, a part going in, a mistake, a menu button. Settings' "Vibration" turns it off |
 | `scripts/tools/tool.gd` | A tool (screwdriver, wrist strap, thermal paste, multimeter, cloth): a part you use, not install. A slot with `"tool"` in the registry is a tool step |
 | `scenes/tools/` | One scene per tool, and the tool rack that holds one of each |
 | `scripts/open_world/open_world.gd` | Open World: the spawn panel, parts that stay where they're put, and the desk saved through `SaveService` |
@@ -99,7 +100,7 @@ uid="hop"
 password="..."
 ```
 
-Never commit a password. With nobody signed in and no account set up, the game still plays, and the success panel says the score wasn't saved. On the Quest, `adb reverse tcp:8587 tcp:8587` makes the headset's `127.0.0.1:8587` reach the laptop's backend. Use `127.0.0.1`, not `localhost`: on Windows, Godot can't reach a backend running in WSL through `localhost`.
+Never commit a password. With nobody signed in, the game still plays and keeps the scores on this device, and the success panel says so. On the Quest, `adb reverse tcp:8587 tcp:8587` makes the headset's `127.0.0.1:8587` reach the laptop's backend. Use `127.0.0.1`, not `localhost`: on Windows, Godot can't reach a backend running in WSL through `localhost`.
 
 ## Add a mission
 
@@ -116,7 +117,9 @@ Never commit a password. With nobody signed in and no account set up, the game s
 
    A zone with a child node named `Replaced` (the old part's mesh) hides it once the zone is full.
 
-   A mission can also have `"on_complete": "boot"` with `"boot_lines"` (a list of text). When its last slot is filled, the scene's monitor screen (a node named `MonitorScreen` using `scripts/parts/monitor_screen.gd`) shows the lines one after another before the success panel comes up, and the last line stays on the screen. A mission can also give `"monitor"` text for that screen: `start` is shown from the beginning (a PC that is already on) and `linked` once the screen's `link_light` comes on. The first line of each is its heading. `fault` is instead of `start` for a PC that can't start: lines on a dark screen, and `"beeps": "long"` with it gives three long beeps. A slot's `beeps` (`short` or `long`) sounds when its part goes in, and a probe's when the multimeter tests it.
+   A mission can also have `"on_complete": "boot"` with `"boot_lines"` (a list of text). When its last slot is filled, the scene's monitor screen (a node named `MonitorScreen` using `scripts/parts/monitor_screen.gd`) shows the lines one after another before the success panel comes up, and the last line stays on the screen. A mission can also give `"monitor"` text for that screen: `start` is shown from the beginning (a PC that is already on) and `linked` once the screen's `link_light` comes on. The first line of each is its heading. `fault` is instead of `start` for a PC that can't start: lines on a dark screen, and `"beeps": "long"` with it gives three long beeps. A slot's `beeps` (`short` or `long`) sounds when its part goes in, and a probe's when the multimeter tests it. A slot's `screen` is what the monitor shows when its part goes in: a list of text, `"off"` or a picture (`res://....png`).
+
+   A mission with `"teach_controls": true` always says how to move a part and how to leave, under its intro. Any mission says it to a player who hasn't finished one yet. A slot that accepts `finger` is a button: a click or a touch presses it too.
 
    A mission with `"catalog_parts": true` also uses parts from `data/parts_catalog.json`: a part whose `variant` is a catalog id (`cpu_mid`) takes its type, name, label and tier colour from there and needs no entry under `parts`. Its `parts` list still needs at least one entry of its own (the finger, in Build your own PC). `scoring` can have a `balanced_bonus` for missions that give one. The top score should stay at 100: the score API accepts 0 to 100.
 
@@ -133,7 +136,7 @@ No new code is needed for a mission built from these fields. Build your own PC i
 
 ## Run the checks
 
-From the repo folder, with `godot` meaning your Godot 4.7.2 binary:
+From the repo folder, with `godot` meaning your Godot 4.7.2 binary (twelve suites, then one run through the whole game):
 
 ```bash
 godot --headless --import
@@ -145,7 +148,9 @@ godot --headless --script res://tests/run_api_tests.gd   # score saving, against
 godot --headless --script res://tests/run_network_tests.gd     # Build a Network, the server rack, the Pi cluster
 godot --headless --script res://tests/run_tool_tests.gd        # tools, the tool rack, Swap in an SSD, Reseat the cooler
 godot --headless --script res://tests/run_open_world_tests.gd  # Open World: spawning, placing, the saved desk
-godot --headless --script res://tests/run_sound_tests.gd       # the sound effects, their hooks and the volume setting
+godot --headless --script res://tests/run_cloud_tests.gd       # Story Mode Cloud: servers, routes, packets, shared jobs
+godot --headless --script res://tests/run_room_tests.gd        # the lab: the shelf, the clock, what fills up as you play
+godot --headless --script res://tests/run_sound_tests.gd       # the sound effects, what plays them, and the volume setting
 godot --headless --script res://tests/run_finale_tests.gd      # the three endings
 godot --headless --script res://tests/run_perf_tests.gd        # light enough for the Quest: textures, lights, draw calls
 godot --headless --script res://tools/e2e_menu_flow.gd         # the menus to every mode and back, with real scene changes
