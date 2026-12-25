@@ -438,8 +438,8 @@
               "beeps": "short",
               "probe": {
                 "name": "memory slot",
-                "reads": "0.0 V",
-                "means": "This RAM stick's own power circuit has failed, so its chips are dead. That's why the memory test fails and the PC beeps.",
+                "reads": "1.2 V",
+                "means": "This RAM stick has power, but it still fails the memory test, so the fault is in its chips. A meter can't see that: swap the stick to be sure.",
                 "beeps": "long"
               },
               "probe_fixed": {
