@@ -52,12 +52,12 @@ static func make(saves, sfx) -> Control:
 		if sfx:
 			sfx.set_volume(v / 100.0)
 		if not slider.get_meta("dragging"):
-			_save(slider, saves, sfx, help))
+			_save(slider, saves, sfx, text))
 	slider.drag_started.connect(func() -> void: slider.set_meta("dragging", true))
 	var end_slide := func() -> void:
 		if slider.get_meta("dragging"):
 			slider.set_meta("dragging", false)
-			_save(slider, saves, sfx, help)
+			_save(slider, saves, sfx, text)
 	slider.drag_ended.connect(end_slide.unbind(1))
 	slider.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseMotion and slider.get_meta("dragging") \
@@ -117,10 +117,16 @@ static func knob() -> Texture2D:
 	return _knob
 
 
-static func _save(slider: HSlider, saves, sfx, help: Label) -> void:
+## Saves it, and says so where the help was, as Settings' other rows do.
+static func _save(slider: HSlider, saves, sfx, text: Control) -> void:
 	if saves:
 		saves.set_setting(Sfx.SETTING, str(roundi(slider.value)))
-	help.text = "✔ Saved: %s %s" % [TITLE, percent_text(slider.value)]
-	help.add_theme_color_override("font_color", MenuTheme.DONE)
+	var under := text.get_child(1)
+	text.remove_child(under)
+	under.queue_free()
+	var note := MenuTheme.done_tag("Saved: %s %s" % [TITLE, percent_text(slider.value)])
+	note.name = "SavedNote"
+	note.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	text.add_child(note)
 	if sfx:
 		sfx.play(&"click")

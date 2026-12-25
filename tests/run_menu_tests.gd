@@ -93,7 +93,7 @@ func _tests() -> Array:
 		_test_bench_stands_clear_of_the_menu, _test_bench_is_light,
 		_test_play_locally_is_never_somebody_elses, _test_enter_signs_in,
 		_test_play_locally_calls_off_a_sign_in, 
-		_test_nothing_assigned_shows_nothing, _test_the_assigned_line_starts_it,
+		_test_one_of_every_setting, _test_nothing_assigned_shows_nothing, _test_the_assigned_line_starts_it,
 		_test_assigned_pages_fit, _test_the_last_of_a_hundred_can_be_played, _test_news_does_not_take_a_press_away,
 		_test_signing_out_takes_the_list_away]
 
@@ -3630,6 +3630,21 @@ func _test_play_locally_calls_off_a_sign_in() -> void:
 	root.size = window
 	await process_frame
 	_login_test_files()
+
+
+## A merge once left two volume sliders, and one didn't hear the other.
+func _test_one_of_every_setting() -> void:
+	var menu := await _menu()
+	menu.show_page("settings")
+	await process_frame
+	var rows: Array = menu.screen.ui_root.find_child("SettingsList", true, false).get_child(0).get_children()
+	var titles: Array = rows.map(func(row) -> String: return (row.find_children("*", "Label", true, false)[0] as Label).text)
+	var twice := titles.filter(func(t) -> bool: return titles.count(t) != 1)
+	check("Settings has one row for each setting", twice.is_empty() and titles.size() >= menu.SETTINGS.size() + 3, titles)
+	check("and one volume slider", menu.screen.ui_root.find_children("*", "HSlider", true, false).size() == 1,
+		menu.screen.ui_root.find_children("*", "HSlider", true, false).size())
+	menu.queue_free()
+	await process_frame
 
 
 # --- what a teacher assigned ------------------------------------------------------

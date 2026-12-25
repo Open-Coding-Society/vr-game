@@ -858,7 +858,7 @@ func _test_settings_volume_slider() -> void:
 	check("letting go saves it", saves.setting(Sfx.SETTING) == str(roundi(slider.value)) and slider.value < 50.0,
 		[saves.setting(Sfx.SETTING), slider.value])
 	check("and clicks at the new level so you hear it", _names().has(&"click"), _names())
-	check("the row says it was saved", "Saved" in (menu.screen.ui_root.find_child("VolumeHelp", true, false) as Label).text)
+	check("the row says it was saved", menu.screen.ui_root.find_child("SettingRow_volume", true, false).find_child("SavedNote", true, false) != null)
 	check("the label follows", value_label.text == "%d%%" % roundi(slider.value), value_label.text)
 	slider.value = 0
 	check("at 0 it says Off, and that is saved", value_label.text == "Off" and saves.setting(Sfx.SETTING) == "0", [value_label.text, saves.setting(Sfx.SETTING)])
