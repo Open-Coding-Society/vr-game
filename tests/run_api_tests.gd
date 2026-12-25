@@ -1414,6 +1414,9 @@ func _test_old_saves_sync_their_days() -> void:
 	await _school_in("ada", there)
 	await _settled(there)
 	check("and to the other headset, each once", there[0].activity("days") == want, there[0].activity("days"))
+	saves.today = func() -> String: return Time.get_date_string_from_system()
+	await _put_away(there)
+	await _account()
 
 
 ## Each list of the activity is everything on either side, whichever device merges.
