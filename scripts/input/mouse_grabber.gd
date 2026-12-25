@@ -342,8 +342,9 @@ func _plane_depth(origin: Vector3, direction: Vector3) -> float:
 	return origin.distance_to(hit) if hit != null else INF
 
 
-## The boxes of everything seen around `part`: the room itself aside, and the
-## wires, which move with it.
+## The boxes of everything seen around `part`: the room itself aside, the wires,
+## which move with it, and what only draws other things for them (Room's
+## DRAWS_FOR_OTHERS): a mesh of all the desk's wires has a box as big as the desk.
 func _boxes_around(part: GrabbablePart) -> Array:
 	var out := []
 	var scene: Node = get_parent().get_parent() if get_parent() else null
@@ -351,7 +352,7 @@ func _boxes_around(part: GrabbablePart) -> Array:
 		return out
 	for mesh: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
 		if mesh.mesh == null or not mesh.is_visible_in_tree() or get_parent().is_ancestor_of(mesh) or part.is_ancestor_of(mesh) \
-				or mesh.get_parent().has_method("wire_ends"):
+				or mesh.get_parent().has_method("wire_ends") or mesh.has_meta(&"draws_for_others"):
 			continue
 		out.append([mesh.global_transform.affine_inverse(), mesh.get_aabb()])
 	return out

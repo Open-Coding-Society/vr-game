@@ -80,7 +80,8 @@ func _run() -> void:
 			_test_the_two_ways_note, _test_the_router_and_cluster_notes, _test_the_graphics_card_notes,
 			_test_a_loaded_desk_shows_no_note, _test_the_note_count,
 			# A light desk for the Quest
-			_test_panels_draw_only_when_they_change, _test_panels_rest_after_a_slow_start, _test_everything_is_drawn_once]:
+			_test_panels_draw_only_when_they_change, _test_panels_rest_after_a_slow_start, _test_everything_is_drawn_once,
+			_test_wires_dont_lift_whats_carried]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -2607,3 +2608,32 @@ func _times_repeated(drawing: Node, piece: Node3D) -> int:
 func _has_shadow(world: Node3D, part: Node3D) -> bool:
 	return world.drawing._known[part].groups.any(func(g) -> bool: return ([g.node] if g.node else []).any(func(n) -> bool: return n.cast_shadow != 0)) \
 		or world.drawing._pieces(part).any(func(m) -> bool: return m.cast_shadow != 0)
+
+
+## The mouse carries a part in front of the things it passes. One mesh of all
+## the wires on the desk isn't a thing: its box is as big as the desk.
+func _test_wires_dont_lift_whats_carried() -> void:
+	var size := root.size
+	root.size = Vector2i(1280, 720)
+	var world := await _world()
+	var case = world.place("case", _spot(-0.4, -0.1))
+	var psu = world.place("psu_high", _spot(-0.4, 0.2))
+	world.try_install(psu, _port(case, "psu_1"))
+	for place in [Vector2(-0.45, 0.25), Vector2(0.5, 0.25)]:
+		world.place("cable_ethernet", _spot(place.x, place.y))
+	world.place("net_pc", _spot(0.45, -0.15))
+	world.place("net_pc", _spot(-0.05, -0.2))
+	var stick = world.place("ram_mid", _spot(-0.1, 0.05))
+	await _all_joined(world)
+	var grabber = world.room.grabber
+	var from := _seen(world, _middle(stick))
+	var to := _seen(world, Vector3(0.2, 0.95, 0.2))
+	_mouse_move(from)
+	_mouse_button(from, true)
+	for i in 8:
+		_mouse_move(from.lerp(to, (i + 1) / 8.0))
+		await _settle(1)
+	check("over the bare desk a part is carried just over it", grabber.held == stick and absf(stick.middle().y - grabber.carry_height) < 0.01, stick.middle())
+	_mouse_button(to, false)
+	await _settle(2)
+	root.size = size
