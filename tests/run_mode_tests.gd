@@ -1896,13 +1896,13 @@ func _test_part_tags_say_what_fits() -> void:
 
 
 ## "The long slot" is also what the white graphics card slot looks like, so the
-## hints say where: memory left of the CPU, the graphics card behind it.
+## hints say where: memory left of the processor (the CPU), the graphics card behind it.
 func _test_the_long_slots_are_told_by_place() -> void:
 	for row in [["build_computer.install_ram", "Motherboard/RamSlot", ""], ["build_computer.identify_components", "Motherboard/RamSlot", "Motherboard/CpuSocket"]]:
 		var bench := await _fresh(load(manager.registry.mission(row[0]).scene).instantiate())
 		var ram: Vector3 = _over(bench, row[1])
 		var cpu: Vector3 = _over(bench, row[2]) if row[2] != "" else (bench.find_child("snap_cpu", true, false) as Node3D).global_position
-		check("%s: the hint says left of the CPU, and that's where it is" % row[0], "left of the CPU" in bench.get_node(row[1]).hint and ram.x < cpu.x - 0.02,
+		check("%s: the hint says left of the processor, and that's where it is" % row[0], ("left of the processor" in bench.get_node(row[1]).hint or "left of the CPU" in bench.get_node(row[1]).hint) and ram.x < cpu.x - 0.02,
 			[bench.get_node(row[1]).hint, ram, cpu])
 	var mission := await _build_mission()
 	for tier in ["starter", "mid", "high"]:
