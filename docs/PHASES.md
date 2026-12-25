@@ -350,6 +350,23 @@ Where Phase 8 differs from its plan:
 - **Build your own PC keeps its boards at their 0.8 display scale** (from #61 and #63): a real-size board would run into the mission's back wall and a real RTX 5090 through its side wall. The parts on the board take the board's scale, so they still sit exactly on its slots. Open World is real scale.
 - **Commits:** one per step.
 
+## Assignments
+
+A teacher assigns a mission on the website; the student sees it here, plays it, and the result shows on the website. Both sides follow one written contract with vr-backend. The words are in `data/assignments.json`.
+
+| # | Step | Checked by |
+|---|---|---|
+| 1 | **The list** (`scripts/net/assignments.gd`): asked for after a sign-in, when the menu opens, once a minute while it's open, and each time a result has really been saved (`ScoreReporter.result_saved`). One request at a time, none during a mission. The last answer is kept per learner on the device, never in the saved game. A server without the route, or an account that can't have any, means none. | `run_api_tests.gd`: signed out, offline, a restart, 401, 403, 404, damaged answers, unknown missions, 100,000 lines, a late answer after a switch; `run_save_tests.gd` |
+| 2 | **When it was played:** each result keeps `played_at`, and each try to send it says `sent_at`. The server uses the time between them, so a result sent days later isn't late. The run of the game that played it counts by its own ticks, so a clock that's put right in between changes nothing. Install the RAM sends its score too, when somebody is signed in. | `run_api_tests.gd`: the exact format, every try, a restart, a corrected clock, a headset that slept, an older game's waiting list |
+| 3 | **The menus:** the next one is a line on Choose how to play with Start. The Assigned page is in the rail only while there is something. Unfinished ones come first, soonest due at the top. A long list is made a few rows a frame. | `run_menu_tests.gd`: 0, 1, 3 and 100 missions, long notes and names, offline, coming back to the same row, signing out |
+| 4 | **The success panel** says "Your teacher can see this result.", or "Your teacher asked for 80. You got 60.", once the server has it. | `run_api_tests.gd`; `run_mode_tests.gd`: it fits in all 30 missions |
+
+`tests/run_live_api_test.gd` does the whole round against a real server.
+
+| | |
+|---|---|
+| ![Choose how to play](polish/modes_assigned.png) | ![Assigned](polish/assigned.png) |
+
 ## Rules (from the build plan)
 
 - **Every screen is a 3D panel.** Normal screen UI doesn't show in the headset.

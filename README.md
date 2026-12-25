@@ -33,8 +33,9 @@ The work follows the team build plan (`OCSVR_Training_Plan.md` section 5 in the 
 | `data/modules.json` | **The module registry**: every module and mission, with its scene, intro and success text, scoring, and each part's and slot's type, name and hint |
 | `scripts/module_registry.gd` | Reads and checks the registry; a typo is reported with the field that's wrong |
 | `scripts/training_manager.gd` | **The `TrainingManager` autoload**: Intro → Active (first grab starts the clock) → Success; mistakes, score, attempts; emits `module_completed(module_id, score, duration_s)` |
-| `scripts/net/score_reporter.gd` | **The `ScoreReporter` autoload**: on `mission_started` it starts a server session; on `module_completed` it completes it with score, time, attempts and device, retrying if the server can't be reached. Practice missions aren't sent |
-| `scripts/net/training_api.gd` | The HTTP client for the backend's `/api/authenticate`, `/api/sessions/start`, `/api/sessions/complete` and `/api/learners/<uid>/progress`. Sends the login JWT as `Authorization: Bearer` |
+| `scripts/net/score_reporter.gd` | **The `ScoreReporter` autoload**: on `mission_started` it starts a server session; on `module_completed` it completes it with score, time, attempts and device, retrying if the server can't be reached. A result that can't be sent waits on the device, with when it was played, and goes later |
+| `scripts/net/assignments.gd` | What a teacher assigned to whoever is signed in (a child of `OcsAccount`): asks the backend, keeps the last answer on the device, and puts due dates and statuses into words (`data/assignments.json`) |
+| `scripts/net/training_api.gd` | The HTTP client for the backend's `/api/authenticate`, `/api/sessions/start`, `/api/sessions/complete`, `/api/learners/<uid>/progress`, `/api/vr/profile` and `/api/vr/assignments`. Sends the login JWT as `Authorization: Bearer` |
 | `scripts/missions/mission.gd` | The script every mission scene uses (Build your own PC extends it): gives the scene's parts and slots their registry data and drives the panel |
 | `scripts/ui/info_panel.gd` | The in-mission instruction panel (SubViewport on a quad): a title row with the task's picture, act and step count; the checklist as steps with a hint box; misses that fade; the success screen |
 | `scenes/build_computer/assemble_system.tscn` | Module 1, mission 3: mount the motherboard, PSU and SSD in a case, power last |
@@ -82,6 +83,7 @@ The game talks to the team's Flask backend ([Open-Coding-Society/vr-backend](htt
 - **The saved game** (Story and Free Play progress, settings, the Open World desk) is kept in step with their account (`GET` and `PUT /api/vr/profile`), so it follows them to any headset or laptop. The desk line-up (Real desk mode) stays on the headset it was made on.
   - The game still reads and writes the save on the device, so it plays the same offline and syncs on the next save.
   - Saves from two devices are merged, keeping the best of each.
+- **Assigned missions** (`GET /api/vr/assignments`): what a teacher gave them on the website is on Choose how to play and on the Assigned page, with when it's due and how it's going. The score goes the usual way; the server works out the status.
 - **Staying signed in:** the login token (never the password) is kept on the device until Sign out.
 
 Which server: the default is the team's live backend, `https://vr-backend.opencodingsociety.com`, so a headset needs no setup. To test against a laptop's own backend, use `http://127.0.0.1:8587` instead. For testing, a configured account still works when nobody has signed in, and again once the player signs out. Set either with environment variables:
@@ -156,7 +158,7 @@ godot --headless --script res://tools/e2e_menu_flow.gd         # the menus to ev
 
 Look for `ALL PASSED` at the end. Godot exits with 0 even if a test script fails to load, so the exit code alone isn't enough.
 
-With the backend running, `tests/run_live_api_test.gd` does one real round trip (set the three `OCSVR_` variables above; without them it prints `SKIPPED`). It creates real sessions for that account.
+With the backend running, `tests/run_live_api_test.gd` does one real round trip (set the three `OCSVR_` variables above; without them it prints `SKIPPED`). It creates real sessions for that account. It also signs in as a player does, plays the first assigned mission that isn't finished, and checks that it becomes done.
 
 They check the registry (it loads, and bad data is caught with a clear message), the TrainingManager's states and scoring, the snap rules, and both missions played through the real mouse grabber and camera. For example: a perfect run scores 100 with the right time, wrong drops show the slot's hint and cost points, a big part over several slots counts once, and changing `per_mistake` in the registry changes the score with no code change. Exit code 0 means all passed. A few `ERROR` lines are expected: they come from tests that feed in bad data on purpose.
 
