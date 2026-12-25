@@ -5,6 +5,10 @@
     "Why: {text}"
   ],
   "steps": {
+    "fault": {
+      "do": "{test}",
+      "where": "{clue}"
+    },
     "slot": {
       "do": "Put {the_part} in {slot}{more}.",
       "where": "Pick up {the_part} {side} and drop it on {slot}."
@@ -152,6 +156,7 @@
     "motherboard": "motherboard"
   },
   "why": {
+    "troubleshoot": "What still works tells you what isn't broken. Test one thing at a time, and the fault has nowhere left to hide.",
     "cpu": "The CPU (processor) runs every instruction of every program.",
     "ram": "RAM holds what the CPU is working on right now, and forgets it when the power goes off.",
     "storage": "Storage keeps files and programs even when the power is off.",

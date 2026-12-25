@@ -117,5 +117,9 @@ func _current_hint() -> String:
 	return trouble.hint() if trouble else super._current_hint()
 
 
+func stuck_step() -> Dictionary:
+	return trouble.stuck_step() if trouble else super.stuck_step()
+
+
 func _result_extras() -> PackedStringArray:
 	return trouble.result_lines()

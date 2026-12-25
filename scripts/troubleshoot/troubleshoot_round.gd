@@ -113,7 +113,7 @@ static func check(entry, known: Array) -> PackedStringArray:
 		out.append("troubleshoot.hint: must be text")
 	var faults = entry.get("faults")
 	if typeof(faults) != TYPE_DICTIONARY:
-		out.append("troubleshoot.faults: must map fault ids to {name, symptom, fixed}")
+		out.append("troubleshoot.faults: must map fault ids to {name, symptom, clue, fixed}")
 		return out
 	for id in known:
 		if not faults.has(id):
@@ -122,9 +122,9 @@ static func check(entry, known: Array) -> PackedStringArray:
 		if not id in known:
 			out.append('troubleshoot.faults.%s: not a fault this round knows (%s)' % [id, ", ".join(known)])
 		elif typeof(faults[id]) != TYPE_DICTIONARY:
-			out.append("troubleshoot.faults.%s: must be {name, symptom, fixed}" % id)
+			out.append("troubleshoot.faults.%s: must be {name, symptom, clue, fixed}" % id)
 		else:
-			for key in ["name", "symptom", "fixed"]:
+			for key in ["name", "symptom", "clue", "fixed"]:
 				if typeof(faults[id].get(key)) != TYPE_STRING or faults[id][key] == "":
 					out.append("troubleshoot.faults.%s.%s: must be text" % [id, key])
 	return out
@@ -153,6 +153,13 @@ func status_lines() -> PackedStringArray:
 
 func hint() -> String:
 	return str(spec.get("hint", ""))
+
+
+## The step for the "I'm stuck" button (scripts/missions/stuck_hints.gd): how to
+## test first, then what the symptom points at. Nothing glows: that would be the
+## answer. `now` is the fault in the way, which may be one the player made.
+func stuck_step(now := fault) -> Dictionary:
+	return {"id": "fault." + now, "key": "fault", "values": {"test": hint(), "clue": text("clue", now)}, "why": "troubleshoot"}
 
 
 func par_s() -> int:

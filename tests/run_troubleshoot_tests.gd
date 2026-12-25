@@ -76,7 +76,7 @@ func _tests() -> Array:
 		_test_pc_faults, _test_power_supply_on_the_multimeter, _test_multimeter_on_an_empty_bay, _test_wall_plugs_never_share_a_socket, _test_pc_wrong_part_is_a_mistake,
 		_test_pc_second_fault_keeps_it_broken, _test_slow_fix_misses_the_bonus,
 		_test_network_unplugged_link, _test_network_bad_cable, _test_network_seed_picks_the_cable,
-		_test_result_is_saved, _test_menu_lists_troubleshooting]
+		_test_stuck_hints, _test_result_is_saved, _test_menu_lists_troubleshooting]
 
 
 func check(label: String, ok: bool, why = "") -> void:
@@ -426,6 +426,18 @@ func _seeds_for_each_cable(_fault: String) -> Array:
 
 func _plug(mission: Node3D, plug: GrabbablePart, port: Node3D) -> void:
 	await _drag(mission, str(mission.get_path_to(plug)), _over(mission, str(mission.get_path_to(port))))
+
+
+# --- "I'm stuck" ---------------------------------------------------------------
+
+func _test_stuck_hints() -> void:
+	for fault in PcRound.FAULTS + NetworkRound.FAULTS:
+		var mission: Node3D = await _pc(fault) if fault in PcRound.FAULTS else await _network(fault)
+		var said := [mission.ask_hint(), mission.ask_hint(), mission.ask_hint()]
+		check("%s: I'm stuck says how to test, then what the symptom points at, then why" % fault,
+			said[0] == "Next: " + mission.trouble.hint() and said[1] == "Where: " + mission.trouble.text("clue") and "What still works" in said[2], said)
+		check("%s: and never names the fault or makes it glow" % fault, not said.any(func(t) -> bool: return mission.trouble.text("name") in t)
+			and get_nodes_in_group(&"hint_pulses").is_empty() and mission.stuck_step().get("targets", []).is_empty(), said)
 
 
 # --- Saving and the menu -------------------------------------------------------

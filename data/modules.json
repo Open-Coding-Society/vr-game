@@ -4334,6 +4334,7 @@
               "loose_ram": {
                 "name": "Loose memory",
                 "symptom": "The PC beeps when it starts, and there's no picture.",
+                "clue": "Beeps and no picture mean the PC's start-up test failed, and that's most often the memory. Is every part in its slot?",
                 "test": "The fans spin and the PC beeps three times, but the monitor says \"No signal\".",
                 "screen": "No signal",
                 "fixed": "The memory had come loose from its slot. With no working memory the start-up test (POST) fails, so the PC beeps and never sends a picture."
@@ -4341,6 +4342,7 @@
               "dead_psu": {
                 "name": "Dead power supply",
                 "symptom": "The PC won't turn on.",
+                "clue": "No fans and no lights mean no power gets to the parts. Follow it from the power strip, then put the multimeter on the power supply.",
                 "test": "Nothing happens: no fans, no lights, no beeps.",
                 "screen": "No signal",
                 "probe": {
@@ -4352,6 +4354,7 @@
               "pc_power": {
                 "name": "Unplugged power cable",
                 "symptom": "The PC won't turn on.",
+                "clue": "No fans and no lights mean no power gets to the parts. Follow the PC's power cable from one end to the other.",
                 "test": "Nothing happens: no fans, no lights, no beeps.",
                 "screen": "No signal",
                 "probe": {
@@ -4363,6 +4366,7 @@
               "monitor_power": {
                 "name": "Unplugged monitor",
                 "symptom": "The PC turns on, but the monitor stays dark.",
+                "clue": "The PC is fine, but the monitor doesn't even have a light on. What does a monitor need besides a picture?",
                 "test": "The fans spin and the PC starts without a beep, but the monitor stays completely dark: not even its power light is on.",
                 "screen": "",
                 "fixed": "The monitor's own power cable was out of the power strip. A monitor needs power of its own: HDMI carries the picture, not power."
@@ -4370,6 +4374,7 @@
               "hdmi": {
                 "name": "Unplugged HDMI cable",
                 "symptom": "The PC turns on, but the monitor says \"No signal\".",
+                "clue": "The monitor has power but gets no picture. Follow the cable that carries it.",
                 "test": "The fans spin and the PC starts without a beep, but the monitor says \"No signal\": it has power, but no picture reaches it.",
                 "screen": "No signal",
                 "fixed": "The HDMI cable was out of the monitor, so the picture never reached it."
@@ -4519,11 +4524,13 @@
               "unplugged_link": {
                 "name": "Unplugged network cable",
                 "symptom": "PC A can't reach the server.",
+                "clue": "Follow each cable from PC A to the server. One of them doesn't reach its port.",
                 "fixed": "A network cable had come out of its port. With only one path, one loose cable cuts off everything behind it."
               },
               "bad_cable": {
                 "name": "Broken network cable",
                 "symptom": "PC A can't reach the server.",
+                "clue": "Every cable is plugged in, so look at the port lights: a cable with a dark light at both ends doesn't work. There's a spare on the desk.",
                 "fixed": "One cable was broken inside: it was plugged in at both ends, but its port lights stayed dark. A good cable fixed it."
               }
             }

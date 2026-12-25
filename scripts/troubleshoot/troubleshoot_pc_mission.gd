@@ -231,5 +231,10 @@ func _current_hint() -> String:
 	return trouble.hint() if trouble else super._current_hint()
 
 
+func stuck_step() -> Dictionary:
+	var wrong := faults_now()
+	return trouble.stuck_step(wrong[0]) if trouble and not wrong.is_empty() else super.stuck_step()
+
+
 func _result_extras() -> PackedStringArray:
 	return trouble.result_lines()
