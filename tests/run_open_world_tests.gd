@@ -15,6 +15,8 @@ const PartsCatalog := preload("res://scripts/parts/parts_catalog.gd")
 const WorldPower := preload("res://scripts/open_world/world_power.gd")
 const WorldItem := preload("res://scripts/open_world/world_item.gd")
 
+const HeadsetRig := preload("res://tests/headset_rig.gd")
+
 const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService", &"PlayerSession", &"Sfx"]
 
 const ScriptErrors := preload("res://tests/script_errors.gd")
@@ -81,6 +83,7 @@ func _run() -> void:
 			_test_a_loaded_desk_shows_no_note, _test_the_note_count,
 			# A light desk for the Quest
 			_test_panels_draw_only_when_they_change, _test_panels_rest_after_a_slow_start, _test_everything_is_drawn_once,
+			_test_a_case_in_the_hand_is_drawn_once, _test_a_plug_pulled_out_is_drawn_once,
 			_test_wires_dont_lift_whats_carried, _test_a_model_is_joined_once]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
@@ -2608,6 +2611,103 @@ func _times_repeated(drawing: Node, piece: Node3D) -> int:
 func _has_shadow(world: Node3D, part: Node3D) -> bool:
 	return world.drawing._known[part].groups.any(func(g) -> bool: return ([g.node] if g.node else []).any(func(n) -> bool: return n.cast_shadow != 0)) \
 		or world.drawing._pieces(part).any(func(m) -> bool: return m.cast_shadow != 0)
+
+
+## Looks at the desk at the end of every frame, once everything has moved.
+class Watcher extends Node:
+	var look: Callable
+	var frames := 0
+	var wrong := []
+
+	func _init(the_look: Callable) -> void:
+		look = the_look
+		process_priority = 1000
+
+	func _process(_delta: float) -> void:
+		frames += 1
+		if wrong.is_empty():
+			wrong = look.call()
+
+
+func _watch(world: Node3D) -> Watcher:
+	var watcher := Watcher.new(_drawn_wrong.bind(world))
+	world.add_child(watcher)
+	return watcher
+
+
+## A PC in its case and a second PC's parts, so some of it is drawn together.
+func _pc_in_a_case(world: Node3D) -> Dictionary:
+	var b := await _build(world, {"gpu": "gpu_high", "ram": "ram_high", "psu": "psu_high", "board": "board_high", "cpu": "cpu_high"})
+	world.try_install(world.place("cooler_high", _spot(-0.4, 0.2)), _port(b.board, "cooler_1"))
+	b.case = world.place("case", _spot(0.3, -0.1))
+	world.try_install(b.board, _port(b.case, "board_1"))
+	world.try_install(b.psu, _port(b.case, "psu_1"))
+	b.ram_2 = world.place("ram_high", _spot(-0.1, 0.25))
+	await _all_joined(world)
+	return b
+
+
+## Carried by a hand, a full case takes everything in it and its cord along.
+func _test_a_case_in_the_hand_is_drawn_once() -> void:
+	var rig := HeadsetRig.new(self)
+	rig.start()
+	var world := await _world()
+	var b := await _pc_in_a_case(world)
+	check("the stand-in headset is on", world.room.in_vr)
+	var on_its_end := Vector3(-0.25, 0.15, 0.0)
+	var from: Vector3 = b.case.global_position
+	rig.put(rig.right, rig.aimed(from + on_its_end))
+	await _settle(3)
+	rig.press(rig.right, "grip_click")
+	await _settle(3)
+	check("the hand has the case", world.room.grabber.held == b.case, world.room.grabber.held)
+	var watcher := _watch(world)
+	for i in 20:
+		rig.put(rig.right, rig.aimed(from + on_its_end + Vector3(-0.02, 0.012, 0.004) * (i + 1)))
+		await _settle(2)
+	await process_frame
+	check("carried by hand, a full case and what's in it are drawn once, where they are, in every frame", watcher.wrong == [] and watcher.frames > 10
+		and b.case.global_position.distance_to(from) > 0.3, [watcher.wrong, watcher.frames, b.case.global_position.distance_to(from)])
+	rig.let_go(rig.right, "grip_click")
+	await _all_joined(world)
+	check("and put down again", watcher.wrong == [] and world.room.grabber.held == null, watcher.wrong)
+	world.queue_free()
+	await process_frame
+	rig.stop()
+
+
+## The real mouse on a plug: out of its port, away, and back in.
+func _test_a_plug_pulled_out_is_drawn_once() -> void:
+	var size := root.size
+	root.size = Vector2i(1280, 720)
+	var world := await _world()
+	var pc = world.place("net_pc", _spot(-0.2, 0.0))
+	var other = world.place("net_mac_mini", _spot(0.3, 0.0))
+	var cable = world.place("cable_ethernet", _spot(0.0, 0.28))
+	await _plug(world, cable, world.device_of(pc).ports()[0], world.device_of(other).ports()[0])
+	await _all_joined(world)
+	var plug: Node3D = cable.get_meta("ends")[0]
+	var port: Area3D = plug.installed_zone
+	var watcher := _watch(world)
+	var at := _seen(world, _middle(plug))
+	var away := _seen(world, Vector3(0.05, 0.95, 0.25))
+	_mouse_move(at)
+	_mouse_button(at, true)
+	await _settle(1)
+	check("the mouse has the plug", world.room.grabber.held == plug, world.room.grabber.held)
+	for i in 12:
+		_mouse_move(at.lerp(away, (i + 1) / 12.0))
+		await _settle(1)
+		await process_frame
+	check("pulled out, it follows the mouse with its wire, drawn once in every frame", not plug.is_installed and watcher.wrong == [] and watcher.frames > 10,
+		[plug.is_installed, watcher.wrong, watcher.frames])
+	_mouse_button(away, false)
+	await _settle(3)
+	check("let go on the desk, too, with both link lights out", watcher.wrong == [] and not world.device_of(pc).port_light(port).is_lit, watcher.wrong)
+	await _mouse_drag(_seen(world, _middle(plug)), at)
+	await _all_joined(world)
+	check("and plugged back in", plug.is_installed and watcher.wrong == [] and world.device_of(pc).port_light(port).is_lit, [plug.is_installed, watcher.wrong])
+	root.size = size
 
 
 ## The mouse carries a part in front of the things it passes. One mesh of all
