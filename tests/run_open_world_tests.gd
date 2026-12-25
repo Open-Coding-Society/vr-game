@@ -80,7 +80,7 @@ func _run() -> void:
 			_test_the_two_ways_note, _test_the_router_and_cluster_notes, _test_the_graphics_card_notes,
 			_test_a_loaded_desk_shows_no_note, _test_the_note_count,
 			# A light desk for the Quest
-			_test_panels_draw_only_when_they_change, _test_everything_is_drawn_once]:
+			_test_panels_draw_only_when_they_change, _test_panels_rest_after_a_slow_start, _test_everything_is_drawn_once]:
 		# `-- <words>` runs only the tests whose names have one of them.
 		var only := Array(OS.get_cmdline_user_args())
 		if not only.is_empty() and not only.any(func(w) -> bool: return w in test.get_method()):
@@ -2477,6 +2477,31 @@ func _test_panels_draw_only_when_they_change() -> void:
 	world.try_install(cable.get_meta("ends")[0], world.device_of(pc).ports()[0])
 	world.try_install(cable.get_meta("ends")[1], world.device_of(other).ports()[0])
 	check("and a PC's monitor when it reaches another device", "PC's monitor" in await drawn.call(0.2) and "Mac mini" in "\n".join(shown.lines), shown.lines)
+
+
+## On a big desk, or a Quest, the first frame after opening can come later than
+## a panel stays awake.
+func _test_panels_rest_after_a_slow_start() -> void:
+	var world: Node3D = OpenWorld.instantiate()
+	await _fresh(Node3D.new())
+	root.add_child(world)
+	world.build_wrist_menu(world.get_node("Room/XROrigin3D/LeftHand"))
+	world.get_node("Room/XROrigin3D").visible = true
+	OS.delay_msec(900)
+	await create_timer(2.5).timeout
+	var panels := {"spawn panel": world.screen, "desk panel": world.tools_screen, "wrist menu": world.wrist_screen}
+	for id in panels:
+		check("after a slow start the %s rests, untouched" % id, panels[id].viewport.render_target_update_mode == SubViewport.UPDATE_ONCE,
+			panels[id].viewport.render_target_update_mode)
+	# A long frame right after a change: the change still has to be drawn.
+	world.check_network()
+	OS.delay_msec(900)
+	var drawn := 0
+	for i in 6:
+		await process_frame
+		drawn += int(world.tools_screen.viewport.render_target_update_mode == SubViewport.UPDATE_ALWAYS)
+	check("words that came just before a long frame are drawn", drawn > 0, drawn)
+	world.queue_free()
 
 
 ## The desk's things are drawn together (scripts/open_world/desk_drawing.gd).

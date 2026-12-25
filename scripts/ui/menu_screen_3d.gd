@@ -97,24 +97,28 @@ func _ready() -> void:
 
 ## A screen that nobody is using doesn't have to be drawn 72 times a second:
 ## drawing it is most of what a menu costs. After anything that moves on it (a
-## page, the pointer, a click, scrolling) it's drawn every frame for AWAKE_MS,
+## page, the pointer, a click, scrolling) it's drawn every frame for AWAKE_S,
 ## longer than any fade or slide. Then it's drawn every REST_S, for a blinking
 ## caret or a line that changes when the server answers (not with
 ## `draws_at_rest` off), and not at all while it's hidden.
-const AWAKE_MS := 700
+const AWAKE_S := 0.7
 const REST_S := 0.2
-var _awake_until_ms := 0
+## It's awake for this many frames at least: one long frame (a scene opening)
+## must not use up AWAKE_S before anything was drawn.
+const AWAKE_FRAMES := 4
+var _awake_s := 0.0
 var _rested_s := 0.0
 
 
 func wake() -> void:
-	_awake_until_ms = Time.get_ticks_msec() + AWAKE_MS
+	_awake_s = AWAKE_S
 
 
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	elif Time.get_ticks_msec() < _awake_until_ms:
+	elif _awake_s > 0.0:
+		_awake_s -= minf(delta, AWAKE_S / AWAKE_FRAMES)
 		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	else:
 		_rested_s += delta
