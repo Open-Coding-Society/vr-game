@@ -5,7 +5,8 @@ extends SceneTree
 ## -> the roadmap's first task -> finish it -> back on the roadmap with the
 ## next task open. Then Free Play again -> Build your own PC -> build a PC
 ## that works -> back on Free Play. Then a task of the later acts and of the
-## Cloud, Open World, Settings, and the three endings. Exit 0 when it all works.
+## Cloud, Open World, Settings, and the three endings. Before all that, signing in
+## with an OCS account and out again, with made-up servers. Exit 0 when it all works.
 ##
 ##   godot --path . --script res://tools/e2e_menu_flow.gd
 
@@ -53,6 +54,63 @@ func _put(mission: Node, manager: Node, part_path: String, slot_path: String) ->
 		await physics_frame
 	part.drop()
 	await _wait(4)
+
+
+## Types on the laptop's keyboard. "\n" is Enter and "\t" is Tab.
+func _type(text: String) -> void:
+	for c in text:
+		for pressed in [true, false]:
+			var e := InputEventKey.new()
+			e.pressed = pressed
+			e.keycode = KEY_ENTER if c == "\n" else KEY_TAB if c == "\t" else OS.find_keycode_from_string(c.to_upper())
+			e.unicode = 0 if c in "\n\t" else c.unicode_at(0)
+			root.push_input(e)
+		await process_frame
+
+
+## Signs in as a made-up student the way a player does, then out. OCS gets the
+## password and our server never does. Nothing real is asked.
+func _sign_in_leg(menu: Node, saves: Node) -> void:
+	var account := root.get_node("OcsAccount")
+	var real: Callable = account.api.transport
+	var was := [account.account_path, saves.cloud.guest_path, saves.cloud.save_path_format, saves.cloud.sync_path_format]
+	account.account_path = "user://test_e2e_account.cfg"
+	saves.cloud.guest_path = "user://test_e2e_save.json"
+	saves.cloud.save_path_format = "user://test_e2e_save_%s.json"
+	saves.cloud.sync_path_format = "user://test_e2e_sync_%s.cfg"
+	var told_ours := []
+	account.api.transport = func(_method: int, url: String, headers: PackedStringArray, body: String) -> Dictionary:
+		if url == account.api.ocs_url + "/api/authenticate":
+			var right: bool = JSON.parse_string(body) == {"uid": "ocs_ada", "password": "secret-pass"}
+			return {"code": 200 if right else 401, "headers": PackedStringArray(["Set-Cookie: jwt_python_flask=TOKEN123; Path=/"] if right else []), "body": {}}
+		told_ours.append(url + str(headers) + body)
+		if url.ends_with("/api/id"):
+			return {"code": 200, "headers": PackedStringArray(), "body": {"uid": "ocs_ada", "name": "Ada Example"}}
+		return {"code": 404, "headers": PackedStringArray(), "body": {"message": "none"}}
+	await _click(menu, "LoginButton")
+	await _wait()
+	await _type("ocs_ada\tnot-it\n")
+	await _wait(20)
+	var problem: Label = menu.screen.ui_root.find_child("LoginProblem", true, false)
+	check("a wrong OCS password is said on the form", problem != null and problem.text.contains("Wrong user ID or password"), problem.text if problem else "")
+	await _type("secret-pass\n")
+	await _wait(20)
+	var who: Label = menu.screen.ui_root.find_child("SignedInAs", true, false)
+	check("the right one signs in", account.is_signed_in() and who != null and who.text == "Signed in as Ada Example (ocs_ada)", who.text if who else menu.page)
+	check("our server got the login and never the password", told_ours.any(func(t) -> bool: return t.contains("OCS TOKEN123"))
+		and not told_ours.any(func(t) -> bool: return t.contains("secret-pass") or t.contains("not-it")))
+	await _click(menu, "SignOutButton")
+	await _wait()
+	check("Sign out goes back to the empty form", not account.is_signed_in() and menu.screen.ui_root.find_child("PasswordField", true, false).text == "")
+	account.api.transport = real
+	account.account_path = was[0]
+	saves.cloud.guest_path = was[1]
+	saves.cloud.save_path_format = was[2]
+	saves.cloud.sync_path_format = was[3]
+	for f in ["account.cfg", "save_ocs_ada.json", "sync_ocs_ada.cfg"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_e2e_" + f))
+	await _click(menu, "BackButton")
+	await _wait()
 
 
 ## Story Mode: play the IRL roadmap's first task and come back to the roadmap.
@@ -389,6 +447,7 @@ func _run() -> void:
 	check("the game starts on the menu scene", menu != null and menu.scene_file_path == "res://scenes/menus/menu.tscn",
 		menu.scene_file_path if menu else "none")
 	check("on the Home page", menu.page == "home", menu.page)
+	await _sign_in_leg(menu, saves)
 	await _click(menu, "PlayLocallyButton")
 	await _wait()
 	await _click(menu, "FreePlayCard")
