@@ -69,6 +69,8 @@ const RETRY_MAX_S := 300.0
 var _account: Node
 var _busy := false
 var _again := false
+## The last sync got through: this device's save and the account's are the same.
+var _in_step := false
 var _retry: Timer
 var _retry_s := 0.0
 ## The last match with the account ({uid, remote, local}) while this device
@@ -124,7 +126,6 @@ func _on_account_changed() -> void:
 			_keep_device_settings(saves().profile, LocalSaveBackend.new(guest_path).load_data().get("settings", {}))
 			saves().write()
 	if _account.is_signed_in():
-		_bring_joined(uid)
 		await sync_now()
 	else:
 		_say(false, _ran_out())
@@ -196,9 +197,13 @@ func _bring_guest(uid: String, path: String) -> void:
 
 ## The saves this device has for the uids staff joined into `uid`'s account: the
 ## same learner's, played under another name. Merged like another device's, where
-## the newer save's settings and place in the Story win. A copy stays (.moved).
-func _bring_joined(uid: String) -> void:
+## the newer save's settings and place in the Story win, but a reset of one account
+## says nothing about the other, so it takes nothing away here (as in vr-backend's
+## scripts/ocs_accounts.py). Only once this device has the account's own save: it can
+## have been reset since. A copy stays (.moved). True when something came along.
+func _bring_joined(uid: String) -> bool:
 	var service = saves()
+	var brought := false
 	for old in _account.joined_uids:
 		var file := LocalSaveBackend.new(learner_path(old))
 		var data := file.load_data()
@@ -207,18 +212,20 @@ func _bring_joined(uid: String) -> void:
 		var theirs: Dictionary = service.read(data)
 		if not LocalSaveBackend.new(file.path + ".moved").save_data(theirs):
 			continue
-		service.profile = merge(service.profile, theirs, str(theirs.updated_at) > str(service.profile.updated_at))
+		# Something changed here since that save last matched its account is newer than
+		# what the server has, whenever staff joined them.
+		var was := _kept(old)
+		var newer: bool = str(theirs.updated_at) > str(service.profile.updated_at) or (was.remote != "" and str(theirs.updated_at) > was.local)
+		theirs.reset_at = service.profile.reset_at.duplicate()
+		service.profile = merge(service.profile, theirs, newer)
 		service.profile.learner_uid = uid
 		if service.save_profile(false):
 			file.clear()
-			# Something changed here since that save last matched its account, so it's
-			# newer than what the server has from then: not a first match.
-			var was := _kept(old)
-			if _kept(uid).remote == "" and was.remote != "" and str(theirs.updated_at) > was.local:
-				_remember(uid, was.remote, was.local)
 			_forget(old)
+			brought = true
 		service.profile_changed.emit()
 		service.profile_loaded.emit()
+	return brought
 
 
 ## The guest save has gone into an account already, or may have: before this
@@ -246,7 +253,10 @@ func sync_now() -> void:
 		_again = true
 		return
 	_busy = true
+	_in_step = false
 	await _sync()
+	if _in_step and _bring_joined(_account.uid):
+		_again = true
 	_busy = false
 	if _again:
 		_again = false
@@ -601,6 +611,7 @@ static func _worth_retrying(reply: Dictionary) -> bool:
 
 func _say(ok: bool, message: String, try_later := false) -> void:
 	status = message
+	_in_step = ok
 	if try_later:
 		_retry_s = minf(_retry_s * 2.0, RETRY_MAX_S) if _retry_s > 0.0 else retry_first_s
 		_retry.start(_retry_s)

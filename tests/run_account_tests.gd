@@ -12,6 +12,8 @@ extends SceneTree
 
 const ModuleRegistry := preload("res://scripts/module_registry.gd")
 const LocalSaveBackend := preload("res://scripts/save/local_save_backend.gd")
+const CloudSync := preload("res://scripts/save/cloud_sync.gd")
+const SaveServiceScript := preload("res://scripts/save/save_service.gd")
 const ScriptErrors := preload("res://tests/script_errors.gd")
 
 const ACCOUNT := "user://test_acct_account.cfg"
@@ -238,7 +240,8 @@ class Servers:
 		return _token(accounts[uid].person, "vr", uid)
 
 	## Staff join an account into another one, or give an OCS person an account they
-	## had before they ever came. The newer save wins, and the scores go along.
+	## had before they ever came. The scores go along, and the saves are merged, with
+	## a new time, as vr-backend does it: a reset on one takes nothing of the other.
 	func join(person: String, into: String) -> void:
 		var old: String = links.get(_key(person), {}).get("uid", "")
 		links[_key(person)] = {"uid": into, "uid_taken": false}
@@ -247,7 +250,15 @@ class Servers:
 				tokens[token].ended = true
 		if old == "":
 			return
-		if accounts[old].saved_at > accounts[into].saved_at:
+		if accounts[old].save != "" and accounts[into].save != "":
+			var kept: Dictionary = SaveServiceScript.read(save_of(into))
+			var other: Dictionary = SaveServiceScript.read(save_of(old))
+			other.reset_at = kept.reset_at
+			var merged: Dictionary = CloudSync.merge(kept, other, other.updated_at > kept.updated_at)
+			merged.updated_at = SaveServiceScript.stamp(maxs(kept.updated_at, other.updated_at))
+			_seconds += 1
+			accounts[into].merge({"save": JSON.stringify(merged), "saved_at": _seconds}, true)
+		elif accounts[old].save != "":
 			for field in ["save", "version", "saved_at"]:
 				accounts[into][field] = accounts[old][field]
 		for id in sessions:
@@ -258,6 +269,9 @@ class Servers:
 				joined[uid] = into
 		joined[old] = into
 		accounts.erase(old)
+
+	static func maxs(a: String, b: String) -> String:
+		return a if a > b else b
 
 	func end_logins(person: String) -> void:
 		for token in tokens:
@@ -324,7 +338,7 @@ func _tests() -> Array:
 		_test_an_old_account_file, _test_an_old_account_that_staff_joined, _test_an_old_account_that_nobody_joined, _test_the_older_uid_is_remembered,
 		_test_somebody_else_signs_in, _test_somebody_else_while_a_score_is_on_its_way,
 		_test_joined_accounts_bring_only_their_own, _test_a_move_cut_short, _test_a_move_cut_short_and_no_answer_after,
-		_test_a_moved_score_whose_answer_was_lost, _test_the_newer_saves_settings_win, _test_settings_not_sent_before_a_join,
+		_test_a_moved_score_whose_answer_was_lost, _test_the_newer_saves_settings_win, _test_settings_not_sent_before_a_join, _test_a_reset_of_one_account_spares_the_other,
 		_test_a_full_device_loses_nothing, _test_a_device_that_fills_up_in_the_move, _test_odd_joined_uids,
 		_test_a_login_linked_to_another_account, _test_staff_join_them_in_a_mission, _test_two_names_that_differ_in_capitals, _test_a_login_file_that_is_open,
 		_test_capitals_and_a_save_cut_short, _test_a_joined_list_that_is_open, _test_linked_in_a_mission,
@@ -1086,6 +1100,43 @@ func _test_the_newer_saves_settings_win() -> void:
 		_same("%s newer: and no result is lost" % newer, [_device(), _marks_of(server.save_of("ana")), server.scores("ana")],
 			[{"login": "ana ocs", "scores": {}, "saves": {"ana": marks}}, marks, marks])
 		await _check_the_log(newer + " newer")
+
+
+## A reset of one of the two accounts, on this device or another, takes away nothing
+## that was played on the other (vr-backend's verify_ocs_join.py has the same).
+func _test_a_reset_of_one_account_spares_the_other() -> void:
+	for which in ["the old account", "the new account", "both"]:
+		for sent in [true, false]:
+			await _reset()
+			var name := "a reset of %s, %s" % [which, "all sent before the join" if sent else "with a save still to send"]
+			server.add_account("ana", "ana")
+			await _start_with_old_account("ana")
+			var of_old := await _play()
+			_sign_out()
+			# This device forgets that account: it was played on another one.
+			for f in [SAVE % "ana", SAVE % "ana" + ".bak", SYNC % "ana"]:
+				DirAccess.remove_absolute(f)
+			await _sign_in("ana")
+			var gone := []
+			if which != "the old account":
+				gone.append(await _play())
+				saves.reset_free_play()
+				await _quiet()
+			if not sent:
+				server.trouble["/api/vr/profile"] = "down"
+			var of_new := await _play()
+			server.trouble = {}
+			if which != "the new account":
+				var there := server.save_of("ana")
+				there.reset_at = {"free_play": SaveServiceScript.stamp(saves.profile.updated_at), "story": SaveServiceScript.stamp(saves.profile.updated_at)}
+				server.accounts.ana.save = JSON.stringify(there)
+			server.join("ana", "ana")
+			await _start_game()
+			_same("%s: she's the joined one" % name, account.uid, "ana")
+			_same("%s: what was played on each is in the save" % name, [_marks_of(saves.profile), _marks_of(server.save_of("ana"))], [[of_old, of_new], [of_old, of_new]])
+			await _start_game()
+			_same("%s: also at the next start" % name, _device().saves, {"ana": [of_old, of_new]})
+			await _check_the_log(name)
 
 
 ## She changed a setting with no internet, and staff joined her accounts before it
