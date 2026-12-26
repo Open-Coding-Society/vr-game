@@ -95,7 +95,9 @@ func _tests() -> Array:
 		_test_play_locally_calls_off_a_sign_in, _test_a_late_answer_keeps_what_you_type,
 		_test_one_of_every_setting, _test_signing_out_draws_the_form_once, _test_no_connection_says_what_to_do, _test_menus_say_mission, _test_nothing_assigned_shows_nothing, _test_the_assigned_line_starts_it,
 		_test_assigned_pages_fit, _test_the_last_of_a_hundred_can_be_played, _test_news_does_not_take_a_press_away,
-		_test_signing_out_takes_the_list_away]
+		_test_signing_out_takes_the_list_away,
+		_test_an_old_vr_account_needs_ocs, _test_menus_show_the_ocs_user_id, _test_every_reason_fits,
+		_test_the_panels_keys_type_any_password, _test_tab_goes_to_the_next_field, _test_the_password_does_not_stay]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -2360,7 +2362,7 @@ func _test_home_when_signed_in() -> void:
 	account.api.token = ""
 	menu.show_page("home")
 	await process_frame
-	check("signed out, it offers both, in the same words as the sign-in page", menu.find_button("LoginButton").text == "Sign in to your OCS VR account"
+	check("signed out, it offers both, in the same words as the sign-in page", menu.find_button("LoginButton").text == "Sign in with your OCS account"
 		and menu.find_button("PlayLocallyButton").text == "Play locally", [menu.find_button("LoginButton").text, menu.find_button("PlayLocallyButton").text])
 	menu.queue_free()
 	await process_frame
@@ -2707,9 +2709,12 @@ func _test_login_page_signs_in() -> void:
 	menu.show_page("login")
 	await process_frame
 	var said := " ".join(menu.screen.ui_root.find_children("*", "Label", true, false).map(func(l) -> String: return l.text))
-	check("the Log in page says which account it takes, and that it's not the OCS login", said.contains("OCS VR account")
-		and said.contains("Your normal OCS login is a different account.")
-		and (menu.screen.ui_root.find_child("UidField", true, false) as LineEdit).placeholder_text == "OCS VR user ID", said)
+	check("the Log in page says it's the account of the OCS website, and never a second one",
+		_label_text(menu, "LoginNote").begins_with("Use the same user ID and password as on the OCS website.") and not said.contains("OCS VR account")
+		and _find(menu, "UidField").placeholder_text == "OCS user ID" and _find(menu, "PasswordField").placeholder_text == "Password"
+		and menu.find_button("SignInButton").text == "Sign in", said)
+	check("and where somebody without one makes it, or plays without", said.contains("No OCS account yet? Make one at\npages.opencodingsociety.com/signup\n")
+		and said.contains("play without signing in"), said)
 	check("the Log in page has a user ID field, a password field (hidden) and Sign in",
 		menu.screen.ui_root.find_child("UidField", true, false) != null
 		and (menu.screen.ui_root.find_child("PasswordField", true, false) as LineEdit).secret and menu.find_button("SignInButton") != null)
@@ -2719,7 +2724,7 @@ func _test_login_page_signs_in() -> void:
 	await menu.sign_in_with("ada", "wrong")
 	await process_frame
 	var problem := menu.screen.ui_root.find_child("LoginProblem", true, false) as Label
-	check("a refused sign-in says why on the page", problem != null and problem.text.contains("Wrong user ID or password. Try again."), problem.text if problem else "")
+	check("a refused sign-in says why on the page", problem != null and problem.text == "Wrong user ID or password. Use the ones you use on the OCS website.", problem.text if problem else "")
 	_menu_replies = [{"code": 200, "headers": ["Set-Cookie: jwt_python_flask=TOK; Path=/"], "body": {}},
 		{"code": 200, "headers": [], "body": {"uid": "ada", "name": "Ada Lovelace"}}]
 	await menu.sign_in_with("ada", "right")
@@ -2837,9 +2842,9 @@ func _test_login_page_says_what_the_sync_says() -> void:
 	await _until(func() -> bool: return _label_text(menu, "SyncStatus") != "")
 	check("until the first sync ends, the Log in page says it's checking", _label_text(menu, "SyncStatus").contains("Checking"), _label_text(menu, "SyncStatus"))
 	_hold_sync = false
-	await _until(func() -> bool: return saves.cloud.status.contains("can't save") and _label_text(menu, "SyncStatus") == saves.cloud.status)
+	await _until(func() -> bool: return saves.cloud.status.contains("Forbidden") and _label_text(menu, "SyncStatus") == saves.cloud.status)
 	_slow = 0.0
-	check("then it says what the server said", saves.cloud.status.contains("can't save progress online") and _label_text(menu, "SyncStatus") == saves.cloud.status,
+	check("then it says what the server said", saves.cloud.status.contains("not online. Forbidden.") and _label_text(menu, "SyncStatus") == saves.cloud.status,
 		[_label_text(menu, "SyncStatus"), saves.cloud.status])
 	account.sign_out()
 	menu.queue_free()
@@ -2919,6 +2924,8 @@ func _test_a_run_out_login_is_said() -> void:
 	var file := ConfigFile.new()
 	file.set_value("account", "uid", "ada")
 	file.set_value("account", "name", "Ada")
+	file.set_value("account", "ocs_uid", "ada")
+	file.set_value("account", "kind", "ocs")
 	file.set_value("account", "token", "OLD")
 	file.save("user://test_ocsvr_account.cfg")
 	_menu_replies = [{"code": 401, "headers": [], "body": {"message": "Token has expired!"}}]
@@ -3588,7 +3595,7 @@ func _test_play_locally_is_never_somebody_elses() -> void:
 	await process_frame
 	await _mouse_click(menu, "SignOutButton")
 	menu.show_page("home")
-	check("signing her out takes the offer away", menu.find_button("LoginButton").text == "Sign in to your OCS VR account", menu.find_button("LoginButton").text)
+	check("signing her out takes the offer away", menu.find_button("LoginButton").text == "Sign in with your OCS account", menu.find_button("LoginButton").text)
 	_clear_progress(saves)
 	menu.queue_free()
 	root.size = window
@@ -3771,7 +3778,7 @@ func _test_no_connection_says_what_to_do() -> void:
 	_menu_replies = [{"code": 0, "headers": [], "body": null}]
 	await menu.sign_in_with("ada", "right")
 	await process_frame
-	check("with no connection, Sign in says what to check", _label_text(menu, "LoginProblem") == "Can't reach the OCS VR server. Check your internet connection.",
+	check("with no connection, Sign in says what to check", _label_text(menu, "LoginProblem") == "OCS isn't answering. Check the Wi-Fi, or try again in a few minutes.",
 		_label_text(menu, "LoginProblem"))
 	account.sign_out()
 	menu.queue_free()
@@ -4107,3 +4114,266 @@ func _test_signing_out_takes_the_list_away() -> void:
 	await process_frame
 	check("and so has Choose how to play", _find(menu, "AssignedLine") == null)
 	await _ada_goes(menu)
+
+
+# --- signing in with the normal OCS account ---------------------------------------
+
+## A learner whose login ran out: `ocs_uid` is "" for an account made for OCS VR alone.
+func _ran_out(account: Node, uid: String, ocs_uid: String, shown_name: String) -> void:
+	account.uid = uid
+	account.ocs_uid = ocs_uid
+	account.display_name = shown_name
+	account.api.token = ""
+	account.changed.emit()
+
+
+## What's wrong with the page's size: off the panel, or a button off the glass.
+func _off_the_panel(menu: Node3D) -> Array:
+	for i in 4:
+		await process_frame
+	var out := []
+	var glass := Rect2(Vector2.ZERO, menu.screen.viewport.size).grow(-MenuTheme.SPACE_XL + 1)
+	for control in menu.screen.ui_root.find_children("*", "Button", true, false) + menu.screen.ui_root.find_children("*", "Label", true, false) + menu.screen.ui_root.find_children("*", "LineEdit", true, false):
+		if not glass.encloses(control.get_global_rect()):
+			out.append("%s: %s" % [control.name, control.get_global_rect()])
+	return out
+
+
+## Grace's login was for an account made for OCS VR alone. She's told which one
+## to use now, calmly, wherever she'd sign in.
+func _test_an_old_vr_account_needs_ocs() -> void:
+	var account := await _login_test_setup()
+	var menu := await _menu()
+	menu.in_vr = true
+	_ran_out(account, "hop", "", "Grace Hopper")
+	menu.show_page("modes")
+	check("the header says which account to use", _chip_text(menu) == "Use your OCS account", _chip_text(menu))
+	for left in [false, true]:
+		if left:
+			account.play_locally()
+		menu.show_page("home")
+		var note := _label_text(menu, "AccountNote")
+		check("Home asks for the OCS account and says her game is kept%s" % (", after Play locally too" if left else ""),
+			menu.find_button("LoginButton").text == "Sign in with your OCS account" and note.contains("now uses your normal OCS account")
+			and note.contains("Grace Hopper's game is kept on this device"), [menu.find_button("LoginButton").text, note])
+		check("  not as an error", not note.contains("ran out") and _find(menu, "AccountNote").get_theme_color("font_color") == MenuTheme.TEXT, note)
+		var off := await _off_the_panel(menu)
+		check("  and it fits, in the headset too", off.is_empty(), off)
+		menu.show_page("login")
+		await process_frame
+		note = _label_text(menu, "LoginNote")
+		check("  the form says the same, and doesn't offer her old user ID", note.contains("now uses your normal OCS account") and note.contains("kept on this device")
+			and not note.contains("ran out") and _find(menu, "UidField").text == "" and _find(menu, "Keyboard").target.name == "UidField", [note, _find(menu, "UidField").text])
+	account.sign_out()
+	menu.queue_free()
+	await process_frame
+	_login_test_files()
+
+
+## Somebody's older OCS VR account has her name, so the server calls her
+## ada-ocs. She only ever sees the user ID she typed.
+func _test_menus_show_the_ocs_user_id() -> void:
+	var account := await _login_test_setup()
+	var menu := await _menu()
+	menu.show_page("login")
+	_menu_replies = [{"code": 200, "headers": ["Set-Cookie: jwt_python_flask=TOK; Path=/"], "body": {}},
+		{"code": 200, "headers": [], "body": {"uid": "ada-ocs", "name": "Ada Lovelace", "uid_taken": true}}]
+	await menu.sign_in_with("ada", "right")
+	await process_frame
+	check("signed in, the page names her by her OCS user ID", account.uid == "ada-ocs" and _label_text(menu, "SignedInAs") == "Signed in as Ada Lovelace (ada)", _label_text(menu, "SignedInAs"))
+	check("one line says what to do about an older account with her name", _label_text(menu, "UidTaken").contains("older OCS VR account already has this user ID")
+		and _label_text(menu, "UidTaken").contains("ask your teacher"), _label_text(menu, "UidTaken"))
+	var off := await _off_the_panel(menu)
+	check("and the page fits", off.is_empty(), off)
+	account.display_name = "ada-ocs"  # the server has no name for her
+	menu.show_page("login")
+	check("without a name she's just her user ID", _label_text(menu, "SignedInAs") == "Signed in as ada", _label_text(menu, "SignedInAs"))
+	account.uid_taken = false
+	menu.show_page("login")
+	check("nobody else sees that line", _find(menu, "UidTaken") == null)
+	menu.show_page("home")
+	check("so does Home", menu.find_button("LoginButton").text == "Your account (ada)", menu.find_button("LoginButton").text)
+	menu.show_page("free_play", "computer")
+	check("and the header", _chip_text(menu) == "Signed in: ada", _chip_text(menu))
+	_ran_out(account, "ada-ocs", "ada", "ada-ocs")
+	check("and the header when her login ran out", _chip_text(menu) == "Sign in again: ada", _chip_text(menu))
+	menu.show_page("home")
+	check("and Home's note", _label_text(menu, "AccountNote").begins_with("ada's sign-in ran out."), _label_text(menu, "AccountNote"))
+	menu.show_page("login")
+	check("and the form fills it in", _find(menu, "UidField").text == "ada", _find(menu, "UidField").text)
+	account.sign_out()
+	menu.queue_free()
+	await process_frame
+	_login_test_files()
+
+
+## Everything sign_in() can answer, with the most there can be round it: the
+## note of a login that ran out, and Sign out.
+func _test_every_reason_fits() -> void:
+	var account := await _login_test_setup()
+	var menu := await _menu()
+	var ok := {"code": 200, "headers": ["Set-Cookie: jwt_python_flask=TOK; Path=/"], "body": {}}
+	var long := "Your account is switched off. ".repeat(40)
+	var answers := [{"code": 0, "headers": [], "body": null}, {"code": 200, "headers": [], "body": null}, {"code": 200, "headers": [], "body": {}}]
+	for code in [400, 401, 403, 404, 429, 500, 503]:
+		answers.append({"code": code, "headers": [], "body": {}})
+		answers.append({"code": code, "headers": [], "body": null})
+	for words in [long, "W".repeat(900), "No\n".repeat(60)]:
+		answers.append({"code": 403, "headers": [], "body": {"message": words}})
+		answers.append({"code": 503, "headers": [], "body": {"message": words}})
+	var said := {}
+	var wrong := []
+	for old in [false, true]:
+		_ran_out(account, "ada", "" if old else "ada", "Ada")
+		menu.show_page("login")
+		for who in [[], [ok]]:
+			for answer in answers:
+				_menu_replies = who + [answer]
+				await menu.sign_in_with("ada", "right")
+				var why := _label_text(menu, "LoginProblem")
+				said[why] = true
+				if account.is_signed_in() or why == "" or menu.find_button("SignOutButton") == null:
+					wrong.append([answer.code, why, "not refused"])
+				wrong += await _off_the_panel(menu)
+		await menu.sign_in_with("", "")
+		said[_label_text(menu, "LoginProblem")] = true
+		wrong += await _off_the_panel(menu)
+	check("whatever the servers say, the form stays on the panel (%d reasons)" % said.size(), wrong.is_empty() and said.size() > 12, wrong.slice(0, 5))
+	await _click(menu, "SignOutButton")
+	check("signing out empties the form, after a refused sign-in too", _find(menu, "UidField").text == "" and _find(menu, "PasswordField").text == "")
+	check("a server's long message is cut, and shows that it is", said.keys().any(func(t) -> bool: return t.begins_with("Your account is switched off.") and t.ends_with("...")), said.keys())
+	account.sign_out()
+	menu.queue_free()
+	await process_frame
+	_login_test_files()
+
+
+## Presses the panel's own keys, as a controller does, for any text.
+func _press_keys(menu: Node3D, text: String) -> void:
+	for c in text:
+		var letter := c.to_lower()
+		if menu.find_button("Key_%d" % letter.unicode_at(0)) == null:
+			await _click(menu, "KeySymbols")
+		if c != letter:
+			await _click(menu, "KeyShift")
+		await _click(menu, "KeySpace" if c == " " else "Key_%d" % letter.unicode_at(0))
+
+
+## The headset has only the panel's keys, so they must do for any OCS account.
+func _test_the_panels_keys_type_any_password() -> void:
+	var account := await _login_test_setup()
+	var sent := []
+	account.api.transport = func(_method: int, url: String, _headers: PackedStringArray, body: String) -> Dictionary:
+		sent.append([url, body])
+		return {"code": 401, "headers": PackedStringArray(), "body": {"message": "Invalid user id or password"}}
+	var menu := await _menu()
+	menu.show_page("login")
+	for i in 3:
+		await process_frame
+	var uid := _find(menu, "UidField") as LineEdit
+	var password := _find(menu, "PasswordField") as LineEdit
+	var keyboard := _find(menu, "Keyboard")
+	# The field the next key goes to is the one with the accent rim.
+	var clear := func() -> bool: return keyboard.target.has_focus() and (uid.has_focus() != password.has_focus())
+	check("the user ID is marked as the one being typed in", clear.call() and uid.has_focus()
+		and uid.get_theme_stylebox("focus").border_color == MenuTheme.ACCENT and uid.get_theme_stylebox("normal").border_color != MenuTheme.ACCENT)
+	await _press_keys(menu, "Ocs_Ada-1815")
+	check("the panel's keys type a whole user ID", uid.text == "Ocs_Ada-1815", uid.text)
+	menu.pointer.click_world(menu.screen.control_to_world(password))
+	await process_frame
+	check("pointing at the password marks that one instead", clear.call() and password.has_focus())
+	var secret := "aZ09 `~!@#$%^&*()-_=+[]{}\\|;:'\",.<>/?"
+	await _press_keys(menu, secret)
+	check("and any password, with capitals, digits and every symbol", password.text == secret and uid.text == "Ocs_Ada-1815", password.text)
+	check("which shows as dots", password.secret and password.secret_character == "\u2022", password.secret_character)
+	check("the keys leave it marked", clear.call() and password.has_focus())
+	await _click(menu, "SignInButton")
+	await _until(func() -> bool: return _label_text(menu, "LoginProblem") != "")
+	check("Sign in sends both, just as typed, and only to OCS", sent.size() == 1 and sent[0][0] == account.api.ocs_url + "/api/authenticate"
+		and JSON.parse_string(sent[0][1]) == {"uid": "Ocs_Ada-1815", "password": secret}, sent.map(func(s) -> String: return s[0]))
+	check("a wrong password leaves the password marked", clear.call() and password.has_focus())
+	account.sign_out()
+	menu.queue_free()
+	await process_frame
+	_login_test_files()
+
+
+func _test_tab_goes_to_the_next_field() -> void:
+	var window := _laptop_window()
+	var account := await _login_test_setup()
+	var menu := await _menu()
+	await _mouse_click(menu, "LoginButton")
+	for i in 3:
+		await process_frame
+	await _type("ada\tright")
+	var uid := _find(menu, "UidField") as LineEdit
+	var password := _find(menu, "PasswordField") as LineEdit
+	check("Tab goes from the user ID to the password, ready to type in", [uid.text, password.text] == ["ada", "right"] and password.has_focus()
+		and _find(menu, "Keyboard").target == password, [uid.text, password.text])
+	await _type("\t")
+	check("and round to the user ID again", uid.has_focus() and _find(menu, "Keyboard").target == uid)
+	account.sign_out()
+	menu.queue_free()
+	root.size = window
+	await process_frame
+	_login_test_files()
+
+
+## Everything printed, to look for a password in.
+class Printed extends Logger:
+	var said := ""
+	func _log_message(message: String, _error: bool) -> void:
+		said += message
+
+
+## The nodes under `node` that hold `secret` in anything of theirs.
+func _who_holds(node: Node, secret: String) -> Array:
+	var holds := []
+	for p in node.get_property_list():
+		if p.usage & (PROPERTY_USAGE_SCRIPT_VARIABLE | PROPERTY_USAGE_STORAGE) and p.type != TYPE_OBJECT and str(node.get(p.name)).contains(secret):
+			holds.append("%s.%s" % [node.name, p.name])
+	for child in node.get_children(true):
+		holds += _who_holds(child, secret)
+	return holds
+
+
+func _test_the_password_does_not_stay() -> void:
+	var account := await _login_test_setup()
+	var secret := "Secret-pass-1815"
+	var printed := Printed.new()
+	OS.add_logger(printed)
+	var menu := await _menu()
+	menu.show_page("login")
+	await process_frame
+	_find(menu, "PasswordField").text = secret
+	check("(the search finds a password that's there)", not _who_holds(root, secret).is_empty())
+	menu.show_page("home")
+	await process_frame
+	await process_frame
+	var left := _who_holds(root, secret)
+	menu.show_page("login")
+	await process_frame
+	check("leaving the page forgets the password", left.is_empty() and _find(menu, "PasswordField").text == "", left)
+	_find(menu, "UidField").text = "ada"
+	_find(menu, "PasswordField").text = secret
+	_menu_replies = [{"code": 401, "headers": [], "body": {}}]
+	await _click(menu, "SignInButton")
+	await _until(func() -> bool: return not account.signing_in)
+	_menu_replies = _sign_in_replies([])
+	await _click(menu, "SignInButton")
+	await _until(func() -> bool: return account.is_signed_in())
+	for i in 3:
+		await process_frame
+	left = _who_holds(root, secret)
+	check("signing in does too", account.is_signed_in() and left.is_empty(), left)
+	account.sign_out()
+	for i in 3:
+		await process_frame
+	check("and the form is empty after signing out", _find(menu, "PasswordField").text == "" and _find(menu, "UidField").text == "")
+	OS.remove_logger(printed)
+	check("it's never printed", not printed.said.contains(secret))
+	var kept := Array(DirAccess.get_files_at("user://")).filter(func(f) -> bool: return FileAccess.get_file_as_bytes("user://" + f).get_string_from_ascii().contains(secret))
+	check("or kept on this device", kept.is_empty(), kept)
+	menu.queue_free()
+	await process_frame
+	_login_test_files()
