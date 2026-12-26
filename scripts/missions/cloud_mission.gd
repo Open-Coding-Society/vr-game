@@ -280,6 +280,8 @@ func _step_lines() -> PackedStringArray:
 		else:
 			out.append(_tick(zone.is_filled()) + say("goal_send", {"from": _in_text(device)}))
 	return out
+
+
 ## "I'm stuck" (scripts/missions/stuck_hints.gd): the Cloud's own goals'
 ## steps. Following a packet: send it, then which router it reaches next.
 ## Rerouting: cable round the broken link, then wait for the packets.
@@ -296,13 +298,13 @@ func stuck_step() -> Dictionary:
 			var step := _first_slot_step()
 			if not step.is_empty():
 				step.key = "follow"
-				step.values.from = _name(str(want.from))
+				step.values.from = _in_text(str(want.from))
 				step.why = "goal.followed"
 				return step
 		var route := followed_route()
 		var at: String = hops_seen.back() if not hops_seen.is_empty() else str(want.from)
 		var next: String = route[route.find(at) + 1] if route.find(at) >= 0 and route.find(at) + 1 < route.size() else str(want.to)
-		var watch := _goal_step("watch_hops", {"to": _name(str(want.to)), "at": _name(at), "next": _name(next)}, [devices.get(next)])
+		var watch := _goal_step("watch_hops", {"to": _in_text(str(want.to)), "at": _in_text(at), "next": _in_text(next)}, [devices.get(next)])
 		watch.why = "goal.followed"
 		return watch
 	if goal.has("rerouted"):
@@ -310,7 +312,8 @@ func stuck_step() -> Dictionary:
 		var step := _join_step([r.from], str(r.to))
 		if step.is_empty():
 			var left := maxi(0, int(r.get("packets", 1)) - rerouted_arrived)
-			step = _goal_step("wait_reroute", {"from": _name(str(r.from)), "to": _name(str(r.to)), "left": left}, [])
+			step = _goal_step("wait_reroute", {"from": _in_text(str(r.from)), "to": _in_text(str(r.to)), "left": left,
+				"packets": "packet" if left == 1 else "packets"}, [])
 		step.why = "goal.rerouted"
 		return step
 	return super.stuck_step()

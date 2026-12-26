@@ -372,6 +372,10 @@ func _next_step_for(part: GrabbablePart) -> SnapZone:
 
 
 func _on_module_completed(_module_id: String, score: int, duration_s: int) -> void:
+	# There's nothing left to be stuck on.
+	if is_instance_valid(hint_button):
+		hint_button.queue_free()
+	HintPulse.clear(get_tree())
 	# Read before the boot plays: a save from another device can come in while
 	# it does.
 	var act := _act_just_finished()
@@ -635,6 +639,7 @@ func _show_checklist(feedback: String, missed := false) -> void:
 func _panel_hint() -> String:
 	if stuck.level > 0 and not stuck.is_for(stuck_step()):
 		stuck.clear()
+		HintPulse.clear(get_tree())
 	return stuck.text if stuck.level > 0 else _current_hint()
 
 
@@ -681,20 +686,35 @@ static func name_list(names: Array, most := 3) -> String:
 
 ## How far from the panel's edge the "I'm stuck" button sits (meters).
 const HINT_GAP := 0.02
+## Beside the panel it's this far below the middle, so the clock on the wall shows
+## over it to a player who sits as well (meters).
+const HINT_LOW := 0.08
+## Under the panel it's this far left of the middle, clear of the names of what
+## lies there (meters).
+const HINT_ASIDE := 0.15
+## A hand on the plate is this far in front of it at most (meters): from there no
+## power button may be in reach.
+const HAND_ROOM := 0.05
 
 
-## Puts the "I'm stuck" button just right of the panel, halfway down, so the
-## clock on the wall shows over it. When a mission has moved Back to menu there
-## it's just left of the panel, level with its top: that's over the PC's tower.
+## Puts the "I'm stuck" button just right of the panel. When a mission has moved
+## Back to menu there it's just left of the panel, level with its top: that's over
+## the PC's tower. It's under the panel when the tower's power button would take a
+## press meant for it there, or when something stands beside the panel (a monitor,
+## the job board): "stuck_button": "under" in the registry says so.
 func _add_hint_button() -> void:
 	hint_button = HintButton.new()
 	hint_button.name = "HintButton"
 	panel.add_child(hint_button)
 	var room := $Room
 	var back: Vector3 = panel.to_local(room.back_button.global_position)
-	var side := -1.0 if back.x > 0.0 and absf(back.y) < panel.size.y else 1.0
-	hint_button.position = Vector3(side * (panel.size.x / 2.0 + HINT_GAP + HintButton.SIZE.x / 2.0),
-		panel.size.y / 2.0 - HintButton.SIZE.y / 2.0 if side < 0.0 else 0.0, 0.0)
+	var beside := panel.size.x / 2.0 + HINT_GAP + HintButton.SIZE.x / 2.0
+	if back.x <= 0.0 or absf(back.y) >= panel.size.y:
+		hint_button.position = Vector3(beside, -HINT_LOW, 0.0)
+	else:
+		hint_button.position = Vector3(-beside, panel.size.y / 2.0 - HintButton.SIZE.y / 2.0, 0.0)
+	if config.get("stuck_button", "") == "under" or get_children().any(func(node) -> bool: return node is PressButton and hint_button.gap_to(node.place()) < PressButton.TRIGGER_REACH + HAND_ROOM):
+		hint_button.position = Vector3(-HINT_ASIDE, -panel.size.y / 2.0 - HINT_GAP - HintButton.SIZE.y / 2.0, 0.0)
 	hint_button.setup(room.camera, [room.get_node("XROrigin3D/LeftHand"), room.get_node("XROrigin3D/RightHand")] if room.in_vr else [],
 		room.grabber if room.in_vr else null)
 	hint_button.pressed.connect(ask_hint)
@@ -708,6 +728,8 @@ func ask_hint() -> String:
 	if manager.state != manager.State.INTRO and manager.state != manager.State.ACTIVE:
 		return ""
 	var step := stuck_step()
+	# In this mission's own words: a link in the Cloud where the desk has a cable.
+	step.values = manager.registry.words_for(config).merged(step.get("values", {}), true)
 	var text := stuck.next(step)
 	manager.note_hint()
 	if stuck.level >= 2:

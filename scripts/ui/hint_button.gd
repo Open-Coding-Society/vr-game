@@ -97,6 +97,12 @@ func aimed_at_from(from: Vector3, direction: Vector3) -> bool:
 	return not hit.is_empty() and hit.collider == _body
 
 
+## How far a point is from the plate (meters).
+func gap_to(point: Vector3) -> float:
+	var half := Vector3(SIZE.x, SIZE.y, 0.0) / 2.0
+	return (global_transform * to_local(point).clamp(-half, half)).distance_to(point)
+
+
 func _set_hovered(on: bool) -> void:
 	if on == hovered:
 		return

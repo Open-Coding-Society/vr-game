@@ -29,8 +29,8 @@ extends Node
 ##   TrainingManager module_completed -> "done" (after the boot, if one plays),
 ##              mistake_noted -> "wrong", or "zap" for a part touched without
 ##              the wrist strap, with a tiny spark
-##   any Button, and a mission's Back to menu plate   pressed -> "click", or
-##              "ui_back"
+##   any Button, and a mission's I'm stuck and Back to menu plates
+##              pressed -> "click", or "ui_back" for the ones that go back
 ## Anything else asks for one by name, if this autoload is there:
 ##   var sfx := get_node_or_null("/root/Sfx")
 ##   if sfx: sfx.play("power_switch", strip)
@@ -54,6 +54,7 @@ const GrabbablePart := preload("res://scripts/grabbable_part.gd")
 const Cable := preload("res://scripts/parts/cable.gd")
 const MonitorScreen := preload("res://scripts/parts/monitor_screen.gd")
 const BackButton := preload("res://scripts/ui/back_button.gd")
+const HintButton := preload("res://scripts/ui/hint_button.gd")
 const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
 
 const BUS := &"Sfx"
@@ -627,6 +628,8 @@ func watch(node: Node) -> void:
 			screen.boot_finished.connect(_on_boot_finished)
 			screen.visibility_changed.connect(_on_screen_changed.bind(screen))
 			_listen(screen, &"beeped", _on_beeped.bind(screen))
+	elif node is HintButton:
+		_listen(node, &"pressed", _on_button_pressed)  # a Back plate by its look only
 	elif node is BackButton:
 		var back := node as BackButton
 		if not back.pressed.is_connected(_on_back_pressed):

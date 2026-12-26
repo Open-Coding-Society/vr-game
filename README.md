@@ -86,7 +86,7 @@ Every mission has an **I'm stuck** button just right of its instruction panel (m
 2. **Where:** the part and the slot by name and where they are; they glow for a moment
 3. **Why:** one sentence on the CSP idea ("RAM holds what the CPU is working on right now...")
 
-No online AI: the hints come from what the mission already knows. A slot mission uses the first slot still to fill, the part for it, and, in Build your own PC, the compatibility rule's own words for parts that don't fit. Network and Cloud missions use their goal: which device isn't cabled, the cable with a loose end, the cut that still splits the network, which machine gets the next job. The words are templates in `data/hints.json`, with one "why" sentence per part type and per kind of goal.
+No online AI: the hints come from what the mission already knows. A slot mission uses the first slot still to fill, the part for it, and, in Build your own PC, the compatibility rule's own words for parts that don't fit. A Build Challenge's PC that would start but is too dear or too slow gets the kind of swap that helps (`scripts/parts/build_advice.gd`), never the power button. Network and Cloud missions use their goal: which device isn't cabled, the cable with a loose end or in the wrong place, where the second path goes, which machine gets the next job. The words are templates in `data/hints.json`, with one "why" sentence per part type and per kind of goal.
 
 Press it with the mouse or **H** on a laptop; in the headset, point at it and pull the trigger, touch it and pull the trigger, or press **A** or **X**. Each press is counted: the save keeps the total for each task (`hints`, added up like `attempts`), and the score report sends it as an extra field the training API ignores today. Hints never cost points.
 
@@ -132,6 +132,10 @@ Never commit a password. With nobody signed in, the game still plays and keeps t
    - `compat`: a rule in `scripts/parts/compatibility.gd` (`cpu_socket`, `ram_type`, `storage_slot`, `gpu_plug`, `enough_power`, or `power` for both power rules). A part of the right type is also checked against the parts in the slots this one `requires`, and the rule's message is shown when it fails
 
    A zone with a child node named `Replaced` (the old part's mesh) hides it once the zone is full.
+
+   The "I'm stuck" button is beside the panel. When something stands there (a monitor, a job board), `"stuck_button": "under"` puts it under the panel.
+
+   A network mission also gives the links the player adds as `stuck_links`, `[device, device]` pairs, so the "I'm stuck" hints name the same way through as the mission does.
 
    A mission can also have `"on_complete": "boot"` with `"boot_lines"` (a list of text). When its last slot is filled, the scene's monitor screen (a node named `MonitorScreen` using `scripts/parts/monitor_screen.gd`) shows the lines one after another before the success panel comes up, and the last line stays on the screen. A mission can also give `"monitor"` text for that screen: `start` is shown from the beginning (a PC that is already on) and `linked` once the screen's `link_light` comes on. The first line of each is its heading. `fault` is instead of `start` for a PC that can't start: lines on a dark screen, and `"beeps": "long"` with it gives three long beeps. A slot's `beeps` (`short` or `long`) sounds when its part goes in, and a probe's when the multimeter tests it. A slot's `screen` is what the monitor shows when its part goes in: a list of text, `"off"` or a picture (`res://....png`). A slot's `hints` say something else than its `hint` to one kind of wrong part: `{"power_plug": "That end goes in the tower."}`.
 

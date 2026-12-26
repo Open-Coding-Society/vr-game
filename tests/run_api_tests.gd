@@ -2231,6 +2231,14 @@ func _test_an_old_waiting_list_still_goes() -> void:
 	var sent := _sent_results()
 	check("a result from an older game's list goes, without a time played", school_scores.size() == 1 and sent.size() == 1
 		and not sent[0].has("played_at") and int(sent[0].score) == 80 and sent[0].mode == "story", sent)
+	# The older game kept a time of over a day as it was: the server would refuse it.
+	await _school()
+	LocalSaveBackend.new("user://test_ocsvr_scores_ada.json").save_data({"learner": "ada", "results": [{"key": "2026-12-20T10:00:00-2",
+		"result": {"module": MISSION, "score": 80, "duration_s": 172800, "attempts": 3, "device": "quest", "mode": "story"}}]})
+	await _school_in("ada")
+	await _until(func() -> bool: return not school_scores.is_empty(), 1.0)
+	sent = _sent_results()
+	check("and one that took two days goes as one day", sent.size() == 1 and int(sent[0].duration_s) == 86400, sent)
 	await _account()
 
 

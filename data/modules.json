@@ -1,7 +1,7 @@
 {
   "messages": {
-    "controls_laptop": "To move a part, press on it, drag it to its place and let go. Esc goes back to the menu.",
-    "controls_headset": "To move a part, hold the grip near it, carry it to its place and let go. B or Y goes back to the menu.",
+    "controls_laptop": "To move a part, press on it, drag it to its place and let go. Esc goes back to the menu. If you're stuck, press H or click I'm stuck: hints are free.",
+    "controls_headset": "To move a part, hold the grip near it, carry it to its place and let go. B or Y goes back to the menu. If you're stuck, press A or X, or point at I'm stuck and pull the trigger: hints are free.",
     "installed": "Yes! The {part} goes in the {slot}.",
     "installed_role": "Yes! {role}",
     "next_step": "Yes! On to the next step.",
@@ -261,6 +261,7 @@
           "topic": "Data flow",
           "difficulty": "Intermediate",
           "scene": "res://scenes/build_computer/execute_task.tscn",
+          "stuck_button": "under",
           "intro": [
             "Open a photo. The photo file (the small print of it) starts on the SSD.",
             "Carry it the way data really moves: into memory, through the processor, and onto the screen."
@@ -603,7 +604,6 @@
                 "Case/PsuBay"
               ],
               "name": "power button",
-              "stuck": "Press the power button with the finger.",
               "hint": "Press the power button once every part is in. Click it, touch it in the headset, or drop the finger on it.",
               "role": "Power on!"
             }
@@ -730,6 +730,7 @@
           "topic": "Cooling",
           "difficulty": "Intermediate",
           "scene": "res://scenes/build_computer/cooler_paste.tscn",
+          "stuck_button": "under",
           "intro": [
             "This PC got too hot: its CPU reached 95 °C and slowed itself down to stay safe. It's now off and unplugged, so it's safe to work on.",
             "The old thermal paste has dried out. Take the cooler off, wipe the old paste away with the cloth, put on new paste and fit the cooler again."
@@ -1140,6 +1141,7 @@
             "per_mistake": 10
           },
           "goal_hint": "Plug one end of the blue cable into PC A's LAN port and the other end into PC B's.",
+          "stuck_links": [["pc_a", "pc_b"]],
           "goal": {
             "connected": [
               "pc_a",
@@ -1206,6 +1208,7 @@
             "per_mistake": 10
           },
           "goal_hint": "Each PC needs its own cable: one end in its LAN port, the other in any free port on the switch.",
+          "stuck_links": [["pc_a", "switch"], ["pc_b", "switch"], ["pc_c", "switch"]],
           "goal": {
             "connected": [
               "pc_a",
@@ -1366,6 +1369,7 @@
             "per_mistake": 10
           },
           "goal_hint": "Two cables to add: the switch to a LAN port on the router, and the wall's Internet jack to the router's WAN port.",
+          "stuck_links": [["switch", "router"], ["router", "internet"]],
           "goal": {
             "reach": "internet",
             "from": [
@@ -1911,6 +1915,7 @@
             "per_mistake": 10
           },
           "goal_hint": "Plug the spare cable into a free port on Switch 1 and a free port on Switch 2.",
+          "stuck_links": [["sw1", "sw2"]],
           "goal": {
             "survives_any_single_cut": [
               "pc_a",
@@ -2168,6 +2173,7 @@
           "difficulty": "Advanced",
           "image": "task_build_network_distribute",
           "scene": "res://scenes/network/distribute.tscn",
+          "stuck_button": "under",
           "intro": [
             "One big job: 12 render tiles. One machine doing them one after another (sequential) would take 12 seconds.",
             "Drag the tiles onto the Mac minis' Job slots. Use at least 3 machines; the time bar shows the speedup."
@@ -2182,6 +2188,7 @@
             "balanced_bonus": 10
           },
           "goal_hint": "Cable Mac mini D to the switch too. The busiest machine sets the time, so share the tiles evenly.",
+          "stuck_links": [["mini_d", "switch"]],
           "goal": {
             "jobs_done": 12,
             "min_machines": 3
@@ -2424,6 +2431,7 @@
             "per_mistake": 10
           },
           "goal_hint": "Fill all four bays first. Then run a cable from each server's LAN port to the switch.",
+          "stuck_links": [["server_1", "switch"], ["server_2", "switch"], ["server_3", "switch"]],
           "goal": {
             "connected": [
               "server_1",
@@ -2606,6 +2614,7 @@
           "difficulty": "Advanced",
           "image": "task_build_network_pi_cluster",
           "scene": "res://scenes/network/pi_cluster.tscn",
+          "stuck_button": "under",
           "intro": [
             "Four Raspberry Pis: small, cheap computers. On their own each one is slow; together they're a cluster.",
             "Cable all four Pis to the switch. Then share the 12 render tiles out between them: drag each tile onto a Pi's Job slot."
@@ -2624,6 +2633,7 @@
             "machines": "Pis"
           },
           "goal_hint": "Cable every Pi to the switch first. Then give each Pi the same number of tiles.",
+          "stuck_links": [["pi_a", "switch"], ["pi_b", "switch"], ["pi_c", "switch"], ["pi_d", "switch"]],
           "goal": {
             "jobs_done": 12,
             "min_machines": 4
@@ -3501,6 +3511,7 @@
             "cable": "link"
           },
           "goal_hint": "Router C already links to the server. Join Router A to Router C with the spare link.",
+          "stuck_links": [["router_a", "router_c"]],
           "goal": {
             "rerouted": {
               "from": "laptop",
@@ -3757,6 +3768,7 @@
             "between": "the routers and the server"
           },
           "goal_hint": "Link Router A to Router C, then Router C to the server.",
+          "stuck_links": [["router_a", "router_c"], ["router_c", "server"]],
           "goal": {
             "survives_any_single_cut": [
               "laptop",
@@ -3976,6 +3988,7 @@
             "machines": "servers"
           },
           "goal_hint": "Link Server 4 to the router with the spare link. The busiest server sets the time, so share the blocks evenly.",
+          "stuck_links": [["server_4", "router"]],
           "goal": {
             "jobs_done": 12,
             "min_machines": 3

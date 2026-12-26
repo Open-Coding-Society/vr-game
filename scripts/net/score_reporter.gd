@@ -345,6 +345,7 @@ func _waiting(whose: String) -> Array:
 	for item in items:
 		for field in ["score", "duration_s", "attempts"]:
 			item.result[field] = int(item.result.get(field, 0))  # JSON reads them as floats
+		item.result.duration_s = mini(item.result.duration_s, LONGEST_RUN_S)  # an older game kept it as it was
 	return items
 
 

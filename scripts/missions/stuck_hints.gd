@@ -104,7 +104,7 @@ static func why(step: Dictionary) -> String:
 	var topics: Dictionary = data().get("why", {})
 	var topic := str(step.get("why", ""))
 	if topics.has(topic):
-		return str(topics[topic])
+		return fill(str(topics[topic]), _values(step))
 	if str(step.get("why_text", "")) != "":
 		return str(step.why_text)
 	return str(topics.get("generic", ""))
@@ -131,8 +131,10 @@ static func slot_step(mission: Node, zone: Area3D) -> Dictionary:
 	var part: Node3D = mission.hint_part(zone, fits)
 	var is_tool: bool = zone.required_tool != &""
 	var left: int = zone.capacity - zone.installed_parts.size()
+	var part_name: String = part.display_name if part else str(zone.accepts).replace("_", " ")
 	var values := {
-		"part": part.display_name if part else str(zone.accepts).replace("_", " "),
+		"part": part_name,
+		"the_part": the(part_name),
 		"slot": the(zone.display_name),
 		"step": zone.display_name,
 		"side": side_of(part),
@@ -143,6 +145,8 @@ static func slot_step(mission: Node, zone: Area3D) -> Dictionary:
 	var key := "tool" if is_tool else "pass_through" if zone.pass_through else "slot"
 	if values.own != "":
 		key = "own_tool" if is_tool else "own"
+	elif zone.accepts == &"finger":
+		key = "press"
 	# Some parts of this type don't work with the ones already in (Build your
 	# own PC): say why, using the slot's own compatibility rule.
 	var misfit := ""
@@ -184,9 +188,18 @@ static func generic_step(mission: Node) -> Dictionary:
 	return {"id": "generic:" + line, "key": "generic", "line": line, "why": "generic"}
 
 
-## A place's name to put in a sentence: "the RAM slot", but "PC A's Outbox".
-static func the(place: String) -> String:
-	return place if place.contains("'s ") or place == "" else "the " + place
+## A name to put in a sentence: "the RAM slot", "your laptop port 1", but
+## "server 1", "Switch port 3" and "PC A's Outbox".
+static func the(named: String) -> String:
+	if named == "":
+		return ""
+	if named.begins_with("Your "):
+		return "your " + named.substr(5)
+	# "PC A's Outbox" is PC A's; "job tray on Server 1" is about the tray.
+	var whose := named.get_slice("'s ", 0).get_slice(" on ", 0)
+	var last := whose.get_slice(" ", whose.get_slice_count(" ") - 1)
+	var one_of_many := last.is_valid_int() and last.length() <= 2 or ("'s " in named and last.length() == 1)
+	return named if one_of_many else "the " + named
 
 
 ## A part type in words for "a ... that fits" ("memory kit"), from
