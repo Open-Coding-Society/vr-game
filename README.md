@@ -92,7 +92,7 @@ Press it with the mouse or **H** on a laptop; in the headset, point at it and pu
 
 ## Sign in and save to the backend
 
-The game talks to the team's Flask backend ([Open-Coding-Society/vr-backend](https://github.com/Open-Coding-Society/vr-backend)). **Players sign in from the menu** (Home > Sign in to your OCS account; Phase 16) with their own OCS user ID and password, typed on the panel's keyboard in the headset or the real one on a laptop:
+The game talks to the team's Flask backend ([Open-Coding-Society/vr-backend](https://github.com/Open-Coding-Society/vr-backend)). **Players sign in from the menu** (Home > Sign in to your OCS VR account; Phase 16) with their own OCS VR user ID and password, typed on the panel's keyboard in the headset or the real one on a laptop:
 - **Scores:** every finished mission goes to their progress (`POST /api/sessions/...`). It shows in `GET /api/learners/<uid>/progress`, on the Sign in page and on the [OCS VR website](https://github.com/Open-Coding-Society/vr-game-frontend)'s `/capstone/ocsvr/progress/` page.
 - **The saved game** (Story and Free Play progress, settings, the Open World desk) is kept in step with their account (`GET` and `PUT /api/vr/profile`), so it follows them to any headset or laptop. The desk line-up (Real desk mode) stays on the headset it was made on.
   - The game still reads and writes the save on the device, so it plays the same offline and syncs on the next save.
