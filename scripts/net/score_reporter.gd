@@ -187,7 +187,7 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 		if _is_practice():
 			return
 		# SaveService has the score, so this never reads as lost progress.
-		report_finished.emit(false, "Score saved on this device. Sign in before you play to save scores to your OCS account.", module_id)
+		report_finished.emit(false, "Score saved on this device. Sign in before you play to save scores to your OCS VR account.", module_id)
 		return
 	# Everything about this mission is read now: by the time the server has
 	# answered, the player can be in the next one.

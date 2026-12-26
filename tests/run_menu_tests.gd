@@ -2360,7 +2360,7 @@ func _test_home_when_signed_in() -> void:
 	account.api.token = ""
 	menu.show_page("home")
 	await process_frame
-	check("signed out, it offers both, in the same words as the sign-in page", menu.find_button("LoginButton").text == "Sign in to your OCS account"
+	check("signed out, it offers both, in the same words as the sign-in page", menu.find_button("LoginButton").text == "Sign in to your OCS VR account"
 		and menu.find_button("PlayLocallyButton").text == "Play locally", [menu.find_button("LoginButton").text, menu.find_button("PlayLocallyButton").text])
 	menu.queue_free()
 	await process_frame
@@ -2706,6 +2706,10 @@ func _test_login_page_signs_in() -> void:
 	var menu := await _menu()
 	menu.show_page("login")
 	await process_frame
+	var said := " ".join(menu.screen.ui_root.find_children("*", "Label", true, false).map(func(l) -> String: return l.text))
+	check("the Log in page says which account it takes, and that it's not the OCS login", said.contains("OCS VR account")
+		and said.contains("Your normal OCS login is a different account.")
+		and (menu.screen.ui_root.find_child("UidField", true, false) as LineEdit).placeholder_text == "OCS VR user ID", said)
 	check("the Log in page has a user ID field, a password field (hidden) and Sign in",
 		menu.screen.ui_root.find_child("UidField", true, false) != null
 		and (menu.screen.ui_root.find_child("PasswordField", true, false) as LineEdit).secret and menu.find_button("SignInButton") != null)
@@ -3584,7 +3588,7 @@ func _test_play_locally_is_never_somebody_elses() -> void:
 	await process_frame
 	await _mouse_click(menu, "SignOutButton")
 	menu.show_page("home")
-	check("signing her out takes the offer away", menu.find_button("LoginButton").text == "Sign in to your OCS account", menu.find_button("LoginButton").text)
+	check("signing her out takes the offer away", menu.find_button("LoginButton").text == "Sign in to your OCS VR account", menu.find_button("LoginButton").text)
 	_clear_progress(saves)
 	menu.queue_free()
 	root.size = window
@@ -3767,7 +3771,7 @@ func _test_no_connection_says_what_to_do() -> void:
 	_menu_replies = [{"code": 0, "headers": [], "body": null}]
 	await menu.sign_in_with("ada", "right")
 	await process_frame
-	check("with no connection, Sign in says what to check", _label_text(menu, "LoginProblem") == "Can't reach the OCS server. Check your internet connection.",
+	check("with no connection, Sign in says what to check", _label_text(menu, "LoginProblem") == "Can't reach the OCS VR server. Check your internet connection.",
 		_label_text(menu, "LoginProblem"))
 	account.sign_out()
 	menu.queue_free()

@@ -131,19 +131,19 @@ func _result(reply: Dictionary) -> Dictionary:
 func _why(reply: Dictionary, what: String) -> String:
 	if reply.code == 0:
 		print("No answer from %s" % base_url)  # for whoever set it up
-		return "Can't reach the OCS server. Check your internet connection."
+		return "Can't reach the OCS VR server. Check your internet connection."
 	if _is_web_page(reply):
 		return "A web page answered, not the server. This Wi-Fi may need you to sign in to it first"
 	var message = reply.body.get("message") if typeof(reply.body) == TYPE_DICTIONARY else null
 	# What a student reads never has a code in it. This line is for us.
 	print("%s: HTTP %d %s" % [what, reply.code, str(message) if message else ""])
 	if reply.code >= 500:
-		return "The OCS server had a problem. Try again in a few minutes."
+		return "The OCS VR server had a problem. Try again in a few minutes."
 	if reply.code == 429:
-		return "The OCS server is busy. Try again in a minute."
+		return "The OCS VR server is busy. Try again in a minute."
 	if message:
 		return str(message).rstrip(".! ") + "."
-	return "The OCS server said no. Try again later."
+	return "The OCS VR server said no. Try again later."
 
 
 ## The JWT from a Set-Cookie header (any cookie whose name starts with "jwt").

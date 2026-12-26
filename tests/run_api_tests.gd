@@ -61,7 +61,7 @@ func _run() -> void:
 	reporter.report_finished.connect(func(ok, message, _id): reports.append([ok, message]))
 	for test in [_test_jwt_from_cookie, _test_full_round_trip, _test_retries_when_unreachable,
 			_test_no_retry_on_client_error, _test_not_configured, _test_practice_is_sent_when_signed_in, _test_practice_panel_says_it_is_saving,
-			_test_sign_in_refused, _test_refusals_in_plain_words, _test_start_failed_still_completes, _test_panel_shows_save_status, _test_a_late_result_stays_off_the_next_panel,
+			_test_sign_in_refused, _test_refusals_in_plain_words, _test_the_account_has_one_name, _test_start_failed_still_completes, _test_panel_shows_save_status, _test_a_late_result_stays_off_the_next_panel,
 			_test_story_result_says_its_mode, _test_hints_are_sent, _test_account_sign_in, _test_account_sign_in_refused, _test_account_kept_login_expired,
 			_test_scores_go_to_the_signed_in_account, _test_merge_keeps_both_devices, _test_sync_first_time_sends_the_save,
 			_test_sync_takes_the_accounts_save, _test_sync_merges_two_devices, _test_sync_after_a_save, _test_sync_offline,
@@ -255,7 +255,7 @@ func _test_not_configured() -> void:
 	check("with no account set up, nothing is sent", requests.is_empty(), _paths())
 	# The score is in the save on this device, so the panel never says it's lost.
 	check("and the panel says it's saved on this device, and that signing in keeps it in their OCS account", reports.size() == 1
-		and reports[0][1].contains("saved on this device") and reports[0][1].contains("Sign in") and reports[0][1].contains("OCS account")
+		and reports[0][1].contains("saved on this device") and reports[0][1].contains("Sign in") and reports[0][1].contains("OCS VR account")
 		and not reports[0][1].contains("not saved"), reports)
 
 
@@ -315,10 +315,10 @@ func _test_refusals_in_plain_words() -> void:
 	for row in [[401, {"message": "Invalid user id or password"}, "Wrong user ID or password. Try again."],
 			[403, {"message": "This account has expired"}, "This account has expired."],
 			[404, {"message": "Error fetching auth token!"}, "Error fetching auth token."],
-			[400, {}, "The OCS server said no. Try again later."],
-			[429, {}, "The OCS server is busy. Try again in a minute."],
-			[500, {"message": "KeyError: 'uid'"}, "The OCS server had a problem. Try again in a few minutes."],
-			[503, {}, "The OCS server had a problem. Try again in a few minutes."]]:
+			[400, {}, "The OCS VR server said no. Try again later."],
+			[429, {}, "The OCS VR server is busy. Try again in a minute."],
+			[500, {"message": "KeyError: 'uid'"}, "The OCS VR server had a problem. Try again in a few minutes."],
+			[503, {}, "The OCS VR server had a problem. Try again in a few minutes."]]:
 		replies = [{"code": row[0], "headers": ["Content-Type: application/json"], "body": row[1]}]
 		var said: String = await reporter.api.sign_in("ada", "test-password")
 		if said != row[2]:
@@ -544,7 +544,7 @@ func _test_sync_first_time_sends_the_save() -> void:
 		FileAccess.file_exists(TEST_LEARNER_SAVE % "ada") and saves.task_progress(MISSION).get("best_score") == 88,
 		[FileAccess.file_exists(TEST_LEARNER_SAVE % "ada"), saves.backend.path, saves.task_progress(MISSION), saves.profile.free_play.keys()])
 	check("the save says whose it is", saves.profile.learner_uid == "ada")
-	check("and the Log in page can say it's saved", saves.cloud.status.contains("saved to your OCS account"), saves.cloud.status)
+	check("and the Log in page can say it's saved", saves.cloud.status.contains("saved to your OCS VR account"), saves.cloud.status)
 	await _account()
 
 
@@ -2890,3 +2890,23 @@ func _test_a_late_score_is_not_the_replays() -> void:
 	again.queue_free()
 	await process_frame
 	await _account()
+
+
+## One name for the account everywhere: a student has two, and only this one works here.
+func _test_the_account_has_one_name() -> void:
+	var found := []
+	var folders := ["res://scripts", "res://data", "res://scenes"]
+	while not folders.is_empty():
+		var at: String = folders.pop_back()
+		for name in DirAccess.get_directories_at(at):
+			folders.append(at + "/" + name)
+		for name in DirAccess.get_files_at(at):
+			if not name.get_extension() in ["gd", "json", "tscn"]:
+				continue
+			for line in FileAccess.get_file_as_string(at + "/" + name).split("\n"):
+				if line.strip_edges().begins_with("#"):
+					continue
+				for words in ["OCS account", "OCS user ID", "OCS progress", "OCS server"]:
+					if line.contains(words):
+						found.append("%s: %s" % [name, words])
+	check("what a player reads always says OCS VR account, never just OCS account", found.is_empty(), found)
