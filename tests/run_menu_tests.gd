@@ -2770,6 +2770,16 @@ func _test_onscreen_keyboard_types() -> void:
 	await _click(menu, "KeySymbols")
 	await _click(menu, "Key_%d" % "!".unicode_at(0))
 	check("and #+= has the symbols a password needs", password.text == "Pw!", password.text)
+	var rows := [preload("res://scripts/ui/onscreen_keyboard.gd").LETTERS, preload("res://scripts/ui/onscreen_keyboard.gd").SYMBOLS]
+	check("both sets of keys are as wide and as high, so none moves under the pointer", rows[0].size() == rows[1].size()
+		and rows.all(func(set) -> bool: return set.map(func(row) -> int: return row.length()).max() == 10), rows)
+	# A typo in the user ID is put right, and the password is typed again.
+	menu.pointer.click_world(menu.screen.control_to_world(uid_field))
+	await process_frame
+	menu.pointer.click_world(menu.screen.control_to_world(password))
+	await process_frame
+	await _press_keys(menu, "new1")
+	check("typed again, the password takes the place of the old one", password.text == "new1", password.text)
 	menu.queue_free()
 	await process_frame
 
@@ -4162,7 +4172,7 @@ func _test_an_old_vr_account_needs_ocs() -> void:
 		menu.show_page("login")
 		await process_frame
 		note = _label_text(menu, "LoginNote")
-		check("  the form says the same, and doesn't offer her old user ID", note.contains("now uses your normal OCS account") and note.contains("kept on this device")
+		check("  the form says the same, and doesn't offer her old user ID", note.contains("now uses your normal OCS account") and note.contains("stays on this device")
 			and not note.contains("ran out") and _find(menu, "UidField").text == "" and _find(menu, "Keyboard").target.name == "UidField", [note, _find(menu, "UidField").text])
 	account.sign_out()
 	menu.queue_free()
@@ -4191,9 +4201,14 @@ func _test_menus_show_the_ocs_user_id() -> void:
 	account.uid_taken = false
 	menu.show_page("login")
 	check("nobody else sees that line", _find(menu, "UidTaken") == null)
+	_menu_replies = [{"code": 403, "headers": [], "body": {"message": "This type of account is not allowed to do that."}}]
+	menu.show_page("login")
+	await process_frame
+	check("an account that can't save has no line about progress to read later", not _find(menu, "OcsProgress").visible)
+	_menu_replies.clear()
 	account.older_uid = "ada.lovelace"
 	menu.show_page("login")
-	check("an older account by another name, whose game is still here, is named, for who it belongs to", _label_text(menu, "UidTaken").contains("OCS VR account ada.lovelace is still on this device")
+	check("an older account by another name, whose game is still here, is named, for who it belongs to", _label_text(menu, "UidTaken").contains("old game of ada.lovelace is still on this device")
 		and _label_text(menu, "UidTaken").contains("ask your teacher"), _label_text(menu, "UidTaken"))
 	menu.show_page("home")
 	check("so does Home", menu.find_button("LoginButton").text == "Your account (ada)", menu.find_button("LoginButton").text)

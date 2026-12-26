@@ -302,7 +302,7 @@ func _sign_in_form() -> Control:
 	var needs_ocs: bool = account != null and account.needs_ocs_account()
 	# The OCS website quotes this first sentence, Home's button, the fields and Sign in.
 	var note := MenuTheme.label("Use the same user ID and password as on the OCS website. " + (
-		"OCS VR now uses your normal OCS account. Your game is kept on this device." if needs_ocs
+		"OCS VR now uses your normal OCS account. Your old game stays on this device." if needs_ocs
 		else "Your sign-in ran out, so sign in again to save your progress." if ran_out
 		else "Your progress is then saved to your OCS account and follows you to any headset or laptop."),
 		MenuTheme.SIZE_BODY, MenuTheme.WORLD_NOTE_COLOR if ran_out and not needs_ocs else MenuTheme.TEXT)
@@ -316,6 +316,7 @@ func _sign_in_form() -> Control:
 	var waiting: bool = account != null and account.signing_in
 	var sign_in := _button("SignInButton", MenuTheme.primary_button("Signing in..." if waiting else "Sign in"), func() -> void: sign_in_with(uid_field.text, password_field.text))
 	sign_in.disabled = waiting
+	sign_in.add_theme_color_override("font_disabled_color", MenuTheme.MUTED)  # "Signing in..." is there to be read
 	form.add_child(sign_in)
 	# Side by side, so a long message over them still leaves both on the panel.
 	var others := HBoxContainer.new()
@@ -323,7 +324,7 @@ func _sign_in_form() -> Control:
 	others.add_child(_button("PlayLocallyButton", MenuTheme.secondary_button("Play locally"), play_locally))
 	if ran_out:
 		# So this headset stops offering them.
-		others.add_child(_button("SignOutButton", MenuTheme.secondary_button("Sign out"), sign_out))
+		others.add_child(_button("SignOutButton", MenuTheme.secondary_button("Use another account"), sign_out))
 	for button in others.get_children():
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	form.add_child(others)
@@ -334,7 +335,11 @@ func _sign_in_form() -> Control:
 	var first := password_field if uid_field.text != "" else uid_field
 	keyboard.target = first
 	uid_field.focus_entered.connect(func() -> void: keyboard.target = uid_field)
-	password_field.focus_entered.connect(func() -> void: keyboard.target = password_field)
+	password_field.focus_entered.connect(func() -> void:
+		keyboard.target = password_field
+		# Typed again after a mistake, it takes the place of the dots that are there.
+		# After the click has placed the caret (select_all_on_focus is before it).
+		password_field.select_all.call_deferred())
 	var side := VBoxContainer.new()
 	side.add_theme_constant_override("separation", MenuTheme.SPACE_LG)
 	side.add_child(keyboard)
@@ -469,6 +474,7 @@ func _draw_again() -> void:
 ## Home's and the Sign in page's button (Play, when signed in): this is the only
 ## way into the save of playing without an account, whoever's was open here.
 func play_locally() -> void:
+	_login_uid = ""  # the next player starts with an empty form
 	var account := get_node_or_null("/root/OcsAccount")
 	if account:
 		account.play_locally()
@@ -543,8 +549,8 @@ func _signed_in_view(account: Node) -> Control:
 	who.name = "SignedInAs"
 	view.add_child(who)
 	if account.uid_taken or account.older_uid != "":
-		var taken := MenuTheme.label("An older OCS VR account already has this user ID. If you had scores before, ask your teacher to join the two." if account.uid_taken
-			else "The game of the OCS VR account %s is still on this device. If that was yours, ask your teacher to join the two." % account.older_uid.left(40),
+		var taken := MenuTheme.label("An older OCS VR account already has this user ID. If it was yours, ask your teacher to move its scores to this one." if account.uid_taken
+			else "The old game of %s is still on this device. If it was yours, ask your teacher to move it to this account." % account.older_uid.left(40),
 			MenuTheme.SIZE_SMALL, MenuTheme.WORLD_NOTE_COLOR)
 		taken.name = "UidTaken"
 		view.add_child(taken)
@@ -574,6 +580,9 @@ func _signed_in_view(account: Node) -> Control:
 func _fill_progress(line: Label, account: Node) -> void:
 	var report: Dictionary = await account.api.get_progress(account.uid)
 	if not is_instance_valid(line):
+		return
+	if int(report.get("code", 0)) == 403:
+		line.hide()  # nothing is kept for this account, and the line above says so
 		return
 	if report.has("error"):
 		line.text = "Your progress can't be read right now."
