@@ -2780,6 +2780,18 @@ func _test_onscreen_keyboard_types() -> void:
 	await process_frame
 	await _press_keys(menu, "new1")
 	check("typed again, the password takes the place of the old one", password.text == "new1", password.text)
+	menu.pointer.click_world(menu.screen.control_to_world(password))
+	await process_frame
+	await _press_keys(menu, "new2")
+	check("also after pointing at the field that's in use already", password.text == "new2", password.text)
+	root.get_node("OcsAccount").api.transport = _menu_server
+	_menu_replies = [{"code": 401, "headers": [], "body": {"message": "Invalid user id or password"}}]
+	await menu.sign_in_with("ad", "new2")
+	check("(the password was refused)", _label_text(menu, "LoginProblem").begins_with("Wrong user ID or password"))
+	menu.pointer.click_world(menu.screen.control_to_world(password))
+	await process_frame
+	await _press_keys(menu, "new3")
+	check("and after a refusal", password.text == "new3", password.text)
 	menu.queue_free()
 	await process_frame
 

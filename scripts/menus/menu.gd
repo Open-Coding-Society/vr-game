@@ -335,11 +335,15 @@ func _sign_in_form() -> Control:
 	var first := password_field if uid_field.text != "" else uid_field
 	keyboard.target = first
 	uid_field.focus_entered.connect(func() -> void: keyboard.target = uid_field)
+	# Typed again after a mistake, the password takes the place of the dots that are
+	# there: every way into the field marks them all, also a click when it's in use
+	# already, and after that click has placed the caret (select_all_on_focus is too early).
 	password_field.focus_entered.connect(func() -> void:
 		keyboard.target = password_field
-		# Typed again after a mistake, it takes the place of the dots that are there.
-		# After the click has placed the caret (select_all_on_focus is before it).
 		password_field.select_all.call_deferred())
+	password_field.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and not event.pressed:
+			password_field.select_all.call_deferred())
 	var side := VBoxContainer.new()
 	side.add_theme_constant_override("separation", MenuTheme.SPACE_LG)
 	side.add_child(keyboard)
