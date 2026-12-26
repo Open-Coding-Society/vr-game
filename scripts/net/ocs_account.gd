@@ -4,15 +4,19 @@ extends Node
 ## used before: scores (ScoreReporter) and the saved game (SaveService's cloud
 ## sync) go to whoever is signed in here.
 ##
-## Signing in is POST /api/authenticate, then GET /api/id for the uid and name.
+## It is the student's normal OCS account: the password goes to OCS, and OCS's
+## login token then says who they are to vr-backend (GET /api/id). Its uid there is
+## the one everything here is kept under. It can differ from the OCS one, when an
+## older OCS VR account already has that name (uid_taken).
 ## The login token (not the password) is kept on this device in ACCOUNT_PATH,
 ## so the next start is still signed in. The server's logins last a week. One it
 ## no longer takes is dropped, but not who it was (ran_out()): what they play
 ## stays in their own save, and goes up when they sign in again. On a shared
 ## headset the next player presses Play locally: play_locally() puts that save
 ## away, and last_uid remembers who can sign in again.
-## Which server: the same settings as ScoreReporter (OCSVR_API_URL, or base_url
-## in user://ocsvr_api.cfg, or the live backend).
+## An account made for OCS VR alone, from before that, stays signed in until the
+## server no longer takes it. Then the game asks for the OCS account.
+## Which servers: the settings in ScoreReporter (server_url and ocs_url).
 
 const TrainingApi := preload("res://scripts/net/training_api.gd")
 const ScoreReporterScript := preload("res://scripts/net/score_reporter.gd")
@@ -28,9 +32,16 @@ var assignments: Assignments
 ## The signed-in account's uid and name ("" when signed out).
 var uid := ""
 var display_name := ""
+## The OCS user ID they typed, or "" for an account made for OCS VR alone.
+var ocs_uid := ""
+## Somebody's older OCS VR account has their OCS user ID as its name.
+var uid_taken := false
+## The names staff joined into this account: what waits here under them is theirs.
+var joined_uids: Array = []
 ## Whose login ran out here, while somebody else plays without an account ("" for
-## nobody), and their name.
+## nobody), their OCS user ID and their name.
 var last_uid := ""
+var last_ocs_uid := ""
 var last_name := ""
 ## Where the kept login lives (tests use their own file).
 var account_path := ACCOUNT_PATH
@@ -45,6 +56,7 @@ func _ready() -> void:
 	api.name = "TrainingApi"
 	add_child(api)
 	api.base_url = ScoreReporterScript.server_url()
+	api.ocs_url = ScoreReporterScript.ocs_url()
 	api.refused.connect(_on_refused)
 	assignments = Assignments.new()
 	assignments.name = "Assignments"
@@ -62,9 +74,26 @@ func ran_out() -> bool:
 	return uid != "" and api.token == ""
 
 
-## The learner to offer "Sign in again" to, or "".
+## The learner to offer "Sign in again" to, by the user ID they know, or "".
 func can_sign_in_again() -> String:
-	return uid if ran_out() else last_uid
+	return shown_uid() if ran_out() else (last_ocs_uid if last_ocs_uid != "" else last_uid)
+
+
+## The user ID they know: their OCS one.
+func shown_uid() -> String:
+	return ocs_uid if ocs_uid != "" else uid
+
+
+## The login that ran out was for an account made for OCS VR alone: only an OCS
+## account can sign in now.
+func needs_ocs_account() -> bool:
+	return ocs_uid == "" if ran_out() else last_uid != "" and last_ocs_uid == ""
+
+
+## Why nothing can be sent now that the login ran out, for the player.
+func why_ran_out() -> String:
+	return "OCS VR now uses your normal OCS account. Sign in with that one." if needs_ocs_account() \
+		else "Your sign-in ran out. Sign in again to send it."
 
 
 ## Play without an account. A learner whose login ran out isn't playing any
@@ -79,9 +108,9 @@ func play_locally() -> void:
 	if not ran_out():
 		return
 	last_uid = uid
+	last_ocs_uid = ocs_uid
 	last_name = display_name
-	uid = ""
-	display_name = ""
+	_is_now({})
 	changed.emit()
 
 
@@ -91,7 +120,7 @@ func sign_in(new_uid: String, password: String) -> String:
 	if signing_in:
 		return "Still signing in. Give it a moment."
 	if new_uid.strip_edges() == "" or password == "":
-		return "Type your OCS VR user ID and password."
+		return "Type your OCS user ID and password."
 	signing_in = true
 	_turn += 1
 	var turn := _turn
@@ -99,12 +128,13 @@ func sign_in(new_uid: String, password: String) -> String:
 	# together, so nothing of the last learner's ever goes out on this login.
 	var login := TrainingApi.new()
 	login.base_url = api.base_url
+	login.ocs_url = api.ocs_url
 	login.transport = api.transport
 	var why: String = await login.sign_in(new_uid.strip_edges(), password)
 	var me := {}
 	if why == "":
 		me = await login.who_am_i()
-		why = str(me.get("error", ""))
+		why = _why_not(me)
 	var token := login.token
 	login.free()
 	if turn != _turn:
@@ -112,14 +142,42 @@ func sign_in(new_uid: String, password: String) -> String:
 	signing_in = false
 	if why != "":
 		return why
-	uid = str(me.get("uid", new_uid.strip_edges()))
-	display_name = str(me.get("name", uid))
+	_is_now(me)
+	ocs_uid = new_uid.strip_edges()
 	last_uid = ""
+	last_ocs_uid = ""
 	last_name = ""
 	api.token = token
+	api.kind = TrainingApi.OCS
 	_keep()
 	changed.emit()
 	return ""
+
+
+## Why somebody OCS has just signed in still isn't signed in here, or "".
+func _why_not(me: Dictionary) -> String:
+	if not me.has("error"):
+		return "" if _has_uid(me) else "The OCS VR server sent something the game can't read. Try again in a few minutes."
+	match int(me.get("code", 0)):
+		401:
+			return "Your password is right, but the OCS VR server didn't take the sign-in. Try again in a few minutes."
+		403:
+			return str(me.error)
+	return "Your password is right. " + str(me.error)
+
+
+static func _has_uid(me: Dictionary) -> bool:
+	return typeof(me.get("uid")) == TYPE_STRING and me.uid != ""
+
+
+## Who is signed in, as vr-backend's /api/id says it ({} for nobody).
+func _is_now(me: Dictionary) -> void:
+	uid = str(me.get("uid", ""))
+	display_name = me.name if me.get("name") is String and me.name != "" else uid
+	uid_taken = me.get("uid_taken") is bool and me.uid_taken
+	joined_uids = me.joined_uids.filter(func(old) -> bool: return typeof(old) == TYPE_STRING and old not in ["", uid]) if me.get("joined_uids") is Array else []
+	if me.is_empty():
+		ocs_uid = ""
 
 
 func sign_out() -> void:
@@ -127,29 +185,37 @@ func sign_out() -> void:
 	_turn += 1
 	signing_in = false
 	api.token = ""
-	uid = ""
-	display_name = ""
+	_is_now({})
 	last_uid = ""
+	last_ocs_uid = ""
 	last_name = ""
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(account_path))
 	if was:
 		changed.emit()
 
 
-## Picks up a login kept from the last run and checks it with the server. Can't
-## reach the server: stay signed in, and the cloud sync tries again later.
+## Picks up a login kept from the last run and checks it with the server, which
+## may know them by another uid by now (staff joined two accounts). Can't reach
+## the server: stay signed in, and the cloud sync tries again later.
 func restore() -> void:
 	var file := ConfigFile.new()
 	if file.load(account_path) != OK:
 		return
 	api.token = str(file.get_value("account", "token", ""))
+	# A file from before OCS accounts doesn't say which kind it is.
+	api.kind = TrainingApi.OCS if str(file.get_value("account", "kind", "")) == TrainingApi.OCS else TrainingApi.VR
 	uid = str(file.get_value("account", "uid", ""))
 	display_name = str(file.get_value("account", "name", uid))
+	ocs_uid = str(file.get_value("account", "ocs_uid", ""))
+	uid_taken = bool(file.get_value("account", "uid_taken", false))
 	var token := api.token
 	if token != "" and uid != "":
-		await api.who_am_i()  # a login it no longer takes: _on_refused
+		var me: Dictionary = await api.who_am_i()  # a login it no longer takes: _on_refused
 		if api.token != token:
 			return
+		if _has_uid(me):
+			_is_now(me)
+			_keep()
 	changed.emit()
 
 
@@ -167,5 +233,8 @@ func _keep() -> void:
 	var file := ConfigFile.new()
 	file.set_value("account", "uid", uid)
 	file.set_value("account", "name", display_name)
+	file.set_value("account", "ocs_uid", ocs_uid)
+	file.set_value("account", "uid_taken", uid_taken)
+	file.set_value("account", "kind", api.kind)
 	file.set_value("account", "token", api.token)
 	file.save(account_path)
