@@ -2116,10 +2116,12 @@ const SAVE_LINES := ["Score saved to test_student_with_a_very_long_account_id's 
 	"Score saved to test_student_with_a_very_long_account_id's progress.\nYour teacher can see this result.",
 	"Score saved to test_student_with_a_very_long_account_id's progress.\nYour teacher asked for 100. You got 90.",
 	"Score kept on this device. test_student_with_a_very_long_account_id signed out, so it will be sent when they sign in again.",
-	"Score kept on this device. " + preload("res://scripts/net/score_reporter.gd").RAN_OUT,
+	"Score kept on this device. Your sign-in ran out. Sign in again to send it.",
+	"Score kept on this device. OCS VR now uses your normal OCS account. Sign in with that one.",
 	"Score kept on this device. It will be sent later. The OCS VR server had a problem. Try again in a few minutes.",
-	"Score saved on this device. Sign in before you play to save scores to your OCS VR account.",
-	"Score kept on this device. It will be sent later. Can't reach the OCS VR server. Check your internet connection."]
+	"Score saved on this device. Sign in before you play to save scores to your OCS account.",
+	"Score kept on this device. It will be sent later. The OCS VR server isn't answering. Check the Wi-Fi, or try again in a few minutes.",
+	"Score kept on this device. It will be sent later. A web page answered, not the server. This Wi-Fi may need you to sign in to it first"]
 
 
 ## Every mission's success screen, with its real words (what it taught, its
