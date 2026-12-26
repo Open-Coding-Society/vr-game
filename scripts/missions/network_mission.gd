@@ -741,7 +741,10 @@ func stuck_step() -> Dictionary:
 		step = _join_step(goal.from, str(goal.reach))
 	elif goal.has("delivered"):
 		var d: Dictionary = goal.delivered
-		step = _join_step([d.from], str(d.to))
+		# A look up comes before the way there: a hint about that would name the
+		# server whose address the player is to find.
+		if not goals.any(func(z) -> bool: return not z.is_filled() and config.slots[str(get_path_to(z))].get("lookup", false)):
+			step = _join_step([d.from], str(d.to))
 		if step.is_empty():
 			step = _first_slot_step()
 		if step.is_empty():

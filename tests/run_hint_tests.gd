@@ -610,13 +610,19 @@ func _test_dns_hint_joins_the_server_first() -> void:
 		and step.targets == [end, port], says)
 	if step.targets[0] == end:
 		_plug(end, step.targets[1])
-	var laptop: GrabbablePart = mission.get_node("Link1/EndA")
-	port = laptop.installed_zone
-	port.remove(laptop)
-	says = _say_all(mission)
-	check("DNS: no hint gives the address away before it's looked up", not "10.0.0.2" in " ".join(says), says)
-	_plug(laptop, port)
 	check("DNS: and once it's in, the tray", mission.stuck_step().key == "lookup", mission.stuck_step().key)
+	# The address of the server the packet is for is what the player looks up.
+	for outs in [["Link1/EndA"], ["Link5/EndA"], ["Link5/EndB"], ["Link5/EndA", "Link5/EndB"], ["Link5/EndB", "Link2/EndA"], ["Link5/EndA", "Link1/EndB"]]:
+		mission = await _network("cloud_internet.addresses_dns")
+		for path in outs:
+			mission.get_node(path).installed_zone.remove(mission.get_node(path))
+		var given := []
+		var steps := []
+		while mission.looked_up.is_empty() and steps.size() < 6:
+			given += _say_all(mission).filter(func(text) -> bool: return "10.0.0.2" in text)
+			_do_step(mission, steps)
+		check("DNS: with %s out, no hint gives the address away before it's looked up" % " and ".join(outs), given.is_empty()
+			and not mission.looked_up.is_empty(), given)
 
 
 func _test_reroute_hint_names_the_missions_router() -> void:
