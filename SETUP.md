@@ -132,7 +132,7 @@ base_url="http://127.0.0.1:8587"
 ocs_url="http://127.0.0.1:8597"
 ```
 
-Only addresses go in there, never a user ID or a password. Delete the file to go back to the live servers.
+Only addresses go in there, of servers on your own computer, never a user ID or a password. If an older guide had you put a `password` line in it, delete that line: the game no longer reads it. Delete the file to go back to the live servers.
 
 **Sign in the way a player does:** Home > Sign in with your OCS account. The user ID is `ocs_ada`. The stand-in takes any password except the word `wrong`, which shows what a wrong one looks like. `user` is somebody whose name an older OCS VR account already has, and http://localhost:8597/stand-in lists everybody.
 

@@ -116,7 +116,7 @@ base_url="http://127.0.0.1:8587"
 ocs_url="http://127.0.0.1:8597"
 ```
 
-Then sign in from the menu. No user ID or password goes in a setting. The game only sends anything over https, or to the computer it runs on.
+Then sign in from the menu. No user ID or password goes in a setting. A password only ever goes to OCS and a login only to vr-backend, or to a server on the computer the game runs on. Any other address in the settings is refused.
 
 With nobody signed in, the game still plays and keeps the scores on this device, and the success panel says so. On the Quest, `adb reverse tcp:8587 tcp:8587` and `adb reverse tcp:8597 tcp:8597` make the headset's `127.0.0.1` reach the laptop's two servers. Use `127.0.0.1`, not `localhost`: on Windows, Godot can't reach a backend running in WSL through `localhost`.
 
@@ -168,6 +168,7 @@ godot --headless --script res://tests/run_mode_tests.gd  # cables, Set up a pre-
 godot --headless --script res://tests/run_menu_tests.gd  # menus, Free Play, Story roadmap
 godot --headless --script res://tests/run_save_tests.gd  # local saves
 godot --headless --script res://tests/run_api_tests.gd   # score saving, against a fake server
+godot --headless --script res://tests/run_account_tests.gd     # signing in with an OCS account, when things go wrong
 godot --headless --script res://tests/run_network_tests.gd     # Build a Network, the server rack, the Pi cluster
 godot --headless --script res://tests/run_tool_tests.gd        # tools, the tool rack, Swap in an SSD, Reseat the cooler
 godot --headless --script res://tests/run_open_world_tests.gd  # Open World: spawning, placing, the saved desk
