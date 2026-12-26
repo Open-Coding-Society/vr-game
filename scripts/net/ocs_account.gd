@@ -30,12 +30,17 @@ var api: TrainingApi
 ## What teachers assigned to whoever is signed in, a child node.
 var assignments: Assignments
 ## The signed-in account's uid and name ("" when signed out).
-var uid := ""
+var uid := "":
+	set(value):
+		uid = value
+		api.person = value
 var display_name := ""
 ## The OCS user ID they typed, or "" for an account made for OCS VR alone.
 var ocs_uid := ""
 ## Somebody's older OCS VR account has their OCS user ID as its name.
 var uid_taken := false
+## An account that may not save online, whatever they play.
+var is_guest := false
 ## The names staff joined into this account: what waits here under them is theirs.
 var joined_uids: Array = []
 ## The account made for OCS VR alone that ran out here before they signed in, when
@@ -52,6 +57,8 @@ var account_path := ACCOUNT_PATH
 var signing_in := false
 ## Counts sign-ins and sign-outs, so a sign-in answered after a sign-out is dropped.
 var _turn := 0
+## True while /api/id is asked who a kept login is.
+var _looking_up := false
 
 
 func _ready() -> void:
@@ -61,6 +68,7 @@ func _ready() -> void:
 	api.base_url = ScoreReporterScript.server_url()
 	api.ocs_url = ScoreReporterScript.ocs_url()
 	api.refused.connect(_on_refused)
+	api.changed_person.connect(_on_changed_person)
 	assignments = Assignments.new()
 	assignments.name = "Assignments"
 	add_child(assignments)
@@ -91,6 +99,11 @@ func shown_uid() -> String:
 ## account can sign in now.
 func needs_ocs_account() -> bool:
 	return ocs_uid == "" if ran_out() else last_uid != "" and last_ocs_uid == ""
+
+
+## A 403 for the player: the server's reason, or what it means for a guest.
+func why_not_allowed(why: String) -> String:
+	return "Guest accounts can't save online." if is_guest else why
 
 
 ## Why nothing can be sent now that the login ran out, for the player.
@@ -145,7 +158,9 @@ func sign_in(new_uid: String, password: String) -> String:
 	signing_in = false
 	if why != "":
 		return why
-	var before := (uid if ran_out() else last_uid) if needs_ocs_account() else ""
+	var before := older_uid if ran_out() and uid == me.uid else ""
+	if needs_ocs_account():
+		before = uid if ran_out() else last_uid
 	_is_now(me)
 	ocs_uid = new_uid.strip_edges()
 	older_uid = before if before != uid else ""
@@ -167,7 +182,7 @@ func _why_not(me: Dictionary) -> String:
 		401:
 			return "Your password is right, but the OCS VR server didn't take the sign-in. Try again in a few minutes."
 		403:
-			return str(me.error)
+			return TrainingApi.not_allowed(str(me.error))
 	return "Your password is right. " + str(me.error)
 
 
@@ -180,7 +195,8 @@ func _is_now(me: Dictionary) -> void:
 	uid = str(me.get("uid", ""))
 	display_name = me.name if me.get("name") is String and me.name != "" else uid
 	uid_taken = me.get("uid_taken") is bool and me.uid_taken
-	joined_uids = me.joined_uids.filter(func(old) -> bool: return typeof(old) == TYPE_STRING and old not in ["", uid]) if me.get("joined_uids") is Array else []
+	is_guest = me.get("role") is String and me.role == "Guest"
+	_joined_now(me.get("joined_uids"))
 	if me.is_empty():
 		ocs_uid = ""
 	if me.is_empty() or older_uid == uid:
@@ -196,9 +212,24 @@ func sign_out() -> void:
 	last_uid = ""
 	last_ocs_uid = ""
 	last_name = ""
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(account_path))
+	_drop_file()
 	if was:
 		changed.emit()
+
+
+## The login opens their whole OCS account, so its file must be gone. Another
+## program can have it open (a virus scan): then it's emptied, or tried again.
+func _drop_file() -> void:
+	while api.token == "" and uid == "" and FileAccess.file_exists(account_path):
+		if DirAccess.remove_absolute(ProjectSettings.globalize_path(account_path)) == OK:
+			return
+		if ConfigFile.new().save(account_path) == OK:
+			return
+		await get_tree().create_timer(1.0).timeout
+
+
+func _joined_now(uids) -> void:
+	joined_uids = uids.filter(func(old) -> bool: return typeof(old) == TYPE_STRING and old not in ["", uid]) if uids is Array else []
 
 
 ## Picks up a login kept from the last run and checks it with the server, which
@@ -214,17 +245,34 @@ func restore() -> void:
 	uid = str(file.get_value("account", "uid", ""))
 	display_name = str(file.get_value("account", "name", uid))
 	ocs_uid = str(file.get_value("account", "ocs_uid", ""))
-	uid_taken = bool(file.get_value("account", "uid_taken", false))
+	uid_taken = str(file.get_value("account", "uid_taken", false)) == "true"
 	older_uid = str(file.get_value("account", "older_uid", ""))
+	# Kept too: a move the game was closed in the middle of goes on without the server.
+	_joined_now(file.get_value("account", "joined_uids", []))
 	var token := api.token
 	if token != "" and uid != "":
+		_looking_up = true
 		var me: Dictionary = await api.who_am_i()  # a login it no longer takes: _on_refused
+		_looking_up = false
 		if api.token != token:
 			return
 		if _has_uid(me):
 			_is_now(me)
 			_keep()
 	changed.emit()
+
+
+## The server knows the login by another uid by now: ask who that is.
+func _on_changed_person(token: String) -> void:
+	if token != api.token or _looking_up:
+		return
+	_looking_up = true
+	var me: Dictionary = await api.who_am_i()
+	_looking_up = false
+	if api.token == token and _has_uid(me) and me.uid != uid:
+		_is_now(me)
+		_keep()
+		changed.emit()
 
 
 ## A login the server no longer takes, unless somebody has signed in or out
@@ -244,6 +292,9 @@ func _keep() -> void:
 	file.set_value("account", "ocs_uid", ocs_uid)
 	file.set_value("account", "uid_taken", uid_taken)
 	file.set_value("account", "older_uid", older_uid)
+	file.set_value("account", "joined_uids", joined_uids)
 	file.set_value("account", "kind", api.kind)
 	file.set_value("account", "token", api.token)
-	file.save(account_path)
+	# Not again at every start: a full disk then would cost them the login.
+	if FileAccess.get_file_as_string(account_path) != file.encode_to_text():
+		file.save(account_path)

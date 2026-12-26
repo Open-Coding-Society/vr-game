@@ -31,15 +31,18 @@ extends Node
 ##
 ##   OCSVR_API_URL, OCSVR_OCS_URL
 ##   user://ocsvr_api.cfg   [api] base_url=..., ocs_url=...
+##
+## Only a server on this computer can take the live ones' place (TrainingApi.is_trusted).
 
+const TrainingApi := preload("res://scripts/net/training_api.gd")
 const LocalTime := preload("res://scripts/net/local_time.gd")
 const CONFIG_PATH := "user://ocsvr_api.cfg"
 ## The team's live backend (vr-backend, deployed Dec 10), so a headset reaches
 ## it with no cable or setup. To test against a laptop's backend instead, set
 ## OCSVR_API_URL or base_url to LOCAL_URL (with adb reverse on the Quest).
-const DEFAULT_URL := "https://vr-backend.opencodingsociety.com"
+const DEFAULT_URL := TrainingApi.VR_SERVER
 ## Where OCS accounts sign in: OCS's own Flask server.
-const DEFAULT_OCS_URL := "https://flask.opencodingsociety.com"
+const DEFAULT_OCS_URL := TrainingApi.OCS_SERVER
 ## A laptop's own backend. 127.0.0.1, not "localhost": on Windows Godot tries
 ## localhost over IPv6 first, and a backend running in WSL only answers on IPv4.
 const LOCAL_URL := "http://127.0.0.1:8587"
@@ -197,10 +200,14 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 		result.session_id = run.session_id
 		_write_down(whose, key, result)
 	var out := {}
+	var joined := false  # staff joined them into another account during the mission
 	for attempt in max_tries:
 		var who := _signed_in()
 		if who.learner != whose:
 			out = {"later": true, "why": "%s signed out, so it will be sent when they sign in again." % name_shown}
+			joined = _account() != null and whose in _account().joined_uids
+			if joined:
+				out.why = "It will be sent in a moment."
 			break
 		out = await _send(who, key, result)
 		if not out.get("again", false):
@@ -208,6 +215,8 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 		if attempt < max_tries - 1 and retry_wait_s > 0:
 			await get_tree().create_timer(retry_wait_s * (attempt + 1)).timeout
 	_sending.erase(key)
+	if joined:
+		send_waiting()
 	if not is_same(run, _run) and _run_module == module_id:
 		module_id = ""  # they're playing it again: this isn't that run's score
 	if out.get("later", false):
@@ -276,11 +285,12 @@ func _not_sent(who: Dictionary, key: String, reply: Dictionary) -> Dictionary:
 	var why := str(reply.get("error", "The server sent something the game can't read."))
 	var code := int(reply.get("code", 0))
 	if code == 401:
-		return {"later": true, "why": who.account.why_ran_out()}
+		# Again when it was about their last login, and they've signed in since.
+		return {"later": true, "again": _still(who), "why": who.account.why_ran_out()}
 	if code == 0 or code >= 500 or code in [408, 429]:
 		return {"later": true, "again": true, "why": "It will be sent later. " + why}
 	if code == 403:
-		return {"later": true, "why": why}  # an account that isn't activated yet
+		return {"later": true, "why": who.account.why_not_allowed(why)}  # an account that isn't activated yet
 	_cross_off(who.learner, key)
 	return {"why": why}
 
@@ -314,7 +324,7 @@ func send_waiting() -> void:
 # ---------------------------------------------------------------- the waiting list
 
 func _list(whose: String) -> LocalSaveBackend:
-	return LocalSaveBackend.new(queue_path_format % CloudSync.file_id(whose))
+	return LocalSaveBackend.new(CloudSync.file_for(queue_path_format, whose))
 
 
 ## The learner's scores still to send: [{key, result}], oldest first.
@@ -376,13 +386,18 @@ func _take_over(whose: String) -> void:
 	if account == null or not account.is_signed_in():
 		return
 	for old in account.joined_uids:
+		var moved := []
 		for item in _waiting(old):
 			if _sending.has(item.key):
 				continue
 			_write_down(whose, item.key, item.result)
 			# Not when the device is full: then it stays where it was.
 			if _waiting(whose).any(func(i) -> bool: return i.key == item.key):
-				_keep_list(old, _waiting(old).filter(func(i) -> bool: return i.key != item.key))
+				moved.append(item.key)
+		# Once, with nothing left as a rule: a nearly full device can still delete a
+		# list it couldn't write again, and one that stays would be moved again.
+		if not moved.is_empty():
+			_keep_list(old, _waiting(old).filter(func(i) -> bool: return i.key not in moved))
 
 
 ## Who the scores go to: {account, api, learner, shown, problem}, with the problem
