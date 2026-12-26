@@ -373,7 +373,8 @@ func _next_step_for(part: GrabbablePart) -> SnapZone:
 
 func _on_module_completed(_module_id: String, score: int, duration_s: int) -> void:
 	# There's nothing left to be stuck on.
-	hint_button.queue_free()
+	if is_instance_valid(hint_button):
+		hint_button.queue_free()
 	HintPulse.clear(get_tree())
 	# Read before the boot plays: a save from another device can come in while
 	# it does.

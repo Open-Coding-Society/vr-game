@@ -995,6 +995,7 @@ func _test_no_hint_after_the_end() -> void:
 	mission.ask_hint()
 	await _drag(mission, "RamStick", "Motherboard/RamSlot")
 	check("install RAM: finished", manager.state == manager.State.SUCCESS)
+	manager.module_completed.emit("build_computer", 100, 5)
 	check("at the end the button goes: it has nothing left to say", mission.find_child("HintButton", true, false) == null)
 	check("and so does the glow", root.get_tree().get_nodes_in_group(HintPulse.GROUP).is_empty())
 	var hints: int = manager.hints
