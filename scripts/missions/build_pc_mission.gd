@@ -536,7 +536,8 @@ func _challenge_step() -> Dictionary:
 		values.merge({"socket": swap.socket, "that_fits": " with the same CPU socket (%s)" % swap.socket})
 	elif BuildAdvice.FITS.has(swap.type):
 		values.that_fits = " that fits this motherboard"
-	return {"id": "swap:%s:%d" % [swap.how, old.get_instance_id()], "key": "swap_" + swap.how, "why": "budget", "targets": [old], "values": values}
+	# The numbers are in the id: with another part in, a hint with the old ones goes.
+	return {"id": "swap:%s:%d:%d:%s" % [swap.how, old.get_instance_id(), result.spent, values.problem], "key": "swap_" + swap.how, "why": "budget", "targets": [old], "values": values}
 
 
 ## The cheapest whole build that keeps the parts already in, starts, and meets

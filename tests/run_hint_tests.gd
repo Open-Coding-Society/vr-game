@@ -87,7 +87,7 @@ func _tests() -> Array:
 		_test_hint_follows_a_swapped_board, _test_interrupt_hint_sees_the_other_cable, _test_packet_hint_sees_a_missing_link,
 		_test_second_path_hint_names_the_step, _test_second_path_hint_finishes_a_cable_first, _test_a_plug_in_the_wrong_place_is_moved,
 		_test_hint_sees_a_cable_with_both_ends_in_one_place, _test_dns_hint_joins_the_server_first, _test_reroute_hint_names_the_missions_router,
-		_test_hint_moves_a_job_to_an_idle_machine, _test_a_plug_that_cant_help_from_there_is_moved,
+		_test_hint_moves_a_job_to_an_idle_machine, _test_a_plug_that_cant_help_from_there_is_moved, _test_a_challenge_hint_keeps_up_with_the_price,
 		_test_hints_end_every_network_from_a_tangle, _test_registry_checks_stuck_links,
 		_test_every_hint_on_the_way_reads_well, _test_the_controls_say_hints_are_free,
 		_test_a_trigger_that_grabs_is_no_hint,
@@ -650,6 +650,22 @@ func _test_a_plug_that_cant_help_from_there_is_moved() -> void:
 		check("%s: and then its other end finishes the link" % row[0], step.key == "plug_other_end" and step.targets[0] == mission._loose_end(end.get_parent()), step.key)
 		_plug(step.targets[0], step.targets[1])
 		check("%s: a link the mission has" % row[0], mission._sort_cables().wrong.is_empty(), step.targets)
+
+
+## Another part goes in while the hint is up, and the swap it asks for stays the
+## same: the money it names doesn't.
+func _test_a_challenge_hint_keeps_up_with_the_price() -> void:
+	var mission := await _mission("build_challenges.cheapest")
+	manager.note_grab()
+	for pair in [["Boards/Starter", "BoardTray"], ["Shelf/Starter/Cpu", "CpuSocket"], ["Shelf/Starter/Ram", "RamSlots"],
+			["Shelf/Starter/Storage", "StorageBay"], ["Shelf/Starter/Gpu", "GpuSlot"], ["Shelf/High/Psu", "PsuBay"]]:
+		await _put(mission.get_node(pair[0]), mission.get_node("Case/" + pair[1]))
+	var before: String = mission.ask_hint()
+	check("cheapest: the hint says what the build costs", "Spent $605 of $450" in before, before)
+	await _put(mission.get_node("Shelf/Mid/Gpu"), mission.get_node("Case/GpuSlot"))
+	check("cheapest: with a dearer card in, the old price is off the panel", not "$605" in mission.panel.hint, mission.panel.hint)
+	var now: String = mission.ask_hint()
+	check("cheapest: and the next hint has the new one", "Spent $855 of $450" in now, now)
 
 
 
