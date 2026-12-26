@@ -396,7 +396,7 @@ func _test_refusals_in_plain_words() -> void:
 	var api: Node = root.get_node("OcsAccount").api
 	var out := []
 	for row in [[401, {"message": "Invalid user id or password"}, "Wrong user ID or password. Use the ones you use on the OCS website."],
-			[403, {"message": "This account has expired"}, "This account has expired."],
+			[403, {"message": "This account has expired"}, "This account has expired. Ask your teacher. You can still play locally."],
 			[404, {"message": "Error fetching auth token!"}, "Error fetching auth token."],
 			[400, {}, "OCS said no. Try again later."],
 			[429, {}, "OCS is busy. Try again in a minute."],

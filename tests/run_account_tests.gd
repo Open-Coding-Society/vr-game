@@ -327,6 +327,7 @@ func _tests() -> Array:
 		_test_a_moved_score_whose_answer_was_lost, _test_the_newer_saves_settings_win, _test_settings_not_sent_before_a_join,
 		_test_a_full_device_loses_nothing, _test_a_device_that_fills_up_in_the_move, _test_odd_joined_uids,
 		_test_a_login_linked_to_another_account, _test_staff_join_them_in_a_mission, _test_two_names_that_differ_in_capitals, _test_a_login_file_that_is_open,
+		_test_capitals_and_a_save_cut_short, _test_a_joined_list_that_is_open, _test_linked_in_a_mission,
 		_test_the_servers_uid_is_used, _test_an_answer_without_a_uid, _test_a_uid_that_changed,
 		_test_is_trusted, _test_nothing_goes_to_an_open_address,
 		_test_sign_out_at_each_step, _test_two_presses, _test_a_slow_answer_for_somebody_before,
@@ -498,6 +499,8 @@ func _device() -> Dictionary:
 	for f in DirAccess.get_files_at("user://"):
 		if f.begins_with("test_acct_scores_") and f.ends_with(".json"):
 			var list := _json("user://" + f)
+			if list.is_empty():
+				continue  # one that couldn't be taken away, emptied
 			out.scores[list.learner] = _marks_waiting(list)
 		if f.begins_with("test_acct_save_") and f.ends_with(".json"):
 			var save := _json("user://" + f)
@@ -1221,6 +1224,23 @@ func _test_staff_join_them_in_a_mission() -> void:
 	check("the panel never says that she signed out", not reports.any(func(r) -> bool: return r[1].contains("signed out")), reports)
 
 
+## Staff link her to an account that isn't joined while she plays: the panel doesn't
+## say that she signed out, and her page says where the score is.
+func _test_linked_in_a_mission() -> void:
+	await _sign_in("ana")
+	reports.clear()
+	_begin()
+	await _quiet()
+	server.add_account("ana_two", "ana")
+	server.links[server._key("ana")] = {"uid": "ana_two", "uid_taken": false}
+	# The game hears of it as it sends the score.
+	var result := _finish()
+	await _quiet()
+	_same("she's the other one now", [account.uid, account.older_uid], ["ana_two", "ana"])
+	_same("the score waits under the first", _device().scores, {"ana": [result]})
+	check("the panel never says that she signed out", not reports.any(func(q) -> bool: return q[1].contains("signed out")), reports)
+
+
 ## Two accounts from before OCS can be called Ana and ana, and Windows takes one
 ## file name for the other.
 func _test_two_names_that_differ_in_capitals() -> void:
@@ -1237,6 +1257,43 @@ func _test_two_names_that_differ_in_capitals() -> void:
 	await _start_with_old_account("Ana")
 	await _start_with_old_account("ana")
 	_same("and online", [server.scores("Ana"), server.scores("ana"), _marks_of(server.save_of("Ana")), _marks_of(server.save_of("ana"))], [[big], [small], [big], [small]])
+
+
+## The same two, when the game was closed as Ana's save was being written, and with
+## the last match each has with the server.
+func _test_capitals_and_a_save_cut_short() -> void:
+	server.add_account("Ana", "bob")
+	server.add_account("ana", "ana")
+	await _start_with_old_account("Ana")
+	var big := await _play()
+	DirAccess.rename_absolute(SAVE % "Ana", (SAVE % "Ana") + ".tmp")
+	DirAccess.remove_absolute((SAVE % "Ana") + ".bak")
+	await _start_with_old_account("ana")
+	check("ana doesn't get Ana's save from the file it was being written to", _marks_of(saves.profile).is_empty(), _marks_of(saves.profile))
+	check("nor her last match", saves.cloud._sync_path("ana") != saves.cloud._sync_path("Ana") and saves.cloud._kept("ana") != saves.cloud._kept("Ana"), saves.cloud._kept("ana"))
+	await _start_with_old_account("Ana")
+	_same("Ana still has it", _marks_of(saves.profile), [big])
+
+
+## The waiting list of a joined uid is open in another program, so it can't be taken
+## away: its scores still go once.
+func _test_a_joined_list_that_is_open() -> void:
+	server.add_account("ana", "ana")
+	await _sign_in("ana")
+	server.trouble.vr = "down"
+	var result := await _play()
+	server.trouble = {}
+	server.join("ana", "ana")
+	var open := FileAccess.open(SCORES % "ana-ocs", FileAccess.READ)
+	await _start_game()
+	for i in 3:
+		account.changed.emit()
+		await saves.cloud.sync_now()
+		await _quiet()
+	open.close()
+	_same("the score of a list that can't be deleted counts once", server.scores("ana"), [result])
+	check("and is asked for once", server.log.filter(func(q) -> bool: return q.path == "/api/sessions/complete" and q.code == 200).size() == 1)
+	_same("nothing waits", _device().scores.get("ana-ocs", []), [])
 
 
 ## Another program has the login's file open as she signs out: it's emptied then, or
