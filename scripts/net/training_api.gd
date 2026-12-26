@@ -26,9 +26,14 @@ extends Node
 ## (the only kind before Dec 2026).
 const OCS := "ocs"
 const VR := "vr"
+## The only places a password and a login may go to over the internet.
+const OCS_SERVER := "https://flask.opencodingsociety.com"
+const VR_SERVER := "https://vr-backend.opencodingsociety.com"
 
 ## The server no longer takes this login (401 on a signed request).
 signal refused(token: String)
+## The server knows this login by another uid than `person`.
+signal changed_person(token: String)
 
 ## e.g. "http://127.0.0.1:8587" on the laptop. The Quest reaches the laptop's
 ## backend at the same address after `adb reverse tcp:8587 tcp:8587`.
@@ -38,20 +43,30 @@ var ocs_url := ""
 ## The signed-in account's token, empty when signed out, and its kind.
 var token := ""
 var kind := OCS
+## The uid all of this belongs to, said with every request: the server does nothing
+## when the login is somebody else's by now (staff can link it to another account).
+var person := ""
 var transport: Callable = _http_transport
 
 
 ## Signs in to OCS and keeps the token. Returns "" on success, or why it failed.
 func sign_in(uid: String, password: String) -> String:
 	var headers := PackedStringArray(["Accept: application/json", "Content-Type: application/json"])
-	var reply: Dictionary = await _ask(HTTPClient.METHOD_POST, ocs_url, "/api/authenticate", headers, JSON.stringify({"uid": uid, "password": password}))
+	var reply: Dictionary = await _ask(HTTPClient.METHOD_POST, ocs_url, OCS_SERVER, "/api/authenticate", headers, JSON.stringify({"uid": uid, "password": password}))
 	if reply.code == 401 and not _is_web_page(reply):
 		return "Wrong user ID or password. Use the ones you use on the OCS website."
+	if reply.code == 403 and not _is_web_page(reply):
+		return not_allowed(_why(reply, "OCS"))
 	if reply.code != 200 or _is_web_page(reply):
 		return _why(reply, "OCS")
 	token = _jwt_from(reply.headers)
 	kind = OCS
 	return "" if token != "" else "OCS sent something the game can't read. Try again in a few minutes."
+
+
+## A server's reason why an account can't sign in, and what they can do about it.
+static func not_allowed(why: String) -> String:
+	return why + ("" if why.to_lower().contains("teacher") else " Ask your teacher.") + " You can still play locally."
 
 
 ## Starts a session for the signed-in learner. Returns the server's session
@@ -124,24 +139,29 @@ func _send(method: int, path: String, body: Dictionary) -> Dictionary:
 	var with := token
 	if with != "":
 		headers.append("Authorization: %s %s" % ["Bearer" if kind == VR else "OCS", with])
-	var reply: Dictionary = await _ask(method, base_url, path, headers, payload)
+	if with != "" and kind == OCS and person != "" and path != "/api/id":
+		headers.append("X-VR-Person: " + person.uri_encode())
+	var reply: Dictionary = await _ask(method, base_url, VR_SERVER, path, headers, payload)
+	if reply.code == 409 and typeof(reply.body) == TYPE_DICTIONARY and reply.body.get("changed_person") is bool:
+		changed_person.emit(with)
+		# Nothing was read or saved, so it's the server not being ready yet.
+		return {"code": 503, "headers": PackedStringArray(), "body": {"message": "OCS VR is looking up your account. Try again in a minute."}}
 	if reply.code == 401 and with != "" and not _is_web_page(reply):
 		refused.emit(with)
 	return reply
 
 
-## Passwords and logins only go out over https, or to this computer itself.
-func _ask(method: int, server: String, path: String, headers: PackedStringArray, payload: String) -> Dictionary:
-	if not is_private(server):
-		print("%s isn't an https address, so nothing is sent there" % server)
+## A password goes to OCS and a login to vr-backend, whatever the settings say, or
+## to a server on this computer (for testing). `home` is that one address.
+func _ask(method: int, server: String, home: String, path: String, headers: PackedStringArray, payload: String) -> Dictionary:
+	if not is_trusted(server, home):
+		print("%s isn't %s or this computer, so nothing is sent there" % [server, home])
 		return {"code": 0, "headers": PackedStringArray(), "body": null}
 	return await transport.call(method, server.trim_suffix("/") + path, headers, payload)
 
 
-## True when nobody on the way to this server can read what's sent.
-static func is_private(server: String) -> bool:
-	var address := RegEx.create_from_string("^(https?)://([^/?#@\\\\]+)/?$").search(server.to_lower())
-	return address != null and (address.get_string(1) == "https" or address.get_string(2).get_slice(":", 0) in ["127.0.0.1", "localhost"])
+static func is_trusted(server: String, home: String) -> bool:
+	return server.trim_suffix("/") == home or RegEx.create_from_string("\\Ahttp://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?/?\\z").search(server) != null
 
 
 ## True when something other than the API answered: a web page, such as school
@@ -167,7 +187,7 @@ func _why(reply: Dictionary, who := "The OCS VR server") -> String:
 			return "There's no internet connection. Check the Wi-Fi."
 		return who + " isn't answering. Check the Wi-Fi, or try again in a few minutes."
 	if _is_web_page(reply):
-		return "A web page answered, not the server. This Wi-Fi may need you to sign in to it first."
+		return "This Wi-Fi may need you to sign in to it first. A web page answered, not the server."
 	var message = reply.body.get("message") if typeof(reply.body) == TYPE_DICTIONARY else null
 	# What a student reads never has a code in it. This line is for us.
 	print("%s: HTTP %d" % [who, reply.code])
