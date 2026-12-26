@@ -87,7 +87,8 @@ func _tests() -> Array:
 		_test_hint_follows_a_swapped_board, _test_interrupt_hint_sees_the_other_cable, _test_packet_hint_sees_a_missing_link,
 		_test_second_path_hint_names_the_step, _test_second_path_hint_finishes_a_cable_first, _test_a_plug_in_the_wrong_place_is_moved,
 		_test_hint_sees_a_cable_with_both_ends_in_one_place, _test_dns_hint_joins_the_server_first, _test_reroute_hint_names_the_missions_router,
-		_test_hint_moves_a_job_to_an_idle_machine, _test_a_plug_that_cant_help_from_there_is_moved, _test_a_challenge_hint_keeps_up_with_the_price,
+		_test_hint_moves_a_job_to_an_idle_machine, _test_a_plug_that_cant_help_from_there_is_moved,
+		_test_a_challenge_hint_keeps_up_with_the_price, _test_the_panel_stops_asking_for_a_link_thats_in,
 		_test_hints_end_every_network_from_a_tangle, _test_registry_checks_stuck_links,
 		_test_every_hint_on_the_way_reads_well, _test_the_controls_say_hints_are_free,
 		_test_a_trigger_that_grabs_is_no_hint,
@@ -668,6 +669,21 @@ func _test_a_challenge_hint_keeps_up_with_the_price() -> void:
 	check("cheapest: and the next hint has the new one", "Spent $855 of $450" in now, now)
 
 
+## The panel's own hint asks for the machine that has no link: once they all have
+## one it's about sharing the work.
+func _test_the_panel_stops_asking_for_a_link_thats_in() -> void:
+	for row in [["cloud_parallel.split_job", "Link Server 4", "Share the blocks evenly between all the servers."],
+			["build_network.distribute", "Cable Mac mini D", "Share the tiles evenly between all the machines."],
+			["build_network.pi_cluster", "Cable every Pi", "Share the tiles evenly between all the Pis."]]:
+		var mission := await _network(row[0])
+		mission._show_checklist("")
+		check("%s: at first the panel asks for the link" % row[0], mission.panel.hint.begins_with(row[1]), mission.panel.hint)
+		for i in 10:
+			var step: Dictionary = mission.stuck_step()
+			if step.key == "job":
+				break
+			_plug(step.targets[0], step.targets[1])
+		check("%s: with every machine linked it asks to share the work" % row[0], mission.panel.hint == row[2], mission.panel.hint)
 
 
 ## All 12 jobs are placed but one Pi has none, so the goal isn't met: the hint

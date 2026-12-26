@@ -522,6 +522,8 @@ func _current_hint() -> String:
 	var note := _standing_note()
 	if testing_cuts or restored or not _on_the_way().is_empty() or (note != "" and note != _cut_note):
 		return ""
+	if not job_zones.is_empty() and job_zones.keys().all(_on_network):
+		return say("bonus_share") + "."  # the links it asks for are in
 	return super()
 
 
