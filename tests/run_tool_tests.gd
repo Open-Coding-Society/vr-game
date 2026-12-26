@@ -922,7 +922,7 @@ func _test_vr_nothing_else_takes_a_press_on_the_hint_plate() -> void:
 					clashes.append("%s: a power button" % id)
 			if at.distance_to(back) <= HintButton.POKE_REACH:
 				clashes.append("%s: Back to menu" % id)
-	check("in all %d missions no other button is in reach of a hand on the I'm stuck plate" % count, clashes.is_empty() and count == 30,
+	check("in all %d missions no other button is in reach of a hand on the I'm stuck plate" % count, clashes.is_empty() and count == 32,
 		"%d spots, e.g. %s" % [clashes.size(), clashes.slice(0, 3)])
 
 

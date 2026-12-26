@@ -438,6 +438,14 @@ func _test_stuck_hints() -> void:
 			said[0] == "Next: " + mission.trouble.hint() and said[1] == "Where: " + mission.trouble.text("clue") and "What still works" in said[2], said)
 		check("%s: and never names the fault or makes it glow" % fault, not said.any(func(t) -> bool: return mission.trouble.text("name") in t)
 			and get_nodes_in_group(&"hint_pulses").is_empty() and mission.stuck_step().get("targets", []).is_empty(), said)
+	var mission: Node3D = await _network("bad_cable")
+	manager.note_grab()
+	var other: Node = mission.get_node(NetworkRound.SUSPECTS.filter(func(path) -> bool: return mission.get_node(path) != mission.bad_cable)[0])
+	var plug: GrabbablePart = other.get_node_or_null("EndA") if other.get_node_or_null("EndA") else other.get_node("EndB")
+	plug.installed_zone.remove(plug)
+	mission.ask_hint()
+	var where: String = mission.ask_hint()
+	check("bad_cable: with another cable pulled out too, the hint isn't that every cable is in", not "Every cable is plugged in" in where and mission.trouble.text("clue", "unplugged_link") in where, where)
 
 
 # --- Saving and the menu -------------------------------------------------------

@@ -797,8 +797,8 @@ func _test_hints_end_every_network_from_a_tangle() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = tangle_seed
 	for id in manager.registry.missions:
-		if not manager.registry.mission(id).has("goal"):
-			continue
+		if not manager.registry.mission(id).has("goal") or manager.registry.mission(id).has("troubleshoot"):
+			continue  # a troubleshooting round's hints never say which cable it is
 		var wrong := []
 		var most := 0
 		for i in tangles:
@@ -892,6 +892,7 @@ func _test_every_hint_on_the_way_reads_well() -> void:
 	var unfinished := []
 	var press := []
 	var said := 0
+	var searches := 0
 	for id in manager.registry.missions:
 		var mission := await _mission(id)
 		manager.note_grab()
@@ -910,12 +911,16 @@ func _test_every_hint_on_the_way_reads_well() -> void:
 						odd.append("%s: %s" % [id, text])
 				if mission.manager.registry.words_for(mission.config).cable != "cable" and "cable" in text:
 					odd.append("%s says cable: %s" % [id, text])
+			if manager.registry.mission(id).has("troubleshoot"):
+				searches += 1
+				break  # its hints say how to look, never what to do: that's the answer
 			if mission.stuck_step().get("targets", []).any(func(t) -> bool: return t.get("accepts") == &"finger"):
 				press.append(says[0])
 			problem = _do_step(mission, steps)
-		if manager.state != manager.State.SUCCESS or manager.mistakes > 0:
+		if not manager.registry.mission(id).has("troubleshoot") and (manager.state != manager.State.SUCCESS or manager.mistakes > 0):
 			unfinished.append("%s: %s %s" % [id, problem, steps])
-	check("following the hints from the start ends all 30 missions with no mistake", unfinished.is_empty(), unfinished)
+	check("following the hints from the start ends all 30 missions with no mistake (and the 2 troubleshooting rounds only say how to look)",
+		unfinished.is_empty() and searches == 2 and manager.registry.missions.size() == 32, [unfinished, searches])
 	check("all %d hints on the way read well" % said, odd.is_empty() and said > 300, "%d odd: %s" % [odd.size(), odd])
 	check("the power buttons' hints say it can be clicked or touched", press.size() == 5
 		and press.all(func(h) -> bool: return "Press the power button" in h and "click" in h and "touch" in h), press)

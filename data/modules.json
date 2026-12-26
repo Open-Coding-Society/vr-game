@@ -4316,7 +4316,7 @@
           "troubleshoot": {
             "par_s": 90,
             "speed_bonus": 20,
-            "hint": "Test it: press the power button. Check what you can see: every cable, and every part in its slot. The multimeter tests the power supply.",
+            "hint": "Test it: press the power button. Then look it over: every cable, and whether every part is in place. The multimeter tests the power supply.",
             "missing": "Nothing starts: the {slot} is empty.",
             "empty_probe": {
               "reads": "0.0 V",

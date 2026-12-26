@@ -92,6 +92,8 @@ No online AI: the hints come from what the mission already knows. A slot mission
 
 Press it with the mouse or **H** on a laptop; in the headset, point at it and pull the trigger, touch it and pull the trigger, or press **A** or **X**. Each press is counted: the save keeps the total for each task (`hints`, added up like `attempts`), and the score report sends it as an extra field the training API ignores today. Hints never cost points.
 
+In a Troubleshooting round the hints never say what's broken, and nothing glows: they say how to test, what the symptom points at, and why testing one thing at a time works. Each fault's `clue` in `data/modules.json` is its second hint.
+
 ## Sign in and save to the backend
 
 The game talks to the team's Flask backend ([Open-Coding-Society/vr-backend](https://github.com/Open-Coding-Society/vr-backend)). **Players sign in from the menu** (Home > Sign in to your OCS VR account; Phase 16) with their own OCS VR user ID and password, typed on the panel's keyboard in the headset or the real one on a laptop:
@@ -158,7 +160,7 @@ No new code is needed for a mission built from these fields. Build your own PC i
 
 ## Run the checks
 
-From the repo folder, with `godot` meaning your Godot 4.7.2 binary (fourteen suites, then one run through the whole game):
+From the repo folder, with `godot` meaning your Godot 4.7.2 binary (fifteen suites, then one run through the whole game):
 
 ```bash
 godot --headless --import

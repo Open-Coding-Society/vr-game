@@ -117,8 +117,12 @@ func _current_hint() -> String:
 	return trouble.hint() if trouble else super._current_hint()
 
 
+## With a cable the player pulled out, "every cable is plugged in" would be wrong.
 func stuck_step() -> Dictionary:
-	return trouble.stuck_step() if trouble else super.stuck_step()
+	if trouble == null:
+		return super.stuck_step()
+	var loose := SUSPECTS.any(func(path) -> bool: return not get_node(path).is_plugged())
+	return trouble.stuck_step("unplugged_link" if loose else trouble.fault)
 
 
 func _result_extras() -> PackedStringArray:
