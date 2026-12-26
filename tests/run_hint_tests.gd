@@ -846,7 +846,7 @@ func _test_the_controls_say_hints_are_free() -> void:
 	for key in ["controls_laptop", "controls_headset"]:
 		var line: String = manager.registry.say(key)
 		check("%s says how to ask for a hint, and that it's free" % key, "I'm stuck" in line and "free" in line
-			and ("H" if key == "controls_laptop" else "A or X") in line, line)
+			and ("press H or click I'm stuck" if key == "controls_laptop" else "press A or X, or point at I'm stuck and pull the trigger") in line, line)
 
 
 ## In the headset one trigger pull does one thing: if it picked a part up, it

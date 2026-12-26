@@ -37,7 +37,7 @@ const GOAL_KINDS := ["connected", "reach", "delivered", "cut_then_restore", "sur
 ## are filled in. A mission's own text (intro, hints, roles) stays with it.
 const MESSAGE_DEFAULTS := {
 	"controls_laptop": "To move a part, press on it, drag it to its place and let go. Esc goes back to the menu. If you're stuck, press H or click I'm stuck: hints are free.",
-	"controls_headset": "To move a part, hold the grip near it, carry it to its place and let go. B or Y goes back to the menu. If you're stuck, press A or X, or touch I'm stuck: hints are free.",
+	"controls_headset": "To move a part, hold the grip near it, carry it to its place and let go. B or Y goes back to the menu. If you're stuck, press A or X, or point at I'm stuck and pull the trigger: hints are free.",
 	"installed": "Yes! The {part} goes in the {slot}.",
 	"installed_role": "Yes! {role}",
 	"next_step": "Yes! On to the next step.",
