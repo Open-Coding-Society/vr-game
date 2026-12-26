@@ -554,7 +554,7 @@ func _signed_in_view(account: Node) -> Control:
 	sync_line.name = "SyncStatus"
 	sync_line.max_lines_visible = PROBLEM_LINES  # it can hold a server's own words
 	view.add_child(sync_line)
-	var progress := MenuTheme.label("Checking your OCS VR progress...", MenuTheme.SIZE_BODY, MenuTheme.MUTED)
+	var progress := MenuTheme.label("Checking your progress...", MenuTheme.SIZE_BODY, MenuTheme.MUTED)
 	progress.name = "OcsProgress"
 	view.add_child(progress)
 	_fill_progress(progress, account)
@@ -576,10 +576,10 @@ func _fill_progress(line: Label, account: Node) -> void:
 	if not is_instance_valid(line):
 		return
 	if report.has("error"):
-		line.text = "Your OCS VR progress can't be read right now."
+		line.text = "Your progress can't be read right now."
 		return
 	var summary: Dictionary = report.get("summary", {})
-	line.text = "Your OCS VR progress: %d missions completed, %d runs saved." % [int(summary.get("modules_completed", 0)),
+	line.text = "Your progress: %d missions completed, %d runs saved." % [int(summary.get("modules_completed", 0)),
 		int(summary.get("sessions_completed", summary.get("sessions_started", 0)))]
 
 

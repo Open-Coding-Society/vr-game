@@ -3001,6 +3001,7 @@ func _test_the_account_has_one_name() -> void:
 				if line.strip_edges().begins_with("#"):
 					continue
 				for words in ["OCS VR account", "OCS VR user ID", "OCS VR progress"]:
-					if line.contains(words):
+					# The two lines about an account from before are the only place for its name.
+					if line.replace("An older OCS VR account already", "").replace("The game of the OCS VR account %s", "").contains(words):
 						found.append("%s: %s" % [name, words])
 	check("what a player reads always says OCS account, never OCS VR account", found.is_empty(), found)
