@@ -516,6 +516,11 @@ func _drop_on_every_slot(full_id: String) -> Array:
 	# Nor does a troubleshooting round: its power supply counts as dead too.
 	if "dead_psu" in mission:
 		mission.dead_psu = mission.get_node("Case/PsuBay").installed_part
+	# A monitor that turns round once it has power would take the plug with it
+	# just as the check pulls it out.
+	for node in mission.find_children("*", "Node3D", true, false):
+		if "is_turned" in node:
+			node.is_turned = true
 	# This is about where the finger lands, not about a build that wins.
 	mission.config = mission.config.duplicate()
 	mission.config.erase("challenge")

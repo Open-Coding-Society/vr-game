@@ -61,8 +61,8 @@ func _run() -> void:
 	reporter.report_finished.connect(func(ok, message, _id): reports.append([ok, message]))
 	for test in [_test_jwt_from_cookie, _test_full_round_trip, _test_retries_when_unreachable,
 			_test_no_retry_on_client_error, _test_not_configured, _test_practice_is_sent_when_signed_in, _test_practice_panel_says_it_is_saving,
-			_test_sign_in_refused, _test_refusals_in_plain_words, _test_start_failed_still_completes, _test_panel_shows_save_status, _test_a_late_result_stays_off_the_next_panel,
-			_test_story_result_says_its_mode, _test_account_sign_in, _test_account_sign_in_refused, _test_account_kept_login_expired,
+			_test_sign_in_refused, _test_refusals_in_plain_words, _test_the_account_has_one_name, _test_start_failed_still_completes, _test_panel_shows_save_status, _test_a_late_result_stays_off_the_next_panel,
+			_test_story_result_says_its_mode, _test_hints_are_sent, _test_account_sign_in, _test_account_sign_in_refused, _test_account_kept_login_expired,
 			_test_scores_go_to_the_signed_in_account, _test_merge_keeps_both_devices, _test_sync_first_time_sends_the_save,
 			_test_sync_takes_the_accounts_save, _test_sync_merges_two_devices, _test_sync_after_a_save, _test_sync_offline,
 			_test_sign_out_goes_back_to_playing_locally, _test_default_server_is_the_live_backend,
@@ -84,7 +84,8 @@ func _run() -> void:
 			_test_a_late_answer_about_the_old_login, _test_the_login_is_not_sent_on,
 			_test_a_web_page_is_not_an_answer, _test_a_wrong_clock_does_not_win, _test_an_older_game_keeps_new_fields,
 			_test_a_full_device_keeps_your_settings, _test_a_desk_left_behind_is_always_said, _test_a_late_score_is_not_the_replays,
-			_test_unsent_scores_go_later, _test_a_score_is_never_sent_twice, _test_a_score_survives_quitting,
+			_test_unsent_scores_go_later, _test_a_score_is_never_sent_twice, _test_a_score_sent_while_an_older_one_goes, _test_a_mission_left_open_for_days,
+			_test_a_score_survives_quitting,
 			_test_scores_wait_for_the_learner, _test_a_result_says_when_it_was_played, _test_a_corrected_clock_is_no_lost_time, _test_an_offline_mission_counts_after_a_restart,
 			_test_an_old_waiting_list_still_goes, _test_a_silent_server_is_said_soon,
 			_test_the_list_comes_with_a_sign_in, _test_the_menu_asks_once_a_minute, _test_a_saved_result_asks_again,
@@ -218,7 +219,7 @@ func _test_full_round_trip() -> void:
 		"Authorization: Bearer TOKEN123" in requests[1].headers and "Authorization: Bearer TOKEN123" in requests[2].headers)
 	check("start sends the mission and device", requests[1].body == {"module": MISSION, "device": "desktop"}, requests[1].body)
 	var expected := {"session_id": "abc-123", "module": MISSION, "score": 90, "duration_s": 184, "attempts": 2, "device": "desktop",
-		"mode": "free_play", "played_at": "2026-12-24T22:59:05Z", "sent_at": "2026-12-24T22:59:05Z"}
+		"mode": "free_play", "hints": 0, "played_at": "2026-12-24T22:59:05Z", "sent_at": "2026-12-24T22:59:05Z"}
 	# Parsed JSON numbers come back as floats, so compare through JSON both ways.
 	check("complete sends the API's fields with the session_id",
 		requests[2].body == JSON.parse_string(JSON.stringify(expected)), requests[2].body)
@@ -254,7 +255,7 @@ func _test_not_configured() -> void:
 	check("with no account set up, nothing is sent", requests.is_empty(), _paths())
 	# The score is in the save on this device, so the panel never says it's lost.
 	check("and the panel says it's saved on this device, and that signing in keeps it in their OCS account", reports.size() == 1
-		and reports[0][1].contains("saved on this device") and reports[0][1].contains("Sign in") and reports[0][1].contains("OCS account")
+		and reports[0][1].contains("saved on this device") and reports[0][1].contains("Sign in") and reports[0][1].contains("OCS VR account")
 		and not reports[0][1].contains("not saved"), reports)
 
 
@@ -314,10 +315,10 @@ func _test_refusals_in_plain_words() -> void:
 	for row in [[401, {"message": "Invalid user id or password"}, "Wrong user ID or password. Try again."],
 			[403, {"message": "This account has expired"}, "This account has expired."],
 			[404, {"message": "Error fetching auth token!"}, "Error fetching auth token."],
-			[400, {}, "The OCS server said no. Try again later."],
-			[429, {}, "The OCS server is busy. Try again in a minute."],
-			[500, {"message": "KeyError: 'uid'"}, "The OCS server had a problem. Try again in a few minutes."],
-			[503, {}, "The OCS server had a problem. Try again in a few minutes."]]:
+			[400, {}, "The OCS VR server said no. Try again later."],
+			[429, {}, "The OCS VR server is busy. Try again in a minute."],
+			[500, {"message": "KeyError: 'uid'"}, "The OCS VR server had a problem. Try again in a few minutes."],
+			[503, {}, "The OCS VR server had a problem. Try again in a few minutes."]]:
 		replies = [{"code": row[0], "headers": ["Content-Type: application/json"], "body": row[1]}]
 		var said: String = await reporter.api.sign_in("ada", "test-password")
 		if said != row[2]:
@@ -385,6 +386,23 @@ func _test_story_result_says_its_mode() -> void:
 	manager.story_chapter = ""
 	check("a mission played in Story Mode is sent with mode \"story\"",
 		requests.size() == 3 and requests[2].body.get("mode") == "story", requests.map(func(r): return r.body))
+
+
+## "I'm stuck" presses go with the score, as an extra field.
+func _test_hints_are_sent() -> void:
+	replies = [LOGIN_OK, _session(), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
+	manager.now_ms = func() -> int: return 0
+	manager.begin(MISSION)
+	await process_frame
+	manager.note_hint()
+	manager.note_grab()
+	manager.note_hint()
+	manager.complete()
+	for i in 5:
+		await process_frame
+	check("the result is sent with how many hints were used",
+		requests.size() == 3 and int(requests[2].body.get("hints", -1)) == 2 and '"hints":2' in requests[2].raw,
+		requests.map(func(r): return r.raw))
 
 
 # --- Phase 16: the player's own OCS account and the saved game ------------------
@@ -526,7 +544,7 @@ func _test_sync_first_time_sends_the_save() -> void:
 		FileAccess.file_exists(TEST_LEARNER_SAVE % "ada") and saves.task_progress(MISSION).get("best_score") == 88,
 		[FileAccess.file_exists(TEST_LEARNER_SAVE % "ada"), saves.backend.path, saves.task_progress(MISSION), saves.profile.free_play.keys()])
 	check("the save says whose it is", saves.profile.learner_uid == "ada")
-	check("and the Log in page can say it's saved", saves.cloud.status.contains("saved to your OCS account"), saves.cloud.status)
+	check("and the Log in page can say it's saved", saves.cloud.status.contains("saved to your OCS VR account"), saves.cloud.status)
 	await _account()
 
 
@@ -1916,6 +1934,49 @@ func _test_a_score_is_never_sent_twice() -> void:
 	await _account()
 
 
+## An older score is going out when a mission that began offline ends. The
+## mission sends its own score meanwhile, so the list mustn't send it again.
+func _test_a_score_sent_while_an_older_one_goes() -> void:
+	var account := await _school()
+	await _school_in("ada")
+	school_says = "down"
+	await _play_and_wait()
+	manager.begin(OTHER_MISSION)
+	await process_frame
+	manager.note_grab()
+	school_says = ""
+	# Every answer takes a moment, and the older one's comes after all the others.
+	var usual: Callable = account.api.transport
+	account.api.transport = func(method: int, url: String, headers: PackedStringArray, body: String) -> Dictionary:
+		var is_older := url.ends_with("/api/sessions/start") and body.contains(MISSION)
+		await create_timer(0.4 if is_older else 0.04).timeout
+		return await usual.call(method, url, headers, body)
+	manager.complete()
+	reporter.send_waiting()
+	await _until(func() -> bool: return school_scores.size() >= 2, 2.0)
+	await create_timer(0.3).timeout
+	var modules := school_scores.map(func(s) -> String: return s[1])
+	modules.sort()
+	check("a mission that ends while an older score goes out is saved once", modules == [OTHER_MISSION, MISSION], school_scores)
+	account.api.transport = usual
+	await _settled()
+	await _account()
+
+
+## The server takes a day at most, and would refuse the whole score.
+func _test_a_mission_left_open_for_days() -> void:
+	replies = [LOGIN_OK, _session(), _session({"status": "completed"})]
+	manager.now_ms = func() -> int: return 0
+	manager.begin(MISSION)
+	await _until(func() -> bool: return requests.size() >= 2)
+	manager.note_grab()
+	manager.now_ms = func() -> int: return 90000 * 1000
+	manager.complete()
+	await _until(func() -> bool: return not reports.is_empty())
+	check("a mission left open for over a day still sends its score, as a day", requests.size() == 3 and requests[2].body.duration_s == 86400 and reports[0][0],
+		[requests.map(func(r) -> Variant: return r.body), reports])
+
+
 ## Quitting before the server has answered: the score is already written down.
 func _test_a_score_survives_quitting() -> void:
 	await _school()
@@ -2170,6 +2231,14 @@ func _test_an_old_waiting_list_still_goes() -> void:
 	var sent := _sent_results()
 	check("a result from an older game's list goes, without a time played", school_scores.size() == 1 and sent.size() == 1
 		and not sent[0].has("played_at") and int(sent[0].score) == 80 and sent[0].mode == "story", sent)
+	# The older game kept a time of over a day as it was: the server would refuse it.
+	await _school()
+	LocalSaveBackend.new("user://test_ocsvr_scores_ada.json").save_data({"learner": "ada", "results": [{"key": "2026-12-20T10:00:00-2",
+		"result": {"module": MISSION, "score": 80, "duration_s": 172800, "attempts": 3, "device": "quest", "mode": "story"}}]})
+	await _school_in("ada")
+	await _until(func() -> bool: return not school_scores.is_empty(), 1.0)
+	sent = _sent_results()
+	check("and one that took two days goes as one day", sent.size() == 1 and int(sent[0].duration_s) == 86400, sent)
 	await _account()
 
 
@@ -2821,3 +2890,23 @@ func _test_a_late_score_is_not_the_replays() -> void:
 	again.queue_free()
 	await process_frame
 	await _account()
+
+
+## One name for the account everywhere: a student has two, and only this one works here.
+func _test_the_account_has_one_name() -> void:
+	var found := []
+	var folders := ["res://scripts", "res://data", "res://scenes"]
+	while not folders.is_empty():
+		var at: String = folders.pop_back()
+		for name in DirAccess.get_directories_at(at):
+			folders.append(at + "/" + name)
+		for name in DirAccess.get_files_at(at):
+			if not name.get_extension() in ["gd", "json", "tscn"]:
+				continue
+			for line in FileAccess.get_file_as_string(at + "/" + name).split("\n"):
+				if line.strip_edges().begins_with("#"):
+					continue
+				for words in ["OCS account", "OCS user ID", "OCS progress", "OCS server"]:
+					if line.contains(words):
+						found.append("%s: %s" % [name, words])
+	check("what a player reads always says OCS VR account, never just OCS account", found.is_empty(), found)

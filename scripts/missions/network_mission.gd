@@ -135,6 +135,10 @@ func _build_network() -> void:
 	for id in goal_devices():
 		if not devices.has(id):
 			_problem('the goal names "%s", but no device in the scene has that device_id' % id)
+	for pair in config.get("stuck_links", []):
+		for id in pair:
+			if not devices.has(id):
+				_problem('"stuck_links" names "%s", but no device in the scene has that device_id' % id)
 
 
 ## With many cables on a desk, a label over every plug is a pile of text: a
@@ -277,7 +281,8 @@ func note_delivered(from_id: String, to_id: String, packets: int) -> void:
 
 ## One packet arrived, of a message or a stream.
 func note_packet_arrived(_from_id: String, _to_id: String) -> void:
-	if restored:
+	# One that was on its way already can arrive while its sender is cut off.
+	if restored and _stream_has_a_way():
 		arrived_since_restore += 1
 		_changed()
 
@@ -517,6 +522,8 @@ func _current_hint() -> String:
 	var note := _standing_note()
 	if testing_cuts or restored or not _on_the_way().is_empty() or (note != "" and note != _cut_note):
 		return ""
+	if not job_zones.is_empty() and job_zones.keys().all(_on_network):
+		return say("bonus_share") + "."  # the links it asks for are in
 	return super()
 
 
@@ -541,6 +548,8 @@ func _standing_note() -> String:
 			return say("work_waiting", {"name": _name(id), "count": waiting, "host": _in_text(job_host)})
 	if _stuck_note() != "":
 		return _stuck_note()
+	if restored and not _stream_has_a_way():
+		return _no_way_note(config.stream)
 	return say("packet_sent") if not _on_the_way().is_empty() else ""
 
 
@@ -564,14 +573,27 @@ func _stuck_note() -> String:
 	var trip := _trip()
 	if trip.is_empty():
 		return ""
-	var loose := cables.any(func(c) -> bool: return not c.is_plugged())
-	var said := {"from": _in_text(str(trip.from)), "to": _destination_text(str(trip.to)), "fix": say("fix_loose" if loose else "fix_ports")}
 	for p in _on_the_way():
 		var at := str(p.get("at", p.from))
 		if graph.path(at, p.to).is_empty():
-			said.at = _in_text(at)
-			return say("packet_stuck", said)
-	return say("no_way", said) if _on_the_way().is_empty() and graph.path(str(trip.from), str(trip.to)).is_empty() else ""
+			return say("packet_stuck", {"at": _in_text(at), "to": _destination_text(str(trip.to)), "fix": _fix_note()})
+	return _no_way_note(trip) if _on_the_way().is_empty() and graph.path(str(trip.from), str(trip.to)).is_empty() else ""
+
+
+## Says there's no way through between a trip's two ends, and what to do about it.
+func _no_way_note(trip: Dictionary) -> String:
+	return say("no_way", {"from": _in_text(str(trip.from)), "to": _destination_text(str(trip.to)), "fix": _fix_note()})
+
+
+func _fix_note() -> String:
+	return say("fix_loose" if cables.any(func(c) -> bool: return not c.is_plugged()) else "fix_ports")
+
+
+## False while the mission's stream of packets has no way to where it's going.
+func _stream_has_a_way() -> bool:
+	var stream: Dictionary = config.get("stream", {})
+	return stream.is_empty() or not graph.path(str(stream.from), str(stream.to)).is_empty()
+
 
 ## The checklist: what the goal needs, ticked as it comes true.
 func _status_lines() -> PackedStringArray:
@@ -696,3 +718,361 @@ func _names(ids: Array) -> String:
 
 static func _tick(done: bool) -> String:
 	return "[x] " if done else "[  ] "
+
+
+# --- "I'm stuck" ---------------------------------------------------------------
+
+## The step the player is on, for the "I'm stuck" hints (see
+## scripts/missions/stuck_hints.gd): a slot to fill first (a rack bay, an
+## Outbox), else what the goal needs next: which device to cable, which
+## cable to pull, where the spare path goes, which machine gets a job.
+func stuck_step() -> Dictionary:
+	var goal: Dictionary = config.get("goal", {})
+	var step := {}
+	var kind := ""
+	for k in ["connected", "reach", "delivered", "cut_then_restore", "survives_any_single_cut", "jobs_done"]:
+		if goal.has(k) and kind == "":
+			kind = k
+	if goal.has("connected"):
+		step = _first_slot_step()
+		if step.is_empty():
+			step = _join_step(goal.connected, "")
+	elif goal.has("reach"):
+		step = _join_step(goal.from, str(goal.reach))
+	elif goal.has("delivered"):
+		var d: Dictionary = goal.delivered
+		# A look up comes before the way there: a hint about that would name the
+		# server whose address the player is to find.
+		if _secret_server() == "":
+			step = _join_step([d.from], str(d.to))
+		if step.is_empty():
+			step = _first_slot_step()
+		if step.is_empty():
+			step = _goal_step("wait_delivery", {"from": _in_text(d.from), "to": _destination_text(d.to)}, [devices.get(d.to)])
+	elif goal.has("cut_then_restore"):
+		step = _cut_step()
+	elif goal.has("survives_any_single_cut"):
+		step = _join_step(_cut_goal_devices(), "")
+		if step.is_empty():
+			step = _goal_step("testing", {}, []) if testing_cuts else _second_path_step(_cut_goal_devices())
+	elif goal.has("jobs_done"):
+		step = _job_step(int(goal.jobs_done))
+	if step.is_empty():
+		return super.stuck_step()
+	step.why = step.get("why", "goal." + kind)
+	return step
+
+
+## A step with no slot of its own, named by its template key and words.
+func _goal_step(key: String, values: Dictionary, targets: Array) -> Dictionary:
+	var names := PackedStringArray()
+	for v in values.values():
+		names.append(str(v))
+	return {"id": "%s:%s" % [key, ",".join(names)], "key": key, "values": values,
+		"targets": targets.filter(func(t) -> bool: return t != null)}
+
+
+## The first slot still to fill that can be filled now, as a step ({} if none).
+func _first_slot_step() -> Dictionary:
+	for zone in goals:
+		if not zone.is_filled() and zone.is_unlocked():
+			var step := StuckHints.slot_step(self, zone)
+			var slot: Dictionary = config.slots.get(str(get_path_to(zone)), {})
+			var entry: Dictionary = config.parts.get(str(get_path_to(step.targets[0])), {}) if step.targets.size() > 1 else {}
+			if slot.get("lookup", false):
+				# Its tray turns the packet away while the server is cut off.
+				var join := _join_step([str(_trip().get("from", ""))], str(zone.get_parent().get("device_id")))
+				if not join.is_empty():
+					return join
+				step.key = "lookup"
+				step.why = "dns"
+			elif entry.has("to"):
+				step.key = "send"
+				step.values.merge({"from": _in_text(str(zone.get_parent().get("device_id"))), "to": _in_text(str(entry.to))}, true)
+			return step
+	return {}
+
+
+## What to cable next so every one of `ids` reaches `target` (or, with no
+## target, each other). {} when they already do.
+func _join_step(ids: Array, target: String) -> Dictionary:
+	var anchor: String = target if target != "" else str(ids[0])
+	var lonely := ""
+	for id in ids:
+		if str(id) != anchor and graph.path(str(id), anchor).is_empty():
+			lonely = str(id)
+			break
+	if lonely == "":
+		return {}
+	var values := {"device": _in_text(lonely), "toward": _destination_text(anchor)}
+	var side := _component(lonely)
+	var step := _other_end_step(values)
+	if not step.is_empty():
+		return step
+	# A loose cable: from a free port on the lonely side to one on the other,
+	# where the finished network has a link. With no port free there, a cable moves.
+	var missing: Array = _sort_cables().missing.filter(func(pair) -> bool: return side.has(pair[0]) != side.has(pair[1]))
+	for cable in cables:
+		if not _is_loose(cable):
+			continue
+		var end: Node3D = cable.get_node("EndA")
+		var ports := []
+		for pair in missing:
+			if ports.is_empty():
+				ports = _ports_for(end.part_type, pair if side.has(pair[0]) else [pair[1], pair[0]])
+		if not ports.is_empty():
+			values.merge(_plug_words(end, ports), true)
+			var key := "plug_port" if ports[0].get_parent() == devices.get(lonely) and _cabled_ports(lonely) == 0 else "plug_free"
+			return _goal_step(key, values, [end] + ports)
+	step = _move_step(values, _sort_cables().wrong)
+	if step.is_empty() and _secret_server() != "":
+		may_name_server = true  # nothing else helps: better that than no hint
+		step = _join_step(ids, target)
+		may_name_server = false
+	return step if not step.is_empty() else _goal_step("check_cable", values, [devices.get(lonely), devices.get(anchor)])
+
+
+## The links of the finished network, as [device, device]: the ones the cables
+## start in (one that came out goes back first), and the ones the player adds
+## ("stuck_links" in the registry).
+func _planned_links() -> Array:
+	var out := []
+	for cable in cables:
+		if cable.start_ports.size() == 2:
+			out.append(cable.start_ports.map(func(path) -> String: return NetworkGraph.device_of(port_of[cable.get_node(path)])))
+	return out + config.get("stuck_links", [])
+
+
+## True while a hint may name the server to look up, because nothing else helps.
+var may_name_server := false
+
+
+## The server whose address the player still has to look up: no hint may name it
+## before that. "" when there's none.
+func _secret_server() -> String:
+	return "" if may_name_server or _trip().is_empty() or goals.all(func(z) -> bool: return z.is_filled() or not config.slots[str(get_path_to(z))].get("lookup", false)) else str(_trip().to)
+
+
+## {missing: the planned links no cable makes, wrong: the cables in two ports
+## that make none of them}.
+func _sort_cables() -> Dictionary:
+	var missing := _planned_links()
+	var wrong := []
+	for cable in cables:
+		if not cable.is_plugged():
+			continue
+		var ends := [_device_at(cable.port_a), _device_at(cable.port_b)]
+		var at := missing.find_custom(func(pair) -> bool: return pair == ends or pair == [ends[1], ends[0]])
+		if at >= 0:
+			missing.remove_at(at)
+		else:
+			wrong.append(cable)
+	var secret := _secret_server()
+	return {"missing": missing.filter(func(pair) -> bool: return not pair.has(secret)), "wrong": wrong}
+
+
+func _device_at(port: Area3D) -> String:
+	return NetworkGraph.device_of(port_of[port])
+
+
+## True when neither end of a cable is in a port.
+func _is_loose(cable: Node) -> bool:
+	return cable.port_a == null and cable.port_b == null and cable.has_node("EndA") and cable.has_node("EndB")
+
+
+## True when both devices have a port for a `type` plug, free or not.
+func _both_take(type: StringName, pair: Array) -> bool:
+	return pair.all(func(id) -> bool: return port_of.keys().any(func(z) -> bool: return z.accepts == type and _device_at(z) == id))
+
+
+## A free port for a `type` plug on each of two devices, or [] when one has none.
+func _ports_for(type: StringName, pair: Array) -> Array:
+	var ports := [_free_port(type, [pair[0]], false), _free_port(type, [pair[1]], false)]
+	return ports if ports[0] and ports[1] else []
+
+
+## What a loose cable's hint says: the plug, where it is and its two ports.
+func _plug_words(end: Node3D, ports: Array) -> Dictionary:
+	return {"plug": end.display_name, "side": StuckHints.side_of(end),
+		"port": StuckHints.the(ports[0].display_name), "target": StuckHints.the(ports[1].display_name)}
+
+
+## A cable with one end in: its other end goes where the finished network has it.
+## When that end is in a device with no link to finish, it's the end that moves.
+## {} when there's no such cable.
+func _other_end_step(values: Dictionary) -> Dictionary:
+	var secret := _secret_server()
+	var started: Array = cables.filter(func(c) -> bool: return _loose_end(c) != null and _device_at(c.port_a if c.port_a else c.port_b) != secret)
+	var missing: Array = _sort_cables().missing
+	for cable in started:
+		var loose := _loose_end(cable)
+		var plugged_in: Area3D = cable.port_a if cable.port_a else cable.port_b
+		var at := _device_at(plugged_in)
+		for pair in missing:
+			if not pair.has(at):
+				continue
+			var to := _free_port(loose.part_type, [pair[1] if pair[0] == at else pair[0]], false)
+			if to:
+				return _goal_step("plug_other_end", values.merged({"device": _in_text(at), "port": StuckHints.the(plugged_in.display_name),
+					"target": StuckHints.the(to.display_name), "plug": loose.display_name}, true), [loose, to])
+	# One with a link to finish stays: what fills the port it needs is what moves.
+	return _move_step(values, started.filter(func(c) -> bool:
+		return not missing.any(func(pair) -> bool:
+			return pair.has(_device_at(c.port_a if c.port_a else c.port_b)) and _both_take(_loose_end(c).part_type, pair))))
+
+
+## A cable that joins nothing new has an end to move to where a link is still
+## missing: one of `idle`, the cables the finished network doesn't have as they
+## are. {} when there's none.
+func _move_step(values: Dictionary, idle: Array) -> Dictionary:
+	var missing: Array = _sort_cables().missing
+	# Best a cable with one end where it should be, so one move does it.
+	for one_is_right in [true, false]:
+		for pair in missing:
+			for cable in idle:
+				for end_name in ["EndA", "EndB"]:
+					var end: Node3D = cable.get_node_or_null(end_name)
+					if end == null or not end.is_installed:
+						continue
+					var stays: Area3D = cable.port_b if end_name == "EndA" else cable.port_a
+					var to: Area3D = null
+					if not one_is_right:
+						if not pair.has(_device_at(end.installed_zone)) and not (stays and pair.has(_device_at(stays))):
+							to = _free_port(end.part_type, pair, false)
+					elif stays and pair.has(_device_at(stays)):
+						to = _free_port(end.part_type, [pair[1] if pair[0] == _device_at(stays) else pair[0]], false)
+					if to == null:
+						continue
+					var from: Area3D = end.installed_zone
+					var looped: bool = stays != null and _device_at(stays) == _device_at(from)
+					return _goal_step("move_loop" if looped else "move_end", values.merged({"device": _in_text(_device_at(from)), "plug": end.display_name,
+						"port": StuckHints.the(from.display_name), "target": StuckHints.the(to.display_name)}, true), [end, to])
+	return {}
+
+
+## A device and every device it reaches now.
+func _component(id: String) -> Array:
+	var out: Array = [id]
+	out.append_array(graph.reachable(id))
+	return out
+
+
+## A cable's end that isn't in a port while the other end is (null if none).
+func _loose_end(cable: Node) -> Node3D:
+	var a = cable.get_node_or_null("EndA")
+	var b = cable.get_node_or_null("EndB")
+	if a and b and a.is_installed != b.is_installed:
+		return b if a.is_installed else a
+	return null
+
+
+## How many of a device's ports have a cable in.
+func _cabled_ports(id: String) -> int:
+	var count := 0
+	for zone in port_of:
+		if NetworkGraph.device_of(port_of[zone]) == id and zone.is_filled():
+			count += 1
+	return count
+
+
+## A free port that takes a `type` plug: on one of `ids`' devices, or with
+## `outside` on any other device. Switches and routers come first, as the
+## place a new cable usually goes. Null when there's none.
+func _free_port(type: StringName, ids: Array, outside: bool) -> Area3D:
+	var best: Area3D = null
+	for zone in port_of:
+		var id := NetworkGraph.device_of(port_of[zone])
+		if zone.is_filled() or zone.working or zone.accepts != type or ids.has(id) == outside:
+			continue
+		if best == null or (_is_hub(id) and not _is_hub(NetworkGraph.device_of(port_of[best]))):
+			best = zone
+	return best
+
+
+func _is_hub(id: String) -> bool:
+	return graph.devices.get(id) in ["switch", "router"]
+
+
+## Interrupt: pull the marked cable, plug it back, watch the packets.
+func _cut_step() -> Dictionary:
+	var marked := _cut_ports()
+	if marked.size() != 2:
+		return {}
+	var zones_marked: Array = marked.map(func(p) -> Area3D: return zone_of.get(p))
+	var stream: Dictionary = config.get("stream", {})
+	var values := {"from": _in_text(NetworkGraph.device_of(marked[0])), "to": _in_text(NetworkGraph.device_of(marked[1]))}
+	if not was_cut:
+		values.port = StuckHints.the(zones_marked[0].display_name) if zones_marked[0] else ""
+		return _goal_step("cut", values, zones_marked)
+	if not restored:
+		# The plug that came out goes back in the marked port that's empty. With
+		# the marked cable somewhere else, any way to join the two again will do.
+		var empty: Array = zones_marked.filter(func(z) -> bool: return z and not z.is_filled())
+		for cable in cables:
+			var end := _loose_end(cable)
+			if (end and empty.size() == 1 and zones_marked.has(cable.port_a if cable.port_a else cable.port_b)) or (_is_loose(cable) and empty.size() == 2):
+				values.port = StuckHints.the(empty[0].display_name)
+				return _goal_step("restore", values, [end if end else cable.get_node("EndA"), empty[0]])
+		return _join_step([NetworkGraph.device_of(marked[0])], NetworkGraph.device_of(marked[1]))
+	if not stream.is_empty():
+		# Back in place, but another cable on the way can be out too.
+		var join := _join_step([stream.from], str(stream.to))
+		if not join.is_empty():
+			return join
+		values = {"from": _in_text(str(stream.from)), "to": _in_text(str(stream.to))}
+	return _goal_step("wait_flow", values, [])
+
+
+## Redundancy: which cut still splits the network, and where the spare cable goes
+## so it doesn't. A cable the player has started on comes first.
+func _second_path_step(ids: Array) -> Dictionary:
+	for result in graph.cut_results(ids, true):
+		if result.ok:
+			continue
+		var step := _other_end_step({})
+		if not step.is_empty():
+			return step
+		var lost: Array = result.cut_off.filter(func(id) -> bool: return id in config.goal.survives_any_single_cut)
+		var values := {"link": _link_name(result.a, result.b), "cut_off": _names(lost if not lost.is_empty() else result.cut_off)}
+		for cable in cables.filter(_is_loose):
+			var end: Node3D = cable.get_node("EndA")
+			for pair in _sort_cables().missing:
+				var ports := _ports_for(end.part_type, pair)
+				if not ports.is_empty():
+					return _goal_step("second_path", values.merged(_plug_words(end, ports)), [end] + ports)
+		return _move_step(values, _sort_cables().wrong)
+	return {}
+
+
+## Distributed work: a machine off the network gets cabled first, then a
+## job goes to the machine on the network with the fewest.
+func _job_step(need: int) -> Dictionary:
+	for id in job_zones:
+		if not _on_network(id):
+			return _join_step([id], job_host)
+	var placed := 0
+	var best: SnapZone = null
+	for id in job_zones:
+		var zone: SnapZone = job_zones[id]
+		placed += zone.installed_parts.size()
+		if not zone.is_filled() and (best == null or zone.installed_parts.size() < best.installed_parts.size()):
+			best = zone
+	if placed >= need and not goal_met():
+		# Every job is on too few machines: one from the fullest goes to one with none.
+		var fullest: SnapZone = null
+		for id in job_zones:
+			if fullest == null or job_zones[id].installed_parts.size() > fullest.installed_parts.size():
+				fullest = job_zones[id]
+		var idle: Array = job_zones.values().filter(func(z) -> bool: return z.installed_parts.is_empty())
+		if not idle.is_empty() and fullest.installed_parts.size() > 1:
+			var job: GrabbablePart = fullest.installed_part
+			return _goal_step("job_move", {"part": job.display_name, "port": StuckHints.the(fullest.display_name),
+				"slot": StuckHints.the(idle[0].display_name)}, [job, idle[0]])
+	if best == null or placed >= need:
+		return {}
+	var step := StuckHints.slot_step(self, best)
+	step.key = "job"
+	step.values.left = need - placed
+	step.id = "job:%d" % placed
+	step.why = "goal.jobs_done"
+	return step

@@ -24,6 +24,8 @@ const TrainingManagerScript := preload("res://scripts/training_manager.gd")
 const AUTOLOADS := [&"TrainingManager", &"ScoreReporter", &"SaveService", &"PlayerSession", &"Sfx"]
 
 const Vibration := preload("res://scripts/input/vibration.gd")
+const PressButton := preload("res://scripts/input/press_button.gd")
+const HintButton := preload("res://scripts/ui/hint_button.gd")
 const ScriptErrors := preload("res://tests/script_errors.gd")
 
 var _errors := ScriptErrors.watch()
@@ -591,7 +593,8 @@ func _headset_tests() -> Array:
 	return [_test_vr_only_the_button_that_grabbed_lets_go, _test_vr_hand_to_hand, _test_vr_letting_go_near_a_wrist_is_free,
 		_test_vr_big_parts_by_their_edges, _test_vr_every_part_can_be_taken, _test_vr_not_through_a_closed_panel,
 		_test_vr_parts_on_a_board_dont_block_it, _test_vr_trigger_grabs_or_leaves_not_both,
-		_test_vr_hand_presses_the_power_button, _test_vr_player_is_told_the_controls,
+		_test_vr_hand_presses_the_power_button, _test_vr_a_hand_on_the_hint_plate_asks_for_a_hint,
+		_test_vr_nothing_else_takes_a_press_on_the_hint_plate, _test_vr_player_is_told_the_controls,
 		_test_vr_back_button_in_every_mission, _test_vr_hands_feel_it,
 		_test_vr_physics_keeps_up_with_the_headset, _test_vr_player_is_put_at_the_desk,
 		_test_vr_a_missed_challenge_feels_wrong, _test_vr_power_supply_comes_out_by_its_name,
@@ -856,6 +859,73 @@ func _test_vr_player_is_told_the_controls() -> void:
 
 ## In the headset a hand presses the power button: by touching it once the PC is
 ## ready, or with the trigger, which says what's missing when it isn't.
+## Spots all over the "I'm stuck" plate, and with the hand up to 4 cm in front.
+func _on_the_plate(mission: Node3D, along: int, up: int, deep: int) -> Array:
+	var out := []
+	for x in along:
+		for y in up:
+			for z in deep:
+				out.append(mission.hint_button.global_transform * Vector3((x / (along - 1.0) - 0.5) * HintButton.SIZE.x,
+					(y / (up - 1.0) - 0.5) * HintButton.SIZE.y, 0.04 * z / (deep - 1.0)))
+	return out
+
+
+## The PC's power button is close to the "I'm stuck" plate in one mission, and
+## where it's under the panel parts lie near it: a trigger pulled anywhere on the
+## plate is a hint, not a press too early or a part picked up.
+func _test_vr_a_hand_on_the_hint_plate_asks_for_a_hint() -> void:
+	var saves := root.get_node("SaveService")
+	for id in manager.registry.missions:
+		if manager.registry.mission(id).get("stuck_button", "") == "under":
+			var mission := await _in_headset(load(manager.registry.mission(id).scene))
+			await _pull_the_trigger_on_the_plate(mission, id)
+			await _headset_off()
+	for how in ["standing", "seated", "on a real desk"]:
+		if how == "on a real desk":
+			saves.set_setting(DeskAnchor.SETTING, DeskAnchor.to_setting(Vector3(1.0, 0.74, -0.7), Vector3(1.0, 0.74, 0.7)))
+		else:
+			saves.set_setting("comfort", how)
+		var mission := await _in_headset(PowerOn)
+		if how == "on a real desk":
+			mission.get_node("Room").apply_desk_anchor(true)
+		await _settle()
+		await _pull_the_trigger_on_the_plate(mission, how)
+		saves.set_setting(DeskAnchor.SETTING, null)
+		saves.set_setting("comfort", "standing")
+		await _headset_off()
+
+
+func _pull_the_trigger_on_the_plate(mission: Node3D, how: String) -> void:
+	var spots := _on_the_plate(mission, 5, 3, 2)
+	for at in spots:
+		rig.put(rig.right, rig.aimed(at, -mission.hint_button.global_basis.z))
+		await physics_frame
+		rig.press(rig.right, "trigger_click")
+		await physics_frame
+		rig.let_go(rig.right, "trigger_click")
+	check("%s: a trigger on the I'm stuck plate, wherever on it, is a hint and never a mistake" % how,
+		manager.hints == spots.size() and manager.mistakes == 0, "%d of %d are hints, %d mistakes" % [manager.hints, spots.size(), manager.mistakes])
+
+
+## The same clash in any mission: with another button, or with Back to menu, which
+## would lose the run.
+func _test_vr_nothing_else_takes_a_press_on_the_hint_plate() -> void:
+	var clashes := []
+	var count := 0
+	for id in manager.registry.missions:
+		var mission := await _mission(load(manager.registry.mission(id).scene))
+		count += 1
+		var back: Vector3 = mission.get_node("Room").back_button.global_position
+		for at in _on_the_plate(mission, 9, 5, 3):
+			for button in get_nodes_in_group(PressButton.GROUP):
+				if at.distance_to(button.place()) <= PressButton.TRIGGER_REACH:
+					clashes.append("%s: a power button" % id)
+			if at.distance_to(back) <= HintButton.POKE_REACH:
+				clashes.append("%s: Back to menu" % id)
+	check("in all %d missions no other button is in reach of a hand on the I'm stuck plate" % count, clashes.is_empty() and count == 30,
+		"%d spots, e.g. %s" % [clashes.size(), clashes.slice(0, 3)])
+
+
 func _test_vr_hand_presses_the_power_button() -> void:
 	var mission := await _in_headset(PowerOn)
 	XRServer.primary_interface = rig.xr  # vibration goes out on it

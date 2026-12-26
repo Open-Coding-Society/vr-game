@@ -17,6 +17,9 @@ const Vibration := preload("res://scripts/input/vibration.gd")
 
 signal pressed
 
+## Every power button, so another button near one can leave it the trigger.
+const GROUP := &"press_buttons"
+
 ## How close (meters) a hand must come to the button to press it, and how close
 ## for the trigger. It must go this far away again before the next touch.
 const TOUCH := 0.04
@@ -37,6 +40,7 @@ var _ready_hands := {}
 
 
 func setup(zone: SnapZone, camera: Camera3D, hands: Array, grabber: Node) -> void:
+	add_to_group(GROUP)
 	_zone = zone
 	_camera = camera
 	_hands = hands.filter(func(hand) -> bool: return hand != null)
@@ -61,7 +65,7 @@ func is_under(screen_pos: Vector2) -> bool:
 		return false
 	var origin := _camera.project_ray_origin(screen_pos)
 	var direction := _camera.project_ray_normal(screen_pos)
-	var at = Plane(Vector3.UP, _button_at().y).intersects_ray(origin, direction)
+	var at = Plane(Vector3.UP, place().y).intersects_ray(origin, direction)
 	if at == null or _zone.gap_to(at) > 0.0:
 		return false
 	var query := PhysicsRayQueryParameters3D.create(origin, at)
@@ -71,7 +75,7 @@ func is_under(screen_pos: Vector2) -> bool:
 
 func _physics_process(_delta: float) -> void:
 	for hand in _hands:
-		var far: float = hand.global_position.distance_to(_button_at())
+		var far: float = hand.global_position.distance_to(place())
 		if _grabber.held or far > TOUCH_AWAY:
 			# A hand that has just put a part in next to the button isn't pressing
 			# it: it has to come back, empty.
@@ -83,8 +87,13 @@ func _physics_process(_delta: float) -> void:
 
 
 func _on_hand_pressed(action: String, hand: XRController3D) -> void:
-	if action == "trigger_click" and hand.global_position.distance_to(_button_at()) <= TRIGGER_REACH and not _grabber.takes(hand, action):
+	if action == "trigger_click" and is_on(hand) and not _grabber.takes(hand, action):
 		_press_with(hand)
+
+
+## True while a controller is on the button: its trigger is for the button.
+func is_on(hand: Node3D) -> bool:
+	return hand.global_position.distance_to(place()) <= TRIGGER_REACH
 
 
 func _press_with(hand: XRController3D) -> void:
@@ -92,5 +101,6 @@ func _press_with(hand: XRController3D) -> void:
 	pressed.emit()
 
 
-func _button_at() -> Vector3:
+## Where the button is.
+func place() -> Vector3:
 	return _zone.snap_transform().origin

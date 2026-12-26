@@ -171,10 +171,12 @@ func _know(part: Node3D) -> Dictionary:
 			groups[paint].append(row)
 	for paint in groups:
 		known.groups.append(_group(part, groups[paint], known.groups.size()))
-	# A joined mesh from before has nothing to show now.
-	var old := part.get_node_or_null("%s%d" % [JOINED, known.groups.size()])
-	if old:
-		old.visible = false
+	# Joined meshes from before have nothing to show now: a card's fans that have
+	# started turning leave its group with one piece, which is drawn as it is.
+	var in_use: Array = known.groups.map(func(group) -> Node: return group.node)
+	for node in part.get_children():
+		if String(node.name).begins_with(JOINED) and not node in in_use:
+			node.visible = false
 	if not known.plain.is_empty():
 		known.small = _small_of(part, known.plain)
 	_known[part] = known

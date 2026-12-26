@@ -45,6 +45,9 @@ func _ready() -> void:
 	for pair in config.get("broken", []):
 		for port in pair:
 			_show_port(port, "cut")
+	for zone in zones:
+		if config.slots.get(str(get_path_to(zone)), {}).get("lookup", false):
+			zone.gate = _lookup_problem.bind(zone)
 	if flow:
 		flow.packet_hopped.connect(_on_packet_hopped)
 		flow.packet_arrived.connect(_on_cloud_packet_arrived)
@@ -138,6 +141,16 @@ func _sent(part: Node) -> void:
 
 func _trip() -> Dictionary:
 	return config.get("goal", {}).get("followed", super())
+
+
+## Why a DNS server can't be asked now ("" when it can): the question goes over
+## the network too, so whoever sends the packet needs a way to it.
+func _lookup_problem(_packet, zone: SnapZone) -> String:
+	var asks := str(_trip().get("from", ""))
+	var dns: String = zone.get_parent().device_id
+	if asks == "" or not graph.path(asks, dns).is_empty():
+		return ""
+	return _no_way_note({"from": asks, "to": dns})
 
 
 ## DNS answers: the packet now carries the server's address.
@@ -244,11 +257,16 @@ func _status_lines() -> PackedStringArray:
 	return out
 
 
-## With a path made, the stream does the rest.
+## With a path made, the stream does the rest. The goal's own hint counts on the
+## links that were in at the start, so one of those that's out comes first.
 func _current_hint() -> String:
 	var want: Dictionary = config.get("goal", {}).get("rerouted", {})
-	if not want.is_empty() and not graph.path(str(want.from), str(want.to)).is_empty():
+	if want.is_empty():
+		return super()
+	if _stream_has_a_way():
 		return ""
+	if cables.any(func(c) -> bool: return not c.start_ports.is_empty() and not c.is_plugged()):
+		return say("fix_loose")
 	return super()
 
 
@@ -262,3 +280,40 @@ func _step_lines() -> PackedStringArray:
 		else:
 			out.append(_tick(zone.is_filled()) + say("goal_send", {"from": _in_text(device)}))
 	return out
+
+
+## "I'm stuck" (scripts/missions/stuck_hints.gd): the Cloud's own goals'
+## steps. Following a packet: send it, then which router it reaches next.
+## Rerouting: cable round the broken link, then wait for the packets.
+## The rest are the network's (network_mission.gd).
+func stuck_step() -> Dictionary:
+	var goal: Dictionary = config.get("goal", {})
+	if goal.has("followed"):
+		var want: Dictionary = goal.followed
+		var join := _join_step([want.from], str(want.to))
+		if not join.is_empty():
+			join.why = "goal.followed"
+			return join
+		if hops_seen.is_empty():
+			var step := _first_slot_step()
+			if not step.is_empty():
+				step.key = "follow"
+				step.values.from = _in_text(str(want.from))
+				step.why = "goal.followed"
+				return step
+		var route := followed_route()
+		var at: String = hops_seen.back() if not hops_seen.is_empty() else str(want.from)
+		var next: String = route[route.find(at) + 1] if route.find(at) >= 0 and route.find(at) + 1 < route.size() else str(want.to)
+		var watch := _goal_step("watch_hops", {"to": _in_text(str(want.to)), "at": _in_text(at), "next": _in_text(next)}, [devices.get(next)])
+		watch.why = "goal.followed"
+		return watch
+	if goal.has("rerouted"):
+		var r: Dictionary = goal.rerouted
+		var step := _join_step([r.from], str(r.to))
+		if step.is_empty():
+			var left := maxi(0, int(r.get("packets", 1)) - rerouted_arrived)
+			step = _goal_step("wait_reroute", {"from": _in_text(str(r.from)), "to": _in_text(str(r.to)), "left": left,
+				"packets": "packet" if left == 1 else "packets"}, [])
+		step.why = "goal.rerouted"
+		return step
+	return super.stuck_step()

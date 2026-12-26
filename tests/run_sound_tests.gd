@@ -590,6 +590,12 @@ func _test_buttons_click() -> void:
 	back.pressed.emit()
 	check("a mission's Back to menu plate has its own, lower one", _names() == [&"ui_back"], _names())
 	heard.clear()
+	await process_frame
+	var hint: Node3D = preload("res://scripts/ui/hint_button.gd").new()
+	_add(hint)
+	hint.pressed.emit()
+	check("the I'm stuck plate looks the same but goes nowhere, so it clicks", _names() == [&"click"], _names())
+	heard.clear()
 	var menu := await _menu_on_settings()
 	menu.find_button("BackButton").pressed.emit()
 	check("and so has a page's Back button", _names() == [&"ui_back"], _names())

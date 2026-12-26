@@ -21,6 +21,7 @@ extends "res://scripts/missions/mission.gd"
 
 const Compatibility := preload("res://scripts/parts/compatibility.gd")
 const BuildStats := preload("res://scripts/parts/build_stats.gd")
+const BuildAdvice := preload("res://scripts/parts/build_advice.gd")
 const MonitorScreen := preload("res://scripts/parts/monitor_screen.gd")
 
 ## The slots that sit on the board, and the board model's empty each goes to
@@ -270,6 +271,11 @@ func _put_on_standoffs(board: GrabbablePart) -> void:
 ## with no turn of its own, so it stands exactly on the slot.
 func _seat_on_board(part: GrabbablePart, zone: Node3D) -> void:
 	var slot := String(get_path_to(zone))
+	if slot == STORAGE:
+		# Put back without being dropped (a click, a grab called off), so the slot
+		# may still be aimed for the last drive that was.
+		_aim_storage(part)
+		part.global_transform = zone.snap_transform()
 	var is_m2: bool = slot == STORAGE and part.spec.get("bus", "") == "m2" and _m2_at != null
 	var model := part.get_node_or_null("OcsModel") as Node3D
 	if model == null or not (is_m2 or slot == PSU_BAY or ON_BOARD.has(slot)):
@@ -467,3 +473,128 @@ func _result_extras() -> PackedStringArray:
 	elif config.scoring.balanced_bonus > 0:
 		out.append(say("bonus_missed", {"how": "Pick parts all within one tier of each other", "points": config.scoring.balanced_bonus}))
 	return out
+
+
+# --- "I'm stuck" ---------------------------------------------------------------
+
+## The last build plan_build() worked out, and the parts that were in then.
+var _plan := {}
+var _plan_for := "none"
+
+
+## A hint names a part from a build that works out: it starts, and it meets the
+## challenge (or is balanced, for the bonus). With no such build left, the
+## cheapest part that fits.
+func hint_part(zone: SnapZone, fits: Array) -> GrabbablePart:
+	var planned = plan_build().get(zone)
+	if planned in fits:
+		return planned
+	var by_price := _cheapest_first(fits.filter(func(p) -> bool: return zone.compat_problem(p) == ""))
+	return by_price[0] if not by_price.is_empty() else super.hint_part(zone, fits)
+
+
+## With every part in, a power button that would turn the finger away is no
+## help to someone who's stuck: say what's wrong, and which part to swap. Nor is
+## one that starts a build that misses the challenge: that costs points too.
+func stuck_step() -> Dictionary:
+	for zone in goals:
+		if zone.is_filled() or not zone.is_unlocked():
+			continue
+		var problem := Compatibility.check("power", {}, build_specs()) if zone.compat == &"power" else ""
+		if problem == "":
+			if zone.compat == &"power" and config.has("challenge") and not _meets_goal(build_specs()):
+				return _challenge_step()
+			break
+		var swap := _swap_that_powers_on()
+		var part: GrabbablePart = swap.get("part")
+		return {"id": "power:%s:%d" % [problem, part.get_instance_id() if part else 0], "key": "power_swap" if part else "power_problem", "why": "psu",
+			"targets": [part, swap.zone] if part else [],
+			"values": {"problem": problem, "part": part.display_name, "side": StuckHints.side_of(part),
+				"slot": StuckHints.the(swap.zone.display_name), "old": swap.zone.installed_part.display_name} if part else {"problem": problem}}
+	return super.stuck_step()
+
+
+## The build starts but misses its challenge: what misses, then what kind of swap
+## helps. The part to take out glows; which one to put in is the player's to find.
+func _challenge_step() -> Dictionary:
+	var build := build_specs()
+	var swap := BuildAdvice.swap(build, parts.map(func(p) -> Dictionary: return p.spec).filter(func(s) -> bool: return not s.is_empty()),
+		config.challenge)
+	var result := BuildStats.judge(build, config.challenge)
+	var missed := BuildStats.miss_lines(result, build)
+	if result.in_budget:
+		missed.remove_at(0)
+	elif result.target_met:
+		missed.resize(1)
+	var old: GrabbablePart = goals.filter(func(z) -> bool: return String(z.accepts) == swap.type)[0].installed_part
+	var values := {"problem": " ".join(missed), "old": old.display_name, "kind": StuckHints.kind_of(swap.type)}
+	if swap.has("most"):
+		values.most = swap.most
+	if swap.has("then"):
+		values.then = StuckHints.kind_of(swap.then)
+	if swap.has("socket"):
+		values.merge({"socket": swap.socket, "that_fits": " with the same CPU socket (%s)" % swap.socket})
+	elif BuildAdvice.FITS.has(swap.type):
+		values.that_fits = " that fits this motherboard"
+	# The numbers are in the id: with another part in, a hint with the old ones goes.
+	return {"id": "swap:%s:%d:%d:%s" % [swap.how, old.get_instance_id(), result.spent, values.problem], "key": "swap_" + swap.how, "why": "budget", "targets": [old], "values": values}
+
+
+## The cheapest whole build that keeps the parts already in, starts, and meets
+## the mission's goal: slot -> part for every slot still empty ({} for none).
+func plan_build() -> Dictionary:
+	var slots := goals.filter(func(z) -> bool: return z.compat != &"power")
+	var now := str(slots.map(func(z): return z.installed_part.get_instance_id() if z.installed_part else 0))
+	if now != _plan_for:
+		_plan_for = now
+		_plan = {}
+		var empty := slots.filter(func(z) -> bool: return not z.is_filled())
+		_fill(empty, 0, build_specs(), {})
+	return _plan
+
+
+## Tries every part for slot `at` and the ones after it, cheapest first, and
+## stops at the first build that works out.
+func _fill(slots: Array, at: int, specs: Array, chosen: Dictionary) -> bool:
+	if config.has("challenge") and BuildStats.price(specs) > int(config.challenge.get("budget", 0)):
+		return false
+	if at == slots.size():
+		if Compatibility.check("power", {}, specs) == "" and _meets_goal(specs):
+			_plan = chosen.duplicate()
+			return true
+		return false
+	var zone: SnapZone = slots[at]
+	for part in _cheapest_first(parts.filter(func(p) -> bool: return p.part_type == zone.accepts and not p.is_installed)):
+		if zone.compat != &"" and Compatibility.check(zone.compat, part.spec, specs) != "":
+			continue
+		chosen[zone] = part
+		if _fill(slots, at + 1, specs + [part.spec], chosen):
+			return true
+		chosen.erase(zone)
+	return false
+
+
+func _meets_goal(specs: Array) -> bool:
+	return BuildStats.judge(specs, config.challenge).passed if config.has("challenge") else Compatibility.is_balanced(specs)
+
+
+## The one part to swap so the finished build starts, best a swap that keeps
+## the goal too: {zone, part}, or {} when no single swap does it.
+func _swap_that_powers_on() -> Dictionary:
+	var second := {}
+	for type in [&"psu", &"gpu", &"cpu"]:
+		for zone in goals.filter(func(z) -> bool: return z.accepts == type and z.is_filled()):
+			var others := build_specs().filter(func(spec) -> bool: return spec.get("type", "") != String(type))
+			for part in _cheapest_first(parts.filter(func(p) -> bool: return p.part_type == type and not p.is_installed)):
+				if zone.compat_problem(part) != "" or Compatibility.check("power", {}, others + [part.spec]) != "":
+					continue
+				if _meets_goal(others + [part.spec]):
+					return {"zone": zone, "part": part}
+				if second.is_empty():
+					second = {"zone": zone, "part": part}
+	return second
+
+
+func _cheapest_first(some: Array) -> Array:
+	some.sort_custom(func(a, b) -> bool: return a.spec.get("price", 0) < b.spec.get("price", 0))
+	return some
