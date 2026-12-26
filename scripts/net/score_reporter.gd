@@ -208,6 +208,8 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 			joined = _account() != null and whose in _account().joined_uids
 			if joined:
 				out.why = "It will be sent in a moment."
+			elif _account() != null and _account().older_uid == whose:
+				out.why = "Your account changed while you played. Ask your teacher about this score."
 			break
 		out = await _send(who, key, result)
 		if not out.get("again", false):
@@ -371,9 +373,9 @@ func _cross_off(whose: String, key: String) -> void:
 func _keep_list(whose: String, items: Array) -> void:
 	var list := _list(whose)
 	if items.is_empty():
-		DirAccess.remove_absolute(list.path)
-	else:
-		list.save_data({"learner": whose, "results": items})
+		list.clear()
+		return
+	list.save_data({"learner": whose, "results": items})
 	# An older list would bring back what's been crossed off.
 	list.drop_backup()
 

@@ -427,9 +427,7 @@ func _keep() -> void:
 
 
 func _forget() -> void:
-	var file := _file()
-	DirAccess.remove_absolute(file.path)
-	file.drop_backup()
+	_file().clear()
 
 
 func _load() -> void:

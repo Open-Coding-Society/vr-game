@@ -257,8 +257,7 @@ func restore() -> void:
 		if api.token != token:
 			return
 		if _has_uid(me):
-			_is_now(me)
-			_keep()
+			_now_known_as(me)
 	changed.emit()
 
 
@@ -270,9 +269,18 @@ func _on_changed_person(token: String) -> void:
 	var me: Dictionary = await api.who_am_i()
 	_looking_up = false
 	if api.token == token and _has_uid(me) and me.uid != uid:
-		_is_now(me)
-		_keep()
+		_now_known_as(me)
 		changed.emit()
+
+
+## The server's word on a login that was already in use here. Under another uid that
+## staff didn't join, what's kept under the last one waits for them to.
+func _now_known_as(me: Dictionary) -> void:
+	var before := uid
+	_is_now(me)
+	if before != uid and before not in joined_uids:
+		older_uid = before
+	_keep()
 
 
 ## A login the server no longer takes, unless somebody has signed in or out

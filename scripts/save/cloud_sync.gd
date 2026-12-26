@@ -151,6 +151,11 @@ static func file_for(format: String, uid: String) -> String:
 	return own if whose is String and whose != uid and whose.to_lower() == uid.to_lower() else path
 
 
+## Beside the learner's save, by the same name.
+func _sync_path(uid: String) -> String:
+	return sync_path_format % (_marked(uid) if learner_path(uid) == save_path_format % _marked(uid) else file_id(uid))
+
+
 ## A user ID as part of a file name: itself, or for one that can't be (a slash,
 ## a colon, very long) what's left of it and a fingerprint, so no two share one.
 static func file_id(uid: String) -> String:
@@ -205,8 +210,7 @@ func _bring_joined(uid: String) -> void:
 		service.profile = merge(service.profile, theirs, str(theirs.updated_at) > str(service.profile.updated_at))
 		service.profile.learner_uid = uid
 		if service.save_profile(false):
-			DirAccess.remove_absolute(file.path)
-			file.drop_backup()
+			file.clear()
 			# Something changed here since that save last matched its account, so it's
 			# newer than what the server has from then: not a first match.
 			var was := _kept(old)
@@ -547,7 +551,7 @@ func _kept(uid: String) -> Dictionary:
 	if _match.get("uid", "") == uid:
 		return _match
 	var file := ConfigFile.new()
-	file.load(sync_path_format % file_id(uid))
+	file.load(_sync_path(uid))
 	return {"remote": str(file.get_value("sync", "remote", "")), "local": str(file.get_value("sync", "local", ""))}
 
 
@@ -562,12 +566,12 @@ func _remember(uid: String, remote: String, local: String) -> void:
 	var file := ConfigFile.new()
 	file.set_value("sync", "remote", remote)
 	file.set_value("sync", "local", local)
-	file.save(sync_path_format % file_id(uid))
+	file.save(_sync_path(uid))
 
 
 ## The two sides are matched from scratch next time, as on a first sign-in.
 func _forget(uid: String) -> void:
-	DirAccess.remove_absolute(sync_path_format % file_id(uid))
+	DirAccess.remove_absolute(_sync_path(uid))
 
 
 ## Still signed in as `uid`. A reply that comes after signing out or switching
