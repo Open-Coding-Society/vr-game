@@ -13,6 +13,8 @@ extends Node
 ## - Every save is sent up after it's written (one at a time; a save made while
 ##   one is on its way goes up next). One that couldn't go up is tried again
 ##   after a while.
+## - What this device has under a uid that staff joined into the account
+##   (OcsAccount.joined_uids) goes into its save, once (_bring_joined).
 ## - Signing out goes back to the save of playing without an account.
 ##
 ## Syncing compares both sides with the last time they matched (kept in the
@@ -46,7 +48,8 @@ const MAX_BYTES := 255 * 1024
 ## notes come to under 25 KB.
 const MAX_DESK_BYTES := MAX_BYTES - 28 * 1024
 const RAN_OUT := "Your OCS sign-in ran out. Your game is saved on this device; sign in again to save it online."
-const SAVED := "Your game is saved to your OCS VR account."
+const NEEDS_OCS := "OCS VR now uses your normal OCS account. Your game is saved on this device; sign in with that account to save online."
+const SAVED := "Your game is saved to your OCS account."
 
 ## A sync finished: ok, and a line for the player ("Saved to your OCS account").
 signal synced(ok: bool, message: String)
@@ -121,9 +124,14 @@ func _on_account_changed() -> void:
 			_keep_device_settings(saves().profile, LocalSaveBackend.new(guest_path).load_data().get("settings", {}))
 			saves().write()
 	if _account.is_signed_in():
+		_bring_joined(uid)
 		await sync_now()
 	else:
-		_say(false, RAN_OUT)
+		_say(false, _ran_out())
+
+
+func _ran_out() -> String:
+	return NEEDS_OCS if _account.needs_ocs_account() else RAN_OUT
 
 
 ## The learner's save on this device.
@@ -163,6 +171,29 @@ func _bring_guest(uid: String, path: String) -> void:
 	var file := LocalSaveBackend.new(guest_path)
 	if file.save_data(fresh):
 		file.drop_backup()
+
+
+## The saves this device has for the uids staff joined into `uid`'s account: the
+## same learner's, played under another name. Merged like another device's, where
+## the newer save's settings and place in the Story win. A copy stays (.moved).
+func _bring_joined(uid: String) -> void:
+	var service = saves()
+	for old in _account.joined_uids:
+		var file := LocalSaveBackend.new(learner_path(old))
+		var data := file.load_data()
+		if data.is_empty() or str(data.get("learner_uid")) != old:
+			continue
+		var theirs: Dictionary = service.read(data)
+		if not LocalSaveBackend.new(file.path + ".moved").save_data(theirs):
+			continue
+		service.profile = merge(service.profile, theirs, str(theirs.updated_at) > str(service.profile.updated_at))
+		service.profile.learner_uid = uid
+		if service.save_profile(false):
+			DirAccess.remove_absolute(file.path)
+			file.drop_backup()
+			_forget(old)
+		service.profile_changed.emit()
+		service.profile_loaded.emit()
 
 
 ## The guest save has gone into an account already, or may have: before this
@@ -209,14 +240,14 @@ func _sync() -> void:
 	if not _still(uid):
 		return
 	if remote.has("error") and remote.get("code") != 404:
-		_say(false, _refused(remote, "Saved on this device; can't reach your OCS VR account right now."), _worth_retrying(remote))
+		_say(false, _refused(remote, "Saved on this device; can't reach your OCS account right now."), _worth_retrying(remote))
 		return
 	var local: Dictionary = saves().profile
 	if remote.has("error"):
 		await _send(uid, local, {"updated_at": kept.remote})
 		return
 	if not _is_save(remote):
-		_say(false, "Saved on this device; your OCS VR account sent something the game can't read.", true)
+		_say(false, "Saved on this device; your OCS account sent something the game can't read.", true)
 		return
 	var here := str(local.updated_at)
 	var there := str(remote.data.get("updated_at", ""))
@@ -230,7 +261,7 @@ func _sync() -> void:
 		var account_first: bool = kept.remote == "" or here == kept.local
 		if here == "" or not _adds_to(merge(local, saves().read(remote.data), account_first), saves().read(remote.data)):
 			_take(uid, remote)
-			_say(true, "Your saved game came from your OCS VR account.")
+			_say(true, "Your saved game came from your OCS account.")
 		else:
 			await _send(uid, _merged(uid, remote, account_first), remote, account_first)
 	else:
@@ -259,7 +290,7 @@ func _send(uid: String, data: Dictionary, seen: Dictionary, account_first := fal
 		await _send(uid, _merged(uid, reply.newer, account_first), reply.newer, account_first, false)
 		return
 	if reply.has("error") or typeof(reply.get("updated_at")) != TYPE_STRING:
-		_say(false, _refused(reply, "Saved on this device; your OCS VR account didn't take it: %s" % reply.get("error", "it sent something the game can't read")), _worth_retrying(reply))
+		_say(false, _refused(reply, "Saved on this device; your OCS account didn't take it: %s" % reply.get("error", "it sent something the game can't read")), _worth_retrying(reply))
 		return
 	_remember(uid, reply.updated_at, sent)
 	if str(service.profile.updated_at) != sent:
@@ -271,9 +302,9 @@ func _send(uid: String, data: Dictionary, seen: Dictionary, account_first := fal
 ## is false), or this device's own copy.
 func _say_saved(whole: bool) -> void:
 	if saves().problem != "":
-		_say(true, "Your game is saved to your OCS VR account, but this device couldn't keep a copy.")
+		_say(true, "Your game is saved to your OCS account, but this device couldn't keep a copy.")
 	elif not whole:
-		_say(true, "Your game is saved to your OCS VR account. Your Open World desk is too big to go with it, so it's only on this device.")
+		_say(true, "Your game is saved to your OCS account. Your Open World desk is too big to go with it, so it's only on this device.")
 	else:
 		_say(true, SAVED)
 
@@ -531,9 +562,9 @@ func _still(uid: String) -> bool:
 func _refused(reply: Dictionary, otherwise: String) -> String:
 	match int(reply.get("code", 0)):
 		401:
-			return RAN_OUT
+			return _ran_out()
 		403:
-			return "Saved on this device; this OCS VR account can't save progress online."
+			return "Saved on this device, not online. " + str(reply.error)
 	return otherwise
 
 
