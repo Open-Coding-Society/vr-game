@@ -261,6 +261,7 @@
           "topic": "Data flow",
           "difficulty": "Intermediate",
           "scene": "res://scenes/build_computer/execute_task.tscn",
+          "stuck_button": "under",
           "intro": [
             "Open a photo. The photo file (the small print of it) starts on the SSD.",
             "Carry it the way data really moves: into memory, through the processor, and onto the screen."
@@ -729,6 +730,7 @@
           "topic": "Cooling",
           "difficulty": "Intermediate",
           "scene": "res://scenes/build_computer/cooler_paste.tscn",
+          "stuck_button": "under",
           "intro": [
             "This PC got too hot: its CPU reached 95 °C and slowed itself down to stay safe. It's now off and unplugged, so it's safe to work on.",
             "The old thermal paste has dried out. Take the cooler off, wipe the old paste away with the cloth, put on new paste and fit the cooler again."
@@ -2171,6 +2173,7 @@
           "difficulty": "Advanced",
           "image": "task_build_network_distribute",
           "scene": "res://scenes/network/distribute.tscn",
+          "stuck_button": "under",
           "intro": [
             "One big job: 12 render tiles. One machine doing them one after another (sequential) would take 12 seconds.",
             "Drag the tiles onto the Mac minis' Job slots. Use at least 3 machines; the time bar shows the speedup."
@@ -2611,6 +2614,7 @@
           "difficulty": "Advanced",
           "image": "task_build_network_pi_cluster",
           "scene": "res://scenes/network/pi_cluster.tscn",
+          "stuck_button": "under",
           "intro": [
             "Four Raspberry Pis: small, cheap computers. On their own each one is slow; together they're a cluster.",
             "Cable all four Pis to the switch. Then share the 12 render tiles out between them: drag each tile onto a Pi's Job slot."

@@ -94,7 +94,7 @@ func _tests() -> Array:
 		_test_every_hint_on_the_way_reads_well, _test_the_controls_say_hints_are_free,
 		_test_a_trigger_that_grabs_is_no_hint,
 		_test_second_hint_glows, _test_slot_glow_sits_on_the_slot, _test_glow_without_motion, _test_button_beside_the_panel,
-		_test_button_clear_of_back_to_menu, _test_button_in_view_and_clear_of_everything, _test_button_by_mouse_and_key, _test_button_by_pointing, _test_no_hint_after_the_end,
+		_test_button_clear_of_back_to_menu, _test_button_in_view_and_clear_of_everything, _test_nothing_stands_before_the_button_or_behind_it, _test_button_by_mouse_and_key, _test_button_by_pointing, _test_no_hint_after_the_end,
 		_test_hint_count_saves, _test_merge_keeps_hint_count, _test_registry_checks_stuck]
 
 
@@ -827,7 +827,9 @@ func _do_step(mission: Node3D, steps: Array) -> String:
 func _test_registry_checks_stuck_links() -> void:
 	var text := FileAccess.get_file_as_string("res://data/modules.json")
 	var bad = ModuleRegistry.new()
-	bad.read(JSON.parse_string(text.replace('"stuck_links": [["sw1", "sw2"]]', '"stuck_links": [["sw1"]]')))
+	bad.read(JSON.parse_string(text.replace('"stuck_links": [["sw1", "sw2"]]', '"stuck_links": [["sw1"]]')
+		.replace('"stuck_button": "under"', '"stuck_button": "over"')))
+	check("registry: a place for the button that isn't there is caught", Array(bad.errors).any(func(e) -> bool: return "stuck_button" in e), bad.errors)
 	check("registry: stuck_links that aren't pairs are caught", Array(bad.errors).any(func(e) -> bool: return "stuck_links" in e), bad.errors)
 
 
@@ -1049,6 +1051,51 @@ func _test_button_in_view_and_clear_of_everything() -> void:
 	root.size = window
 	check("the I'm stuck plate is in view and clear in every mission", hidden.is_empty(), hidden)
 	check("and the clock can be read past it, standing and sitting", over_clock.is_empty(), over_clock)
+
+
+## The corners of a thing's box as seen from the camera, as an outline (pixels).
+func _outline(camera: Camera3D, at: Transform3D, box: AABB) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in 8:
+		if camera.is_position_behind(at * box.get_endpoint(i)):
+			return PackedVector2Array()
+		out.append(camera.unproject_position(at * box.get_endpoint(i)))
+	return Geometry2D.convex_hull(out)
+
+
+static func _area(outline: PackedVector2Array) -> float:
+	var out := 0.0
+	for i in outline.size():
+		out += outline[i].cross(outline[(i + 1) % outline.size()])
+	return absf(out) / 2.0
+
+
+## Many models have no body of their own, so this goes by what is drawn: no
+## monitor or job board hides the plate, or is hidden by it, from a standing or a
+## sitting player's eyes. (Not the wires: a wire's box is mostly air.)
+func _test_nothing_stands_before_the_button_or_behind_it() -> void:
+	var covered := []
+	var window := root.size
+	root.size = Vector2i(1280, 720)
+	for id in manager.registry.missions:
+		var mission := await _mission(id)
+		var camera: Camera3D = mission.get_node("Room/Camera3D")
+		var button: Node3D = mission.hint_button
+		var things: Array = mission.find_children("*", "MeshInstance3D", true, false).filter(func(mesh) -> bool:
+			return (mesh.is_visible_in_tree() and mesh.mesh != null and not mission.panel.is_ancestor_of(mesh)
+				and not mission.get_node("Room").is_ancestor_of(mesh) and not get_nodes_in_group(&"cables").any(func(c) -> bool: return c.is_ancestor_of(mesh))))
+		for eyes in [1.6, 1.4]:
+			camera.global_position.y = eyes
+			var plate := _outline(camera, button.global_transform, AABB(-Vector3(button.SIZE.x, button.SIZE.y, 0.0) / 2.0, Vector3(button.SIZE.x, button.SIZE.y, 0.0)))
+			for mesh in things:
+				var shared := 0.0
+				for piece in Geometry2D.intersect_polygons(plate, _outline(camera, mesh.global_transform, mesh.get_aabb())):
+					shared += _area(piece)
+				if shared > 0.3 * _area(plate):
+					covered.append("%s from %.1f m: %s" % [id, eyes, str(mission.get_path_to(mesh)).get_slice("/", 0)])
+					break
+	root.size = window
+	check("nothing stands in front of the I'm stuck plate or is hidden by it, standing or sitting", covered.is_empty(), covered)
 
 
 func _test_button_by_mouse_and_key() -> void:

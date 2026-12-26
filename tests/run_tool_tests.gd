@@ -870,10 +870,16 @@ func _on_the_plate(mission: Node3D, along: int, up: int, deep: int) -> Array:
 	return out
 
 
-## The PC's power button is close to the "I'm stuck" plate in one mission: a
-## trigger pulled anywhere on the plate is a hint, not a press too early.
+## The PC's power button is close to the "I'm stuck" plate in one mission, and
+## where it's under the panel parts lie near it: a trigger pulled anywhere on the
+## plate is a hint, not a press too early or a part picked up.
 func _test_vr_a_hand_on_the_hint_plate_asks_for_a_hint() -> void:
 	var saves := root.get_node("SaveService")
+	for id in manager.registry.missions:
+		if manager.registry.mission(id).get("stuck_button", "") == "under":
+			var mission := await _in_headset(load(manager.registry.mission(id).scene))
+			await _pull_the_trigger_on_the_plate(mission, id)
+			await _headset_off()
 	for how in ["standing", "seated", "on a real desk"]:
 		if how == "on a real desk":
 			saves.set_setting(DeskAnchor.SETTING, DeskAnchor.to_setting(Vector3(1.0, 0.74, -0.7), Vector3(1.0, 0.74, 0.7)))
@@ -883,18 +889,22 @@ func _test_vr_a_hand_on_the_hint_plate_asks_for_a_hint() -> void:
 		if how == "on a real desk":
 			mission.get_node("Room").apply_desk_anchor(true)
 		await _settle()
-		var spots := _on_the_plate(mission, 5, 3, 2)
-		for at in spots:
-			rig.put(rig.right, rig.aimed(at, -mission.hint_button.global_basis.z))
-			await physics_frame
-			rig.press(rig.right, "trigger_click")
-			await physics_frame
-			rig.let_go(rig.right, "trigger_click")
-		check("%s: a trigger on the I'm stuck plate, wherever on it, is a hint and never a mistake" % how,
-			manager.hints == spots.size() and manager.mistakes == 0, "%d of %d are hints, %d mistakes" % [manager.hints, spots.size(), manager.mistakes])
+		await _pull_the_trigger_on_the_plate(mission, how)
 		saves.set_setting(DeskAnchor.SETTING, null)
 		saves.set_setting("comfort", "standing")
 		await _headset_off()
+
+
+func _pull_the_trigger_on_the_plate(mission: Node3D, how: String) -> void:
+	var spots := _on_the_plate(mission, 5, 3, 2)
+	for at in spots:
+		rig.put(rig.right, rig.aimed(at, -mission.hint_button.global_basis.z))
+		await physics_frame
+		rig.press(rig.right, "trigger_click")
+		await physics_frame
+		rig.let_go(rig.right, "trigger_click")
+	check("%s: a trigger on the I'm stuck plate, wherever on it, is a hint and never a mistake" % how,
+		manager.hints == spots.size() and manager.mistakes == 0, "%d of %d are hints, %d mistakes" % [manager.hints, spots.size(), manager.mistakes])
 
 
 ## The same clash in any mission: with another button, or with Back to menu, which

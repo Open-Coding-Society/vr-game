@@ -311,6 +311,8 @@ func _read_mission(module_id: String, module_title: String, m, category := "comp
 	if m.has("stuck_links") and (typeof(m.stuck_links) != TYPE_ARRAY or not m.stuck_links.all(
 			func(pair) -> bool: return _is_text_list(pair) and pair.size() == 2)):
 		errors.append("%s.stuck_links: must be a list of [device, device] pairs" % full_id)
+	if m.has("stuck_button") and not m.stuck_button is String or m.get("stuck_button", "under") != "under":
+		errors.append('%s.stuck_button: can only be "under" (the panel), or left out' % full_id)
 	_read_cloud(full_id, m)
 	if m.has("teach_controls") and typeof(m.teach_controls) != TYPE_BOOL:
 		errors.append("%s.teach_controls: must be true or false" % full_id)

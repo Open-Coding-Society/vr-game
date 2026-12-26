@@ -133,6 +133,8 @@ Never commit a password. With nobody signed in, the game still plays and keeps t
 
    A zone with a child node named `Replaced` (the old part's mesh) hides it once the zone is full.
 
+   The "I'm stuck" button is beside the panel. When something stands there (a monitor, a job board), `"stuck_button": "under"` puts it under the panel.
+
    A network mission also gives the links the player adds as `stuck_links`, `[device, device]` pairs, so the "I'm stuck" hints name the same way through as the mission does.
 
    A mission can also have `"on_complete": "boot"` with `"boot_lines"` (a list of text). When its last slot is filled, the scene's monitor screen (a node named `MonitorScreen` using `scripts/parts/monitor_screen.gd`) shows the lines one after another before the success panel comes up, and the last line stays on the screen. A mission can also give `"monitor"` text for that screen: `start` is shown from the beginning (a PC that is already on) and `linked` once the screen's `link_light` comes on. The first line of each is its heading. `fault` is instead of `start` for a PC that can't start: lines on a dark screen, and `"beeps": "long"` with it gives three long beeps. A slot's `beeps` (`short` or `long`) sounds when its part goes in, and a probe's when the multimeter tests it. A slot's `screen` is what the monitor shows when its part goes in: a list of text, `"off"` or a picture (`res://....png`). A slot's `hints` say something else than its `hint` to one kind of wrong part: `{"power_plug": "That end goes in the tower."}`.

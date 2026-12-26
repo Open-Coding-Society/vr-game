@@ -689,6 +689,9 @@ const HINT_GAP := 0.02
 ## Beside the panel it's this far below the middle, so the clock on the wall shows
 ## over it to a player who sits as well (meters).
 const HINT_LOW := 0.08
+## Under the panel it's this far left of the middle, clear of the names of what
+## lies there (meters).
+const HINT_ASIDE := 0.15
 ## A hand on the plate is this far in front of it at most (meters): from there no
 ## power button may be in reach.
 const HAND_ROOM := 0.05
@@ -696,8 +699,9 @@ const HAND_ROOM := 0.05
 
 ## Puts the "I'm stuck" button just right of the panel. When a mission has moved
 ## Back to menu there it's just left of the panel, level with its top: that's over
-## the PC's tower. If the tower's power button would take a press meant for it
-## there, it's under the panel instead.
+## the PC's tower. It's under the panel when the tower's power button would take a
+## press meant for it there, or when something stands beside the panel (a monitor,
+## the job board): "stuck_button": "under" in the registry says so.
 func _add_hint_button() -> void:
 	hint_button = HintButton.new()
 	hint_button.name = "HintButton"
@@ -709,8 +713,8 @@ func _add_hint_button() -> void:
 		hint_button.position = Vector3(beside, -HINT_LOW, 0.0)
 	else:
 		hint_button.position = Vector3(-beside, panel.size.y / 2.0 - HintButton.SIZE.y / 2.0, 0.0)
-	if get_children().any(func(node) -> bool: return node is PressButton and hint_button.gap_to(node.place()) < PressButton.TRIGGER_REACH + HAND_ROOM):
-		hint_button.position = Vector3(0.0, -panel.size.y / 2.0 - HINT_GAP - HintButton.SIZE.y / 2.0, 0.0)
+	if config.get("stuck_button", "") == "under" or get_children().any(func(node) -> bool: return node is PressButton and hint_button.gap_to(node.place()) < PressButton.TRIGGER_REACH + HAND_ROOM):
+		hint_button.position = Vector3(-HINT_ASIDE, -panel.size.y / 2.0 - HINT_GAP - HintButton.SIZE.y / 2.0, 0.0)
 	hint_button.setup(room.camera, [room.get_node("XROrigin3D/LeftHand"), room.get_node("XROrigin3D/RightHand")] if room.in_vr else [],
 		room.grabber if room.in_vr else null)
 	hint_button.pressed.connect(ask_hint)
