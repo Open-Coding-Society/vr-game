@@ -87,7 +87,7 @@ func _tests() -> Array:
 		_test_hint_follows_a_swapped_board, _test_interrupt_hint_sees_the_other_cable, _test_packet_hint_sees_a_missing_link,
 		_test_second_path_hint_names_the_step, _test_second_path_hint_finishes_a_cable_first, _test_a_plug_in_the_wrong_place_is_moved,
 		_test_hint_sees_a_cable_with_both_ends_in_one_place, _test_dns_hint_joins_the_server_first, _test_reroute_hint_names_the_missions_router,
-		_test_hint_moves_a_job_to_an_idle_machine,
+		_test_hint_moves_a_job_to_an_idle_machine, _test_a_plug_that_cant_help_from_there_is_moved,
 		_test_hints_end_every_network_from_a_tangle, _test_registry_checks_stuck_links,
 		_test_every_hint_on_the_way_reads_well, _test_the_controls_say_hints_are_free,
 		_test_a_trigger_that_grabs_is_no_hint,
@@ -628,6 +628,30 @@ func _test_reroute_hint_names_the_missions_router() -> void:
 	says = _say_all(mission)
 	check("routing: with Router C's own link out, the hint is to plug it back in", "Router C" in says[1]
 		and mission.stuck_step().targets == [end, port], says[1])
+
+
+## One end of the spare is in a device where the other end can't help: a server
+## (it passes nothing on), or a router the mission's way round doesn't use. The
+## hint takes that plug out, not on to somewhere the next hint calls useless.
+func _test_a_plug_that_cant_help_from_there_is_moved() -> void:
+	for row in [["cloud_parallel.split_job", "SpareLink/EndA", "Server1/Port3"], ["cloud_parallel.split_job", "SpareLink/EndA", "Server3/Port3"],
+			["cloud_parallel.rebuild_route", "SpareA/EndA", "RouterB/Port3"], ["cloud_internet.routing", "SpareLink/EndA", "RouterB/Port3"]]:
+		var mission := await _network(row[0])
+		var end: GrabbablePart = mission.get_node(row[1])
+		_plug(end, mission.get_node(row[2]))
+		var says := _say_all(mission)
+		var step: Dictionary = mission.stuck_step()
+		check("%s: with a spare end in %s, the hint moves that plug" % [row[0], row[2]], step.key == "move_end"
+			and step.targets[0] == end and mission.get_node(row[2]).display_name in says[1], says)
+		if step.targets[0] != end:
+			continue
+		_plug(end, step.targets[1])
+		step = mission.stuck_step()
+		check("%s: and then its other end finishes the link" % row[0], step.key == "plug_other_end" and step.targets[0] == mission._loose_end(end.get_parent()), step.key)
+		_plug(step.targets[0], step.targets[1])
+		check("%s: a link the mission has" % row[0], mission._sort_cables().wrong.is_empty(), step.targets)
+
+
 
 
 ## All 12 jobs are placed but one Pi has none, so the goal isn't met: the hint

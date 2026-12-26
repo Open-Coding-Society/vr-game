@@ -821,7 +821,7 @@ func _join_step(ids: Array, target: String) -> Dictionary:
 			values.merge(_plug_words(end, ports), true)
 			var key := "plug_port" if ports[0].get_parent() == devices.get(lonely) and _cabled_ports(lonely) == 0 else "plug_free"
 			return _goal_step(key, values, [end] + ports)
-	step = _move_step(values)
+	step = _move_step(values, _sort_cables().wrong)
 	return step if not step.is_empty() else _goal_step("check_cable", values, [devices.get(lonely), devices.get(anchor)])
 
 
@@ -873,52 +873,45 @@ func _plug_words(end: Node3D, ports: Array) -> Dictionary:
 		"port": StuckHints.the(ports[0].display_name), "target": StuckHints.the(ports[1].display_name)}
 
 
-## A cable with one end in: its other end goes where the finished network has it,
-## or else to a device it doesn't reach yet. {} when there's no such cable, or its
-## other end can't help from where it is.
+## A cable with one end in: its other end goes where the finished network has it.
+## When that end is in a device with no link to finish, it's the end that moves.
+## {} when there's no such cable.
 func _other_end_step(values: Dictionary) -> Dictionary:
+	var started: Array = cables.filter(func(c) -> bool: return _loose_end(c) != null)
 	var missing: Array = _sort_cables().missing
-	for planned in [true, false]:
-		for cable in cables:
-			var loose := _loose_end(cable)
-			var plugged_in: Area3D = cable.port_a if cable.port_a else cable.port_b
-			if loose == null or plugged_in == null or not port_of.has(plugged_in):
+	for cable in started:
+		var loose := _loose_end(cable)
+		var plugged_in: Area3D = cable.port_a if cable.port_a else cable.port_b
+		var at := _device_at(plugged_in)
+		for pair in missing:
+			if not pair.has(at):
 				continue
-			var at := _device_at(plugged_in)
-			var to: Area3D = null
-			if planned:
-				for pair in missing:
-					if to == null and pair.has(at):
-						to = _free_port(loose.part_type, [pair[1] if pair[0] == at else pair[0]], false)
-			else:
-				to = _free_port(loose.part_type, _component(at), true)
+			var to := _free_port(loose.part_type, [pair[1] if pair[0] == at else pair[0]], false)
 			if to:
 				return _goal_step("plug_other_end", values.merged({"device": _in_text(at), "port": StuckHints.the(plugged_in.display_name),
 					"target": StuckHints.the(to.display_name), "plug": loose.display_name}, true), [loose, to])
-	return {}
+	return _move_step(values, started)
 
 
-## With no loose cable to use, one that joins nothing new has an end to move to
-## where a link is still missing: both its ends are in one device, or in two that
-## have another way. {} when there's none.
-func _move_step(values: Dictionary) -> Dictionary:
-	var sorted := _sort_cables()
-	var idle: Array = sorted.wrong + cables.filter(func(c) -> bool: return _loose_end(c) != null)
+## A cable that joins nothing new has an end to move to where a link is still
+## missing: one of `idle`, the cables the finished network doesn't have as they
+## are. {} when there's none.
+func _move_step(values: Dictionary, idle: Array) -> Dictionary:
+	var missing: Array = _sort_cables().missing
 	# Best a cable with one end where it should be, so one move does it.
 	for one_is_right in [true, false]:
-		for pair in sorted.missing:
+		for pair in missing:
 			for cable in idle:
 				for end_name in ["EndA", "EndB"]:
 					var end: Node3D = cable.get_node_or_null(end_name)
 					if end == null or not end.is_installed:
 						continue
 					var stays: Area3D = cable.port_b if end_name == "EndA" else cable.port_a
-					var goes_to := ""
+					var to: Area3D = null
 					if not one_is_right:
-						goes_to = pair[0]
+						to = _free_port(end.part_type, pair, false)
 					elif stays and pair.has(_device_at(stays)):
-						goes_to = pair[1] if pair[0] == _device_at(stays) else pair[0]
-					var to := _free_port(end.part_type, [goes_to], false)
+						to = _free_port(end.part_type, [pair[1] if pair[0] == _device_at(stays) else pair[0]], false)
 					if to == null:
 						continue
 					var from: Area3D = end.installed_zone
@@ -1018,7 +1011,7 @@ func _second_path_step(ids: Array) -> Dictionary:
 				var ports := _ports_for(end.part_type, pair)
 				if not ports.is_empty():
 					return _goal_step("second_path", values.merged(_plug_words(end, ports)), [end] + ports)
-		return _move_step(values)
+		return _move_step(values, _sort_cables().wrong)
 	return {}
 
 
