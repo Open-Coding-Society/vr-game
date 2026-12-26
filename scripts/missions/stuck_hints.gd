@@ -195,9 +195,10 @@ static func the(named: String) -> String:
 		return ""
 	if named.begins_with("Your "):
 		return "your " + named.substr(5)
-	var whose := named.get_slice("'s ", 0)
+	# "PC A's Outbox" is PC A's; "job tray on Server 1" is about the tray.
+	var whose := named.get_slice("'s ", 0).get_slice(" on ", 0)
 	var last := whose.get_slice(" ", whose.get_slice_count(" ") - 1)
-	var one_of_many := last.is_valid_int() and last.length() <= 2 or (whose != named and last.length() == 1)
+	var one_of_many := last.is_valid_int() and last.length() <= 2 or ("'s " in named and last.length() == 1)
 	return named if one_of_many else "the " + named
 
 

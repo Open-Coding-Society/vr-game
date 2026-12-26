@@ -803,7 +803,8 @@ func _test_registry_checks_stuck_links() -> void:
 ## What no hint should say: names without their "the", a capital in the middle of
 ## a sentence, "1 more packets".
 const ODD := ["(the|a) Your ", "[a-z,] Your ", "[a-z] (Server|Router|Switch|Internet)( (?!port|wall)[a-z]|[.,'])", "\\b1 more packets", "the server \\d",
-	"the rack bay", "the (Switch|Router|Server)[A-Z \\d]* port \\d", "in DNS server's", "finger in the"]
+	"the rack bay", "the (Switch|Router|Server)[A-Z \\d]* port \\d", "in DNS server's", "finger in the",
+	"(on|in|into|off) (?!the|your)[a-z]+ (tray|slot|spot|socket|port|button|strip)( on|[.,])"]
 
 
 ## Every hint of all 30 missions, from the first step to the last, done as it says.
