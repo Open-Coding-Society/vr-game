@@ -831,13 +831,14 @@ func _join_step(ids: Array, target: String) -> Dictionary:
 
 
 ## The links of the finished network, as [device, device]: the ones the cables
-## start in, and the ones the player adds ("stuck_links" in the registry).
+## start in (one that came out goes back first), and the ones the player adds
+## ("stuck_links" in the registry).
 func _planned_links() -> Array:
-	var out: Array = config.get("stuck_links", []).duplicate()
+	var out := []
 	for cable in cables:
 		if cable.start_ports.size() == 2:
 			out.append(cable.start_ports.map(func(path) -> String: return NetworkGraph.device_of(port_of[cable.get_node(path)])))
-	return out
+	return out + config.get("stuck_links", [])
 
 
 ## {missing: the planned links no cable makes, wrong: the cables in two ports
@@ -864,6 +865,11 @@ func _device_at(port: Area3D) -> String:
 ## True when neither end of a cable is in a port.
 func _is_loose(cable: Node) -> bool:
 	return cable.port_a == null and cable.port_b == null and cable.has_node("EndA") and cable.has_node("EndB")
+
+
+## True when both devices have a port for a `type` plug, free or not.
+func _both_take(type: StringName, pair: Array) -> bool:
+	return pair.all(func(id) -> bool: return port_of.keys().any(func(z) -> bool: return z.accepts == type and _device_at(z) == id))
 
 
 ## A free port for a `type` plug on each of two devices, or [] when one has none.
@@ -895,7 +901,10 @@ func _other_end_step(values: Dictionary) -> Dictionary:
 			if to:
 				return _goal_step("plug_other_end", values.merged({"device": _in_text(at), "port": StuckHints.the(plugged_in.display_name),
 					"target": StuckHints.the(to.display_name), "plug": loose.display_name}, true), [loose, to])
-	return _move_step(values, started)
+	# One with a link to finish stays: what fills the port it needs is what moves.
+	return _move_step(values, started.filter(func(c) -> bool:
+		return not missing.any(func(pair) -> bool:
+			return pair.has(_device_at(c.port_a if c.port_a else c.port_b)) and _both_take(_loose_end(c).part_type, pair))))
 
 
 ## A cable that joins nothing new has an end to move to where a link is still
@@ -914,7 +923,8 @@ func _move_step(values: Dictionary, idle: Array) -> Dictionary:
 					var stays: Area3D = cable.port_b if end_name == "EndA" else cable.port_a
 					var to: Area3D = null
 					if not one_is_right:
-						to = _free_port(end.part_type, pair, false)
+						if not pair.has(_device_at(end.installed_zone)) and not (stays and pair.has(_device_at(stays))):
+							to = _free_port(end.part_type, pair, false)
 					elif stays and pair.has(_device_at(stays)):
 						to = _free_port(end.part_type, [pair[1] if pair[0] == _device_at(stays) else pair[0]], false)
 					if to == null:

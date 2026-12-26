@@ -87,7 +87,8 @@ func _tests() -> Array:
 		_test_hint_follows_a_swapped_board, _test_interrupt_hint_sees_the_other_cable, _test_packet_hint_sees_a_missing_link,
 		_test_second_path_hint_names_the_step, _test_second_path_hint_finishes_a_cable_first, _test_a_plug_in_the_wrong_place_is_moved,
 		_test_hint_sees_a_cable_with_both_ends_in_one_place, _test_dns_hint_joins_the_server_first, _test_reroute_hint_names_the_missions_router,
-		_test_hint_moves_a_job_to_an_idle_machine, _test_a_plug_that_cant_help_from_there_is_moved,
+		_test_hint_moves_a_job_to_an_idle_machine, _test_a_plug_that_cant_help_from_there_is_moved, _test_a_right_plug_stays_while_its_port_is_taken,
+		_test_a_cable_that_came_out_goes_back_first,
 		_test_a_challenge_hint_keeps_up_with_the_price, _test_the_panel_stops_asking_for_a_link_thats_in,
 		_test_hints_end_every_network_from_a_tangle, _test_registry_checks_stuck_links,
 		_test_every_hint_on_the_way_reads_well, _test_the_controls_say_hints_are_free,
@@ -659,6 +660,35 @@ func _test_a_plug_that_cant_help_from_there_is_moved() -> void:
 		check("%s: a link the mission has" % row[0], mission._sort_cables().wrong.is_empty(), step.targets)
 
 
+## Two Pis are cabled to each other, so the cables from the switch have no port to
+## go to: the hint frees one, and doesn't send a plug from port to port.
+func _test_a_right_plug_stays_while_its_port_is_taken() -> void:
+	var mission := await _network("build_network.pi_cluster")
+	_plug(mission.get_node("CableD/EndB"), mission.get_node("Switch/Port1"))
+	mission.get_node("CableB/EndA").installed_zone.remove(mission.get_node("CableB/EndA"))
+	_plug(mission.get_node("CableB/EndA"), mission.get_node("Switch/Port8"))
+	mission.get_node("CableC/EndA").installed_zone.remove(mission.get_node("CableC/EndA"))
+	_plug(mission.get_node("CableC/EndB"), mission.get_node("Switch/Port2"))
+	_plug(mission.get_node("CableD/EndB"), mission.get_node("PiC/Eth0"))
+	_plug(mission.get_node("CableA/EndB"), mission.get_node("PiB/Eth0"))
+	var steps := []
+	var problem := ""
+	while problem == "" and manager.state == manager.State.ACTIVE and steps.size() < 25:
+		problem = _do_step(mission, steps)
+	check("Pi cluster: with two Pis cabled to each other, the hints still end it", manager.state == manager.State.SUCCESS
+		and manager.mistakes == 0 and problem == "", [problem, steps.slice(0, 5)])
+
+
+## A cable that came out goes back where it was before a new one is added.
+func _test_a_cable_that_came_out_goes_back_first() -> void:
+	var mission := await _network("build_network.router")
+	var end: GrabbablePart = mission.get_node("CableA/EndA")
+	var port: Node3D = end.installed_zone
+	port.remove(end)
+	_plug(mission.get_node("Uplink/EndA"), mission.get_node("Router/Lan1"))
+	check("router: PC A's own cable goes back into PC A, not on to the router", mission.stuck_step().targets == [end, port], mission.stuck_step().targets)
+
+
 ## Another part goes in while the hint is up, and the swap it asks for stays the
 ## same: the money it names doesn't.
 func _test_a_challenge_hint_keeps_up_with_the_price() -> void:
@@ -709,8 +739,9 @@ func _test_hint_moves_a_job_to_an_idle_machine() -> void:
 	check("Pi cluster: and that ends the mission", manager.state == manager.State.SUCCESS and manager.mistakes == 0, manager.state)
 
 
-## How many tangles each network gets here (tools can ask for more).
+## How many tangles each network gets here, and which (tools can ask for others).
 var tangles := 6
+var tangle_seed := 194195
 
 
 ## Plugs in anywhere they fit, some hanging loose, and jobs handed out any way:
@@ -718,7 +749,7 @@ var tangles := 6
 ## name what can be done.
 func _test_hints_end_every_network_from_a_tangle() -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 194195
+	rng.seed = tangle_seed
 	for id in manager.registry.missions:
 		if not manager.registry.mission(id).has("goal"):
 			continue
