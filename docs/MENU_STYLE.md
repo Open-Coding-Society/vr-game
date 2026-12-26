@@ -16,7 +16,7 @@ The menus should look like a finished Quest store app, not a test prototype: cal
 - **Same frame everywhere.** After the welcome screen, every page has:
   - the nav rail on the left: Home, Free Play, Story Mode, Open World, Settings (and Assigned, when something is)
   - a header with Back on the left and the page title in the middle
-  - a "Playing locally" or "Signed in: ..." chip on the right (a long user ID ends in "...")
+  - a "Playing locally" or "Signed in: ..." chip on the right (a long user ID ends in "..."). It's the OCS user ID, and "Use your OCS account" when the login was for an older OCS VR account
 - **Motion is short and quiet:**
   - a page fades and slides up a few pixels when it opens (about 180 ms)
   - a tile grows in about 120 ms

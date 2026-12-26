@@ -34,7 +34,7 @@ The work follows the team build plan (`OCSVR_Training_Plan.md` section 5 in the 
 | `scripts/training_manager.gd` | **The `TrainingManager` autoload**: Intro → Active (first grab starts the clock) → Success; mistakes, score, attempts; emits `module_completed(module_id, score, duration_s)` |
 | `scripts/net/score_reporter.gd` | **The `ScoreReporter` autoload**: on `mission_started` it starts a server session; on `module_completed` it completes it with score, time, attempts and device, retrying if the server can't be reached. A result that can't be sent waits on the device, with when it was played, and goes later |
 | `scripts/net/assignments.gd` | What a teacher assigned to whoever is signed in (a child of `OcsAccount`): asks the backend, keeps the last answer on the device, and puts due dates and statuses into words (`data/assignments.json`) |
-| `scripts/net/training_api.gd` | The HTTP client for the backend's `/api/authenticate`, `/api/sessions/start`, `/api/sessions/complete`, `/api/learners/<uid>/progress`, `/api/vr/profile` and `/api/vr/assignments`. Sends the login JWT as `Authorization: Bearer` |
+| `scripts/net/training_api.gd` | The HTTP client for two servers. OCS itself (`ocs_url`) only for signing in, `POST /api/authenticate`, so an OCS password goes nowhere else. The backend (`base_url`) for the rest: `/api/id`, `/api/sessions/start`, `/api/sessions/complete`, `/api/learners/<uid>/progress`, `/api/vr/profile` and `/api/vr/assignments`, with the login token as `Authorization: OCS <token>` |
 | `scripts/missions/mission.gd` | The script every mission scene uses (Build your own PC extends it): gives the scene's parts and slots their registry data and drives the panel |
 | `scripts/ui/info_panel.gd` | The in-mission instruction panel (SubViewport on a quad): a title row with the task's picture, act and step count; the checklist as steps with a hint box; misses that fade; the success screen |
 | `scripts/missions/stuck_hints.gd` | The "I'm stuck" hints: builds them from the step the player is on (no online AI), with the short templates and the "why" sentences in `data/hints.json`. See "I'm stuck" below |
@@ -92,30 +92,33 @@ Press it with the mouse or **H** on a laptop; in the headset, point at it and pu
 
 ## Sign in and save to the backend
 
-The game talks to the team's Flask backend ([Open-Coding-Society/vr-backend](https://github.com/Open-Coding-Society/vr-backend)). **Players sign in from the menu** (Home > Sign in to your OCS VR account; Phase 16) with their own OCS VR user ID and password, typed on the panel's keyboard in the headset or the real one on a laptop:
+The game talks to the team's Flask backend ([Open-Coding-Society/vr-backend](https://github.com/Open-Coding-Society/vr-backend)). **Players sign in from the menu** (Home > Sign in with your OCS account) with their OCS account: the same user ID and password as on the OCS website, typed on the panel's keyboard in the headset or the real one on a laptop. Somebody without one makes it at `pages.opencodingsociety.com/signup`, or plays without signing in.
+- **The password** goes to OCS (`https://flask.opencodingsociety.com`) and nowhere else, and isn't kept. OCS answers with a login token. The game sends that to the backend, which asks OCS whose it is (`GET /api/id`).
+- **Whose game it is:** saves and scores are kept under the user ID the backend gives. It's nearly always the OCS one. When an older OCS VR account already has that name it's another, and the account page says to ask a teacher to join the two.
 - **Scores:** every finished mission goes to their progress (`POST /api/sessions/...`). It shows in `GET /api/learners/<uid>/progress`, on the Sign in page and on the [OCS VR website](https://github.com/Open-Coding-Society/vr-game-frontend)'s `/capstone/ocsvr/progress/` page.
 - **The saved game** (Story and Free Play progress, settings, the Open World desk) is kept in step with their account (`GET` and `PUT /api/vr/profile`), so it follows them to any headset or laptop. The desk line-up (Real desk mode) stays on the headset it was made on.
   - The game still reads and writes the save on the device, so it plays the same offline and syncs on the next save.
   - Saves from two devices are merged, keeping the best of each.
 - **Assigned missions** (`GET /api/vr/assignments`): what a teacher gave them on the website is on Choose how to play and on the Assigned page, with when it's due and how it's going. The score goes the usual way; the server works out the status.
-- **Staying signed in:** the login token (never the password) is kept on the device until Sign out.
+- **Staying signed in:** the login token (never the password) is kept on the device until Sign out. OCS logins last a week, then the game asks them to sign in again. An account made for OCS VR alone, from before, works until its login runs out. After that the game asks for the OCS account, and what was played stays on the device.
 
-Which server: the default is the team's live backend, `https://vr-backend.opencodingsociety.com`, so a headset needs no setup. To test against a laptop's own backend, use `http://127.0.0.1:8587` instead. For testing, a configured account still works when nobody has signed in, and again once the player signs out. Set either with environment variables:
+Which servers: the defaults are the live ones, OCS and `https://vr-backend.opencodingsociety.com`, so a headset needs no setup. To test on a laptop, run the backend there with a stand-in for OCS ([SETUP.md](SETUP.md), part B) and give the game both addresses:
 
 ```bash
-OCSVR_API_URL=http://127.0.0.1:8587 OCSVR_UID=hop OCSVR_PASSWORD=... godot --path .
+OCSVR_API_URL=http://127.0.0.1:8587 OCSVR_OCS_URL=http://127.0.0.1:8597 godot --path .
 ```
 
-or with a file that stays on your computer, `user://ocsvr_api.cfg` (on a Mac, `~/Library/Application Support/Godot/app_userdata/OCSVR/ocsvr_api.cfg`):
+or put them in a file that stays on your computer, `user://ocsvr_api.cfg` (on a Mac, `~/Library/Application Support/Godot/app_userdata/OCSVR/ocsvr_api.cfg`):
 
 ```ini
 [api]
 base_url="http://127.0.0.1:8587"
-uid="hop"
-password="..."
+ocs_url="http://127.0.0.1:8597"
 ```
 
-Never commit a password. With nobody signed in, the game still plays and keeps the scores on this device, and the success panel says so. On the Quest, `adb reverse tcp:8587 tcp:8587` makes the headset's `127.0.0.1:8587` reach the laptop's backend. Use `127.0.0.1`, not `localhost`: on Windows, Godot can't reach a backend running in WSL through `localhost`.
+Then sign in from the menu. No user ID or password goes in a setting. The game only sends anything over https, or to the computer it runs on.
+
+With nobody signed in, the game still plays and keeps the scores on this device, and the success panel says so. On the Quest, `adb reverse tcp:8587 tcp:8587` and `adb reverse tcp:8597 tcp:8597` make the headset's `127.0.0.1` reach the laptop's two servers. Use `127.0.0.1`, not `localhost`: on Windows, Godot can't reach a backend running in WSL through `localhost`.
 
 ## Add a mission
 
