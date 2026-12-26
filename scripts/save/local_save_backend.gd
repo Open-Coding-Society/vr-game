@@ -40,6 +40,11 @@ func load_data() -> Dictionary:
 	return _read(path + ".bak")
 
 
+## What's in the file now, or {}, changing nothing.
+func peek() -> Dictionary:
+	return _read(path)
+
+
 ## Writes the data. It goes to a .tmp file first, checked, and only then takes
 ## the place of the old save, which stays as .bak: whenever the game is closed,
 ## one whole save is on the disk. True when saved.

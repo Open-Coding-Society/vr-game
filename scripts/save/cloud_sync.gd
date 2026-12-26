@@ -136,7 +136,19 @@ func _ran_out() -> String:
 
 ## The learner's save on this device.
 func learner_path(uid: String) -> String:
-	return save_path_format % file_id(uid)
+	return file_for(save_path_format, uid)
+
+
+## Where one learner's file of a kind is. Windows takes Ana's file for ana's, so
+## the second of them gets one with a fingerprint in its name.
+static func file_for(format: String, uid: String) -> String:
+	var own := format % _marked(uid)
+	if FileAccess.file_exists(own):
+		return own
+	var path := format % file_id(uid)
+	var there := LocalSaveBackend.new(path).peek()
+	var whose = there.get("learner_uid", there.get("learner"))
+	return own if whose is String and whose != uid and whose.to_lower() == uid.to_lower() else path
 
 
 ## A user ID as part of a file name: itself, or for one that can't be (a slash,
@@ -144,6 +156,10 @@ func learner_path(uid: String) -> String:
 static func file_id(uid: String) -> String:
 	if uid.is_valid_filename() and uid.to_utf8_buffer().size() <= 100:
 		return uid
+	return _marked(uid)
+
+
+static func _marked(uid: String) -> String:
 	return uid.left(24).validate_filename().strip_edges() + "_" + uid.sha256_text().left(16)
 
 
@@ -191,6 +207,11 @@ func _bring_joined(uid: String) -> void:
 		if service.save_profile(false):
 			DirAccess.remove_absolute(file.path)
 			file.drop_backup()
+			# Something changed here since that save last matched its account, so it's
+			# newer than what the server has from then: not a first match.
+			var was := _kept(old)
+			if _kept(uid).remote == "" and was.remote != "" and str(theirs.updated_at) > was.local:
+				_remember(uid, was.remote, was.local)
 			_forget(old)
 		service.profile_changed.emit()
 		service.profile_loaded.emit()
@@ -564,7 +585,7 @@ func _refused(reply: Dictionary, otherwise: String) -> String:
 		401:
 			return _ran_out()
 		403:
-			return "Saved on this device, not online. " + str(reply.error)
+			return "Saved on this device, not online. " + _account.why_not_allowed(str(reply.error))
 	return otherwise
 
 
