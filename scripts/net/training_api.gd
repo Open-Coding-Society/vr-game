@@ -1,19 +1,31 @@
 extends Node
-## Talks to the team's Flask backend (Open-Coding-Society/vr-backend, api/training_api.py):
+## Talks to two servers. OCS itself (ocs_url) only for signing in:
 ##
-##   POST /api/authenticate     {uid, password}  -> JWT (cookie jwt_python_flask)
+##   POST /api/authenticate     {uid, password}  -> the login token (cookie jwt_python_flask)
+##
+## and the team's Flask backend (base_url, Open-Coding-Society/vr-backend) for the rest:
+##
+##   GET  /api/id               -> {uid, name, role, uid_taken}: who that login is there
 ##   POST /api/sessions/start   {module, device} -> {session_id, ...}
 ##   POST /api/sessions/complete {session_id?, module, attempts, duration_s, score, device}
 ##   GET  /api/learners/<uid>/progress -> totals, one line per mission, recent sessions
 ##   GET  /api/vr/assignments   -> {server_time, assignments: [...]}, the signed-in learner's own
 ##
-## Godot's HTTPRequest doesn't keep cookies, so the JWT is read out of the
-## login response's Set-Cookie header and sent back as `Authorization: Bearer`,
-## which the backend also accepts.
+## The password goes to OCS and nowhere else. Godot's HTTPRequest doesn't keep
+## cookies, so the token is read out of the login response's Set-Cookie header and
+## sent to vr-backend as `Authorization: OCS <token>`; vr-backend asks OCS whose it
+## is. A login from before that (kind VR) still goes as `Bearer`, until the server
+## no longer takes it.
 ##
 ## Every request goes through `transport`, a Callable that tests can replace
 ## with a fake server. It takes (method, url, headers, body) and returns
-## {code, headers, body}; code 0 means the server couldn't be reached.
+## {code, headers, body}; code 0 means the server couldn't be reached, and then
+## `offline` is true when this device has no internet at all.
+
+## Whose login a token is: a normal OCS account's, or one that was made for OCS VR
+## (the only kind before Dec 2026).
+const OCS := "ocs"
+const VR := "vr"
 
 ## The server no longer takes this login (401 on a signed request).
 signal refused(token: String)
@@ -21,22 +33,25 @@ signal refused(token: String)
 ## e.g. "http://127.0.0.1:8587" on the laptop. The Quest reaches the laptop's
 ## backend at the same address after `adb reverse tcp:8587 tcp:8587`.
 var base_url := ""
-## The signed-in account's JWT, empty when signed out.
+## Where OCS accounts sign in (OCS's own Flask server).
+var ocs_url := ""
+## The signed-in account's token, empty when signed out, and its kind.
 var token := ""
+var kind := OCS
 var transport: Callable = _http_transport
 
 
-## Signs in and keeps the token. Returns "" on success, or why it failed.
+## Signs in to OCS and keeps the token. Returns "" on success, or why it failed.
 func sign_in(uid: String, password: String) -> String:
-	var reply: Dictionary = await _send(HTTPClient.METHOD_POST, "/api/authenticate", {"uid": uid, "password": password}, false)
+	var headers := PackedStringArray(["Accept: application/json", "Content-Type: application/json"])
+	var reply: Dictionary = await _ask(HTTPClient.METHOD_POST, ocs_url, "/api/authenticate", headers, JSON.stringify({"uid": uid, "password": password}))
 	if reply.code == 401 and not _is_web_page(reply):
-		return "Wrong user ID or password. Try again."
-	if reply.code != 200:
-		return _why(reply, "Sign-in failed")
+		return "Wrong user ID or password. Use the ones you use on the OCS website."
+	if reply.code != 200 or _is_web_page(reply):
+		return _why(reply, "OCS")
 	token = _jwt_from(reply.headers)
-	if token != "":
-		return ""
-	return _why(reply, "Sign-in failed") if _is_web_page(reply) else "Sign-in worked but the server sent no login cookie"
+	kind = OCS
+	return "" if token != "" else "OCS sent something the game can't read. Try again in a few minutes."
 
 
 ## Starts a session for the signed-in learner. Returns the server's session
@@ -73,6 +88,7 @@ func get_assignments() -> Dictionary:
 
 
 ## Who is signed in (GET /api/id): {uid, name, role, ...}, or {"error": why, "code"}.
+## The uid is the learner's own on vr-backend, which can differ from the OCS one.
 func who_am_i() -> Dictionary:
 	return _result(await _send(HTTPClient.METHOD_GET, "/api/id", {}))
 
@@ -98,19 +114,34 @@ func put_profile(schema_version: int, data: Dictionary, seen := "") -> Dictionar
 	return out
 
 
-func _send(method: int, path: String, body: Dictionary, signed := true) -> Dictionary:
+## A signed request to vr-backend.
+func _send(method: int, path: String, body: Dictionary) -> Dictionary:
 	var headers := PackedStringArray(["Accept: application/json"])
 	var payload := ""
 	if method != HTTPClient.METHOD_GET:
 		headers.append("Content-Type: application/json")
 		payload = JSON.stringify(body)
-	var with := token if signed else ""
+	var with := token
 	if with != "":
-		headers.append("Authorization: Bearer " + with)
-	var reply: Dictionary = await transport.call(method, base_url.trim_suffix("/") + path, headers, payload)
+		headers.append("Authorization: %s %s" % ["Bearer" if kind == VR else "OCS", with])
+	var reply: Dictionary = await _ask(method, base_url, path, headers, payload)
 	if reply.code == 401 and with != "" and not _is_web_page(reply):
 		refused.emit(with)
 	return reply
+
+
+## Passwords and logins only go out over https, or to this computer itself.
+func _ask(method: int, server: String, path: String, headers: PackedStringArray, payload: String) -> Dictionary:
+	if not is_private(server):
+		print("%s isn't an https address, so nothing is sent there" % server)
+		return {"code": 0, "headers": PackedStringArray(), "body": null}
+	return await transport.call(method, server.trim_suffix("/") + path, headers, payload)
+
+
+## True when nobody on the way to this server can read what's sent.
+static func is_private(server: String) -> bool:
+	var address := RegEx.create_from_string("^(https?)://([^/?#@\\\\]+)/?$").search(server.to_lower())
+	return address != null and (address.get_string(1) == "https" or address.get_string(2).get_slice(":", 0) in ["127.0.0.1", "localhost"])
 
 
 ## True when something other than the API answered: a web page, such as school
@@ -125,25 +156,29 @@ static func _is_web_page(reply: Dictionary) -> bool:
 func _result(reply: Dictionary) -> Dictionary:
 	if reply.code in [200, 201] and typeof(reply.body) == TYPE_DICTIONARY:
 		return reply.body
-	return {"error": _why(reply, "Request failed"), "code": 0 if _is_web_page(reply) else reply.code}
+	return {"error": _why(reply), "code": 0 if _is_web_page(reply) else reply.code}
 
 
-func _why(reply: Dictionary, what: String) -> String:
+## Why a request failed, for the player. `who` is the server they were waiting for.
+func _why(reply: Dictionary, who := "The OCS VR server") -> String:
 	if reply.code == 0:
-		print("No answer from %s" % base_url)  # for whoever set it up
-		return "Can't reach the OCS VR server. Check your internet connection."
+		print("No answer from %s" % (ocs_url if who == "OCS" else base_url))  # for whoever set it up
+		if reply.get("offline", false):
+			return "There's no internet connection. Check the Wi-Fi."
+		return who + " isn't answering. Check the Wi-Fi, or try again in a few minutes."
 	if _is_web_page(reply):
 		return "A web page answered, not the server. This Wi-Fi may need you to sign in to it first"
 	var message = reply.body.get("message") if typeof(reply.body) == TYPE_DICTIONARY else null
 	# What a student reads never has a code in it. This line is for us.
-	print("%s: HTTP %d %s" % [what, reply.code, str(message) if message else ""])
-	if reply.code >= 500:
-		return "The OCS VR server had a problem. Try again in a few minutes."
-	if reply.code == 429:
-		return "The OCS VR server is busy. Try again in a minute."
-	if message:
+	print("%s: HTTP %d" % [who, reply.code])
+	# 503 in vr-backend's own words: it can't ask OCS whose login this is.
+	if message and (reply.code < 500 or reply.code == 503) and reply.code != 429:
 		return str(message).rstrip(".! ") + "."
-	return "The OCS VR server said no. Try again later."
+	if reply.code >= 500:
+		return who + " had a problem. Try again in a few minutes."
+	if reply.code == 429:
+		return who + " is busy. Try again in a minute."
+	return who + " said no. Try again later."
 
 
 ## The JWT from a Set-Cookie header (any cookie whose name starts with "jwt").
@@ -173,5 +208,5 @@ func _http_transport(method: int, url: String, headers: PackedStringArray, body:
 	http.queue_free()
 	var result: int = done[0]
 	if result != HTTPRequest.RESULT_SUCCESS:
-		return {"code": 0, "headers": PackedStringArray(), "body": null}
+		return {"code": 0, "headers": PackedStringArray(), "body": null, "offline": result == HTTPRequest.RESULT_CANT_RESOLVE}
 	return {"code": done[1], "headers": done[2], "body": JSON.parse_string(done[3].get_string_from_utf8())}
