@@ -26,7 +26,7 @@
     "today": "today",
     "tomorrow": "tomorrow",
     "yesterday": "yesterday",
-    "checked": "Last checked {when}. This page updates when the game can reach your OCS account.",
+    "checked": "Last checked {when}. This page updates when the game can reach your OCS VR account.",
     "checked_ran_out": "Last checked {when}. Sign in again to update this page.",
     "teacher_sees": "Your teacher can see this result.",
     "teacher_asked": "Your teacher asked for {needed}. You got {score}."

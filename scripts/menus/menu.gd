@@ -251,7 +251,7 @@ func _home_page() -> Control:
 	var account := get_node_or_null("/root/OcsAccount")
 	var signed_in: bool = account != null and account.is_signed_in()
 	var login := MenuTheme.secondary_button("Your account (%s)" % account.uid) if signed_in \
-		else MenuTheme.primary_button("Sign in again: " + account.can_sign_in_again() if account and account.can_sign_in_again() != "" else "Sign in to your OCS account")
+		else MenuTheme.primary_button("Sign in again: " + account.can_sign_in_again() if account and account.can_sign_in_again() != "" else "Sign in to your OCS VR account")
 	login.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var play := MenuTheme.primary_button("Play") if signed_in else MenuTheme.secondary_button("Play locally")
 	column.add_child(_button("LoginButton", login, func(): show_page("login")))
@@ -297,12 +297,12 @@ func _sign_in_form() -> Control:
 	form.custom_minimum_size = Vector2(560, 0)
 	var account := get_node_or_null("/root/OcsAccount")
 	var ran_out: bool = account != null and account.can_sign_in_again() != ""
-	var note := MenuTheme.label("Your sign-in ran out. Sign in again to save your progress to your OCS account." if ran_out
-		else "Sign in to save your progress to your OCS account, so it follows you to any headset or laptop.",
+	var note := MenuTheme.label("Your sign-in ran out. Sign in again to save your progress to your OCS VR account." if ran_out
+		else "Sign in to save your progress to your OCS VR account, so it follows you to any headset or laptop. Your normal OCS login is a different account.",
 		MenuTheme.SIZE_BODY, MenuTheme.WORLD_NOTE_COLOR if ran_out else MenuTheme.TEXT)
 	note.name = "LoginNote"
 	form.add_child(note)
-	var uid_field := _field("UidField", "OCS user ID", false)
+	var uid_field := _field("UidField", "OCS VR user ID", false)
 	var password_field := _field("PasswordField", "Password", true)
 	form.add_child(uid_field)
 	form.add_child(password_field)
@@ -505,7 +505,7 @@ func _signed_in_view(account: Node) -> Control:
 		MenuTheme.SIZE_BODY, MenuTheme.MUTED)
 	sync_line.name = "SyncStatus"
 	view.add_child(sync_line)
-	var progress := MenuTheme.label("Checking your OCS progress...", MenuTheme.SIZE_BODY, MenuTheme.MUTED)
+	var progress := MenuTheme.label("Checking your OCS VR progress...", MenuTheme.SIZE_BODY, MenuTheme.MUTED)
 	progress.name = "OcsProgress"
 	view.add_child(progress)
 	_fill_progress(progress, account)
@@ -527,10 +527,10 @@ func _fill_progress(line: Label, account: Node) -> void:
 	if not is_instance_valid(line):
 		return
 	if report.has("error"):
-		line.text = "Your OCS progress can't be read right now."
+		line.text = "Your OCS VR progress can't be read right now."
 		return
 	var summary: Dictionary = report.get("summary", {})
-	line.text = "Your OCS progress: %d missions completed, %d runs saved." % [int(summary.get("modules_completed", 0)),
+	line.text = "Your OCS VR progress: %d missions completed, %d runs saved." % [int(summary.get("modules_completed", 0)),
 		int(summary.get("sessions_completed", summary.get("sessions_started", 0)))]
 
 

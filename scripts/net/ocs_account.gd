@@ -91,7 +91,7 @@ func sign_in(new_uid: String, password: String) -> String:
 	if signing_in:
 		return "Still signing in. Give it a moment."
 	if new_uid.strip_edges() == "" or password == "":
-		return "Type your OCS user ID and password."
+		return "Type your OCS VR user ID and password."
 	signing_in = true
 	_turn += 1
 	var turn := _turn
