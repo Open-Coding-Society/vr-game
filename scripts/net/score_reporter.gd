@@ -13,7 +13,8 @@ extends Node
 ## one file per learner) and crossed off once the server has it. So one that
 ## couldn't be sent, or whose player quit first, goes later: after the next
 ## score that gets through, after a sign-in, or when the saved game next syncs.
-## It only ever goes to the learner who earned it. It's always sent with a
+## It only ever goes to the learner who earned it, or to the account staff joined
+## theirs into (OcsAccount.joined_uids). It's always sent with a
 ## session_id, so sending it again never makes a second score.
 ##
 ## A result says when it was played (played_at, once, when the mission ended) and
@@ -23,31 +24,25 @@ extends Node
 ## the game that played it counts by its own ticks too: LocalTime.gone_by has the
 ## rule. After a restart the time on the list is all there is.
 ##
-## Which server and account: environment variables first, then a config file
-## that stays on this computer (never commit a password):
+## The scores are the signed-in player's (the OcsAccount autoload), on their login.
 ##
-##   OCSVR_API_URL, OCSVR_UID, OCSVR_PASSWORD
-##   user://ocsvr_api.cfg   [api] base_url=..., uid=..., password=...
+## Which servers: environment variables first, then a config file that stays on
+## this computer. No password goes in either: players sign in from the menu.
 ##
-## Use an activated account; the backend refuses inactive and guest accounts.
-##
-## Phase 16: when the player has signed in from the menu (the OcsAccount
-## autoload), that account is used instead, so each player's scores go to their
-## own progress. The settings above remain for testing. The signed-in login is
-## used through OcsAccount's own TrainingApi and never copied into this one, so
-## once the player signs out the account set up here is used again.
+##   OCSVR_API_URL, OCSVR_OCS_URL
+##   user://ocsvr_api.cfg   [api] base_url=..., ocs_url=...
 
-const TrainingApi := preload("res://scripts/net/training_api.gd")
 const LocalTime := preload("res://scripts/net/local_time.gd")
 const CONFIG_PATH := "user://ocsvr_api.cfg"
 ## The team's live backend (vr-backend, deployed Dec 10), so a headset reaches
 ## it with no cable or setup. To test against a laptop's backend instead, set
 ## OCSVR_API_URL or base_url to LOCAL_URL (with adb reverse on the Quest).
 const DEFAULT_URL := "https://vr-backend.opencodingsociety.com"
+## Where OCS accounts sign in: OCS's own Flask server.
+const DEFAULT_OCS_URL := "https://flask.opencodingsociety.com"
 ## A laptop's own backend. 127.0.0.1, not "localhost": on Windows Godot tries
 ## localhost over IPv6 first, and a backend running in WSL only answers on IPv4.
 const LOCAL_URL := "http://127.0.0.1:8587"
-const RAN_OUT := "Your sign-in ran out: sign in again to send it."
 const LocalSaveBackend := preload("res://scripts/save/local_save_backend.gd")
 const CloudSync := preload("res://scripts/save/cloud_sync.gd")
 
@@ -59,9 +54,6 @@ signal result_saved(learner: String, module_id: String, score: int)
 ## A result left the waiting list: the server has it, or will never take it.
 signal queue_changed(learner: String)
 
-var api: TrainingApi
-var uid := ""
-var password := ""
 ## Retry settings for completing a session.
 var max_tries := 3
 var retry_wait_s := 1.0
@@ -100,10 +92,6 @@ const LONGEST_RUN_S := 86400
 
 
 func _ready() -> void:
-	api = TrainingApi.new()
-	api.name = "TrainingApi"
-	add_child(api)
-	load_settings()
 	_manager = get_node_or_null("/root/TrainingManager")
 	if _manager:
 		_manager.mission_started.connect(_on_mission_started)
@@ -124,19 +112,18 @@ func _connect() -> void:
 				send_waiting())
 
 
-func load_settings() -> void:
-	var file := ConfigFile.new()
-	file.load(CONFIG_PATH)  # missing is fine: then only the environment counts
-	api.base_url = server_url()
-	uid = _setting("OCSVR_UID", file, "uid", "")
-	password = _setting("OCSVR_PASSWORD", file, "password", "")
-
-
 ## The server's address: OCSVR_API_URL, else base_url in CONFIG_PATH, else DEFAULT_URL.
 static func server_url() -> String:
 	var file := ConfigFile.new()
 	file.load(CONFIG_PATH)
 	return _setting("OCSVR_API_URL", file, "base_url", DEFAULT_URL)
+
+
+## OCS's address, the same way: OCSVR_OCS_URL, else ocs_url, else DEFAULT_OCS_URL.
+static func ocs_url() -> String:
+	var file := ConfigFile.new()
+	file.load(CONFIG_PATH)
+	return _setting("OCSVR_OCS_URL", file, "ocs_url", DEFAULT_OCS_URL)
 
 
 ## The player's own account (OcsAccount), signed in or with a login that ran
@@ -146,16 +133,10 @@ func _account() -> Node:
 	return account if account and account.uid != "" else null
 
 
-## Whose scores they are now: the player's, else the account set up here, else "".
+## Whose scores they are now: the player's, or "" for nobody's.
 func learner() -> String:
 	var account := _account()
-	if account:
-		return account.uid
-	return uid if password != "" else ""
-
-
-func is_configured() -> bool:
-	return learner() != ""
+	return account.uid if account else ""
 
 
 ## "quest" on the headset, "desktop" on a laptop.
@@ -168,10 +149,10 @@ func _on_mission_started(module_id: String) -> void:
 	var run := {"learner": "", "session_id": "", "starting": false}
 	_run = run
 	_run_module = module_id
-	if not is_configured():
+	if learner() == "":
 		return
 	run.starting = true
-	var who := await _signed_in()
+	var who := _signed_in()
 	if who.problem == "":
 		var session: Dictionary = await who.api.start_session(module_id, device_name())
 		run.session_id = str(session.get("session_id", ""))
@@ -183,11 +164,11 @@ func _on_mission_started(module_id: String) -> void:
 
 
 func _on_module_completed(module_id: String, score: int, duration_s: int) -> void:
-	if not is_configured():
+	if learner() == "":
 		if _is_practice():
 			return
 		# SaveService has the score, so this never reads as lost progress.
-		report_finished.emit(false, "Score saved on this device. Sign in before you play to save scores to your OCS VR account.", module_id)
+		report_finished.emit(false, "Score saved on this device. Sign in before you play to save scores to your OCS account.", module_id)
 		return
 	# Everything about this mission is read now: by the time the server has
 	# answered, the player can be in the next one.
@@ -205,7 +186,8 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 	}
 	var key := "%s-%d" % [Time.get_datetime_string_from_system(true), Time.get_ticks_usec()]
 	var account := _account()
-	_ended[key] = {"ticks": ticks.call(), "clock": ended, "behind": account.assignments.clock_behind() if account else 0.0}
+	var name_shown: String = account.shown_uid()
+	_ended[key] = {"ticks": ticks.call(), "clock": ended, "behind": account.assignments.clock_behind()}
 	_sending[key] = true
 	_write_down(whose, key, result)
 	_say_if_slow(key, module_id, run)
@@ -216,9 +198,9 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 		_write_down(whose, key, result)
 	var out := {}
 	for attempt in max_tries:
-		var who := await _signed_in()
+		var who := _signed_in()
 		if who.learner != whose:
-			out = {"later": true, "why": "%s signed out, so it will be sent when they sign in again." % whose}
+			out = {"later": true, "why": "%s signed out, so it will be sent when they sign in again." % name_shown}
 			break
 		out = await _send(who, key, result)
 		if not out.get("again", false):
@@ -233,7 +215,7 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 	elif out.get("why", "") != "":
 		report_finished.emit(false, "Score not saved. " + out.why, module_id)
 	else:
-		report_finished.emit(true, "Score saved to %s's progress." % out.learner, module_id)
+		report_finished.emit(true, "Score saved to %s's progress." % name_shown, module_id)
 		send_waiting()
 
 
@@ -247,8 +229,8 @@ func _say_if_slow(key: String, module_id: String, run: Dictionary) -> void:
 
 
 ## Sends one result once, starting a session first if it has none. Crossed off
-## the list when the server has it, or will never take it. Returns {learner}
-## when saved, or {why} with later: it stays on the list, and again: the same
+## the list when the server has it, or will never take it. Returns {} when
+## saved, or {why} with later: it stays on the list, and again: the same
 ## request may work in a moment.
 func _send(who: Dictionary, key: String, result: Dictionary) -> Dictionary:
 	if who.problem != "":
@@ -260,7 +242,7 @@ func _send(who: Dictionary, key: String, result: Dictionary) -> Dictionary:
 		result.session_id = str(session.session_id)
 		_write_down(who.learner, key, result)
 		if not _still(who):
-			return {"later": true, "why": "%s signed out, so it will be sent when they sign in again." % who.learner}
+			return {"later": true, "why": "%s signed out, so it will be sent when they sign in again." % who.shown}
 	var reply: Dictionary = await who.api.complete_session(_as_sent(key, result))
 	if int(reply.get("code", 200)) == 404:
 		# The server doesn't have that session (any more): the next try starts one.
@@ -273,7 +255,7 @@ func _send(who: Dictionary, key: String, result: Dictionary) -> Dictionary:
 	# waiting nor saved.
 	result_saved.emit(who.learner, str(result.module), int(result.score))
 	_cross_off(who.learner, key)
-	return {"learner": reply.get("learner_id", who.learner)}
+	return {}
 
 
 ## A result as it goes out now, with when this try is made. That's never on the
@@ -294,7 +276,7 @@ func _not_sent(who: Dictionary, key: String, reply: Dictionary) -> Dictionary:
 	var why := str(reply.get("error", "The server sent something the game can't read."))
 	var code := int(reply.get("code", 0))
 	if code == 401:
-		return {"later": true, "why": RAN_OUT}
+		return {"later": true, "why": who.account.why_ran_out()}
 	if code == 0 or code >= 500 or code in [408, 429]:
 		return {"later": true, "again": true, "why": "It will be sent later. " + why}
 	if code == 403:
@@ -307,11 +289,12 @@ func _not_sent(who: Dictionary, key: String, reply: Dictionary) -> Dictionary:
 ## until one doesn't get through. Says nothing: the panel is the last mission's.
 func send_waiting() -> void:
 	var whose := learner()
+	_take_over(whose)
 	if _emptying or whose == "" or _waiting(whose).is_empty():
 		return
 	_emptying = true
 	for key in _waiting(whose).map(func(i) -> String: return i.key):
-		var who := await _signed_in()
+		var who := _signed_in()
 		if who.learner != whose:
 			break
 		# As it's on the list now: while an older one went out, the mission that
@@ -385,21 +368,38 @@ func _keep_list(whose: String, items: Array) -> void:
 	list.drop_backup()
 
 
-## Who the scores go to, signing in if needed: {api, learner, problem}, with
-## the problem "" when signed in, or why not.
+## What waits for the uids staff joined into this account is this account's now.
+## Each keeps its key and its session, so one that did get through isn't counted
+## again, and a move cut short is only done again.
+func _take_over(whose: String) -> void:
+	var account := _account()
+	if account == null or not account.is_signed_in():
+		return
+	for old in account.joined_uids:
+		for item in _waiting(old):
+			if _sending.has(item.key):
+				continue
+			_write_down(whose, item.key, item.result)
+			# Not when the device is full: then it stays where it was.
+			if _waiting(whose).any(func(i) -> bool: return i.key == item.key):
+				_keep_list(old, _waiting(old).filter(func(i) -> bool: return i.key != item.key))
+
+
+## Who the scores go to: {account, api, learner, shown, problem}, with the problem
+## "" when signed in, or why not. The learner is "" for nobody.
 func _signed_in() -> Dictionary:
 	var account := _account()
-	if account:
-		return {"api": account.api, "learner": account.uid, "problem": "" if account.is_signed_in() else RAN_OUT}
-	var problem := "" if api.token != "" else await api.sign_in(uid, password)
-	return {"api": api, "learner": uid, "problem": problem}
+	if account == null:
+		return {"learner": ""}
+	return {"account": account, "api": account.api, "learner": account.uid, "shown": account.shown_uid(),
+		"problem": "" if account.is_signed_in() else account.why_ran_out()}
 
 
 ## Still the same learner. OcsAccount has one TrainingApi whose login changes
 ## with the player, so a retry after signing out would go to the wrong one.
 func _still(who: Dictionary) -> bool:
 	var account := _account()
-	return account.uid == who.learner and account.is_signed_in() if account else who.api == api
+	return account != null and account.uid == who.learner and account.is_signed_in()
 
 
 func _is_practice() -> bool:

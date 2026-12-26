@@ -622,7 +622,7 @@ func _footer() -> PackedStringArray:
 ## practice mission says nothing about it.
 func _is_sent() -> bool:
 	var reporter := get_node_or_null("/root/ScoreReporter")
-	return reporter != null and reporter.is_configured()
+	return reporter != null and reporter.learner() != ""
 
 
 ## One line per slot, ticked once its part is in, then any feedback.
