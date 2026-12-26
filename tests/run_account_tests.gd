@@ -51,8 +51,8 @@ var retry_s := 30.0
 # ---------------------------------------------------------------- the two servers
 
 class Servers:
-	const OCS := "https://ocs.test"
-	const VR := "https://vr.test"
+	const OCS := "http://127.0.0.1:8597"
+	const VR := "http://127.0.0.1:8587"
 	## Who has an OCS account: name -> {id, uid, password, refused}.
 	var people := {
 		"ana": {"id": 7, "uid": "ana", "password": "secret-pass-ana", "refused": ""},
@@ -93,11 +93,13 @@ class Servers:
 		var at := "ocs" if url.begins_with(OCS + "/") else "vr" if url.begins_with(VR + "/") else "nobody"
 		var body = JSON.parse_string(raw) if raw != "" else {}
 		var entry := {"method": method, "server": at, "path": url.trim_prefix(OCS).trim_prefix(VR), "url": url, "headers": headers,
-			"raw": raw, "body": body, "token": "", "scheme": "", "person": "", "code": 0, "answered": false}
+			"raw": raw, "body": body, "token": "", "scheme": "", "person": "", "says": "", "code": 0, "answered": false}
 		for h in headers:
 			if h.begins_with("Authorization: "):
 				entry.scheme = h.get_slice(" ", 1)
 				entry.token = h.get_slice(" ", 2)
+			if h.begins_with("X-VR-Person: "):
+				entry.says = h.get_slice(" ", 1).uri_decode()
 		entry.person = tokens.get(entry.token, {}).get("person", "")
 		log.append(entry)
 		open += 1
@@ -158,14 +160,19 @@ class Servers:
 		var uid: String = login.uid if login.kind == "vr" else link.uid
 		if accounts[uid].off:
 			return _say(403, {"message": SWITCHED_OFF})
+		if entry.says != "" and entry.says != uid:
+			return _say(409, {"message": "Somebody else is signed in now.", "changed_person": true})
 		match entry.path:
 			"/api/id":
 				if odd_id != null:
 					return _say(200, odd_id)
-				var me := {"uid": uid, "name": uid.capitalize(), "role": "User", "uid_taken": link.get("uid_taken", false)}
+				var me := {"uid": uid, "name": uid.capitalize(), "role": "Guest" if accounts[uid].get("guest", false) else "User", "uid_taken": link.get("uid_taken", false)}
 				if tells_joined:
 					me.joined_uids = joined.keys().filter(func(old) -> bool: return joined[old] == uid)
 				return _say(200, me)
+		if accounts[uid].get("guest", false):
+			return _say(403, {"message": "This type of account is not allowed to do that."})
+		match entry.path:
 			"/api/vr/assignments":
 				return _say(200, {"server_time": _time(_seconds), "assignments": []})
 			"/api/vr/profile":
@@ -312,15 +319,16 @@ func _run() -> void:
 
 func _tests() -> Array:
 	return [_test_why_a_sign_in_fails, _test_no_two_reasons_read_the_same,
-		_test_trouble_as_the_game_starts, _test_trouble_in_a_mission, _test_an_account_that_is_switched_off,
+		_test_trouble_as_the_game_starts, _test_trouble_in_a_mission, _test_an_account_that_is_switched_off, _test_a_guest_account,
 		_test_a_login_that_ends_in_a_mission, _test_a_login_that_ended_while_the_game_was_closed,
 		_test_an_old_account_file, _test_an_old_account_that_staff_joined, _test_an_old_account_that_nobody_joined, _test_the_older_uid_is_remembered,
 		_test_somebody_else_signs_in, _test_somebody_else_while_a_score_is_on_its_way,
 		_test_joined_accounts_bring_only_their_own, _test_a_move_cut_short, _test_a_move_cut_short_and_no_answer_after,
 		_test_a_moved_score_whose_answer_was_lost, _test_the_newer_saves_settings_win, _test_settings_not_sent_before_a_join,
 		_test_a_full_device_loses_nothing, _test_a_device_that_fills_up_in_the_move, _test_odd_joined_uids,
+		_test_a_login_linked_to_another_account, _test_staff_join_them_in_a_mission, _test_two_names_that_differ_in_capitals, _test_a_login_file_that_is_open,
 		_test_the_servers_uid_is_used, _test_an_answer_without_a_uid, _test_a_uid_that_changed,
-		_test_is_private, _test_nothing_goes_to_an_open_address,
+		_test_is_trusted, _test_nothing_goes_to_an_open_address,
 		_test_sign_out_at_each_step, _test_two_presses, _test_a_slow_answer_for_somebody_before,
 		_test_a_slow_no_about_the_old_login]
 
@@ -539,6 +547,8 @@ func _check_the_log(test: String) -> void:
 			wrong.append("something went to " + r.url)
 		if r.token != "" and r.scheme != ("OCS" if server.tokens[r.token].kind == "ocs" else "Bearer"):
 			wrong.append("%s for an %s login" % [r.scheme, server.tokens[r.token].kind])
+		if r.scheme == "OCS" and (r.says == "") != (r.path == "/api/id"):
+			wrong.append("%s says it's %s's" % [r.path, r.says if r.says != "" else "nobody"])
 		wrong += _not_theirs(r)
 	var counted := []
 	for id in server.sessions:
@@ -604,10 +614,10 @@ const REASONS := [
 	["vr-backend doesn't answer", {"vr": "down"}, "Your password is right. The OCS VR server isn't answering. Check the Wi-Fi, or try again in a few minutes.", "wait for OCS VR or Wi-Fi"],
 	["vr-backend answers 502", {"vr": "502"}, "Your password is right. The OCS VR server had a problem. Try again in a few minutes.", "wait for OCS VR"],
 	["vr-backend can't ask OCS (503)", {"vr": "503"}, "Your password is right. " + NOT_CHECKED, "wait a minute"],
-	["OCS says no (403)", {"refused": EXPIRED}, EXPIRED, "ask about the OCS account"],
-	["vr-backend says no (403)", {"off": true}, SWITCHED_OFF, "ask a teacher"],
-	["a web page answers, as school Wi-Fi does", {"ocs": "page", "vr": "page"}, "A web page answered, not the server. This Wi-Fi may need you to sign in to it first.", "sign in to the Wi-Fi"],
-	["a web page answers only for vr-backend", {"vr": "page"}, "Your password is right. A web page answered, not the server. This Wi-Fi may need you to sign in to it first.", "sign in to the Wi-Fi, vr"],
+	["OCS says no (403)", {"refused": EXPIRED}, EXPIRED + " Ask your teacher. You can still play locally.", "ask about the OCS account"],
+	["vr-backend says no (403)", {"off": true}, SWITCHED_OFF + " You can still play locally.", "ask a teacher"],
+	["a web page answers, as school Wi-Fi does", {"ocs": "page", "vr": "page"}, "This Wi-Fi may need you to sign in to it first. A web page answered, not the server.", "sign in to the Wi-Fi"],
+	["a web page answers only for vr-backend", {"vr": "page"}, "Your password is right. This Wi-Fi may need you to sign in to it first. A web page answered, not the server.", "sign in to the Wi-Fi, vr"],
 ]
 
 
@@ -677,7 +687,7 @@ func _test_trouble_in_a_mission() -> void:
 	var words := {"503": NOT_CHECKED, "down": "The OCS VR server isn't answering. Check the Wi-Fi, or try again in a few minutes.",
 		"offline": "There's no internet connection. Check the Wi-Fi.", "502": "The OCS VR server had a problem. Try again in a few minutes.",
 		"500": "The OCS VR server had a problem. Try again in a few minutes.",
-		"page": "A web page answered, not the server. This Wi-Fi may need you to sign in to it first."}
+		"page": "This Wi-Fi may need you to sign in to it first. A web page answered, not the server."}
 	for kind in words:
 		await _reset()
 		retry_s = 0.05
@@ -714,6 +724,18 @@ func _test_an_account_that_is_switched_off() -> void:
 	await _start_game()
 	_same("switched on again: the score goes", server.scores("ana"), [first])
 	_same("and the save", _marks_of(server.save_of("ana")), [first])
+
+
+## A guest signs in and plays, and reads what a guest account can't do.
+func _test_a_guest_account() -> void:
+	server.add_account("ana", "ana")
+	server.accounts.ana.guest = true
+	server.links["7:ana"] = {"uid": "ana", "uid_taken": false}
+	_same("a guest signs in", await _sign_in("ana"), "")
+	_same("the account's page says what isn't saved", saves.cloud.status, "Saved on this device, not online. Guest accounts can't save online.")
+	var result := await _play()
+	_same("so does the panel", _said(), "Score kept on this device. Guest accounts can't save online.")
+	_same("and it's kept", _device(), {"login": "ana ocs", "scores": {"ana": [result]}, "saves": {"ana": [result]}})
 
 
 # ---------------------------------------------------------------- 2. a login that ends
@@ -1147,6 +1169,90 @@ func _test_odd_joined_uids() -> void:
 
 # ---------------------------------------------------------------- 6. the server's uid
 
+## Staff can link her login to another account that isn't joined with the first. The
+## first one's game never goes to it, also while /api/id can't say so yet.
+func _test_a_login_linked_to_another_account() -> void:
+	for trouble in ["none", "503", "slow"]:
+		await _reset()
+		await _sign_in("ana")
+		server.trouble = {"/api/sessions/complete": "down", "/api/vr/profile": "down"}
+		var kept := await _play()
+		server.add_account("ana_two", "ana")
+		server.links[server._key("ana")] = {"uid": "ana_two", "uid_taken": false}
+		server.trouble = {"/api/id": "503"} if trouble == "503" else {}
+		if trouble == "slow":
+			server.hold("/api/id")
+		await _quiet()
+		if trouble == "slow":
+			_start_game()
+			await _quiet(2)
+			server.held.clear()
+		else:
+			await _start_game()
+		await _quiet()
+		check("/api/id %s: the other account gets nothing of the first" % trouble, server.scores("ana_two").is_empty() and _marks_of(server.save_of("ana_two")).is_empty(), [server.scores("ana_two"), server.save_of("ana_two")])
+		check("/api/id %s: it all waits here" % trouble, _device().scores.get("ana") == [kept] and _device().saves.get("ana") == [kept], _device())
+		server.trouble = {}
+		await saves.cloud.sync_now()
+		await _quiet()
+		_same("/api/id %s: then she's the other one" % trouble, [account.uid, account.is_signed_in(), _device().scores.get("ana")], ["ana_two", true, [kept]])
+		if trouble != "slow":
+			await _check_the_log("linked to another account, /api/id " + trouble)
+
+
+## Staff join her two accounts while she plays: the result goes to the joined one, once.
+func _test_staff_join_them_in_a_mission() -> void:
+	server.add_account("ana", "ana")
+	await _sign_in("ana")
+	_same("she plays under the new name", account.uid, "ana-ocs")
+	reports.clear()
+	_begin()
+	await _quiet()
+	server.join("ana", "ana")
+	var result := _finish()
+	await _quiet()
+	await _until(func() -> bool: return not server.scores("ana").is_empty())
+	await saves.cloud.sync_now()
+	await _quiet()
+	_same("the game follows", account.uid, "ana")
+	_same("the result counts once", server.scores("ana"), [result])
+	_same("and nothing waits", _device().scores, {})
+	_same("her save has it too", _marks_of(server.save_of("ana")), [result])
+	check("the panel never says that she signed out", not reports.any(func(r) -> bool: return r[1].contains("signed out")), reports)
+
+
+## Two accounts from before OCS can be called Ana and ana, and Windows takes one
+## file name for the other.
+func _test_two_names_that_differ_in_capitals() -> void:
+	server.add_account("Ana", "bob")
+	server.add_account("ana", "ana")
+	await _start_with_old_account("Ana")
+	server.trouble = {"vr": "down"}
+	var big := await _play()
+	await _start_with_old_account("ana")
+	check("ana doesn't get Ana's game", _marks_of(saves.profile).is_empty(), _marks_of(saves.profile))
+	var small := await _play()
+	_same("each has their own on the device", [_device().scores, _device().saves], [{"Ana": [big], "ana": [small]}, {"Ana": [big], "ana": [small]}])
+	server.trouble = {}
+	await _start_with_old_account("Ana")
+	await _start_with_old_account("ana")
+	_same("and online", [server.scores("Ana"), server.scores("ana"), _marks_of(server.save_of("Ana")), _marks_of(server.save_of("ana"))], [[big], [small], [big], [small]])
+
+
+## Another program has the login's file open as she signs out: it's emptied then, or
+## taken away a little later.
+func _test_a_login_file_that_is_open() -> void:
+	await _sign_in("ana")
+	var token: String = account.api.token
+	var open := FileAccess.open(ACCOUNT, FileAccess.READ)
+	_sign_out()
+	open.close()
+	await _until(func() -> bool: return not FileAccess.get_file_as_string(ACCOUNT).contains(token) if FileAccess.file_exists(ACCOUNT) else true)
+	check("her login is gone from the device", not FileAccess.file_exists(ACCOUNT) or not FileAccess.get_file_as_string(ACCOUNT).contains(token))
+	await _start_game()
+	check("and the next start signs nobody in", not account.is_signed_in() and account.uid == "", account.uid)
+
+
 func _test_the_servers_uid_is_used() -> void:
 	server.add_account("ana", "bob")  # somebody's from before, with her name
 	_same("typed with spaces and capitals", await account.sign_in("  ANA ", "secret-pass-ana"), "")
@@ -1214,42 +1320,26 @@ func _play_held() -> int:
 
 # ---------------------------------------------------------------- 7. where things may go
 
-## An address the login or the password may go to: https, or this computer.
-func _test_is_private() -> void:
+## A password goes to OCS's own server and a login to vr-backend's, or to this computer.
+func _test_is_trusted() -> void:
 	var api := _core("res://scripts/net/training_api.gd")
-	for good in ["https://vr-backend.opencodingsociety.com", "https://flask.opencodingsociety.com/", "HTTPS://OCS.test", "https://ocs.test:8443", "http://127.0.0.1:8587", "http://127.0.0.1",
-			"http://localhost:8587/", "HTTP://LocalHost:8587"]:
-		check("may be used: %s" % good, api.is_private(good))
-	for bad in ["", " ", "ocs.test", "http://ocs.test", "http://192.168.1.5:8587", "http://127.0.0.1.evil.com", "http://127.0.0.1.evil.com:80", "http://localhost.evil.com", "http://evil.com/127.0.0.1",
-			"http://localhost@evil.com", "http://127.0.0.1:80@evil.com", "http://127.0.0.1:x@evil.com/", "http://evil.com/#127.0.0.1", "http://evil.com#@127.0.0.1", "http://evil.com?@localhost",
-			"http://evil.com\\@127.0.0.1", "http://127.0.0.1\\.evil.com", "http://127.0.0.1#.evil.com", "http://127.0.0.1?.evil.com", "http://xlocalhost", "http://localhostx", "http://0.0.0.0", "http://127.0.0.2",
-			"http://[::1]:8587", "http://127.0.0.1%2eevil.com", "http://127.0.0.1%00.evil.com", "http:/127.0.0.1", "http:127.0.0.1", "http:///127.0.0.1", "//127.0.0.1", "ftp://127.0.0.1", "httpss://ocs.test", "xhttps://ocs.test",
-			"https://", "https:///", "https:ocs.test", "https://user:pw@ocs.test", "https://ocs.test@evil.com", "https://ocs.test/path", "https://ocs.test?x", "https://ocs.test#x", "https:\\\\ocs.test",
-			" https://ocs.test", "\nhttps://ocs.test", "http://evil.com\nhttps://ocs.test", "http://evil.com\nhttp://127.0.0.1", "http://127.0.0.1 .evil.com", "http://127.0.0.1\n.evil.com", "http://127.0.0.1\t",
-			"http:// 127.0.0.1", "http://127.0.0.1 ", "http://127.0.0.1\n"]:
-		check("may not be used: %s" % bad.c_escape(), not api.is_private(bad))
-	# After https:// anything is still https. An address on this computer with more
-	# after its port is one Godot can't use, so nothing goes out.
-	for odd in ["https://ocs.test\n", "https://ocs .test", "https://127.0.0.1.evil.com", "https://ocs.test:x"]:
-		check("only ever over https: %s" % odd.c_escape(), not api.is_private(odd.replace("https", "http")))
-	for odd in ["http://127.0.0.1:80.evil.com", "http://localhost:80:evil.com", "http://127.0.0.1:80\n.evil.com", "http://127.0.0.1:80 .evil.com", "http://localhost:.evil.com"]:
-		check("never leaves this computer: %s" % odd.c_escape(), not api.is_private(odd) or not _can_be_asked(odd))
-
-
-## Whether Godot would send something to this address at all.
-func _can_be_asked(address: String) -> bool:
-	var http := HTTPRequest.new()
-	root.add_child(http)
-	var error := http.request(address + "/api/id")
-	http.cancel_request()
-	http.queue_free()
-	return error == OK
+	for home in [api.OCS_SERVER, api.VR_SERVER]:
+		check("the live one is an https address: %s" % home, home.begins_with("https://") and home.ends_with(".opencodingsociety.com"))
+		for good in [home, home + "/", "http://127.0.0.1:8587", "http://127.0.0.1", "http://localhost:8587/"]:
+			check("may be used: %s" % good, api.is_trusted(good, home))
+		for bad in ["", " ", "https://evil.example", api.VR_SERVER if home == api.OCS_SERVER else api.OCS_SERVER, home.replace("https", "http"), home + ".evil.com", home + ":8443", home + "/path",
+				home + "@evil.com", home + "\n", " " + home, "http://evil.com\n" + home, "http://192.168.1.5:8587", "http://127.0.0.1.evil.com", "http://127.0.0.1.evil.com:80", "http://localhost.evil.com",
+				"http://localhost@evil.com", "http://127.0.0.1:80@evil.com", "http://127.0.0.1:x@evil.com/", "http://evil.com/#127.0.0.1", "http://evil.com?@localhost", "http://evil.com\\@127.0.0.1",
+				"http://127.0.0.1\\.evil.com", "http://127.0.0.1#.evil.com", "http://127.0.0.1?.evil.com", "http://xlocalhost", "http://localhostx", "http://127.0.0.2", "http://127.0.0.1%2eevil.com",
+				"http:/127.0.0.1", "http:///127.0.0.1", "//127.0.0.1", "ftp://127.0.0.1", "http://evil.com\nhttp://127.0.0.1", "http://127.0.0.1 .evil.com", "http://127.0.0.1\n.evil.com",
+				"http://127.0.0.1\n", "http://127.0.0.1:80.evil.com", "http://localhost:80:evil.com", "http://localhost:.evil.com"]:
+			check("may not be used for %s: %s" % [home.get_slice("/", 2), bad.c_escape()], not api.is_trusted(bad, home))
 
 
 func _test_nothing_goes_to_an_open_address() -> void:
 	await _sign_in("ana")
 	var first := await _play()
-	for address in ["http://vr.test", "http://127.0.0.1.evil.com", "http://localhost@evil.com"]:
+	for address in ["https://evil.example", "http://vr.test", "http://127.0.0.1.evil.com", "http://localhost@evil.com"]:
 		server.from_here()
 		account.api.base_url = address
 		var kept := await _play()
@@ -1263,8 +1353,9 @@ func _test_nothing_goes_to_an_open_address() -> void:
 	_sign_out()
 	await _quiet()
 	server.from_here()
-	account.api.ocs_url = "http://ocs.test"
-	_same("OCS at an open address", await account.sign_in("ana", "secret-pass-ana"), "OCS isn't answering. Check the Wi-Fi, or try again in a few minutes.")
+	for address in ["http://ocs.test", "https://evil.example", "https://vr-backend.opencodingsociety.com"]:
+		account.api.ocs_url = address
+		_same("OCS at %s" % address, await account.sign_in("ana", "secret-pass-ana"), "OCS isn't answering. Check the Wi-Fi, or try again in a few minutes.")
 	check("never gets the password", server.recent().is_empty())
 
 

@@ -146,7 +146,7 @@ func _reset() -> void:
 ## login that doesn't say whose it is (OCS, or Bearer for an old one).
 func _watch(method: int, url: String, headers: PackedStringArray, body: String) -> Dictionary:
 	var server := ""
-	for address in [OCS, VR_BACKEND, VR_BACKEND.replace("http://", "https://")]:
+	for address in [OCS, VR_BACKEND, ScoreReporterScript.DEFAULT_URL]:
 		if url.begins_with(address + "/"):
 			server = address
 	var out := {"ocs": server == OCS, "path": url.trim_prefix(server), "token": ""}
@@ -2524,7 +2524,7 @@ func _test_no_answer_keeps_the_last_list() -> void:
 			and account.is_signed_in() and not FileAccess.file_exists("user://test_ocsvr_assigned_ada.json"), list.items)
 	# A server without the route answers 404 with a web page. Over https that can
 	# only be the server; over http it can be the school's Wi-Fi.
-	for address in [[VR_BACKEND.replace("http://", "https://"), []], [VR_BACKEND, [1]]]:
+	for address in [[ScoreReporterScript.DEFAULT_URL, []], [VR_BACKEND, [1]]]:
 		assigned.ada = _list([_work(1)])
 		await list.ask()
 		assigned.ada = {"code": 404, "body": null}
