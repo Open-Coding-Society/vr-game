@@ -40,6 +40,25 @@ func load_data() -> Dictionary:
 	return _read(path + ".bak")
 
 
+## What's here now, or {}, changing nothing.
+func peek() -> Dictionary:
+	for file in [path + ".tmp", path, path + ".bak"]:
+		var data := _read(file)
+		if not data.is_empty():
+			return data
+	return {}
+
+
+## Takes the file away, and what's kept of it. Another program can have it open (a
+## virus scan): then it's emptied, so nothing in it comes back.
+func clear() -> void:
+	drop_backup()
+	if FileAccess.file_exists(path) and DirAccess.remove_absolute(path) != OK:
+		var file := FileAccess.open(path, FileAccess.WRITE)
+		if file:
+			file.store_string("{}")
+
+
 ## Writes the data. It goes to a .tmp file first, checked, and only then takes
 ## the place of the old save, which stays as .bak: whenever the game is closed,
 ## one whole save is on the disk. True when saved.

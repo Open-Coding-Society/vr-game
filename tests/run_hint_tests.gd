@@ -66,7 +66,7 @@ func _run() -> void:
 	var reporter := root.get_node_or_null("ScoreReporter")
 	if reporter:
 		# No server here: a report fails at once instead of waiting on the network.
-		reporter.api.transport = func(_m, _u, _h, _b) -> Dictionary: return {"code": 0, "headers": PackedStringArray(), "body": null}
+		root.get_node("OcsAccount").api.transport = func(_m, _u, _h, _b) -> Dictionary: return {"code": 0, "headers": PackedStringArray(), "body": null}
 		reporter.retry_wait_s = 0.0
 	for test in _tests():
 		manager.use_registry(ModuleRegistry.load_from())

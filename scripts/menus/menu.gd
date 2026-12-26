@@ -250,8 +250,9 @@ func _home_page() -> Control:
 	column.add_child(_spacer(MenuTheme.SPACE_LG))
 	var account := get_node_or_null("/root/OcsAccount")
 	var signed_in: bool = account != null and account.is_signed_in()
-	var login := MenuTheme.secondary_button("Your account (%s)" % account.uid) if signed_in \
-		else MenuTheme.primary_button("Sign in again: " + account.can_sign_in_again() if account and account.can_sign_in_again() != "" else "Sign in to your OCS VR account")
+	var login := MenuTheme.secondary_button("Your account (%s)" % account.shown_uid()) if signed_in else MenuTheme.primary_button(
+		"Sign in with your OCS account" if account == null or account.can_sign_in_again() == "" or account.needs_ocs_account()
+		else "Sign in again: " + account.can_sign_in_again())
 	login.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var play := MenuTheme.primary_button("Play") if signed_in else MenuTheme.secondary_button("Play locally")
 	column.add_child(_button("LoginButton", login, func(): show_page("login")))
@@ -268,10 +269,10 @@ func _home_page() -> Control:
 	return row
 
 
-## Log in (Phase 16): the player's OCS account. Signed out: a user ID and
-## password (typed on the panel's keyboard in the headset, or the real one on
-## a laptop), Sign in, or Play locally. Signed in: who, whether the save is
-## in step with the account, their OCS progress, and Sign out.
+## Log in (Phase 16): the player's OCS account, the one for the OCS website.
+## Signed out: its user ID and password (typed on the panel's keyboard in the
+## headset, or the real one on a laptop), Sign in, or Play locally. Signed in:
+## who, whether the save is in step with the account, their progress, and Sign out.
 func _login_page() -> Control:
 	var account := get_node_or_null("/root/OcsAccount")
 	var signed_in: bool = account != null and account.is_signed_in()
@@ -293,29 +294,40 @@ func _sign_in_form() -> Control:
 	row.add_theme_constant_override("separation", MenuTheme.SPACE_XL)
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var form := VBoxContainer.new()
-	form.add_theme_constant_override("separation", MenuTheme.SPACE_SM)
-	form.custom_minimum_size = Vector2(560, 0)
+	form.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
+	form.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var account := get_node_or_null("/root/OcsAccount")
 	var ran_out: bool = account != null and account.can_sign_in_again() != ""
-	var note := MenuTheme.label("Your sign-in ran out. Sign in again to save your progress to your OCS VR account." if ran_out
-		else "Sign in to save your progress to your OCS VR account, so it follows you to any headset or laptop. Your normal OCS login is a different account.",
-		MenuTheme.SIZE_BODY, MenuTheme.WORLD_NOTE_COLOR if ran_out else MenuTheme.TEXT)
+	# An account made for OCS VR alone can't sign in any more: news, not a problem.
+	var needs_ocs: bool = account != null and account.needs_ocs_account()
+	# The OCS website quotes this first sentence, Home's button, the fields and Sign in.
+	var note := MenuTheme.label("Use the same user ID and password as on the OCS website. " + (
+		"OCS VR now uses your normal OCS account. Your old game stays on this device." if needs_ocs
+		else "Your sign-in ran out, so sign in again to save your progress." if ran_out
+		else "Your progress is then saved to your OCS account and follows you to any headset or laptop."),
+		MenuTheme.SIZE_BODY, MenuTheme.WORLD_NOTE_COLOR if ran_out and not needs_ocs else MenuTheme.TEXT)
 	note.name = "LoginNote"
 	form.add_child(note)
-	var uid_field := _field("UidField", "OCS VR user ID", false)
+	var uid_field := _field("UidField", "OCS user ID", false)
 	var password_field := _field("PasswordField", "Password", true)
 	form.add_child(uid_field)
 	form.add_child(password_field)
-	uid_field.text = _login_uid if _login_uid != "" else (account.can_sign_in_again() if ran_out else "")
+	uid_field.text = _login_uid if _login_uid != "" else (account.can_sign_in_again() if ran_out and not needs_ocs else "")
 	var waiting: bool = account != null and account.signing_in
 	var sign_in := _button("SignInButton", MenuTheme.primary_button("Signing in..." if waiting else "Sign in"), func() -> void: sign_in_with(uid_field.text, password_field.text))
 	sign_in.disabled = waiting
+	sign_in.add_theme_color_override("font_disabled_color", MenuTheme.MUTED)  # "Signing in..." is there to be read
 	form.add_child(sign_in)
-	var play := _button("PlayLocallyButton", MenuTheme.secondary_button("Play locally"), play_locally)
-	form.add_child(play)
+	# Side by side, so a long message over them still leaves both on the panel.
+	var others := HBoxContainer.new()
+	others.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
+	others.add_child(_button("PlayLocallyButton", MenuTheme.secondary_button("Play locally"), play_locally))
 	if ran_out:
 		# So this headset stops offering them.
-		form.add_child(_button("SignOutButton", MenuTheme.secondary_button("Sign out"), sign_out))
+		others.add_child(_button("SignOutButton", MenuTheme.secondary_button("Use another account"), sign_out))
+	for button in others.get_children():
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	form.add_child(others)
 	row.add_child(form)
 	var keyboard: Node = OnscreenKeyboard.new()
 	keyboard.name = "Keyboard"
@@ -323,8 +335,23 @@ func _sign_in_form() -> Control:
 	var first := password_field if uid_field.text != "" else uid_field
 	keyboard.target = first
 	uid_field.focus_entered.connect(func() -> void: keyboard.target = uid_field)
-	password_field.focus_entered.connect(func() -> void: keyboard.target = password_field)
-	row.add_child(keyboard)
+	# Typed again after a mistake, the password takes the place of the dots that are
+	# there: every way into the field marks them all, also a click when it's in use
+	# already, and after that click has placed the caret (select_all_on_focus is too early).
+	password_field.focus_entered.connect(func() -> void:
+		keyboard.target = password_field
+		password_field.select_all.call_deferred())
+	password_field.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and not event.pressed:
+			password_field.select_all.call_deferred())
+	var side := VBoxContainer.new()
+	side.add_theme_constant_override("separation", MenuTheme.SPACE_LG)
+	side.add_child(keyboard)
+	var no_account := MenuTheme.label("No OCS account yet? Make one at\npages.opencodingsociety.com/signup\nYou can also play without signing in.",
+		MenuTheme.SIZE_SMALL, MenuTheme.MUTED)
+	no_account.name = "NoAccountLine"
+	side.add_child(no_account)
+	row.add_child(side)
 	(func() -> void:
 		if first.is_inside_tree():  # not when the page has changed since
 			first.grab_focus()).call_deferred()
@@ -343,7 +370,7 @@ func _field(field_name: String, hint: String, secret: bool) -> LineEdit:
 	field.custom_minimum_size = Vector2(0, MenuTheme.BUTTON_HEIGHT_SMALL)
 	field.add_theme_font_size_override("font_size", MenuTheme.SIZE_BODY)
 	field.add_theme_color_override("font_color", MenuTheme.TEXT)
-	field.add_theme_color_override("font_placeholder_color", MenuTheme.FAINT)
+	field.add_theme_color_override("font_placeholder_color", MenuTheme.MUTED)
 	field.add_theme_stylebox_override("normal", MenuTheme.box(MenuTheme.SURFACE, MenuTheme.BORDER, MenuTheme.RADIUS_SM, MenuTheme.SPACE_SM))
 	field.add_theme_stylebox_override("focus", MenuTheme.box(MenuTheme.SURFACE_HOVER, MenuTheme.ACCENT, MenuTheme.RADIUS_SM, MenuTheme.SPACE_SM))
 	return field
@@ -372,14 +399,25 @@ func sign_in_with(uid_text: String, password_text: String) -> void:
 	if not is_instance_valid(form) or not form.is_inside_tree():
 		return  # they left the page, and came back to a new one
 	if why != "":
-		var problem := MenuTheme.label(why, MenuTheme.SIZE_SMALL, MenuTheme.WORLD_NOTE_COLOR)
+		var problem := MenuTheme.label(_cut(why), MenuTheme.SIZE_SMALL, MenuTheme.WORLD_NOTE_COLOR)
 		problem.name = "LoginProblem"
-		problem.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		problem.max_lines_visible = PROBLEM_LINES
 		find_button("SignInButton").add_sibling(problem)
 	var password_field := form.find_child("PasswordField", true, false) as LineEdit
 	if password_text != "" and password_field.text == password_text:
 		password_field.edit()
 		password_field.select_all()  # the next key starts it again
+
+
+## A reason in a server's own words can be any length: this much of it is shown,
+## in this many lines at most, so the buttons under it stay on the panel.
+const PROBLEM_LETTERS := 200
+const PROBLEM_LINES := 5
+
+
+func _cut(text: String) -> String:
+	text = " ".join(text.split("\n", false))
+	return text if text.length() <= PROBLEM_LETTERS else text.left(PROBLEM_LETTERS).strip_edges() + "..."
 
 
 ## The Sign in button while the server is asked, and after. The last reason goes
@@ -440,6 +478,7 @@ func _draw_again() -> void:
 ## Home's and the Sign in page's button (Play, when signed in): this is the only
 ## way into the save of playing without an account, whoever's was open here.
 func play_locally() -> void:
+	_login_uid = ""  # the next player starts with an empty form
 	var account := get_node_or_null("/root/OcsAccount")
 	if account:
 		account.play_locally()
@@ -477,13 +516,15 @@ func _show_account_note() -> void:
 	var account := get_node_or_null("/root/OcsAccount")
 	var text: String = saves.problem if saves else ""
 	if text == "" and page == "home" and account and account.can_sign_in_again() != "":
-		text = "%s's sign-in ran out. Their game is kept on this device until they sign in again." % (account.display_name if account.ran_out() else account.last_name)
+		text = ("OCS VR now uses your normal OCS account. %s's game is kept on this device. Sign in with your OCS account." if account.needs_ocs_account()
+			else "%s's sign-in ran out. Their game is kept on this device until they sign in again.") % _name_to_show(account)
 	if text == "":
 		return
 	var beside := find_button("PlayLocallyButton") if page == "home" else find_button("BackButton")
 	if beside == null:
 		return
-	var note := MenuTheme.label(text, MenuTheme.SIZE_SMALL, MenuTheme.WORLD_NOTE_COLOR)
+	var is_news: bool = (saves == null or saves.problem == "") and account.needs_ocs_account()
+	var note := MenuTheme.label(text, MenuTheme.SIZE_SMALL, MenuTheme.TEXT if is_news else MenuTheme.WORLD_NOTE_COLOR)
 	note.name = "AccountNote"
 	# Home: after the last button (signed in, that's your account's). Other
 	# pages: after the header row.
@@ -493,19 +534,37 @@ func _show_account_note() -> void:
 	row.add_sibling(note)
 
 
+## Whose game it is, signed in or with a login that ran out. An account without a
+## name goes by its user ID, and then it's the one they know.
+func _name_to_show(account: Node) -> String:
+	var id: String = account.uid if account.uid != "" else account.last_uid
+	var known: String = account.display_name if account.uid != "" else account.last_name
+	if known not in ["", id]:
+		return known
+	return account.shown_uid() if account.is_signed_in() else account.can_sign_in_again()
+
+
 func _signed_in_view(account: Node) -> Control:
 	var view := VBoxContainer.new()
 	view.name = "SignedIn"
 	view.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
-	var who := MenuTheme.label("Signed in as %s (%s)" % [account.display_name, account.uid], MenuTheme.SIZE_HEADING)
+	var known := _name_to_show(account)
+	var who := MenuTheme.label("Signed in as " + (known if known == account.shown_uid() else "%s (%s)" % [known, account.shown_uid()]), MenuTheme.SIZE_HEADING)
 	who.name = "SignedInAs"
 	view.add_child(who)
+	if account.uid_taken or account.older_uid != "":
+		var taken := MenuTheme.label("An older OCS VR account already has this user ID. If it was yours, ask your teacher to move its scores to this one." if account.uid_taken
+			else "The old game of %s is still on this device. If it was yours, ask your teacher to move it to this account." % account.older_uid.left(40),
+			MenuTheme.SIZE_SMALL, MenuTheme.WORLD_NOTE_COLOR)
+		taken.name = "UidTaken"
+		view.add_child(taken)
 	var saves := get_node_or_null("/root/SaveService")
 	var sync_line := MenuTheme.label(saves.cloud.status if saves and saves.cloud and saves.cloud.status != "" else "Checking your saved game...",
 		MenuTheme.SIZE_BODY, MenuTheme.MUTED)
 	sync_line.name = "SyncStatus"
+	sync_line.max_lines_visible = PROBLEM_LINES  # it can hold a server's own words
 	view.add_child(sync_line)
-	var progress := MenuTheme.label("Checking your OCS VR progress...", MenuTheme.SIZE_BODY, MenuTheme.MUTED)
+	var progress := MenuTheme.label("Checking your progress...", MenuTheme.SIZE_BODY, MenuTheme.MUTED)
 	progress.name = "OcsProgress"
 	view.add_child(progress)
 	_fill_progress(progress, account)
@@ -526,15 +585,19 @@ func _fill_progress(line: Label, account: Node) -> void:
 	var report: Dictionary = await account.api.get_progress(account.uid)
 	if not is_instance_valid(line):
 		return
+	if int(report.get("code", 0)) == 403:
+		line.hide()  # nothing is kept for this account, and the line above says so
+		return
 	if report.has("error"):
-		line.text = "Your OCS VR progress can't be read right now."
+		line.text = "Your progress can't be read right now."
 		return
 	var summary: Dictionary = report.get("summary", {})
-	line.text = "Your OCS VR progress: %d missions completed, %d runs saved." % [int(summary.get("modules_completed", 0)),
+	line.text = "Your progress: %d missions completed, %d runs saved." % [int(summary.get("modules_completed", 0)),
 		int(summary.get("sessions_completed", summary.get("sessions_started", 0)))]
 
 
 func sign_out() -> void:
+	_login_uid = ""  # the next player starts with an empty form
 	var account := get_node_or_null("/root/OcsAccount")
 	var shown := screen.ui_root.get_child(0) if page == "login" and screen.ui_root.get_child_count() > 0 else null
 	if account:
@@ -1694,8 +1757,8 @@ func _page_column(heading: String, back_to: String) -> VBoxContainer:
 	side.alignment = BoxContainer.ALIGNMENT_END
 	if RAIL_SECTION.has(page):
 		var account := get_node_or_null("/root/OcsAccount")
-		var chip := MenuTheme.tag("Signed in: " + account.uid if account and account.is_signed_in() \
-			else "Sign in again: " + account.uid if account and account.ran_out() else "Playing locally",
+		var chip := MenuTheme.tag("Playing locally" if account == null or account.uid == "" else "Signed in: " + account.shown_uid() if account.is_signed_in() \
+			else "Use your OCS account" if account.needs_ocs_account() else "Sign in again: " + account.shown_uid(),
 			MenuTheme.TAG_FILL, MenuTheme.MUTED, MenuTheme.CHIP_MAX)
 		chip.name = "PlayingChip"
 		chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
