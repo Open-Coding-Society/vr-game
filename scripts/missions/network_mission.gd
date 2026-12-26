@@ -743,7 +743,7 @@ func stuck_step() -> Dictionary:
 		var d: Dictionary = goal.delivered
 		# A look up comes before the way there: a hint about that would name the
 		# server whose address the player is to find.
-		if not goals.any(func(z) -> bool: return not z.is_filled() and config.slots[str(get_path_to(z))].get("lookup", false)):
+		if _secret_server() == "":
 			step = _join_step([d.from], str(d.to))
 		if step.is_empty():
 			step = _first_slot_step()
@@ -810,7 +810,7 @@ func _join_step(ids: Array, target: String) -> Dictionary:
 	if not step.is_empty():
 		return step
 	# A loose cable: from a free port on the lonely side to one on the other,
-	# where the finished network has a link if it has one there.
+	# where the finished network has a link. With no port free there, a cable moves.
 	var missing: Array = _sort_cables().missing.filter(func(pair) -> bool: return side.has(pair[0]) != side.has(pair[1]))
 	for cable in cables:
 		if not _is_loose(cable):
@@ -820,9 +820,7 @@ func _join_step(ids: Array, target: String) -> Dictionary:
 		for pair in missing:
 			if ports.is_empty():
 				ports = _ports_for(end.part_type, pair if side.has(pair[0]) else [pair[1], pair[0]])
-		if ports.is_empty():
-			ports = [_free_port(end.part_type, side, false), _free_port(end.part_type, side, true)]
-		if ports[0] and ports[1]:
+		if not ports.is_empty():
 			values.merge(_plug_words(end, ports), true)
 			var key := "plug_port" if ports[0].get_parent() == devices.get(lonely) and _cabled_ports(lonely) == 0 else "plug_free"
 			return _goal_step(key, values, [end] + ports)
@@ -841,6 +839,12 @@ func _planned_links() -> Array:
 	return out + config.get("stuck_links", [])
 
 
+## The server whose address the player still has to look up: no hint may name it
+## before that. "" when there's none.
+func _secret_server() -> String:
+	return "" if _trip().is_empty() or goals.all(func(z) -> bool: return z.is_filled() or not config.slots[str(get_path_to(z))].get("lookup", false)) else str(_trip().to)
+
+
 ## {missing: the planned links no cable makes, wrong: the cables in two ports
 ## that make none of them}.
 func _sort_cables() -> Dictionary:
@@ -855,7 +859,8 @@ func _sort_cables() -> Dictionary:
 			missing.remove_at(at)
 		else:
 			wrong.append(cable)
-	return {"missing": missing, "wrong": wrong}
+	var secret := _secret_server()
+	return {"missing": missing.filter(func(pair) -> bool: return not pair.has(secret)), "wrong": wrong}
 
 
 func _device_at(port: Area3D) -> String:
@@ -888,7 +893,8 @@ func _plug_words(end: Node3D, ports: Array) -> Dictionary:
 ## When that end is in a device with no link to finish, it's the end that moves.
 ## {} when there's no such cable.
 func _other_end_step(values: Dictionary) -> Dictionary:
-	var started: Array = cables.filter(func(c) -> bool: return _loose_end(c) != null)
+	var secret := _secret_server()
+	var started: Array = cables.filter(func(c) -> bool: return _loose_end(c) != null and _device_at(c.port_a if c.port_a else c.port_b) != secret)
 	var missing: Array = _sort_cables().missing
 	for cable in started:
 		var loose := _loose_end(cable)

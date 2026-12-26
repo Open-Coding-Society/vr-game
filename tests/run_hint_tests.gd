@@ -87,7 +87,7 @@ func _tests() -> Array:
 		_test_hint_follows_a_swapped_board, _test_interrupt_hint_sees_the_other_cable, _test_packet_hint_sees_a_missing_link,
 		_test_second_path_hint_names_the_step, _test_second_path_hint_finishes_a_cable_first, _test_a_plug_in_the_wrong_place_is_moved,
 		_test_hint_sees_a_cable_with_both_ends_in_one_place, _test_dns_hint_joins_the_server_first, _test_reroute_hint_names_the_missions_router,
-		_test_hint_moves_a_job_to_an_idle_machine, _test_a_plug_that_cant_help_from_there_is_moved, _test_a_right_plug_stays_while_its_port_is_taken,
+		_test_hint_moves_a_job_to_an_idle_machine, _test_a_plug_that_cant_help_from_there_is_moved, _test_no_link_between_two_servers, _test_a_right_plug_stays_while_its_port_is_taken,
 		_test_a_cable_that_came_out_goes_back_first,
 		_test_a_challenge_hint_keeps_up_with_the_price, _test_the_panel_stops_asking_for_a_link_thats_in,
 		_test_hints_end_every_network_from_a_tangle, _test_registry_checks_stuck_links,
@@ -613,13 +613,15 @@ func _test_dns_hint_joins_the_server_first() -> void:
 		_plug(end, step.targets[1])
 	check("DNS: and once it's in, the tray", mission.stuck_step().key == "lookup", mission.stuck_step().key)
 	# The address of the server the packet is for is what the player looks up.
-	for outs in [["Link1/EndA"], ["Link5/EndA"], ["Link5/EndB"], ["Link5/EndA", "Link5/EndB"], ["Link5/EndB", "Link2/EndA"], ["Link5/EndA", "Link1/EndB"]]:
+	for outs in [["Link1/EndA"], ["Link5/EndA"], ["Link5/EndB"], ["Link5/EndA", "Link5/EndB"], ["Link5/EndB", "Link2/EndA"], ["Link5/EndA", "Link1/EndB"],
+			["Link1/EndA", "Link1/EndB", "Link5/EndA"], ["Link1/EndA", "Link1/EndB", "Link5/EndB"], ["Link2/EndA", "Link2/EndB", "Link5/EndA"],
+			["Link2/EndA", "Link2/EndB", "Link5/EndB"], ["Link1/EndA", "Link2/EndB", "Link5/EndA", "Link5/EndB"]]:
 		mission = await _network("cloud_internet.addresses_dns")
 		for path in outs:
 			mission.get_node(path).installed_zone.remove(mission.get_node(path))
 		var given := []
 		var steps := []
-		while mission.looked_up.is_empty() and steps.size() < 6:
+		while mission.looked_up.is_empty() and steps.size() < 9:
 			given += _say_all(mission).filter(func(text) -> bool: return "10.0.0.2" in text)
 			_do_step(mission, steps)
 		check("DNS: with %s out, no hint gives the address away before it's looked up" % " and ".join(outs), given.is_empty()
@@ -658,6 +660,33 @@ func _test_a_plug_that_cant_help_from_there_is_moved() -> void:
 		check("%s: and then its other end finishes the link" % row[0], step.key == "plug_other_end" and step.targets[0] == mission._loose_end(end.get_parent()), step.key)
 		_plug(step.targets[0], step.targets[1])
 		check("%s: a link the mission has" % row[0], mission._sort_cables().wrong.is_empty(), step.targets)
+
+
+## A server passes nothing on, so a link from one to another helps nobody. With
+## cables looped in the router its ports are full, and the hint undoes a loop.
+func _test_no_link_between_two_servers() -> void:
+	for row in [["cloud_parallel.split_job", [0]], ["cloud_parallel.split_job", [1]], ["cloud_parallel.split_job", [2]],
+			["build_network.server_rack", [0, 1]]]:
+		var mission := await _network(row[0])
+		_fill_the_bays(mission)
+		var middle: String = mission.graph.devices.keys().filter(mission._is_hub)[0]
+		for i in row[1]:
+			for end in [mission.cables[i].get_node("EndA"), mission.cables[i].get_node("EndB")]:
+				if end.is_installed and mission._device_at(end.installed_zone) == middle:
+					continue
+				if end.is_installed:
+					end.installed_zone.remove(end)
+				_plug(end, mission._free_port(end.part_type, [middle], false))
+		var useless := []
+		var steps := []
+		while manager.state == manager.State.ACTIVE and steps.size() < 40:
+			var ports: Array = mission.stuck_step().targets.filter(func(t) -> bool: return mission.port_of.has(t))
+			if ports.size() == 2 and ports.all(func(zone) -> bool: return mission._device_at(zone) != middle):
+				useless.append(_say_all(mission))
+			if _do_step(mission, steps) != "":
+				break
+		check("%s: with cable %s looped, no hint links two servers, and the hints end it" % [row[0], row[1]], useless.is_empty()
+			and manager.state == manager.State.SUCCESS, [useless.slice(0, 1), steps.slice(-3)])
 
 
 ## Two Pis are cabled to each other, so the cables from the switch have no port to
