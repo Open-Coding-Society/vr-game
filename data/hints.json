@@ -6,24 +6,28 @@
   ],
   "steps": {
     "slot": {
-      "do": "Put the {part} in {slot}{more}.",
-      "where": "Pick up the {part} {side} and drop it on {slot}."
+      "do": "Put {the_part} in {slot}{more}.",
+      "where": "Pick up {the_part} {side} and drop it on {slot}."
     },
     "own": {
       "do": "{own}",
-      "where": "Pick up the {part} {side}. The glow shows where it goes."
+      "where": "Pick up {the_part} {side}. The glow shows where it goes."
+    },
+    "press": {
+      "do": "Press {slot}: click it, or touch it in the headset.",
+      "where": "It's where the glow is. You can also drop {the_part} {side} on it."
     },
     "pass_through": {
-      "do": "Carry the {part} to {slot}.",
-      "where": "Pick up the {part} {side} and carry it to {slot}."
+      "do": "Carry {the_part} to {slot}.",
+      "where": "Pick up {the_part} {side} and carry it to {slot}."
     },
     "tool": {
-      "do": "Use the {part} for this step: {step}{more}.",
-      "where": "Take the {part} {side} and drop it where the glow is."
+      "do": "Use {the_part} for this step: {step}{more}.",
+      "where": "Take {the_part} {side} and drop it where the glow is."
     },
     "own_tool": {
       "do": "{own}",
-      "where": "Take the {part} {side} and drop it where the glow is."
+      "where": "Take {the_part} {side} and drop it where the glow is."
     },
     "fits": {
       "do": "Put a {kind} that works with the parts already in into {slot}.",
@@ -37,12 +41,28 @@
       "do": "Don't press the power button yet. {problem}",
       "where": "Swap the power supply or the graphics card, so the two work together."
     },
+    "swap_cheaper": {
+      "do": "Don't press the power button yet. The PC would start, but it misses the challenge. {problem}",
+      "where": "Swap the {old} for a cheaper {kind}{that_fits}."
+    },
+    "swap_cheaper_for": {
+      "do": "Don't press the power button yet. The PC would start, but it misses the challenge. {problem}",
+      "where": "Swap the {old} for a cheaper {kind}{that_fits}. That leaves money for a faster {then}."
+    },
+    "swap_faster": {
+      "do": "Don't press the power button yet. The PC would start, but it misses the challenge. {problem}",
+      "where": "Swap the {old} for a faster {kind}{that_fits}. You can spend up to ${most} on it."
+    },
+    "swap_board": {
+      "do": "Don't press the power button yet. The PC would start, but it misses the challenge. {problem}",
+      "where": "Swap the {old} for a motherboard that takes a faster CPU and more memory."
+    },
     "plug_port": {
       "do": "Get {device} on the network.",
-      "where": "{device} has no cable yet. Plug a loose {plug} {side} into {port}."
+      "where": "{device} has no {cable} yet. Plug a loose {plug} {side} into {port}."
     },
     "plug_other_end": {
-      "do": "Finish {device}'s cable.",
+      "do": "Finish {device}'s {cable}.",
       "where": "One end is in {port}. Plug the other end into {target}."
     },
     "plug_free": {
@@ -51,22 +71,30 @@
     },
     "check_cable": {
       "do": "Join {device} to {toward}.",
-      "where": "Something between {device} and {toward} isn't cabled. Follow {device}'s cable and look for a loose end."
+      "where": "Something between {device} and {toward} isn't joined. Follow {device}'s {cable} and look for a loose end."
+    },
+    "move_loop": {
+      "do": "Both ends of one {cable} are in {device}, so it joins nothing. Move one end.",
+      "where": "Pull the {plug} out of {port} and plug it into {target}."
+    },
+    "move_end": {
+      "do": "One {cable} doesn't help where it is. Move one end.",
+      "where": "Pull the {plug} out of {port} and plug it into {target}."
     },
     "send": {
       "do": "Send the message from {from} to {to}.",
-      "where": "Drop the {part} {side} in {slot}."
+      "where": "Drop {the_part} {side} in {slot}."
     },
     "wait_delivery": {
       "do": "Watch the packets go from {from} to {to}.",
-      "where": "The packets are on their way. If they stop, look for a cable that came out between {from} and {to}."
+      "where": "The packets are on their way. If they stop, look for a {cable} that came out between {from} and {to}."
     },
     "cut": {
-      "do": "Pull out the marked cable.",
+      "do": "Pull out the marked {cable}.",
       "where": "Grab the plug in {port} and pull it out. Watch the packets stop."
     },
     "restore": {
-      "do": "Plug the cable back in.",
+      "do": "Plug the {cable} back in.",
       "where": "Put a plug back in {port}, so {from} and {to} are joined again."
     },
     "wait_flow": {
@@ -74,24 +102,28 @@
       "where": "The path is back. The packets from {from} should reach {to} in a moment."
     },
     "second_path": {
-      "do": "Add a second path, so no single cable can split the network.",
-      "where": "If the cable from {link} breaks, it cuts off {cut_off}. Use the spare {plug} {side} to join {cut_off} to the others another way."
+      "do": "Add a second path, so no single {cable} can split the network.",
+      "where": "If the {cable} from {link} breaks, it cuts off {cut_off}. Plug the spare {plug} {side} into {port}, then its other end into {target}."
     },
     "testing": {
-      "do": "Wait while the game tests each cable.",
-      "where": "Each cable is cut in turn. The checklist shows which cuts split the network."
+      "do": "Wait while the game tests each {cable}.",
+      "where": "Each {cable} is cut in turn. The checklist shows which cuts split the network."
     },
     "job": {
       "do": "Share the jobs out: {left} more to place.",
       "where": "Drop a {part} {side} on {slot}. Spread them out so every machine helps."
     },
+    "job_move": {
+      "do": "Give a {machine} with no work one of the {tiles}.",
+      "where": "Take a {part} off {port} and drop it on {slot}."
+    },
     "lookup": {
       "do": "Look up the address before you send.",
-      "where": "Drop the {part} {side} in {slot}. DNS will write the server's address on it."
+      "where": "Drop {the_part} {side} in {slot}. DNS will write the server's address on it."
     },
     "follow": {
       "do": "Send the packet and watch where it goes.",
-      "where": "Drop the {part} {side} in {slot} on {from}."
+      "where": "Drop {the_part} {side} in {slot} on {from}."
     },
     "watch_hops": {
       "do": "Watch the packet hop to {to}.",
@@ -99,7 +131,7 @@
     },
     "wait_reroute": {
       "do": "Watch the packets take the new path.",
-      "where": "There's a way from {from} to {to} again. {left} more packets to arrive."
+      "where": "There's a way from {from} to {to} again. {left} more {packets} to arrive."
     },
     "generic": {
       "do": "{line}.",
@@ -160,10 +192,11 @@
     "goal.reach": "A router joins networks: it passes packets from your local network out to the internet.",
     "goal.delivered": "Data travels as small packets. Each one finds its own way to the address it's going to.",
     "goal.cut_then_restore": "When a link breaks, packets can't get through until there's a path again.",
-    "goal.survives_any_single_cut": "Redundancy: with two paths, the network keeps working when one cable breaks. That's what makes the internet fault tolerant.",
+    "goal.survives_any_single_cut": "Redundancy: with two paths, the network keeps working when one {cable} breaks. That's what makes the internet fault tolerant.",
     "goal.jobs_done": "Distributed computing: splitting a job across machines finishes it sooner than one machine alone.",
     "goal.followed": "Routing: each router passes the packet one hop closer to where it's going.",
     "goal.rerouted": "Fault tolerance: when one path breaks, routers can send packets another way.",
+    "budget": "Money spent on a part that doesn't help can't go to the one that does. Engineers make trade-offs like this all the time.",
     "dns": "DNS turns a name people remember into the IP address computers use.",
     "generic": "Each step builds on the one before, just like the parts of a real computer or network."
   }

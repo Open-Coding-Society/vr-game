@@ -83,10 +83,18 @@ func _tests() -> Array:
 		_test_hints_escalate, _test_hint_follows_the_step, _test_network_hint_follows_the_cable,
 		_test_tool_step_uses_its_own_words, _test_build_your_own_names_a_part_that_fits,
 		_test_following_every_build_hint_scores_full, _test_hint_before_a_power_button_that_fails,
+		_test_hint_on_a_build_that_misses_its_challenge, _test_hints_get_every_build_to_its_challenge,
 		_test_hint_follows_a_swapped_board, _test_interrupt_hint_sees_the_other_cable, _test_packet_hint_sees_a_missing_link,
+		_test_second_path_hint_names_the_step, _test_second_path_hint_finishes_a_cable_first, _test_a_plug_in_the_wrong_place_is_moved,
+		_test_hint_sees_a_cable_with_both_ends_in_one_place, _test_dns_hint_joins_the_server_first, _test_reroute_hint_names_the_missions_router,
+		_test_hint_moves_a_job_to_an_idle_machine, _test_a_plug_that_cant_help_from_there_is_moved, _test_a_right_plug_stays_while_its_port_is_taken,
+		_test_a_cable_that_came_out_goes_back_first,
+		_test_a_challenge_hint_keeps_up_with_the_price, _test_the_panel_stops_asking_for_a_link_thats_in,
+		_test_hints_end_every_network_from_a_tangle, _test_registry_checks_stuck_links,
+		_test_every_hint_on_the_way_reads_well, _test_the_controls_say_hints_are_free,
 		_test_a_trigger_that_grabs_is_no_hint,
 		_test_second_hint_glows, _test_slot_glow_sits_on_the_slot, _test_glow_without_motion, _test_button_beside_the_panel,
-		_test_button_clear_of_back_to_menu, _test_button_by_mouse_and_key, _test_button_by_pointing, _test_no_hint_after_the_end,
+		_test_button_clear_of_back_to_menu, _test_button_in_view_and_clear_of_everything, _test_nothing_stands_before_the_button_or_behind_it, _test_button_by_mouse_and_key, _test_button_by_pointing, _test_no_hint_after_the_end,
 		_test_hint_count_saves, _test_merge_keeps_hint_count, _test_registry_checks_stuck]
 
 
@@ -197,6 +205,7 @@ func _test_hint_follows_the_step() -> void:
 	mission.ask_hint()
 	await _drag(mission, "Cpu", "Motherboard/CpuSocket")
 	check("the CPU is in", mission.get_node("Motherboard/CpuSocket").is_filled())
+	check("the glow goes with the step", root.get_tree().get_nodes_in_group(HintPulse.GROUP).is_empty())
 	check("once the step is done, its hint goes and the next step's own hint shows",
 		mission.panel.hint == mission.get_node("Motherboard/RamSlot").hint and mission.stuck.level == 0, mission.panel.hint)
 	var next: String = mission.ask_hint()
@@ -296,12 +305,151 @@ func _test_hint_before_a_power_button_that_fails() -> void:
 	check("a build that won't start: the hint says why, not to press the button", "Don't press the power button yet" in first
 		and mission.get_node("Case/PowerButton").is_unlocked(), first)
 	var step: Dictionary = mission.stuck_step()
-	check("and names a part to swap", step.key == "power_swap" and "takes the place of the" in where, where)
+	check("and names a part to swap", step.key == "power_swap" and "takes the place of the" in where and step.targets[0].display_name in where, where)
 	await _put(step.targets[0], step.targets[1])
 	step = mission.stuck_step()
 	check("after the swap it's the power button", step.targets.size() == 2 and step.targets[1] == mission.get_node("Case/PowerButton"), step.key)
 	await _put(step.targets[0], step.targets[1])
 	check("and the PC starts with no mistake", manager.state == manager.State.SUCCESS and manager.mistakes == 0, manager.mistakes)
+
+
+const CHALLENGES := ["build_challenges.gaming_800", "build_challenges.editing_1500", "build_challenges.cheapest"]
+
+
+## Every part that a build hint's words allow, for a player who picks any of them:
+## the hint names a part, or says what the new one should be better at.
+func _parts_it_means(mission: Node3D, step: Dictionary) -> Array:
+	if not str(step.key).begins_with("swap_"):
+		return [step.targets[0]]
+	var old: GrabbablePart = step.targets[0]
+	var zone: Node3D = old.installed_zone
+	return mission.parts.filter(func(p) -> bool:
+		if p.part_type != old.part_type or p == old or zone.compat_problem(p) != "":
+			return false
+		if step.values.has("socket") and p.spec.socket != step.values.socket:
+			return false
+		match step.key:
+			"swap_faster":
+				var score := "cpu_score" if p.part_type == &"cpu" else "gpu_score"
+				return p.spec[score] > old.spec[score] and p.spec.price <= step.values.most
+			"swap_board":
+				return p.spec.socket != old.spec.socket
+		return p.spec.price < old.spec.price)
+
+
+## All parts in and it starts, but it's too dear or too slow: pressing the power
+## button would cost points, so the hint says what misses and what kind of swap
+## helps, and following it ends the challenge with nothing lost.
+func _test_hint_on_a_build_that_misses_its_challenge() -> void:
+	var high := {"Boards/High": "BoardTray", "Shelf/High/Cpu": "CpuSocket", "Shelf/High/Ram": "RamSlots",
+		"Shelf/High/Storage": "StorageBay", "Shelf/High/Gpu": "GpuSlot", "Shelf/High/Psu": "PsuBay"}
+	var starter := {}
+	for path in high:
+		starter[path.replace("High", "Starter")] = high[path]
+	for row in [[CHALLENGES[0], high, "over budget"], [CHALLENGES[0], starter, "56 fps"], [CHALLENGES[0], {"Boards/High": "BoardTray"}, ""],
+			[CHALLENGES[1], high, "over budget"], [CHALLENGES[1], starter, "Video export"], [CHALLENGES[2], high, "over budget"]]:
+		var mission := await _mission(row[0])
+		var name := "%s with %s" % [row[0].get_slice(".", 1), row[1].keys().map(func(p) -> String: return p.replace("Shelf/", ""))]
+		manager.note_grab()
+		for path in row[1]:
+			await _put(mission.get_node(path), mission.get_node("Case/" + row[1][path]))
+		if row[2] != "":
+			var says := []
+			var cut_off := []
+			for i in 3:
+				says.append(mission.ask_hint())
+				await _settle()
+				if mission.panel.overflows() or mission.panel.cut > 0:
+					cut_off.append(i + 1)
+			check("%s: the first hint says what misses, not to press the button" % name, "Don't press the power button yet" in says[0]
+				and row[2] in says[0], says[0])
+			check("%s: the second what kind of swap helps, without naming the part" % name, says[1].begins_with("Where: Swap the ")
+				and not mission.parts.any(func(p) -> bool: return not p.is_installed and p.display_name in says[1]), says[1])
+			check("%s: and they read well and fit the panel" % name, says.all(_reads) and cut_off.is_empty(), [cut_off, says])
+		var steps := 0
+		while manager.state == manager.State.ACTIVE and manager.mistakes == 0 and steps < 25:
+			steps += 1
+			var step: Dictionary = mission.stuck_step()
+			var parts := _parts_it_means(mission, step)
+			if parts.is_empty():
+				break
+			var zone: Node3D = step.targets[0].installed_zone if str(step.key).begins_with("swap_") else step.targets[1]
+			await _put(parts[0], zone)
+		check("%s: following the hints meets the challenge with no points lost" % name,
+			manager.state == manager.State.SUCCESS and manager.mistakes == 0 and manager.score == 100,
+			[steps, manager.state, manager.mistakes, manager.score, mission.stuck_step().get("key")])
+
+
+## From every set of parts that can be in the case, whichever of the parts it
+## allows the player picks, a hint never sends them to a power button that would
+## turn them away, and never round in a circle.
+func _test_hints_get_every_build_to_its_challenge() -> void:
+	for id in CHALLENGES:
+		var mission := await _mission(id)
+		manager.note_grab()
+		var seen := {}
+		var wrong := []
+		var from := Time.get_ticks_msec()
+		var slots: Array = mission.goals.filter(func(z) -> bool: return z.compat != &"power")
+		var starts := [{}]
+		for zone in slots:
+			var more := []
+			for start in starts:
+				for part in mission.parts.filter(func(p) -> bool: return p.part_type == zone.accepts):
+					var with: Dictionary = start.merged({zone: part})
+					_set_in(mission, start)
+					if zone.is_unlocked() and zone.compat_problem(part) == "":
+						more.append(with)
+			starts += more
+		for start in starts:
+			_walk_from(mission, start, seen, [], wrong)
+		check("%s: from any of %d sets of parts, the hints reach a build that meets it" % [id, starts.size()],
+			starts.size() > 1000 and wrong.is_empty(), "%d wrong, e.g. %s" % [wrong.size(), wrong.slice(0, 3)])
+		print("      %d builds, %d ms" % [seen.size(), Time.get_ticks_msec() - from])
+		_set_in(mission, {})
+
+
+## Puts just these parts in their slots (slot -> part), without carrying them.
+func _set_in(mission: Node3D, build: Dictionary) -> void:
+	for part in mission.parts:
+		part.is_installed = false
+		part.installed_zone = null
+	for zone in mission.goals:
+		zone.installed_parts.assign([build[zone]] if build.has(zone) else [])
+		zone.installed_part = build.get(zone)
+		if build.has(zone):
+			build[zone].is_installed = true
+			build[zone].installed_zone = zone
+
+
+func _walk_from(mission: Node3D, build: Dictionary, seen: Dictionary, way: Array, wrong: Array) -> void:
+	var said := str(build.values().map(func(p) -> String: return p.spec.name))
+	var key := str(mission.goals.map(func(z) -> int: return build[z].get_instance_id() if build.has(z) else 0))
+	if key in way:
+		wrong.append("round in a circle: " + said)
+	if seen.has(key):
+		return
+	seen[key] = true
+	_set_in(mission, build)
+	var step: Dictionary = mission.stuck_step()
+	if step.targets.size() == 2 and step.targets[1].compat == &"power":
+		if not mission._meets_goal(mission.build_specs()) or step.targets[1].compat_problem(step.targets[0]) != "":
+			wrong.append("sent to the power button: " + said)
+		return
+	var parts := _parts_it_means(mission, step)
+	if parts.is_empty():
+		wrong.append("%s means no part: %s" % [step.key, said])
+	var zone: Node3D = step.targets[0].installed_zone if str(step.key).begins_with("swap_") else step.targets[1]
+	if parts.any(func(p) -> bool: return zone.compat_problem(p) != ""):
+		wrong.append("%s means a part that doesn't fit: %s" % [step.key, said])
+	for part in parts:
+		var next := {}
+		for other in build:
+			# Another board sends the parts on it home.
+			if zone.accepts != &"motherboard" or not other.prerequisites.has(zone):
+				next[other] = build[other]
+		next[zone] = part
+		_walk_from(mission, next, seen, way + [key], wrong)
 
 
 ## Another board in the tray: a hint for the old board's CPU goes away.
@@ -354,6 +502,384 @@ func _test_packet_hint_sees_a_missing_link() -> void:
 			break
 	var key: String = mission.stuck_step().key
 	check("with a link out, the hint is the link, not the packet", broken and key in ["plug_other_end", "plug_free", "plug_port", "check_cable"], [broken, key])
+
+
+## Puts a plug in a port, pulling it out of the one it's in first, all at once.
+func _plug(end: GrabbablePart, port: Node3D) -> void:
+	if end.is_installed:
+		end.installed_zone.remove(end)
+	port.judge(end)
+
+
+## A network mission whose packets and cut test take no time.
+func _network(id: String) -> Node3D:
+	var mission := await _mission(id)
+	mission.cut_step_s = 0.0
+	if mission.flow:
+		mission.flow.set_process(false)
+	manager.note_grab()
+	return mission
+
+
+func _say_all(mission: Node3D) -> Array:
+	return [mission.ask_hint(), mission.ask_hint(), mission.ask_hint()]
+
+
+## Every port a hint makes glow has room, and every plug it names is loose.
+func _is_free(target: Node) -> bool:
+	if target.has_method("is_filled"):
+		return not target.is_filled() and not target.working
+	return target is GrabbablePart and not target.is_installed
+
+
+## The second path goes from Switch 1 to Switch 2 (Router A to Router C, then to
+## the server): the Where says so and only what has room glows.
+func _test_second_path_hint_names_the_step() -> void:
+	for row in [["build_network.redundancy", [["Switch 1", "Switch 2"]]],
+			["cloud_parallel.rebuild_route", [["Router A", "Router C"], ["Router C", "Server"]]]]:
+		var mission := await _network(row[0])
+		for pair in row[1]:
+			var says := _say_all(mission)
+			var step: Dictionary = mission.stuck_step()
+			check("%s: Where names %s and %s" % [row[0], pair[0], pair[1]], says[1].containsn(pair[0]) and says[1].containsn(pair[1]), says)
+			check("%s: and says which link is the weak one" % row[0], "breaks, it cuts off" in says[1], says[1])
+			var ends: Array = step.targets.filter(func(t) -> bool: return not t.has_method("is_filled") and t is GrabbablePart)
+			var ports: Array = step.targets.filter(func(t) -> bool: return t.has_method("is_filled"))
+			check("%s: a loose plug and two ports with room glow" % row[0], ends.size() == 1 and ports.size() == 2
+				and step.targets.size() == 3 and step.targets.all(_is_free), step.targets)
+			if ports.size() != 2 or ends.is_empty():
+				break
+			_plug(ends[0], ports[0])
+			step = mission.stuck_step()
+			check("%s: with one end in, the hint is that cable's other end" % row[0], step.key == "plug_other_end"
+				and step.targets == [mission._loose_end(ends[0].get_parent()), ports[1]], [step.key, step.targets, ports[1]])
+			_plug(step.targets[0], step.targets[1])
+		check("%s: doing just that ends the mission with no mistake" % row[0], manager.state == manager.State.SUCCESS and manager.mistakes == 0, manager.state)
+
+
+func _test_second_path_hint_finishes_a_cable_first() -> void:
+	var mission := await _network("build_network.redundancy")
+	_plug(mission.get_node("Spare/EndB"), mission.get_node("Sw2/Port5"))
+	var step: Dictionary = mission.stuck_step()
+	var says := _say_all(mission)
+	check("redundancy: with one end in Switch 2, the hint is to finish that cable, in Switch 1", step.key == "plug_other_end"
+		and "Switch 2" in says[0] and "Switch 1" in says[1], says)
+	check("and the loose end glows, with a port that has room", step.targets[0] == mission.get_node("Spare/EndA")
+		and _is_free(step.targets.back()) and step.targets.back().get_parent() == mission.get_node("Sw1"), step.targets)
+
+
+## A spare link in a router the second path doesn't go through can't help from
+## there: the hint moves it.
+func _test_a_plug_in_the_wrong_place_is_moved() -> void:
+	var mission := await _network("cloud_parallel.rebuild_route")
+	_plug(mission.get_node("SpareA/EndA"), mission.get_node("RouterB/Port3"))
+	_plug(mission.get_node("SpareA/EndB"), mission.get_node("RouterA/Port3"))
+	_plug(mission.get_node("SpareB/EndA"), mission.get_node("RouterC/Port1"))
+	_plug(mission.get_node("SpareB/EndB"), mission.get_node("Server/Port1"))
+	var says := _say_all(mission)
+	var step: Dictionary = mission.stuck_step()
+	check("rebuild a route: a spare link from Router A to Router B has one end moved to Router C",
+		says[1].contains("Router B port 3") and says[1].contains("Router C") and step.targets[0] == mission.get_node("SpareA/EndA"), says)
+	if step.targets.size() == 2:
+		_plug(step.targets[0], step.targets[1])
+	check("and then it's done", manager.state == manager.State.SUCCESS and manager.mistakes == 0, manager.state)
+
+
+func _test_hint_sees_a_cable_with_both_ends_in_one_place() -> void:
+	for row in [["build_network.switch", [["CableA/EndA", "Switch/Port1"], ["CableA/EndB", "Switch/Port2"], ["CableB/EndA", "PcB/Eth0"],
+			["CableB/EndB", "Switch/Port3"], ["CableC/EndA", "PcC/Eth0"], ["CableC/EndB", "Switch/Port4"]], "switch", "PC A LAN port"],
+			["build_network.router", [["Uplink/EndA", "Router/Lan1"], ["Uplink/EndB", "Router/Lan2"]], "router", "Switch port"]]:
+		var mission := await _network(row[0])
+		for pair in row[1]:
+			_plug(mission.get_node(pair[0]), mission.get_node(pair[1]))
+		var says := _say_all(mission)
+		var step: Dictionary = mission.stuck_step()
+		check("%s: a cable with both ends in the %s: the hint says so" % [row[0], row[2]], "Both ends" in says[0] and row[2] in says[0], says[0])
+		check("%s: and where to move one end" % row[0], row[3] in says[1] and step.targets.size() == 2 and _is_free(step.targets[1])
+			and step.targets[0].get_parent().name in ["CableA", "Uplink"], says[1])
+
+
+## The DNS server is cut off, so its tray would turn the packet away: its link first.
+func _test_dns_hint_joins_the_server_first() -> void:
+	var mission := await _network("cloud_internet.addresses_dns")
+	var end: GrabbablePart = mission.get_node("Link2/EndB")
+	var port: Node3D = end.installed_zone
+	port.remove(end)
+	var says := _say_all(mission)
+	var step: Dictionary = mission.stuck_step()
+	check("DNS: with the server's link out, the hint is the link, not the tray", not "tray" in says[1]
+		and step.targets == [end, port], says)
+	if step.targets[0] == end:
+		_plug(end, step.targets[1])
+	check("DNS: and once it's in, the tray", mission.stuck_step().key == "lookup", mission.stuck_step().key)
+	# The address of the server the packet is for is what the player looks up.
+	for outs in [["Link1/EndA"], ["Link5/EndA"], ["Link5/EndB"], ["Link5/EndA", "Link5/EndB"], ["Link5/EndB", "Link2/EndA"], ["Link5/EndA", "Link1/EndB"]]:
+		mission = await _network("cloud_internet.addresses_dns")
+		for path in outs:
+			mission.get_node(path).installed_zone.remove(mission.get_node(path))
+		var given := []
+		var steps := []
+		while mission.looked_up.is_empty() and steps.size() < 6:
+			given += _say_all(mission).filter(func(text) -> bool: return "10.0.0.2" in text)
+			_do_step(mission, steps)
+		check("DNS: with %s out, no hint gives the address away before it's looked up" % " and ".join(outs), given.is_empty()
+			and not mission.looked_up.is_empty(), given)
+
+
+func _test_reroute_hint_names_the_missions_router() -> void:
+	var mission := await _network("cloud_internet.routing")
+	var says := _say_all(mission)
+	check("routing: Where says Router A to Router C, like the mission does", "Router A" in says[1] and "Router C" in says[1], says[1])
+	var end: GrabbablePart = mission.get_node("Link4/EndA")
+	var port: Node3D = end.installed_zone
+	port.remove(end)
+	says = _say_all(mission)
+	check("routing: with Router C's own link out, the hint is to plug it back in", "Router C" in says[1]
+		and mission.stuck_step().targets == [end, port], says[1])
+
+
+## One end of the spare is in a device where the other end can't help: a server
+## (it passes nothing on), or a router the mission's way round doesn't use. The
+## hint takes that plug out, not on to somewhere the next hint calls useless.
+func _test_a_plug_that_cant_help_from_there_is_moved() -> void:
+	for row in [["cloud_parallel.split_job", "SpareLink/EndA", "Server1/Port3"], ["cloud_parallel.split_job", "SpareLink/EndA", "Server3/Port3"],
+			["cloud_parallel.rebuild_route", "SpareA/EndA", "RouterB/Port3"], ["cloud_internet.routing", "SpareLink/EndA", "RouterB/Port3"]]:
+		var mission := await _network(row[0])
+		var end: GrabbablePart = mission.get_node(row[1])
+		_plug(end, mission.get_node(row[2]))
+		var says := _say_all(mission)
+		var step: Dictionary = mission.stuck_step()
+		check("%s: with a spare end in %s, the hint moves that plug" % [row[0], row[2]], step.key == "move_end"
+			and step.targets[0] == end and mission.get_node(row[2]).display_name in says[1], says)
+		if step.targets[0] != end:
+			continue
+		_plug(end, step.targets[1])
+		step = mission.stuck_step()
+		check("%s: and then its other end finishes the link" % row[0], step.key == "plug_other_end" and step.targets[0] == mission._loose_end(end.get_parent()), step.key)
+		_plug(step.targets[0], step.targets[1])
+		check("%s: a link the mission has" % row[0], mission._sort_cables().wrong.is_empty(), step.targets)
+
+
+## Two Pis are cabled to each other, so the cables from the switch have no port to
+## go to: the hint frees one, and doesn't send a plug from port to port.
+func _test_a_right_plug_stays_while_its_port_is_taken() -> void:
+	var mission := await _network("build_network.pi_cluster")
+	_plug(mission.get_node("CableD/EndB"), mission.get_node("Switch/Port1"))
+	mission.get_node("CableB/EndA").installed_zone.remove(mission.get_node("CableB/EndA"))
+	_plug(mission.get_node("CableB/EndA"), mission.get_node("Switch/Port8"))
+	mission.get_node("CableC/EndA").installed_zone.remove(mission.get_node("CableC/EndA"))
+	_plug(mission.get_node("CableC/EndB"), mission.get_node("Switch/Port2"))
+	_plug(mission.get_node("CableD/EndB"), mission.get_node("PiC/Eth0"))
+	_plug(mission.get_node("CableA/EndB"), mission.get_node("PiB/Eth0"))
+	var steps := []
+	var problem := ""
+	while problem == "" and manager.state == manager.State.ACTIVE and steps.size() < 25:
+		problem = _do_step(mission, steps)
+	check("Pi cluster: with two Pis cabled to each other, the hints still end it", manager.state == manager.State.SUCCESS
+		and manager.mistakes == 0 and problem == "", [problem, steps.slice(0, 5)])
+
+
+## A cable that came out goes back where it was before a new one is added.
+func _test_a_cable_that_came_out_goes_back_first() -> void:
+	var mission := await _network("build_network.router")
+	var end: GrabbablePart = mission.get_node("CableA/EndA")
+	var port: Node3D = end.installed_zone
+	port.remove(end)
+	_plug(mission.get_node("Uplink/EndA"), mission.get_node("Router/Lan1"))
+	check("router: PC A's own cable goes back into PC A, not on to the router", mission.stuck_step().targets == [end, port], mission.stuck_step().targets)
+
+
+## Another part goes in while the hint is up, and the swap it asks for stays the
+## same: the money it names doesn't.
+func _test_a_challenge_hint_keeps_up_with_the_price() -> void:
+	var mission := await _mission("build_challenges.cheapest")
+	manager.note_grab()
+	for pair in [["Boards/Starter", "BoardTray"], ["Shelf/Starter/Cpu", "CpuSocket"], ["Shelf/Starter/Ram", "RamSlots"],
+			["Shelf/Starter/Storage", "StorageBay"], ["Shelf/Starter/Gpu", "GpuSlot"], ["Shelf/High/Psu", "PsuBay"]]:
+		await _put(mission.get_node(pair[0]), mission.get_node("Case/" + pair[1]))
+	var before: String = mission.ask_hint()
+	check("cheapest: the hint says what the build costs", "Spent $605 of $450" in before, before)
+	await _put(mission.get_node("Shelf/Mid/Gpu"), mission.get_node("Case/GpuSlot"))
+	check("cheapest: with a dearer card in, the old price is off the panel", not "$605" in mission.panel.hint, mission.panel.hint)
+	var now: String = mission.ask_hint()
+	check("cheapest: and the next hint has the new one", "Spent $855 of $450" in now, now)
+
+
+## The panel's own hint asks for the machine that has no link: once they all have
+## one it's about sharing the work.
+func _test_the_panel_stops_asking_for_a_link_thats_in() -> void:
+	for row in [["cloud_parallel.split_job", "Link Server 4", "Share the blocks evenly between all the servers."],
+			["build_network.distribute", "Cable Mac mini D", "Share the tiles evenly between all the machines."],
+			["build_network.pi_cluster", "Cable every Pi", "Share the tiles evenly between all the Pis."]]:
+		var mission := await _network(row[0])
+		mission._show_checklist("")
+		check("%s: at first the panel asks for the link" % row[0], mission.panel.hint.begins_with(row[1]), mission.panel.hint)
+		for i in 10:
+			var step: Dictionary = mission.stuck_step()
+			if step.key == "job":
+				break
+			_plug(step.targets[0], step.targets[1])
+		check("%s: with every machine linked it asks to share the work" % row[0], mission.panel.hint == row[2], mission.panel.hint)
+
+
+## All 12 jobs are placed but one Pi has none, so the goal isn't met: the hint
+## moves one.
+func _test_hint_moves_a_job_to_an_idle_machine() -> void:
+	var mission := await _network("build_network.pi_cluster")
+	for id in ["A", "B", "C", "D"]:
+		_plug(mission.get_node("Cable%s/EndB" % id), mission.get_node("Switch/Port%d" % (id.unicode_at(0) - 64)))
+	for i in 12:
+		_plug(mission.get_node("Tiles/Tile%d" % (i + 1)), mission.get_node("Pi%s/Job" % ["A", "B", "C"][i / 4]))
+	var says := _say_all(mission)
+	var step: Dictionary = mission.stuck_step()
+	check("Pi cluster: with every job on three Pis, the hint gives one to the fourth", "Pi D" in says[1]
+		and step.targets.size() == 2 and step.targets[1] == mission.get_node("PiD/Job"), says)
+	if step.targets.size() == 2:
+		_plug(step.targets[0], step.targets[1])
+	check("Pi cluster: and that ends the mission", manager.state == manager.State.SUCCESS and manager.mistakes == 0, manager.state)
+
+
+## How many tangles each network gets here, and which (tools can ask for others).
+var tangles := 6
+var tangle_seed := 194195
+
+
+## Plugs in anywhere they fit, some hanging loose, and jobs handed out any way:
+## the hints alone end the mission from there, with no points lost, and only ever
+## name what can be done.
+func _test_hints_end_every_network_from_a_tangle() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = tangle_seed
+	for id in manager.registry.missions:
+		if not manager.registry.mission(id).has("goal"):
+			continue
+		var wrong := []
+		var most := 0
+		for i in tangles:
+			var mission := await _network(id)
+			_fill_the_bays(mission)
+			_tangle(mission, rng)
+			var how := str(mission.cables.map(func(c) -> String: return "%s: %s - %s" % [c.name,
+				mission.get_path_to(c.port_a) if c.port_a else "loose", mission.get_path_to(c.port_b) if c.port_b else "loose"]))
+			var steps := []
+			var problem := ""
+			while problem == "" and manager.state == manager.State.ACTIVE and steps.size() < 60:
+				problem = _do_step(mission, steps)
+			if manager.state != manager.State.SUCCESS or manager.mistakes > 0 or problem != "":
+				wrong.append("%s | %s | state %d, mistakes %d | %s" % [problem, how, manager.state, manager.mistakes, steps.slice(-6)])
+			most = maxi(most, steps.size())
+		check("%s: from %d tangles, following the hints ends it with nothing lost" % [id, tangles], wrong.is_empty(),
+			"%d wrong, e.g. %s" % [wrong.size(), wrong.slice(0, 2)])
+		print("      at most %d steps" % most)
+
+
+## A rack has to be full before anything can be plugged in.
+func _fill_the_bays(mission: Node3D) -> void:
+	for zone in mission.goals:
+		if zone.accepts == &"rack_unit":
+			zone.judge(StuckHints.parts_for(mission, zone)[0])
+
+
+func _tangle(mission: Node3D, rng: RandomNumberGenerator) -> void:
+	for cable in mission.cables:
+		for end_name in ["EndA", "EndB"]:
+			var end: GrabbablePart = cable.get_node_or_null(end_name)
+			if end == null or rng.randf() < 0.3:
+				continue
+			if end.is_installed:
+				end.installed_zone.remove(end)
+			var ports: Array = mission.port_of.keys().filter(func(z) -> bool: return z.accepts == end.part_type and not z.is_filled() and not z.working)
+			if rng.randf() < 0.75 and not ports.is_empty():
+				_plug(end, ports[rng.randi() % ports.size()])
+	for part in mission.parts:
+		if part.part_type == &"job" and rng.randf() < 0.7:
+			var machines: Array = mission.job_zones.values().slice(0, rng.randi_range(1, mission.job_zones.size()))
+			_plug(part, machines[rng.randi() % machines.size()])
+
+
+## Does what a hint says, as a player who reads it to the letter. Returns what was
+## wrong with it ("" when nothing was).
+func _do_step(mission: Node3D, steps: Array) -> String:
+	var step: Dictionary = mission.stuck_step()
+	steps.append("%s %s" % [step.key, step.get("targets", []).map(func(t) -> String: return str(mission.get_path_to(t)))])
+	for level in 3:
+		if not _reads(StuckHints.hint(step, level + 1)):
+			return "doesn't read well: " + StuckHints.hint(step, level + 1)
+	match step.key:
+		"wait_delivery", "wait_flow", "wait_reroute", "watch_hops":
+			for i in 80:
+				mission.flow.step(0.25)
+			return ""
+		"cut":
+			var port: Node3D = step.targets[0]
+			port.remove(port.installed_part)
+			return ""
+		"generic", "check_cable", "testing":
+			return "nothing to do in it: " + StuckHints.hint(step, 2)
+	var part := step.targets[0] as GrabbablePart
+	var to: Node3D = step.targets[1] if step.targets.size() > 1 else null
+	if part == null or to == null or not to.has_method("is_filled") or to.is_filled() or to.working or to.accepts != part.part_type or not to.is_unlocked():
+		return "can't be done: " + StuckHints.hint(step, 2)
+	_plug(part, to)
+	return "" if to.installed_parts.has(part) or to.pass_through or manager.state != manager.State.ACTIVE else "turned away: " + to.last_problem
+
+
+func _test_registry_checks_stuck_links() -> void:
+	var text := FileAccess.get_file_as_string("res://data/modules.json")
+	var bad = ModuleRegistry.new()
+	bad.read(JSON.parse_string(text.replace('"stuck_links": [["sw1", "sw2"]]', '"stuck_links": [["sw1"]]')
+		.replace('"stuck_button": "under"', '"stuck_button": "over"')))
+	check("registry: a place for the button that isn't there is caught", Array(bad.errors).any(func(e) -> bool: return "stuck_button" in e), bad.errors)
+	check("registry: stuck_links that aren't pairs are caught", Array(bad.errors).any(func(e) -> bool: return "stuck_links" in e), bad.errors)
+
+
+## What no hint should say: names without their "the", a capital in the middle of
+## a sentence, "1 more packets".
+const ODD := ["(the|a) Your ", "[a-z,] Your ", "[a-z] (Server|Router|Switch|Internet)( (?!port|wall)[a-z]|[.,'])", "\\b1 more packets", "the server \\d",
+	"the rack bay", "the (Switch|Router|Server)[A-Z \\d]* port \\d", "in DNS server's", "finger in the",
+	"(on|in|into|off) (?!the|your)[a-z]+ (tray|slot|spot|socket|port|button|strip)( on|[.,])"]
+
+
+## Every hint of all 30 missions, from the first step to the last, done as it says.
+func _test_every_hint_on_the_way_reads_well() -> void:
+	var odd := []
+	var unfinished := []
+	var press := []
+	var said := 0
+	for id in manager.registry.missions:
+		var mission := await _mission(id)
+		manager.note_grab()
+		if mission.get("cut_step_s") != null:
+			mission.cut_step_s = 0.0
+			if mission.flow:
+				mission.flow.set_process(false)
+		var steps := []
+		var problem := ""
+		while problem == "" and manager.state == manager.State.ACTIVE and steps.size() < 40:
+			var says := _say_all(mission)
+			said += says.size()
+			for text in says:
+				for pattern in ODD:
+					if RegEx.create_from_string(pattern).search(text):
+						odd.append("%s: %s" % [id, text])
+				if mission.manager.registry.words_for(mission.config).cable != "cable" and "cable" in text:
+					odd.append("%s says cable: %s" % [id, text])
+			if mission.stuck_step().get("targets", []).any(func(t) -> bool: return t.get("accepts") == &"finger"):
+				press.append(says[0])
+			problem = _do_step(mission, steps)
+		if manager.state != manager.State.SUCCESS or manager.mistakes > 0:
+			unfinished.append("%s: %s %s" % [id, problem, steps])
+	check("following the hints from the start ends all 30 missions with no mistake", unfinished.is_empty(), unfinished)
+	check("all %d hints on the way read well" % said, odd.is_empty() and said > 300, "%d odd: %s" % [odd.size(), odd])
+	check("the power buttons' hints say it can be clicked or touched", press.size() == 5
+		and press.all(func(h) -> bool: return "Press the power button" in h and "click" in h and "touch" in h), press)
+
+
+func _test_the_controls_say_hints_are_free() -> void:
+	for key in ["controls_laptop", "controls_headset"]:
+		var line: String = manager.registry.say(key)
+		check("%s says how to ask for a hint, and that it's free" % key, "I'm stuck" in line and "free" in line
+			and ("press H or click I'm stuck" if key == "controls_laptop" else "press A or X, or point at I'm stuck and pull the trigger") in line, line)
 
 
 ## In the headset one trigger pull does one thing: if it picked a part up, it
@@ -477,6 +1003,101 @@ func _test_button_clear_of_back_to_menu() -> void:
 		local.x < -mission.panel.size.x / 2.0, local)
 
 
+## A thing's outline on the laptop's screen (pixels), from its box in the room.
+func _on_screen(camera: Camera3D, at: Transform3D, box: AABB) -> Rect2:
+	var out := Rect2(camera.unproject_position(at * box.position), Vector2.ZERO)
+	for i in 8:
+		out = out.expand(camera.unproject_position(at * box.get_endpoint(i)))
+	return out
+
+
+## In every mission: the whole plate is in the window, nothing is in front of it
+## and no name is written over it. The clock on the wall can be read past it,
+## standing at the desk or sitting.
+func _test_button_in_view_and_clear_of_everything() -> void:
+	var hidden := []
+	var over_clock := []
+	var window := root.size
+	root.size = Vector2i(1280, 720)
+	for id in manager.registry.missions:
+		var mission := await _mission(id)
+		var camera: Camera3D = mission.get_node("Room/Camera3D")
+		var button: Node3D = mission.hint_button
+		var box := AABB(-Vector3(button.SIZE.x, button.SIZE.y, 0.0) / 2.0, Vector3(button.SIZE.x, button.SIZE.y, 0.0))
+		var plate := _on_screen(camera, button.global_transform, box)
+		if not Rect2(Vector2.ZERO, root.get_visible_rect().size).encloses(plate):
+			hidden.append("%s: out of the window %s" % [id, plate])
+		for x in [-0.48, -0.25, 0.0, 0.25, 0.48]:
+			for y in [-0.45, 0.0, 0.45]:
+				if not button.is_under(camera.unproject_position(button.global_transform * Vector3(x * button.SIZE.x, y * button.SIZE.y, 0.0))):
+					hidden.append("%s: something is in front" % id)
+		for name_tag in mission.find_children("*", "Label3D", true, false):
+			if not name_tag.is_visible_in_tree() or name_tag.text == "" or button.is_ancestor_of(name_tag):
+				continue
+			var at: Transform3D = name_tag.global_transform
+			if name_tag.billboard != BaseMaterial3D.BILLBOARD_DISABLED:
+				at.basis = camera.global_basis.scaled(at.basis.get_scale())
+			if not camera.is_position_behind(at.origin) and _on_screen(camera, at, name_tag.get_aabb()).intersects(plate):
+				hidden.append("%s: the words %s" % [id, name_tag.text])
+		var extras := mission.get_node_or_null("Room/LabExtras")  # none in the Cloud
+		var clock: Node3D = extras.clock if extras else null
+		if clock and clock.is_visible_in_tree():
+			for eyes in [1.6, 1.4]:
+				camera.global_position.y = eyes
+				for face in clock.find_children("*", "MeshInstance3D", true, false):
+					if _on_screen(camera, face.global_transform, face.get_aabb()).intersects(_on_screen(camera, button.global_transform, box)):
+						over_clock.append("%s from %.1f m" % [id, eyes])
+						break
+	root.size = window
+	check("the I'm stuck plate is in view and clear in every mission", hidden.is_empty(), hidden)
+	check("and the clock can be read past it, standing and sitting", over_clock.is_empty(), over_clock)
+
+
+## The corners of a thing's box as seen from the camera, as an outline (pixels).
+func _outline(camera: Camera3D, at: Transform3D, box: AABB) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in 8:
+		if camera.is_position_behind(at * box.get_endpoint(i)):
+			return PackedVector2Array()
+		out.append(camera.unproject_position(at * box.get_endpoint(i)))
+	return Geometry2D.convex_hull(out)
+
+
+static func _area(outline: PackedVector2Array) -> float:
+	var out := 0.0
+	for i in outline.size():
+		out += outline[i].cross(outline[(i + 1) % outline.size()])
+	return absf(out) / 2.0
+
+
+## Many models have no body of their own, so this goes by what is drawn: no
+## monitor or job board hides the plate, or is hidden by it, from a standing or a
+## sitting player's eyes. (Not the wires: a wire's box is mostly air.)
+func _test_nothing_stands_before_the_button_or_behind_it() -> void:
+	var covered := []
+	var window := root.size
+	root.size = Vector2i(1280, 720)
+	for id in manager.registry.missions:
+		var mission := await _mission(id)
+		var camera: Camera3D = mission.get_node("Room/Camera3D")
+		var button: Node3D = mission.hint_button
+		var things: Array = mission.find_children("*", "MeshInstance3D", true, false).filter(func(mesh) -> bool:
+			return (mesh.is_visible_in_tree() and mesh.mesh != null and not mission.panel.is_ancestor_of(mesh)
+				and not mission.get_node("Room").is_ancestor_of(mesh) and not get_nodes_in_group(&"cables").any(func(c) -> bool: return c.is_ancestor_of(mesh))))
+		for eyes in [1.6, 1.4]:
+			camera.global_position.y = eyes
+			var plate := _outline(camera, button.global_transform, AABB(-Vector3(button.SIZE.x, button.SIZE.y, 0.0) / 2.0, Vector3(button.SIZE.x, button.SIZE.y, 0.0)))
+			for mesh in things:
+				var shared := 0.0
+				for piece in Geometry2D.intersect_polygons(plate, _outline(camera, mesh.global_transform, mesh.get_aabb())):
+					shared += _area(piece)
+				if shared > 0.3 * _area(plate):
+					covered.append("%s from %.1f m: %s" % [id, eyes, str(mission.get_path_to(mesh)).get_slice("/", 0)])
+					break
+	root.size = window
+	check("nothing stands in front of the I'm stuck plate or is hidden by it, standing or sitting", covered.is_empty(), covered)
+
+
 func _test_button_by_mouse_and_key() -> void:
 	var mission := await _mission("build_computer.identify_components")
 	var camera: Camera3D = mission.get_node("Room/Camera3D")
@@ -510,8 +1131,14 @@ func _test_button_by_pointing() -> void:
 
 func _test_no_hint_after_the_end() -> void:
 	var mission := await _mission("build_computer.install_ram")
+	check("the button is there from the start", mission.find_child("HintButton", true, false) != null)
+	mission.ask_hint()
+	mission.ask_hint()
 	await _drag(mission, "RamStick", "Motherboard/RamSlot")
 	check("install RAM: finished", manager.state == manager.State.SUCCESS)
+	manager.module_completed.emit("build_computer", 100, 5)
+	check("at the end the button goes: it has nothing left to say", mission.find_child("HintButton", true, false) == null)
+	check("and so does the glow", root.get_tree().get_nodes_in_group(HintPulse.GROUP).is_empty())
 	var hints: int = manager.hints
 	check("after the end there's no hint and nothing is counted", mission.ask_hint() == "" and manager.hints == hints)
 

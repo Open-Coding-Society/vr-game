@@ -65,7 +65,7 @@ func is_under(screen_pos: Vector2) -> bool:
 		return false
 	var origin := _camera.project_ray_origin(screen_pos)
 	var direction := _camera.project_ray_normal(screen_pos)
-	var at = Plane(Vector3.UP, _button_at().y).intersects_ray(origin, direction)
+	var at = Plane(Vector3.UP, place().y).intersects_ray(origin, direction)
 	if at == null or _zone.gap_to(at) > 0.0:
 		return false
 	var query := PhysicsRayQueryParameters3D.create(origin, at)
@@ -75,7 +75,7 @@ func is_under(screen_pos: Vector2) -> bool:
 
 func _physics_process(_delta: float) -> void:
 	for hand in _hands:
-		var far: float = hand.global_position.distance_to(_button_at())
+		var far: float = hand.global_position.distance_to(place())
 		if _grabber.held or far > TOUCH_AWAY:
 			# A hand that has just put a part in next to the button isn't pressing
 			# it: it has to come back, empty.
@@ -93,7 +93,7 @@ func _on_hand_pressed(action: String, hand: XRController3D) -> void:
 
 ## True while a controller is on the button: its trigger is for the button.
 func is_on(hand: Node3D) -> bool:
-	return hand.global_position.distance_to(_button_at()) <= TRIGGER_REACH
+	return hand.global_position.distance_to(place()) <= TRIGGER_REACH
 
 
 func _press_with(hand: XRController3D) -> void:
@@ -101,5 +101,6 @@ func _press_with(hand: XRController3D) -> void:
 	pressed.emit()
 
 
-func _button_at() -> Vector3:
+## Where the button is.
+func place() -> Vector3:
 	return _zone.snap_transform().origin

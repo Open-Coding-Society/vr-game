@@ -36,8 +36,8 @@ const GOAL_KINDS := ["connected", "reach", "delivered", "cut_then_restore", "sur
 ## data/modules.json's "messages" can reword any of them; {names} in braces
 ## are filled in. A mission's own text (intro, hints, roles) stays with it.
 const MESSAGE_DEFAULTS := {
-	"controls_laptop": "To move a part, press on it, drag it to its place and let go. Esc goes back to the menu.",
-	"controls_headset": "To move a part, hold the grip near it, carry it to its place and let go. B or Y goes back to the menu.",
+	"controls_laptop": "To move a part, press on it, drag it to its place and let go. Esc goes back to the menu. If you're stuck, press H or click I'm stuck: hints are free.",
+	"controls_headset": "To move a part, hold the grip near it, carry it to its place and let go. B or Y goes back to the menu. If you're stuck, press A or X, or point at I'm stuck and pull the trigger: hints are free.",
 	"installed": "Yes! The {part} goes in the {slot}.",
 	"installed_role": "Yes! {role}",
 	"next_step": "Yes! On to the next step.",
@@ -307,6 +307,12 @@ func _read_mission(module_id: String, module_title: String, m, category := "comp
 	# How to reach the goal: the hint box shows it once the intro is gone.
 	if m.has("goal_hint") and not _is_text(m.goal_hint):
 		errors.append("%s.goal_hint: must be text" % full_id)
+	# The links the player adds to reach the goal, for the "I'm stuck" hints.
+	if m.has("stuck_links") and (typeof(m.stuck_links) != TYPE_ARRAY or not m.stuck_links.all(
+			func(pair) -> bool: return _is_text_list(pair) and pair.size() == 2)):
+		errors.append("%s.stuck_links: must be a list of [device, device] pairs" % full_id)
+	if m.has("stuck_button") and not m.stuck_button is String or m.get("stuck_button", "under") != "under":
+		errors.append('%s.stuck_button: can only be "under" (the panel), or left out' % full_id)
 	_read_cloud(full_id, m)
 	if m.has("teach_controls") and typeof(m.teach_controls) != TYPE_BOOL:
 		errors.append("%s.teach_controls: must be true or false" % full_id)
