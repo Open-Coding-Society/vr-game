@@ -542,8 +542,9 @@ func _signed_in_view(account: Node) -> Control:
 	var who := MenuTheme.label("Signed in as " + (known if known == account.shown_uid() else "%s (%s)" % [known, account.shown_uid()]), MenuTheme.SIZE_HEADING)
 	who.name = "SignedInAs"
 	view.add_child(who)
-	if account.uid_taken:
-		var taken := MenuTheme.label("An older OCS VR account already has this user ID. If you had scores before, ask your teacher to join the two.",
+	if account.uid_taken or account.older_uid != "":
+		var taken := MenuTheme.label("An older OCS VR account already has this user ID. If you had scores before, ask your teacher to join the two." if account.uid_taken
+			else "The game of the OCS VR account %s is still on this device. If that was yours, ask your teacher to join the two." % account.older_uid.left(40),
 			MenuTheme.SIZE_SMALL, MenuTheme.WORLD_NOTE_COLOR)
 		taken.name = "UidTaken"
 		view.add_child(taken)

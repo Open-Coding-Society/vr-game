@@ -38,6 +38,9 @@ var ocs_uid := ""
 var uid_taken := false
 ## The names staff joined into this account: what waits here under them is theirs.
 var joined_uids: Array = []
+## The account made for OCS VR alone that ran out here before they signed in, when
+## it isn't the one they have now: its game waits on this device for staff to join.
+var older_uid := ""
 ## Whose login ran out here, while somebody else plays without an account ("" for
 ## nobody), their OCS user ID and their name.
 var last_uid := ""
@@ -142,8 +145,10 @@ func sign_in(new_uid: String, password: String) -> String:
 	signing_in = false
 	if why != "":
 		return why
+	var before := (uid if ran_out() else last_uid) if needs_ocs_account() else ""
 	_is_now(me)
 	ocs_uid = new_uid.strip_edges()
+	older_uid = before if before != uid else ""
 	last_uid = ""
 	last_ocs_uid = ""
 	last_name = ""
@@ -178,6 +183,8 @@ func _is_now(me: Dictionary) -> void:
 	joined_uids = me.joined_uids.filter(func(old) -> bool: return typeof(old) == TYPE_STRING and old not in ["", uid]) if me.get("joined_uids") is Array else []
 	if me.is_empty():
 		ocs_uid = ""
+	if me.is_empty() or older_uid == uid:
+		older_uid = ""
 
 
 func sign_out() -> void:
@@ -208,6 +215,7 @@ func restore() -> void:
 	display_name = str(file.get_value("account", "name", uid))
 	ocs_uid = str(file.get_value("account", "ocs_uid", ""))
 	uid_taken = bool(file.get_value("account", "uid_taken", false))
+	older_uid = str(file.get_value("account", "older_uid", ""))
 	var token := api.token
 	if token != "" and uid != "":
 		var me: Dictionary = await api.who_am_i()  # a login it no longer takes: _on_refused
@@ -235,6 +243,7 @@ func _keep() -> void:
 	file.set_value("account", "name", display_name)
 	file.set_value("account", "ocs_uid", ocs_uid)
 	file.set_value("account", "uid_taken", uid_taken)
+	file.set_value("account", "older_uid", older_uid)
 	file.set_value("account", "kind", api.kind)
 	file.set_value("account", "token", api.token)
 	file.save(account_path)

@@ -167,7 +167,7 @@ func _why(reply: Dictionary, who := "The OCS VR server") -> String:
 			return "There's no internet connection. Check the Wi-Fi."
 		return who + " isn't answering. Check the Wi-Fi, or try again in a few minutes."
 	if _is_web_page(reply):
-		return "A web page answered, not the server. This Wi-Fi may need you to sign in to it first"
+		return "A web page answered, not the server. This Wi-Fi may need you to sign in to it first."
 	var message = reply.body.get("message") if typeof(reply.body) == TYPE_DICTIONARY else null
 	# What a student reads never has a code in it. This line is for us.
 	print("%s: HTTP %d" % [who, reply.code])

@@ -4191,6 +4191,10 @@ func _test_menus_show_the_ocs_user_id() -> void:
 	account.uid_taken = false
 	menu.show_page("login")
 	check("nobody else sees that line", _find(menu, "UidTaken") == null)
+	account.older_uid = "ada.lovelace"
+	menu.show_page("login")
+	check("an older account by another name, whose game is still here, is named, for who it belongs to", _label_text(menu, "UidTaken").contains("OCS VR account ada.lovelace is still on this device")
+		and _label_text(menu, "UidTaken").contains("ask your teacher"), _label_text(menu, "UidTaken"))
 	menu.show_page("home")
 	check("so does Home", menu.find_button("LoginButton").text == "Your account (ada)", menu.find_button("LoginButton").text)
 	menu.show_page("free_play", "computer")
