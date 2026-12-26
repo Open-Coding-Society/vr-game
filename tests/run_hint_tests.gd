@@ -626,6 +626,23 @@ func _test_dns_hint_joins_the_server_first() -> void:
 			_do_step(mission, steps)
 		check("DNS: with %s out, no hint gives the address away before it's looked up" % " and ".join(outs), given.is_empty()
 			and not mission.looked_up.is_empty(), given)
+	# With the spare cables all in that server, only a hint that names it can help.
+	mission = await _network("cloud_internet.addresses_dns")
+	var links := {"Link1": ["Laptop/Port1", ""], "Link2": ["Server1/Port3", "Server3/Port1"], "Link3": ["RouterA/Port1", "RouterB/Port2"],
+		"Link4": ["", "Server2/Port3"], "Link5": ["", "Server2/Port2"], "Link6": ["RouterB/Port3", "Server2/Port1"]}
+	for name in links:
+		for plug in [mission.get_node(name + "/EndA"), mission.get_node(name + "/EndB")]:
+			if plug.is_installed:
+				plug.installed_zone.remove(plug)
+	for name in links:
+		for i in 2:
+			if links[name][i] != "":
+				_plug(mission.get_node(name + ["/EndA", "/EndB"][i]), mission.get_node(links[name][i]))
+	var done := []
+	var problem := ""
+	while problem == "" and manager.state == manager.State.ACTIVE and done.size() < 40:
+		problem = _do_step(mission, done)
+	check("DNS: with every spare cable in the server to look up, the hints still end it", problem == "" and manager.state == manager.State.SUCCESS, [problem, done.slice(-3)])
 
 
 func _test_reroute_hint_names_the_missions_router() -> void:

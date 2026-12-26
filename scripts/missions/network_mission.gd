@@ -825,6 +825,10 @@ func _join_step(ids: Array, target: String) -> Dictionary:
 			var key := "plug_port" if ports[0].get_parent() == devices.get(lonely) and _cabled_ports(lonely) == 0 else "plug_free"
 			return _goal_step(key, values, [end] + ports)
 	step = _move_step(values, _sort_cables().wrong)
+	if step.is_empty() and _secret_server() != "":
+		may_name_server = true  # nothing else helps: better that than no hint
+		step = _join_step(ids, target)
+		may_name_server = false
 	return step if not step.is_empty() else _goal_step("check_cable", values, [devices.get(lonely), devices.get(anchor)])
 
 
@@ -839,10 +843,14 @@ func _planned_links() -> Array:
 	return out + config.get("stuck_links", [])
 
 
+## True while a hint may name the server to look up, because nothing else helps.
+var may_name_server := false
+
+
 ## The server whose address the player still has to look up: no hint may name it
 ## before that. "" when there's none.
 func _secret_server() -> String:
-	return "" if _trip().is_empty() or goals.all(func(z) -> bool: return z.is_filled() or not config.slots[str(get_path_to(z))].get("lookup", false)) else str(_trip().to)
+	return "" if may_name_server or _trip().is_empty() or goals.all(func(z) -> bool: return z.is_filled() or not config.slots[str(get_path_to(z))].get("lookup", false)) else str(_trip().to)
 
 
 ## {missing: the planned links no cable makes, wrong: the cables in two ports
