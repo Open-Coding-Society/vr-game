@@ -592,7 +592,7 @@ func _fill_progress(line: Label, account: Node) -> void:
 		line.text = "Your progress can't be read right now."
 		return
 	var summary: Dictionary = report.get("summary", {})
-	line.text = "Your progress: %d missions completed, %d runs saved." % [int(summary.get("modules_completed", 0)),
+	line.text = "Your progress: %d lessons completed, %d runs saved." % [int(summary.get("modules_completed", 0)),
 		int(summary.get("sessions_completed", summary.get("sessions_started", 0)))]
 
 
@@ -633,7 +633,7 @@ func _modes_page() -> Control:
 	cards.add_theme_constant_override("separation", MenuTheme.SPACE_LG)
 	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	cards.add_child(_card("FreePlayCard", "mode_free_play", "Free Play",
-		"Pick any Computer or Cloud mission and start it.", [], func(): show_page("free_play", "computer")))
+		"Pick any Computer or Cloud lesson and start it.", [], func(): show_page("free_play", "computer")))
 	cards.add_child(_card("StoryCard", "mode_story", "Story Mode",
 		"Follow a roadmap, from plugging in a PC to building rigs, or into the cloud.", [],
 		func(): show_page("story")))
@@ -994,7 +994,7 @@ const SETTINGS := [
 		"help": "Stars, act badges and the days you've played.",
 		"options": [["show", "Show"], ["hide", "Hide"]]},
 	{"key": "room_extras", "title": "Room extras", "default": "show",
-		"help": "Things that appear around you as you finish missions, like the PC beside this menu.",
+		"help": "Things that appear around you as you finish lessons, like the PC beside this menu.",
 		"options": [["show", "Show"], ["hide", "Hide"]]},
 	{"key": "vibration", "title": "Vibration", "default": "on", "headset_only": true,
 		"help": "The controllers tick when a part is over a slot and when it goes in.",
@@ -1216,7 +1216,7 @@ func _lineup_page() -> Control:
 		problem.name = "LineupProblem"
 		problem.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		column.add_child(problem)
-	column.add_child(MenuTheme.label("Stand where you'll play. Real desk mode then puts every mission on your desk.",
+	column.add_child(MenuTheme.label("Stand where you'll play. Real desk mode then puts every lesson on your desk.",
 		MenuTheme.SIZE_SMALL, MenuTheme.MUTED))
 	return column
 
@@ -1432,7 +1432,7 @@ func _free_play_page(category: String) -> Control:
 	var manager := _manager()
 	var tasks: Array = manager.registry.missions_in(category) if manager else []
 	if tasks.is_empty():
-		var empty := MenuTheme.label("No %s missions yet." % category.capitalize(),
+		var empty := MenuTheme.label("No %s lessons yet." % category.capitalize(),
 			MenuTheme.SIZE_BODY, MenuTheme.MUTED)
 		empty.name = "EmptyList"
 		column.add_child(empty)
@@ -1535,7 +1535,7 @@ func _story_page() -> Control:
 				stars.name = "StarTotal"
 				footer.add_child(stars)
 		else:
-			footer.add_child(MenuTheme.tag("No missions yet"))
+			footer.add_child(MenuTheme.tag("No lessons yet"))
 		var card := MenuTheme.tile("Chapter_" + id, "story_" + id, c.title, c.subtitle, footer, MenuTheme.CARD_IMAGE_HEIGHT)
 		card.pressed.connect(func(): show_page("roadmap", id))
 		cards.add_child(card)
