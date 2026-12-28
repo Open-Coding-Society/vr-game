@@ -248,7 +248,7 @@ func _number(what: String, n: int) -> Array:
 	return [name_of, str(n), "%d %s" % [n, name_of]]
 
 
-## The same numbers as one line: "5 missions done, 13 of 15 stars, 9 days played".
+## The same numbers as one line: "5 lessons done, 13 of 15 stars, 9 days played".
 static func in_words(mine: Array) -> String:
 	return ", ".join(mine.map(func(n: Array) -> String: return n[2]))
 
