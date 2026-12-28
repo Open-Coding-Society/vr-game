@@ -345,7 +345,7 @@ func _tests() -> Array:
 		_test_the_servers_uid_is_used, _test_an_answer_without_a_uid, _test_a_uid_that_changed,
 		_test_is_trusted, _test_nothing_goes_to_an_open_address,
 		_test_sign_out_at_each_step, _test_two_presses, _test_a_slow_answer_for_somebody_before,
-		_test_a_slow_no_about_the_old_login]
+		_test_a_slow_no_about_the_old_login, _test_files_from_before_the_word_lesson]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -1575,3 +1575,46 @@ func _test_a_slow_no_about_the_old_login() -> void:
 	await _quiet()
 	check("it doesn't end the new one", account.is_signed_in() and _device().login == "ana ocs", _device())
 	_same("and the score goes by itself, once", [server.scores("ana"), _device().scores], [[mark], {}])
+
+
+# ---------------------------------------------------------------- files of an older game
+
+## Files the game itself wrote at 5321b94 (Dec 26), when it still said "mission": ana
+## finished three Story steps and one in Free Play, the last with no internet, so
+## its score waits. What players read has changed since; ids and files have not.
+const OLD_FILES := "res://tests/old_files/%s_5321b94.json"
+
+func _test_files_from_before_the_word_lesson() -> void:
+	var old_save := _json(OLD_FILES % "save")
+	var old_result: Dictionary = _json(OLD_FILES % "scores").results[0].result
+	check("the old files are there", old_save.story.irl.completed.size() == 3 and old_result.module == "setup_pc.power_on")
+	for file in [["save", SAVE], ["scores", SCORES]]:
+		var copy := FileAccess.open(file[1] % "ana", FileAccess.WRITE)
+		copy.store_string(FileAccess.get_file_as_string(OLD_FILES % file[0]))
+		copy.close()
+	for result in [old_save.free_play] + [old_save.story.irl.results]:
+		for id in result:
+			earned[int(result[id].best_time_s)] = "ana"
+	# The other three were sent the day they were played.
+	server.add_account("ana", "ana")
+	server.links["7:ana"] = {"uid": "ana", "uid_taken": false}
+	for m in [61, 142, 97]:
+		server.sessions["before-%d" % m] = {"uid": "ana", "module": "", "mark": m, "score": 0, "done": true}
+	await _start_game()
+	await _sign_in("ana")
+	_same("the old save: every result is there, with its score, time and day", [saves.profile.story, saves.profile.free_play],
+		[old_save.story, old_save.free_play])
+	var map = preload("res://scripts/menus/story_map.gd").load_from(manager.registry)
+	var states: Dictionary = map.states("irl", func(id: String) -> bool: return saves.is_story_done("irl", id))
+	_same("the old save: three steps are done and the fourth is next", ["setup_pc.unbox", "setup_pc.connect_peripherals", "setup_pc.power_on",
+		"setup_pc.go_online"].map(func(id) -> String: return states[id]), [map.DONE, map.DONE, map.DONE, map.NEXT])
+	_same("the old save: it goes to the account under the same names", [server.save_of("ana").story, server.save_of("ana").free_play],
+		[old_save.story, old_save.free_play])
+	var sent: Array = server.log.filter(func(r) -> bool: return r.path == "/api/sessions/complete")
+	check("the waiting score is sent once", sent.size() == 1 and server.scores("ana") == [61, 97, 118, 142], server.scores("ana"))
+	if sent.size() == 1:
+		var body: Dictionary = sent[0].body.duplicate()
+		body.erase("session_id")
+		body.erase("sent_at")  # when it went, which the old list can't know
+		_same("the waiting score is sent as the old game wrote it", body, old_result)
+	_same("nothing waits any more", _device().scores, {})
