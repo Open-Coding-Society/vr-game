@@ -88,7 +88,7 @@ func _tests() -> Array:
 		_test_vr_ray_shows_on_the_menu,
 		_test_sign_in_shows_it_is_waiting, _test_the_accounts_save_shows_at_once,
 		_test_a_run_out_login_is_said, _test_a_failed_save_is_said, _test_keyboard_has_every_symbol,
-		_test_extras_in_settings, _test_stars_in_the_menu, _test_act_badges, _test_days_line, _test_continue,
+		_test_extras_in_settings, _test_stars_in_the_menu, _test_act_badges, _test_days_line, _test_a_new_player_sees_where_to_start, _test_signing_in_goes_on_to_the_modes, _test_continue,
 		_test_endings_open_when_built, _test_bench_follows_the_save, _test_bench_data,
 		_test_bench_stands_clear_of_the_menu, _test_bench_is_light,
 		_test_play_locally_is_never_somebody_elses, _test_enter_signs_in,
@@ -3196,6 +3196,83 @@ func _test_days_line() -> void:
 	saves.profile.activity.days = kept
 	menu.queue_free()
 	await process_frame
+
+
+## The first screen after signing in: what each way to play is for, and where a new
+## player starts.
+func _test_a_new_player_sees_where_to_start() -> void:
+	var saves := root.get_node("SaveService")
+	var manager := root.get_node("TrainingManager")
+	_clear_progress(saves)
+	var menu := await _menu()
+	menu.show_page("modes")
+	for i in 3:
+		await process_frame
+	var line := _find(menu, "StartLine")
+	var words: Label = line.find_children("*", "Label", true, false)[0] if line else null
+	check("a new player is told where to start", words != null and words.text == "New here? Start with Story Mode, IRL, Act 1.", words.text if words else "no line")
+	check("in one line", words != null and words.get_line_count() == 1, words.get_line_count() if words else 0)
+	var said := {}
+	for card in ["FreePlayCard", "StoryCard", "OpenWorldCard"]:
+		said[card] = _find(menu, card).find_children("*", "Label", true, false).map(func(l) -> String: return l.text)
+	check("each card says what it's for in one short line", said.values().all(func(t) -> bool: return t[1].length() in range(20, 50)) and said.FreePlayCard[1].contains("any lesson")
+		and said.StoryCard[1].contains("in order") and said.OpenWorldCard[1].contains("No lessons, no score"), said)
+	check("only Story Mode's card says to start there", said.StoryCard[2].begins_with("Start here") and said.FreePlayCard[2].begins_with("Open")
+		and said.OpenWorldCard[2].begins_with("Open"), said)
+	check("Start is the page's one main button", menu.find_button("StartHereButton").get_theme_color("font_color") == MenuTheme.ON_PRIMARY and menu.find_button("ContinueButton") == null)
+	var out := _whats_out(menu)
+	check("everything fits", out.is_empty(), out.slice(0, 5))
+	_opened.clear()
+	await _click(menu, "StartHereButton")
+	check("it opens Act 1's first lesson, in Story Mode", _opened == [manager.registry.mission("setup_pc.unbox").scene] and manager.play_mode == "story"
+		and manager.story_chapter == "irl" and manager.return_page == "roadmap:irl", [_opened, manager.play_mode, manager.return_page])
+	_forget_mission(manager)
+	saves.record_task_result("setup_pc.unbox", 100, 30, 1)
+	menu.show_page("modes")
+	await process_frame
+	check("Free Play alone doesn't take it away", _find(menu, "StartLine") != null)
+	_finish(menu, "irl", 1)
+	menu.show_page("modes")
+	await process_frame
+	check("after the first step Continue takes its place", _find(menu, "StartLine") == null and menu.find_button("ContinueButton") != null
+		and not _find(menu, "StoryCard").find_children("*", "Label", true, false).any(func(l) -> bool: return l.text.begins_with("Start here")))
+	_clear_progress(saves)
+	menu.queue_free()
+	await process_frame
+	var account := await _ada_has([_work(7, "build_network.switch", 2.5)])
+	menu = await _menu()
+	menu.show_page("modes")
+	await _list_is_in()
+	check("with something assigned, that line is there as before, alone", _find(menu, "AssignedLine") != null and _find(menu, "StartLine") == null
+		and menu.find_button("AssignedStart").get_theme_color("font_color") == MenuTheme.ON_PRIMARY)
+	check("whoever is signed in is the one playing", account.uid == "ada")
+	await _ada_goes(menu)
+
+
+func _test_signing_in_goes_on_to_the_modes() -> void:
+	var account := await _login_test_setup()
+	var saves := root.get_node("SaveService")
+	var menu := await _menu()
+	menu.show_page("login")
+	# Nothing is saved for her yet: the progress line and the sync are told so, and then her save is taken.
+	var none := {"code": 404, "headers": [], "body": {"message": "none"}}
+	_menu_replies = _sign_in_replies([none, none, {"code": 200, "headers": [], "body": {"learner_id": "ada", "schema_version": 2,
+		"data": saves.new_profile(), "updated_at": "2026-12-28T10:00:00Z"}}])
+	_hold_sync = true
+	menu.sign_in_with("ada", "right")
+	await _until(func() -> bool: return _find(menu, "SignedIn") != null)
+	check("while the saved game comes in, the account's page says so", menu.page == "login" and _label_text(menu, "SyncStatus").contains("Checking"), menu.page)
+	_hold_sync = false
+	await _until(func() -> bool: return menu.page != "login")
+	check("once it's here, Choose how to play opens by itself", menu.page == "modes" and _find(menu, "StartLine") != null, [menu.page, saves.cloud.status])
+	menu.show_page("login")
+	await saves.cloud.sync_now()
+	await process_frame
+	check("the account's page, opened later, stays open", menu.page == "login" and _find(menu, "SignedIn") != null, menu.page)
+	account.sign_out()
+	menu.queue_free()
+	await process_frame
+	_login_test_files()
 
 
 func _test_continue() -> void:
