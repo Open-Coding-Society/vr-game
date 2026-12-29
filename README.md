@@ -17,7 +17,7 @@ Anybody can: the repo is public, so there is nobody to ask for access. [SETUP.md
    ```
 
    On Windows, do this on the Windows side, not inside Ubuntu (WSL): SETUP.md shows how.
-3. Open Godot. In the Project Manager click **Import**, choose `opencs/vr-game/project.godot`, and click **Import** again. The first time takes about 10 to 15 minutes, once, while Godot gets every 3D model ready. After that it opens in seconds.
+3. Open Godot. In the Project Manager click **Import**, choose `opencs/vr-game/project.godot`, and click **Import** again. The first time takes about 5 to 15 minutes, once, while Godot gets every 3D model ready (4 minutes on a fast laptop). After that it opens in seconds.
 4. Click the **▶ Run Project** button at the top right (or press F5, on a Mac ⌘B).
 
 No headset is needed: it plays with the mouse.

@@ -4,7 +4,7 @@ Everything you need to get the game (and, if you want, the backend and the websi
 
 | Part | What you get | Time |
 |---|---|---|
-| **A. The game** | The menus, all 30 lessons and Open World, playable with the mouse | ~30 min, half of it waiting for the first import |
+| **A. The game** | The menus, all 30 lessons and Open World, playable with the mouse | ~30 min, some of it waiting for the first import |
 | B. The backend | Lesson scores saved to your own local Flask server | ~15 min |
 | C. The website | The OCS VR site's `/capstone/ocsvr/progress/` page showing those scores | ~20 min |
 | D. Building for the Quest | The Android/Quest tools | See part D |
@@ -55,7 +55,7 @@ Either way it ends up in `C:\Users\YOUR_NAME\opencs\vr-game`. Keep `opencs` out 
 ### 3. Open and play
 
 1. Open Godot. In the Project Manager click **Import**, choose `project.godot` in `opencs/vr-game`, and click **Import** again.
-2. **Wait for the first import: about 10 to 15 minutes, once,** while Godot gets every 3D model ready for the laptop and the Quest. A bar shows how far it is. After that the project opens in seconds.
+2. **Wait for the first import: about 5 to 15 minutes, once,** depending on your computer (4 minutes on a fast laptop), while Godot gets every 3D model ready for the laptop and the Quest. A bar shows how far it is. After that the project opens in seconds.
 3. Click the **▶ Run Project** button at the top right. (The same as F5, on a Mac ⌘B.)
 4. The home menu opens. Sign in with your OCS account, or choose **Play locally**.
 5. The next page says what each way to play is for. New here? Click **Start** beside "Start with Story Mode, IRL, Act 1."
@@ -121,6 +121,7 @@ Each of the sixteen suites should end with **`ALL PASSED`**, and the last one, w
 
 - Make a branch, commit, push, and open a pull request; Aryan merges. Don't push to `main`. Not in the team? Fork the repo on GitHub first and open the pull request from your fork.
 - Commit as yourself and add `Co-authored-by: Phantom-deploy <154046285+Phantom-deploy@users.noreply.github.com>` for team work.
+- After the first import `git status` lists about 670 new files in `models/`. Godot made them on your computer, so leave them out: add only the files you changed (`git add` with their names, not `git add .`).
 - New lessons are data: see "Add a lesson" in the [README](README.md).
 
 ---
