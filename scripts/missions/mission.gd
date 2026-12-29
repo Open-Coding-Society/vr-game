@@ -70,7 +70,7 @@ func _ready() -> void:
 	config = manager.begin(mission_id)
 	if config.is_empty():
 		_problem("no mission %s in data/modules.json" % mission_id)
-		panel.show_text("Mission not found", PackedStringArray([mission_id]))
+		panel.show_text("Lesson not found", PackedStringArray([mission_id]))
 		return
 	_apply_registry()
 	# Phase 12: with their types given, cable ends take their real plugs.

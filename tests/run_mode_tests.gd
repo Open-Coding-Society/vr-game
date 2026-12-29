@@ -435,7 +435,7 @@ func _test_unbox_perfect_run() -> void:
 		manager.state == manager.State.SUCCESS and manager.mistakes == 0 and manager.score == 100,
 		"%s %s %s" % [manager.state, manager.mistakes, manager.score])
 	check("the success panel says what each part does",
-		"Mission complete!" in mission.panel.text() and "Unboxed!" in mission.panel.text(), mission.panel.text())
+		"Lesson complete!" in mission.panel.text() and "Unboxed!" in mission.panel.text(), mission.panel.text())
 
 
 func _test_unbox_wrong_spot() -> void:
@@ -664,14 +664,14 @@ func _test_power_on_boots() -> void:
 	check("pressing it starts the boot: the monitor comes on with the registry's first boot line",
 		manager.state == manager.State.SUCCESS and screen.is_booting and "POST: checking CPU, memory, storage" in screen.text(), screen.text())
 	check("the success panel waits while it plays, with the checklist all ticked",
-		not "Mission complete!" in mission.panel.text() and "[x] power strip (2 of 2)" in mission.panel.text()
+		not "Lesson complete!" in mission.panel.text() and "[x] power strip (2 of 2)" in mission.panel.text()
 			and "[x] power button" in mission.panel.text(), mission.panel.text())
 	if screen.is_booting:
 		await screen.boot_finished
 	await process_frame
 	check("the boot ends on the desktop", screen.text() == "Desktop ready\n" and not screen.is_booting, screen.text())
 	check("and then the success panel comes up, with the score",
-		"Mission complete!" in mission.panel.text() and "It boots!" in mission.panel.text() and "Score: 90" in mission.panel.text(),
+		"Lesson complete!" in mission.panel.text() and "It boots!" in mission.panel.text() and "Score: 90" in mission.panel.text(),
 		mission.panel.text())
 
 
@@ -697,7 +697,7 @@ func _test_boot_needs_a_monitor_screen() -> void:
 		mission.problems.size() == 1 and "no MonitorScreen" in mission.problems[0], "; ".join(mission.problems))
 	await _drag_all(mission, [["Tower", "Desk/TowerSpot"], ["Monitor", "Desk/MonitorSpot"], ["Keyboard", "Desk/KeyboardSpot"], ["Mouse", "Desk/MouseSpot"]])
 	check("and the mission still finishes without it",
-		manager.state == manager.State.SUCCESS and "Mission complete!" in mission.panel.text(), mission.panel.text())
+		manager.state == manager.State.SUCCESS and "Lesson complete!" in mission.panel.text(), mission.panel.text())
 
 
 func _test_go_online() -> void:
@@ -2735,7 +2735,7 @@ func _test_missed_challenge_can_be_tried_again() -> void:
 	await _press_power(mission)
 	var said: String = mission.panel.text()
 	check("a build that misses the challenge doesn't finish the mission", manager.state == manager.State.ACTIVE and finished.is_empty()
-		and not "Mission complete!" in said, said)
+		and not "Lesson complete!" in said, said)
 	check("it counts as one mistake, like any press of the power button that fails", manager.mistakes == 1 and manager.bonus == 0, manager.mistakes)
 	check("the panel says it boots, why it missed and what to do next", "It boots" in said and "Spent $350 of $800: in budget" in said
 		and "56 fps" in said and "60 or more" in said and "graphics card" in said and "press the power button again" in said, said)
