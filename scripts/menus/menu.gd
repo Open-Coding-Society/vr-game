@@ -623,6 +623,10 @@ func _modes_page() -> Control:
 		go_on.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		column.add_child(go_on)
 	var assigned := _assigned_line(next.is_empty())
+	var start := first_story_step()
+	if not start.is_empty() and assigned == null:
+		column.add_child(_start_line(start))
+		column.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
 	if assigned:
 		column.add_child(assigned)
 		if not next.is_empty():
@@ -633,18 +637,61 @@ func _modes_page() -> Control:
 	cards.add_theme_constant_override("separation", MenuTheme.SPACE_LG)
 	cards.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	cards.add_child(_card("FreePlayCard", "mode_free_play", "Free Play",
-		"Pick any Computer or Cloud lesson and start it.", [], func(): show_page("free_play", "computer")))
+		"Pick any lesson to practice, in any order.", [], func(): show_page("free_play", "computer")))
 	cards.add_child(_card("StoryCard", "mode_story", "Story Mode",
-		"Follow a roadmap, from plugging in a PC to building rigs, or into the cloud.", [],
-		func(): show_page("story")))
+		"Learn step by step: every lesson, in order.", [],
+		func(): show_page("story"), "Open" if start.is_empty() else "Start here"))
 	cards.add_child(_card("OpenWorldCard", "mode_open_world", "Open World",
-		"Your own desk and room, with every part and tool.", [], open_world))
+		"Build anything you like. No lessons, no score.", [], open_world))
 	column.add_child(cards)
 	cards.resized.connect(_fit_cards.bind(cards))
 	return column
 
 
-## The lines over the cards (Continue, what's assigned, a note about the account)
+## Where somebody new to Story Mode starts: {chapter, act, task}, or {} once they
+## have finished a step of it (Continue is there from then on).
+func first_story_step() -> Dictionary:
+	if Progress.last_chapter(_profile()) != "" or story.chapters.is_empty():
+		return {}
+	var chapter: Dictionary = story.chapters[0]
+	var states: Dictionary = story.states(chapter.id, _story_done(chapter.id))
+	for act in chapter.acts:
+		for task in act.tasks:
+			if states[task.id] == StoryMap.NEXT:
+				return {"chapter": chapter, "act": act, "task": task}
+	return {}
+
+
+## Choose how to play, for a new player: one line on where to start, in the place
+## Continue has later, and a button that opens that lesson.
+func _start_line(start: Dictionary) -> Control:
+	var strip := _strip("StartLine")
+	# "Act 1: Set up a pre-built PC" is just "Act 1" here, so it stays one line.
+	var words := MenuTheme.label("New here? Start with Story Mode, %s, %s." % [start.chapter.title, str(start.act.title).get_slice(":", 0)], MenuTheme.SIZE_BODY)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	strip.get_child(0).add_child(words)
+	var go := _button("StartHereButton", MenuTheme.primary_button("Start"), func(): play_step(start.chapter.id, start.task))
+	go.custom_minimum_size = Vector2(ASSIGNED_START_WIDTH, MenuTheme.BUTTON_HEIGHT_SMALL)
+	go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	strip.get_child(0).add_child(go)
+	return strip
+
+
+## A line over the cards: a glass strip with a row in it.
+func _strip(strip_name: String) -> PanelContainer:
+	var strip := PanelContainer.new()
+	strip.name = strip_name
+	var look := MenuTheme.box(MenuTheme.SURFACE, MenuTheme.BORDER, MenuTheme.RADIUS, MenuTheme.SPACE_SM)
+	look.content_margin_left = MenuTheme.SPACE_LG
+	strip.add_theme_stylebox_override("panel", look)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
+	strip.add_child(row)
+	return strip
+
+
+## The lines over the cards (Continue, where to start, what's assigned, a note about the account)
 ## take their room: the pictures are then as tall as leaves everything on the
 ## cards inside them, all three alike.
 func _fit_cards(cards: Control) -> void:
@@ -732,13 +779,8 @@ func _assigned_line(main: bool) -> Control:
 	_on_the_line = item
 	if item.is_empty():
 		return null
-	var strip := PanelContainer.new()
-	strip.name = "AssignedLine"
-	var look := MenuTheme.box(MenuTheme.SURFACE, MenuTheme.BORDER, MenuTheme.RADIUS, MenuTheme.SPACE_SM)
-	look.content_margin_left = MenuTheme.SPACE_LG
-	strip.add_theme_stylebox_override("panel", look)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", MenuTheme.SPACE_MD)
+	var strip := _strip("AssignedLine")
+	var row := strip.get_child(0)
 	var words := _due_label(assignments.next_text.bind(item), MenuTheme.SIZE_BODY)
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -748,7 +790,6 @@ func _assigned_line(main: bool) -> Control:
 	start.custom_minimum_size = Vector2(ASSIGNED_START_WIDTH, MenuTheme.BUTTON_HEIGHT_SMALL)
 	start.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(start)
-	strip.add_child(row)
 	return strip
 
 
