@@ -82,6 +82,8 @@ func show_page(name: String, arg := "") -> void:
 	_listen_for_corners(name == "desk_lineup")
 	if name != "desk_lineup":
 		_lineup_points.clear()
+	if name != "login":
+		_go_on = false  # they went somewhere else themselves
 	# A reset still waiting for its second press is called off by leaving.
 	if name != "settings":
 		_confirm_reset = ""
@@ -387,9 +389,12 @@ func sign_in_with(uid_text: String, password_text: String) -> void:
 	_login_uid = uid_text.strip_edges()
 	_say_signing_in(true)
 	var form := screen.ui_root.find_child("SignInForm", true, false)
+	_go_on = true
 	var why: String = await account.sign_in(uid_text, password_text)
 	if why == "":
 		_login_uid = ""
+	else:
+		_go_on = false
 	if not is_inside_tree() or page != "login":
 		return
 	if account.is_signed_in():
@@ -497,11 +502,23 @@ func _on_account_changed() -> void:
 	_show_account_note()
 
 
-## The first sync can end after the page was drawn.
-func _on_synced(_ok: bool, message: String) -> void:
+## Somebody has just signed in on this page: once their game is here too, it goes
+## on to Choose how to play by itself.
+var _go_on := false
+
+
+## The first sync can end after the page was drawn. After a sign-in, a good one
+## goes on to Choose how to play. When something is wrong, or there's a line about
+## an older account to read, the account's page stays, with its Play button.
+func _on_synced(ok: bool, message: String) -> void:
 	var line := screen.ui_root.find_child("SyncStatus", true, false) as Label
 	if line:
 		line.text = message
+	var account := get_node_or_null("/root/OcsAccount")
+	if _go_on and page == "login" and account and account.is_signed_in():
+		_go_on = false
+		if ok and not account.uid_taken and account.older_uid == "":
+			show_page("modes")
 
 
 ## One line for something the player should know wherever they are: the device
