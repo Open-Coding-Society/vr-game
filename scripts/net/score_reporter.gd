@@ -24,6 +24,12 @@ extends Node
 ## the game that played it counts by its own ticks too: LocalTime.gone_by has the
 ## rule. After a restart the time on the list is all there is.
 ##
+## A level with a lesson_id (data/modules.json) is also part of a lesson on OCS, so its
+## result goes to OCS too. That's a second line on the same list, sent by the same
+## rules, and one server that is down never holds up the other for long. OCS knows a try by the client_id
+## the game makes for it, so sending it again never makes a second one. While OCS
+## can't take it, it waits and the player isn't told: the score itself is safe.
+##
 ## The scores are the signed-in player's (the OcsAccount autoload), on their login.
 ##
 ## Which servers: environment variables first, then a config file that stays on
@@ -62,6 +68,9 @@ var max_tries := 3
 var retry_wait_s := 1.0
 ## How long the panel may say it's still saving (see _say_if_slow).
 var slow_after_s := 3.0
+## How soon a lesson's result that OCS didn't take is tried again. (vr-backend's scores
+## go again when the saved game syncs, which has a timer of its own.)
+var lesson_retry_s := 60.0
 ## Where the scores still to send wait, per learner, and how many at most (the
 ## oldest go first; the save on this device has every result anyway).
 var queue_path_format := "user://ocsvr_scores_%s.json"
@@ -84,11 +93,14 @@ signal _start_done
 ## leaves those alone.
 var _sending := {}
 var _emptying := false
+var _lesson_retry := Timer.new()
 ## When each result still to send was played in this run of the game, by key:
 ## {ticks, clock, behind} (behind: how slow the clock was, by the server's).
 var _ended := {}
 ## The server doesn't use a time played longer ago than this.
 const LONGEST_AGO_S := 30 * 86400.0
+## What a line for a lesson can't be sent without.
+const LESSON_FIELDS := ["lesson_id", "activity_id", "client_id", "device", "played_at"]
 ## The longest time a mission can take, for the server (DURATION_MAX_S there):
 ## it refuses the whole score over that, e.g. for one left open for two days.
 const LONGEST_RUN_S := 86400
@@ -99,6 +111,9 @@ func _ready() -> void:
 	if _manager:
 		_manager.mission_started.connect(_on_mission_started)
 		_manager.module_completed.connect(_on_module_completed)
+	_lesson_retry.one_shot = true
+	_lesson_retry.timeout.connect(send_waiting)
+	add_child(_lesson_retry)
 	_connect.call_deferred()
 
 
@@ -157,6 +172,8 @@ func _on_mission_started(module_id: String) -> void:
 	run.starting = true
 	var who := _signed_in()
 	if who.problem == "":
+		if _lesson_of(module_id) != "":
+			_start_for_lesson(run, who, module_id)
 		var session: Dictionary = await who.api.start_session(module_id, device_name())
 		run.session_id = str(session.get("session_id", ""))
 		run.learner = who.learner
@@ -164,6 +181,29 @@ func _on_mission_started(module_id: String) -> void:
 			session_id = run.session_id
 	run.starting = false
 	_start_done.emit()
+
+
+## The OCS lesson a level belongs to, or "" for none.
+func _lesson_of(module_id: String) -> String:
+	return str(_manager.registry.mission(module_id).get("lesson_id", ""))
+
+
+## Tells OCS that a level of a lesson has started. When that doesn't get through, the
+## result starts the same try later, by its client_id.
+func _start_for_lesson(run: Dictionary, who: Dictionary, module_id: String) -> void:
+	run.activity = {"learner": who.learner, "lesson_id": _lesson_of(module_id), "activity_id": module_id, "client_id": _new_client_id(), "device": device_name()}
+	var session: Dictionary = await who.api.start_activity(run.activity)
+	if not session.has("error"):
+		run.activity.session_id = int(session.session_id)
+
+
+## A random UUID (version 4).
+static func _new_client_id() -> String:
+	var bytes := Crypto.new().generate_random_bytes(16)
+	bytes[6] = bytes[6] & 0x0f | 0x40
+	bytes[8] = bytes[8] & 0x3f | 0x80
+	var hex := bytes.hex_encode()
+	return "-".join([hex.substr(0, 8), hex.substr(8, 4), hex.substr(12, 4), hex.substr(16, 4), hex.substr(20)])
 
 
 func _on_module_completed(module_id: String, score: int, duration_s: int) -> void:
@@ -193,12 +233,62 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 	_ended[key] = {"ticks": ticks.call(), "clock": ended, "behind": account.assignments.clock_behind()}
 	_sending[key] = true
 	_write_down(whose, key, result)
+	if _lesson_of(module_id) != "":
+		_ended[key + "-ocs"] = _ended[key]
+		_finish_for_lesson(run, whose, key + "-ocs", module_id, {"score": score, "duration_s": result.duration_s,
+			"mistakes": _manager.mistakes, "hints": _manager.hints, "played_at": LocalTime.to_utc(account.assignments.server_now())})
 	_say_if_slow(key, module_id, run)
 	while run.get("starting", false):
 		await _start_done
 	if run.get("session_id", "") != "" and run.learner == whose:
 		result.session_id = run.session_id
 		_write_down(whose, key, result)
+	var out := await _send_now(whose, name_shown, key, result)
+	if out.get("later", false):
+		_say(run, false, "Score kept on this device. " + out.why, module_id)
+	elif out.get("why", "") != "":
+		_say(run, false, "Score not saved. " + out.why, module_id)
+	else:
+		_say(run, true, "Score saved to %s's progress." % name_shown, module_id)
+		send_waiting()
+
+
+## The same result for the lesson on OCS, with its own line on the list. Once OCS has
+## it, the panel says to go back to the lesson.
+func _finish_for_lesson(run: Dictionary, whose: String, key: String, module_id: String, result: Dictionary) -> void:
+	var activity: Dictionary = run.get("activity", {})
+	if activity.get("learner", "") != whose:
+		# Somebody else started it, or it started signed out: this is a try of its own.
+		activity = {"lesson_id": _lesson_of(module_id), "activity_id": module_id, "client_id": _new_client_id(), "device": device_name()}
+	for field in ["lesson_id", "activity_id", "client_id", "device", "session_id"]:
+		if activity.has(field):
+			result[field] = activity[field]
+	_sending[key] = true
+	_write_down(whose, key, result)
+	if (await _send_now(whose, _account().shown_uid(), key, result)).is_empty():
+		run.lesson_line = "Result saved. Go back to your lesson on OCS."
+		_say(run, true, "", module_id)
+		send_waiting()
+	else:
+		_lesson_retry.start(lesson_retry_s)
+
+
+## A line for the panel about the mission of `run`. Saved for its lesson is all a player
+## needs to know, but what's wrong with their score is still said over it.
+func _say(run: Dictionary, ok: bool, message: String, module_id: String) -> void:
+	if message != "":
+		run.problem = "" if ok else message + "\n"
+	if run.has("lesson_line"):
+		message = run.get("problem", "") + run.lesson_line
+		ok = run.get("problem") == ""  # it's about the score, which can still be on its way
+	if not is_same(run, _run) and _run_module == module_id:
+		module_id = ""  # they're playing it again: this isn't that run's score
+	report_finished.emit(ok, message, module_id)
+
+
+## Sends a result as its mission ends, a few times when there's no answer. Returns
+## what _send does.
+func _send_now(whose: String, name_shown: String, key: String, result: Dictionary) -> Dictionary:
 	var out := {}
 	var joined := false  # staff joined them into another account during the mission
 	for attempt in max_tries:
@@ -219,15 +309,7 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 	_sending.erase(key)
 	if joined:
 		send_waiting()
-	if not is_same(run, _run) and _run_module == module_id:
-		module_id = ""  # they're playing it again: this isn't that run's score
-	if out.get("later", false):
-		report_finished.emit(false, "Score kept on this device. " + out.why, module_id)
-	elif out.get("why", "") != "":
-		report_finished.emit(false, "Score not saved. " + out.why, module_id)
-	else:
-		report_finished.emit(true, "Score saved to %s's progress." % name_shown, module_id)
-		send_waiting()
+	return out
 
 
 ## No answer yet after slow_after_s: the panel says the score is safe here,
@@ -236,7 +318,7 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 func _say_if_slow(key: String, module_id: String, run: Dictionary) -> void:
 	await get_tree().create_timer(slow_after_s).timeout
 	if _sending.has(key) and is_same(run, _run):
-		report_finished.emit(false, "Score kept on this device. It's sent as soon as the server answers.", module_id)
+		_say(run, false, "Score kept on this device. It's sent as soon as the server answers.", module_id)
 
 
 ## Sends one result once, starting a session first if it has none. Crossed off
@@ -246,46 +328,54 @@ func _say_if_slow(key: String, module_id: String, run: Dictionary) -> void:
 func _send(who: Dictionary, key: String, result: Dictionary) -> Dictionary:
 	if who.problem != "":
 		return {"later": true, "why": who.problem}
+	var for_lesson := _is_for_lesson(result)
 	if not result.has("session_id"):
-		var session: Dictionary = await who.api.start_session(result.module, str(result.get("device", "")))
+		var session: Dictionary = await who.api.start_activity(result) if for_lesson \
+			else await who.api.start_session(result.module, str(result.get("device", "")))
 		if session.has("error") or str(session.get("session_id", "")) == "":
-			return _not_sent(who, key, session)
-		result.session_id = str(session.session_id)
+			return _not_sent(who, key, session, for_lesson)
+		result.session_id = int(session.session_id) if for_lesson else str(session.session_id)
 		_write_down(who.learner, key, result)
 		if not _still(who):
 			return {"later": true, "why": "%s signed out, so it will be sent when they sign in again." % who.shown}
-	var reply: Dictionary = await who.api.complete_session(_as_sent(key, result))
+	var reply: Dictionary = await who.api.complete_activity(_as_sent(key, result)) if for_lesson else await who.api.complete_session(_as_sent(key, result))
 	if int(reply.get("code", 200)) == 404:
 		# The server doesn't have that session (any more): the next try starts one.
 		result.erase("session_id")
 		_write_down(who.learner, key, result)
 		return {"later": true, "again": true, "why": str(reply.error)}
 	if reply.has("error"):
-		return _not_sent(who, key, reply)
+		return _not_sent(who, key, reply, for_lesson)
 	# Said before it leaves the list, so there's no moment in which it's neither
 	# waiting nor saved.
-	result_saved.emit(who.learner, str(result.module), int(result.score))
+	if not for_lesson:
+		result_saved.emit(who.learner, str(result.module), int(result.score))
 	_cross_off(who.learner, key)
 	return {}
 
 
 ## A result as it goes out now, with when this try is made. That's never on the
-## list: the next try has its own.
+## list: the next try has its own. OCS isn't told when it's made, so a lesson's result
+## has the time it was played by the server's clock.
 func _as_sent(key: String, result: Dictionary) -> Dictionary:
 	var sent := int(now.call())
 	var out := result.duplicate()
 	out.sent_at = LocalTime.to_utc(sent)
+	var account := _account()
+	var there := int(account.assignments.server_now()) if account and _is_for_lesson(result) else sent
 	if _ended.has(key):
 		var then: Dictionary = _ended[key]
 		var by_ticks: float = (ticks.call() - then.ticks) / 1000.0
 		var ago := LocalTime.gone_by(by_ticks, sent - then.clock, then.behind)
-		out.played_at = LocalTime.to_utc(sent - roundi(ago if ago <= LONGEST_AGO_S else by_ticks))
+		out.played_at = LocalTime.to_utc(there - roundi(ago if ago <= LONGEST_AGO_S else by_ticks))
 	return out
 
 
-func _not_sent(who: Dictionary, key: String, reply: Dictionary) -> Dictionary:
+func _not_sent(who: Dictionary, key: String, reply: Dictionary, for_lesson := false) -> Dictionary:
 	var why := str(reply.get("error", "The server sent something the game can't read."))
 	var code := int(reply.get("code", 0))
+	if for_lesson and code != 400 and code != 0 and code < 500 and code not in [408, 429]:
+		return {"later": true, "why": why}  # e.g. 404: this OCS doesn't take results yet
 	if code == 401:
 		# Again when it was about their last login, and they've signed in since.
 		return {"later": true, "again": _still(who), "why": who.account.why_ran_out()}
@@ -297,15 +387,20 @@ func _not_sent(who: Dictionary, key: String, reply: Dictionary) -> Dictionary:
 	return {"why": why}
 
 
-## Sends the scores that are waiting for whoever is signed in, oldest first,
-## until one doesn't get through. Says nothing: the panel is the last mission's.
+## Sends the scores that are waiting for whoever is signed in, oldest first, to each
+## server until one doesn't get through. Says nothing: the panel is the last mission's.
 func send_waiting() -> void:
 	var whose := learner()
 	_take_over(whose)
 	if _emptying or whose == "" or _waiting(whose).is_empty():
 		return
 	_emptying = true
-	for key in _waiting(whose).map(func(i) -> String: return i.key):
+	var stopped := {}  # for_lesson -> that server doesn't take any now
+	for item in _waiting(whose):
+		var for_lesson := _is_for_lesson(item.result)
+		if stopped.has(for_lesson):
+			continue
+		var key: String = item.key
 		var who := _signed_in()
 		if who.learner != whose:
 			break
@@ -316,8 +411,12 @@ func send_waiting() -> void:
 		if at < 0 or _sending.has(key):
 			continue
 		if (await _send(who, key, waiting[at].result)).get("later", false):
-			break
+			stopped[for_lesson] = true
+			if stopped.size() == 2:
+				break
 	_emptying = false
+	if stopped.has(true):
+		_lesson_retry.start(lesson_retry_s)
 	# Somebody else signed in meanwhile: theirs next.
 	if learner() != whose:
 		send_waiting()
@@ -329,6 +428,11 @@ func _list(whose: String) -> LocalSaveBackend:
 	return LocalSaveBackend.new(CloudSync.file_for(queue_path_format, whose))
 
 
+## True for a result on its way to a lesson on OCS, not to vr-backend.
+static func _is_for_lesson(result: Dictionary) -> bool:
+	return result.has("lesson_id")
+
+
 ## The learner's scores still to send: [{key, result}], oldest first.
 func _waiting(whose: String) -> Array:
 	var data := _list(whose).load_data()
@@ -336,10 +440,15 @@ func _waiting(whose: String) -> Array:
 	if str(data.get("learner", "")) != whose or typeof(items) != TYPE_ARRAY:
 		return []
 	items = items.filter(func(i) -> bool:
-		return typeof(i) == TYPE_DICTIONARY and typeof(i.get("key")) == TYPE_STRING and typeof(i.get("result")) == TYPE_DICTIONARY and i.result.has("module"))
+		return typeof(i) == TYPE_DICTIONARY and typeof(i.get("key")) == TYPE_STRING and typeof(i.get("result")) == TYPE_DICTIONARY \
+			and (i.result.has_all(LESSON_FIELDS) if _is_for_lesson(i.result) else i.result.has("module")))
 	for item in items:
-		for field in ["score", "duration_s", "attempts"]:
-			item.result[field] = int(item.result.get(field, 0))  # JSON reads them as floats
+		var numbers := ["score", "duration_s", "attempts"]
+		if _is_for_lesson(item.result):
+			numbers = ["score", "duration_s", "mistakes", "hints"] + (["session_id"] if item.result.has("session_id") else [])
+		for field in numbers:
+			var number = item.result.get(field)
+			item.result[field] = int(number) if number is float or number is int else 0  # JSON reads them as floats
 		item.result.duration_s = mini(item.result.duration_s, LONGEST_RUN_S)  # an older game kept it as it was
 	return items
 
@@ -348,6 +457,8 @@ func _waiting(whose: String) -> Array:
 func waiting_missions(whose: String) -> Dictionary:
 	var out := {}
 	for item in _waiting(whose):
+		if _is_for_lesson(item.result):
+			continue  # vr-backend has a line of its own for it
 		var id := str(item.result.module)
 		out[id] = maxi(out.get(id, 0), item.result.score)
 	return out
@@ -361,7 +472,11 @@ func _write_down(whose: String, key: String, result: Dictionary) -> void:
 		items[at].result = result
 	else:
 		items.append({"key": key, "result": result})
-	_keep_list(whose, items.slice(-queue_max))
+	# Each server's own oldest go, so one that takes nothing never costs the other a score.
+	var same := items.filter(func(i) -> bool: return _is_for_lesson(i.result) == _is_for_lesson(result))
+	if same.size() > queue_max:
+		items.erase(same[0])
+	_keep_list(whose, items)
 
 
 func _cross_off(whose: String, key: String) -> void:
