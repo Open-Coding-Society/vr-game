@@ -16,9 +16,11 @@ const TrainingManagerScript := preload("res://scripts/training_manager.gd")
 const ScoreReporterScript := preload("res://scripts/net/score_reporter.gd")
 const ModuleRegistry := preload("res://scripts/module_registry.gd")
 const TrainingApi := preload("res://scripts/net/training_api.gd")
-const IdentifyComponents := preload("res://scenes/build_computer/identify_components.tscn")
+const MissionScene := preload("res://scenes/build_computer/add_capacity.tscn")
 
-const MISSION := "build_computer.identify_components"
+## Not a level of an OCS lesson (lesson_id): OCS never hears of its results. Those that
+## are have their own tests in run_account_tests.gd.
+const MISSION := "build_computer.add_capacity"
 const OTHER_MISSION := "build_computer.execute_task"
 const PRACTICE := "build_computer.install_ram"
 ## The two servers, as on a laptop: vr-backend and OCS.
@@ -432,7 +434,7 @@ func _test_start_failed_still_completes() -> void:
 func _test_panel_shows_save_status() -> void:
 	await _hop()
 	replies = [_session(), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
-	var mission := IdentifyComponents.instantiate()
+	var mission := MissionScene.instantiate()
 	root.add_child(mission)
 	for i in 3:
 		await physics_frame
@@ -450,7 +452,7 @@ func _test_panel_shows_save_status() -> void:
 func _test_a_late_result_stays_off_the_next_panel() -> void:
 	await _hop()
 	replies = [_session()]
-	var mission := IdentifyComponents.instantiate()
+	var mission := MissionScene.instantiate()
 	root.add_child(mission)
 	for i in 3:
 		await physics_frame
@@ -1975,7 +1977,7 @@ func _test_unsent_scores_go_later() -> void:
 	await _until(func() -> bool: return school_scores.size() >= 2, 1.0)
 	var modules := school_scores.map(func(s) -> String: return s[0] + " " + s[1])
 	modules.sort()
-	check("back online: both scores are in ada's progress, once each", modules == ["ada " + OTHER_MISSION, "ada " + MISSION], school_scores)
+	check("back online: both scores are in ada's progress, once each", modules == ["ada " + MISSION, "ada " + OTHER_MISSION], school_scores)
 	# Offline again, then somebody else signs in.
 	school_says = "down"
 	await _play_and_wait()
@@ -2050,7 +2052,7 @@ func _test_a_score_sent_while_an_older_one_goes() -> void:
 	await create_timer(0.3).timeout
 	var modules := school_scores.map(func(s) -> String: return s[1])
 	modules.sort()
-	check("a mission that ends while an older score goes out is saved once", modules == [OTHER_MISSION, MISSION], school_scores)
+	check("a mission that ends while an older score goes out is saved once", modules == [MISSION, OTHER_MISSION], school_scores)
 	account.api.transport = usual
 	await _settled()
 	await _account()
@@ -2391,7 +2393,7 @@ func _test_the_list_comes_with_a_sign_in() -> void:
 	await _quiet(list)
 	check("signing in asks, on that learner's own login", not asked.is_empty() and asked.all(func(t) -> bool: return t == "T-ada"), asked)
 	check("a mission this game doesn't have is skipped, and the finished ones come last", _ids(list) == [4, 6, 5], list.items)
-	check("the names are the game's own", list.title_of(list.items[0]) == "Identify the components", list.title_of(list.items[0]))
+	check("the names are the game's own", list.title_of(list.items[0]) == "Add processing capacity", list.title_of(list.items[0]))
 	check("what changed is said", news[0] >= 1, news[0])
 	news[0] = 0
 	asked.clear()
@@ -2770,7 +2772,7 @@ func _test_the_panel_says_the_teacher_sees_it() -> void:
 		await _school_in("ada")
 		await _quiet(list)
 		reports.clear()
-		var mission := IdentifyComponents.instantiate()
+		var mission := MissionScene.instantiate()
 		root.add_child(mission)
 		for i in 3:
 			await physics_frame
@@ -2960,7 +2962,7 @@ func _test_a_late_score_is_not_the_replays() -> void:
 	await _school()
 	await _school_in()
 	manager.auto_advance = false
-	var first: Node = IdentifyComponents.instantiate()
+	var first: Node = MissionScene.instantiate()
 	root.add_child(first)
 	await process_frame
 	await process_frame
@@ -2969,7 +2971,7 @@ func _test_a_late_score_is_not_the_replays() -> void:
 	manager.complete()
 	first.queue_free()
 	await process_frame
-	var again: Node = IdentifyComponents.instantiate()
+	var again: Node = MissionScene.instantiate()
 	root.add_child(again)
 	await _until(func() -> bool: return not school_scores.is_empty() and not reports.is_empty())
 	await process_frame
