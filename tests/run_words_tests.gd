@@ -184,7 +184,7 @@ func _test_every_menu_page() -> void:
 						saves.record_task_result(task.mission, 100, 60, 1)
 		var wrong := []
 		var texts := 0
-		var pages := ["home", "login", "modes", "free_play:computer", "free_play:cloud", "story", "roadmap:irl", "roadmap:cloud", "settings", "assigned", "desk_lineup"]
+		var pages := ["home", "login", "modes", "free_play:computer", "free_play:cloud", "story", "roadmap:irl", "roadmap:cloud", "settings", "assigned", "desk_lineup", "troubleshoot"]
 		for spec in pages:
 			var bits: PackedStringArray = spec.split(":")
 			menu.show_page(bits[0], bits[1] if bits.size() > 1 else "")
