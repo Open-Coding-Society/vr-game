@@ -270,7 +270,7 @@ func _say(run: Dictionary, ok: bool, message: String, module_id: String) -> void
 		run.problem = "" if ok else message + "\n"
 	if run.has("lesson_line"):
 		message = run.get("problem", "") + run.lesson_line
-		ok = run.get("problem", "") == ""
+		ok = run.get("problem") == ""  # it's about the score, which can still be on its way
 	if not is_same(run, _run) and _run_module == module_id:
 		module_id = ""  # they're playing it again: this isn't that run's score
 	report_finished.emit(ok, message, module_id)
@@ -383,7 +383,11 @@ func send_waiting() -> void:
 		return
 	_emptying = true
 	var stopped := {}  # for_lesson -> that server doesn't take any now
-	for key in _waiting(whose).map(func(i) -> String: return i.key):
+	for item in _waiting(whose):
+		var for_lesson := _is_for_lesson(item.result)
+		if stopped.has(for_lesson):
+			continue
+		var key: String = item.key
 		var who := _signed_in()
 		if who.learner != whose:
 			break
@@ -391,10 +395,12 @@ func send_waiting() -> void:
 		# has just ended can have sent this one itself, or given it its session.
 		var waiting := _waiting(whose)
 		var at := waiting.find_custom(func(i) -> bool: return i.key == key)
-		if at < 0 or _sending.has(key) or stopped.has(_is_for_lesson(waiting[at].result)):
+		if at < 0 or _sending.has(key):
 			continue
 		if (await _send(who, key, waiting[at].result)).get("later", false):
-			stopped[_is_for_lesson(waiting[at].result)] = true
+			stopped[for_lesson] = true
+			if stopped.size() == 2:
+				break
 	_emptying = false
 	# Somebody else signed in meanwhile: theirs next.
 	if learner() != whose:
@@ -421,9 +427,10 @@ func _waiting(whose: String) -> Array:
 	items = items.filter(func(i) -> bool:
 		return typeof(i) == TYPE_DICTIONARY and typeof(i.get("key")) == TYPE_STRING and typeof(i.get("result")) == TYPE_DICTIONARY and (i.result.has("module") or i.result.has_all(LESSON_FIELDS)))
 	for item in items:
-		for field in ["score", "duration_s", "mistakes", "hints", "session_id"] if _is_for_lesson(item.result) else ["score", "duration_s", "attempts"]:
-			if field == "session_id" and not item.result.has(field):
-				continue  # it has none yet
+		var numbers := ["score", "duration_s", "attempts"]
+		if _is_for_lesson(item.result):
+			numbers = ["score", "duration_s", "mistakes", "hints"] + (["session_id"] if item.result.has("session_id") else [])
+		for field in numbers:
 			item.result[field] = int(item.result.get(field, 0))  # JSON reads them as floats
 		item.result.duration_s = mini(item.result.duration_s, LONGEST_RUN_S)  # an older game kept it as it was
 	return items

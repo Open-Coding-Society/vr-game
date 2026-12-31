@@ -1741,8 +1741,7 @@ func _with_lessons(person := "ana") -> void:
 
 func _test_the_levels_of_the_systems_lesson() -> void:
 	var registry = manager.registry
-	_same("three levels are in the lesson, and no challenge that's like one", registry.missions.keys().filter(func(id) -> bool: return registry.mission(id).has("lesson_id")), LEVELS)
-	check("each says which lesson", LEVELS.all(func(id) -> bool: return registry.mission(id).lesson_id == LESSON))
+	_same("three levels are in the lesson, and no challenge that's like one", registry.missions.keys().filter(func(id) -> bool: return registry.mission(id).get("lesson_id") == LESSON), LEVELS)
 	var file := "user://test_acct_modules.json"
 	for bad in ["csp/unit-4", "/csp/unit-4/", "https://pages.opencodingsociety.com/csp", "/csp/unit 4", "", 4]:
 		var data: Dictionary = _json("res://data/modules.json")
@@ -1961,6 +1960,15 @@ func _test_one_server_down_does_not_stop_the_other() -> void:
 	reporter.send_waiting()
 	await _quiet()
 	_same("then the score goes too", [server.scores("ana"), _device().scores, _waiting_for_lessons()], [[1, 2], {}, {}])
+	server.hold("/api/sessions/complete")
+	_open(LEVELS[2])
+	await _quiet()
+	_finish()
+	await _quiet(1)
+	_same("OCS answers first: the line is there, and doesn't say the score is saved", reports, [[false, SAVED_FOR_LESSON]])
+	server.held.clear()
+	await _quiet()
+	_same("then it does", reports[-1], [true, SAVED_FOR_LESSON])
 
 
 func _test_a_full_list_costs_only_its_own() -> void:
