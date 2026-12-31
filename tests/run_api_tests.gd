@@ -6,6 +6,9 @@ extends SceneTree
 ## The fake replaces TrainingApi.transport, records every request, and answers
 ## from a script of replies, so sign-in, sessions, retries and failures can
 ## each be checked exactly. tests/run_live_api_test.gd does one real round trip.
+## It plays both servers, OCS and vr-backend, and tells them apart by the address.
+## Whatever else a test is about, it fails when a password reaches anything but
+## OCS's sign-in, or a login goes out the wrong way (_watch).
 ## Set `delay` and it answers that many seconds late, like the real server over
 ## Wi-Fi, so a save or sign-out can happen while a request is on its way.
 
@@ -18,6 +21,11 @@ const IdentifyComponents := preload("res://scenes/build_computer/identify_compon
 const MISSION := "build_computer.identify_components"
 const OTHER_MISSION := "build_computer.execute_task"
 const PRACTICE := "build_computer.install_ram"
+## The two servers, as on a laptop: vr-backend and OCS.
+const VR_BACKEND := "http://127.0.0.1:8587"
+const OCS := "http://127.0.0.1:8597"
+const PASSWORD := "secret-pass"
+const HOP := {"code": 200, "headers": [], "body": {"uid": "hop", "name": "Grace Hopper", "role": "User"}}
 const LOGIN_OK := {"code": 200, "headers": ["Content-Type: application/json", "Set-Cookie: jwt_python_flask=TOKEN123; Expires=Thu, 26 Nov 2026 00:00:00 GMT; HttpOnly; Path=/"], "body": {"message": "ok"}}
 
 const ScriptErrors := preload("res://tests/script_errors.gd")
@@ -31,6 +39,13 @@ var replies: Array = []
 var reports: Array = []
 ## Seconds the fake server waits before it answers (0: at once).
 var delay := 0.0
+## Logins from before OCS accounts: those still go to vr-backend as Bearer.
+var old_logins: Array = []
+## Requests that sent a password or a login where it doesn't belong.
+var astray: Array = []
+## True while a test is about scores: the saved game's own requests are then
+## answered (nothing saved yet, then saved) and kept out of `requests`.
+var saves_apart := false
 
 
 func _initialize() -> void:
@@ -56,11 +71,10 @@ func _run() -> void:
 		reporter = ScoreReporterScript.new()
 		reporter.name = "ScoreReporter"
 		root.add_child(reporter)
-	reporter.api.transport = _fake_server
 	reporter.retry_wait_s = 0.0
 	reporter.report_finished.connect(func(ok, message, _id): reports.append([ok, message]))
-	for test in [_test_jwt_from_cookie, _test_full_round_trip, _test_retries_when_unreachable,
-			_test_no_retry_on_client_error, _test_not_configured, _test_practice_is_sent_when_signed_in, _test_practice_panel_says_it_is_saving,
+	for test in [_test_the_fake_servers_notice, _test_jwt_from_cookie, _test_full_round_trip, _test_retries_when_unreachable,
+			_test_no_retry_on_client_error, _test_nobody_signed_in, _test_practice_is_sent_when_signed_in, _test_practice_panel_says_it_is_saving,
 			_test_sign_in_refused, _test_refusals_in_plain_words, _test_the_account_has_one_name, _test_start_failed_still_completes, _test_panel_shows_save_status, _test_a_late_result_stays_off_the_next_panel,
 			_test_story_result_says_its_mode, _test_hints_are_sent, _test_account_sign_in, _test_account_sign_in_refused, _test_account_kept_login_expired,
 			_test_scores_go_to_the_signed_in_account, _test_merge_keeps_both_devices, _test_sync_first_time_sends_the_save,
@@ -68,7 +82,7 @@ func _run() -> void:
 			_test_sign_out_goes_back_to_playing_locally, _test_default_server_is_the_live_backend,
 			_test_slow_save_made_while_one_goes_up, _test_slow_save_made_while_the_accounts_comes_down,
 			_test_slow_sign_out_while_the_save_comes_down, _test_slow_sign_out_while_a_save_goes_up,
-			_test_scores_go_back_to_this_computers_account_after_sign_out,
+			_test_nothing_is_sent_after_sign_out,
 			_test_a_slow_start_never_lands_on_the_next_mission, _test_a_result_is_read_when_the_mission_ends,
 			_test_a_retry_never_goes_to_another_account, _test_desk_line_up_stays_on_its_headset,
 			_test_sync_refused_says_why,
@@ -93,6 +107,8 @@ func _run() -> void:
 			_test_due_dates_in_words, _test_the_panel_says_the_teacher_sees_it]:
 		_reset()
 		await test.call()
+		if not astray.is_empty():
+			check("%s: passwords go only to OCS's sign-in, and each login in its own way" % test.get_method(), false, astray)
 	_errors.add_to(_failures)
 	print("\n%s" % ("ALL PASSED" if _failures.is_empty() else "%d FAILED" % _failures.size()))
 	quit(0 if _failures.is_empty() else 1)
@@ -114,23 +130,54 @@ func _reset() -> void:
 	assigned.clear()
 	assigned_else = {"code": 404, "body": {"message": "Not Found"}}
 	assigned_delay = 0.0
-	reporter.api.token = ""
-	reporter.api.transport = _fake_server
-	reporter.api.base_url = "http://test.local:8587"
-	reporter.uid = "hop"
-	reporter.password = "test-password"
+	old_logins.clear()
+	astray.clear()
+	saves_apart = false
 	reporter.session_id = ""
 	reporter.set("queue_path_format", "user://test_ocsvr_scores_%s.json")
 	reporter.set("now", Time.get_unix_time_from_system)
 	reporter.set("ticks", Time.get_ticks_msec)
-	_clear_files()
+	_account()
+
+
+## Every fake server looks at each request with this first. Returns which server
+## it's for, the path there and the login it carries, and notes what's astray:
+## a password anywhere but in OCS's sign-in, anything else sent to OCS, or a
+## login that doesn't say whose it is (OCS, or Bearer for an old one).
+func _watch(method: int, url: String, headers: PackedStringArray, body: String) -> Dictionary:
+	var server := ""
+	for address in [OCS, VR_BACKEND, ScoreReporterScript.DEFAULT_URL]:
+		if url.begins_with(address + "/"):
+			server = address
+	var out := {"ocs": server == OCS, "path": url.trim_prefix(server), "token": ""}
+	var logins := Array(headers).filter(func(h) -> bool: return h.to_lower().begins_with("authorization:"))
+	var wrong := ""
+	if server == "":
+		wrong = "neither server"
+	elif out.ocs:
+		if method != HTTPClient.METHOD_POST or out.path != "/api/authenticate" or not logins.is_empty():
+			wrong = "OCS only signs in"
+	elif (url + "\n".join(headers) + body).contains(PASSWORD) or body.contains("\"password\""):
+		wrong = "a password"
+	elif logins.size() != 1:
+		wrong = "%d logins" % logins.size()
+	else:
+		out.token = logins[0].get_slice(" ", 2)
+		if logins[0] != "Authorization: %s %s" % ["Bearer" if out.token in old_logins else "OCS", out.token] or out.token == "":
+			wrong = "the wrong kind of login"
+	if wrong != "":
+		astray.append("%s: %s %s" % [wrong, url, logins])
+	return out
 
 
 ## The fake transport: records the request, returns the next scripted reply.
 func _fake_server(method: int, url: String, headers: PackedStringArray, body: String) -> Dictionary:
-	if url.ends_with("/api/vr/assignments"):
-		return await _assignments_server(headers)
-	requests.append({"method": method, "path": url.replace("http://test.local:8587", ""), "headers": headers, "body": JSON.parse_string(body), "raw": body})
+	var to := _watch(method, url, headers, body)
+	if to.path == "/api/vr/assignments":
+		return await _assignments_server(to.token)
+	if to.path == "/api/vr/profile" and saves_apart:
+		return _answer(404, {"message": "No saved game"}) if method == HTTPClient.METHOD_GET else _answer(200, _profile_reply({}, "2026-12-10T10:00:00Z").body)
+	requests.append({"method": method, "ocs": to.ocs, "path": to.path, "headers": headers, "body": JSON.parse_string(body) if body != "" else null, "raw": body})
 	if delay > 0.0:
 		await create_timer(delay).timeout
 	var reply: Dictionary = replies.pop_front() if not replies.is_empty() else {"code": 500, "headers": [], "body": null}
@@ -149,11 +196,7 @@ var asking := 0
 var asking_most := 0
 
 
-func _assignments_server(headers: PackedStringArray) -> Dictionary:
-	var token := ""
-	for h in headers:
-		if h.begins_with("Authorization: Bearer "):
-			token = h.trim_prefix("Authorization: Bearer ")
+func _assignments_server(token: String) -> Dictionary:
 	asked.append(token)
 	# What it answers is settled when it's asked, however late that comes.
 	var reply: Dictionary = assigned.get(token.trim_prefix("T-"), assigned_else)
@@ -202,6 +245,39 @@ func _paths() -> Array:
 	return requests.map(func(r): return r.path)
 
 
+## Signs hop in for a test about scores: what's in `requests` after this is the test's own.
+func _hop() -> void:
+	var account := _account()
+	saves_apart = true
+	replies = [LOGIN_OK, HOP]
+	await account.sign_in("hop", PASSWORD)
+	await _settled()
+	requests.clear()
+
+
+## The watch on every request works: it lets through what's right, and nothing else.
+func _test_the_fake_servers_notice() -> void:
+	var login := JSON.stringify({"uid": "ada", "password": PASSWORD})
+	old_logins = ["OLD"]
+	for right in [[HTTPClient.METHOD_POST, OCS + "/api/authenticate", [], login], [HTTPClient.METHOD_GET, VR_BACKEND + "/api/id", ["Authorization: OCS NEW"], ""],
+			[HTTPClient.METHOD_GET, VR_BACKEND + "/api/id", ["Authorization: Bearer OLD"], ""]]:
+		_watch(right[0], right[1], PackedStringArray(right[2]), right[3])
+	check("the fake servers let a password through to OCS, and logins to vr-backend", astray.is_empty(), astray)
+	var missed := []
+	for wrong in [[HTTPClient.METHOD_POST, VR_BACKEND + "/api/authenticate", ["Authorization: OCS NEW"], login],
+			[HTTPClient.METHOD_POST, VR_BACKEND + "/api/sessions/start", ["Authorization: OCS NEW"], JSON.stringify({"note": PASSWORD})],
+			[HTTPClient.METHOD_POST, OCS + "/api/id", [], login], [HTTPClient.METHOD_POST, "http://test.local:8587/api/authenticate", [], login],
+			[HTTPClient.METHOD_POST, OCS + "/api/authenticate", ["Authorization: OCS NEW"], login], [HTTPClient.METHOD_GET, VR_BACKEND + "/api/id", [], ""],
+			[HTTPClient.METHOD_GET, VR_BACKEND + "/api/id", ["Authorization: Bearer NEW"], ""], [HTTPClient.METHOD_GET, VR_BACKEND + "/api/id", ["Authorization: OCS OLD"], ""],
+			[HTTPClient.METHOD_GET, VR_BACKEND + "/api/id", ["Authorization: OCS "], ""]]:
+		astray.clear()
+		_watch(wrong[0], wrong[1], PackedStringArray(wrong[2]), wrong[3])
+		if astray.is_empty():
+			missed.append(wrong)
+	astray.clear()
+	check("and notice a password or a login that goes astray", missed.is_empty(), missed)
+
+
 func _test_jwt_from_cookie() -> void:
 	check("the JWT is read from the login cookie",
 		TrainingApi._jwt_from(PackedStringArray(LOGIN_OK.headers)) == "TOKEN123")
@@ -210,26 +286,31 @@ func _test_jwt_from_cookie() -> void:
 
 func _test_full_round_trip() -> void:
 	_clock_says(["2026-12-24T22:59:05"])
-	replies = [LOGIN_OK, _session(), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed", "score": 90}}]
+	saves_apart = true
+	replies = [LOGIN_OK, HOP, _session(), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed", "score": 90}}]
+	await root.get_node("OcsAccount").sign_in("hop", PASSWORD)
 	await _play(MISSION, 1)
-	check("it signs in, starts a session, then completes it",
-		_paths() == ["/api/authenticate", "/api/sessions/start", "/api/sessions/complete"], _paths())
-	check("sign-in sends the configured account", requests[0].body == {"uid": "hop", "password": "test-password"}, requests[0].body)
-	check("later requests carry the JWT as a Bearer token",
-		"Authorization: Bearer TOKEN123" in requests[1].headers and "Authorization: Bearer TOKEN123" in requests[2].headers)
-	check("start sends the mission and device", requests[1].body == {"module": MISSION, "device": "desktop"}, requests[1].body)
+	check("it signs in at OCS, and the rest is vr-backend's: who that is, a session, and its result",
+		_paths() == ["/api/authenticate", "/api/id", "/api/sessions/start", "/api/sessions/complete"]
+		and requests.map(func(r) -> bool: return r.ocs) == [true, false, false, false], _paths())
+	if requests.size() != 4:
+		return
+	check("sign-in sends what the player typed", requests[0].body == {"uid": "hop", "password": PASSWORD}, requests[0].body)
+	check("later requests carry the JWT, and say it's an OCS one",
+		requests.slice(1).all(func(r) -> bool: return "Authorization: OCS TOKEN123" in r.headers))
+	check("start sends the mission and device", requests[2].body == {"module": MISSION, "device": "desktop"}, requests[2].body)
 	var expected := {"session_id": "abc-123", "module": MISSION, "score": 90, "duration_s": 184, "attempts": 2, "device": "desktop",
 		"mode": "free_play", "hints": 0, "played_at": "2026-12-24T22:59:05Z", "sent_at": "2026-12-24T22:59:05Z"}
 	# Parsed JSON numbers come back as floats, so compare through JSON both ways.
 	check("complete sends the API's fields with the session_id",
-		requests[2].body == JSON.parse_string(JSON.stringify(expected)), requests[2].body)
+		requests[3].body == JSON.parse_string(JSON.stringify(expected)), requests[3].body)
 	check("numbers go out as whole numbers (the API rejects 90.5)",
-		'"score":90' in requests[2].raw and '"attempts":2' in requests[2].raw and '"duration_s":184' in requests[2].raw, requests[2].raw)
+		'"score":90' in requests[3].raw and '"attempts":2' in requests[3].raw and '"duration_s":184' in requests[3].raw, requests[3].raw)
 	check("and reports success", reports == [[true, "Score saved to hop's progress."]], reports)
 
 
 func _test_retries_when_unreachable() -> void:
-	reporter.api.token = "TOKEN123"
+	await _hop()
 	replies = [_session(), {"code": 0, "headers": [], "body": null}, {"code": 502, "headers": [], "body": null},
 		{"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
 	await _play()
@@ -240,7 +321,7 @@ func _test_retries_when_unreachable() -> void:
 
 
 func _test_no_retry_on_client_error() -> void:
-	reporter.api.token = "TOKEN123"
+	await _hop()
 	replies = [_session(), {"code": 400, "headers": [], "body": {"message": "score is required and must be a whole number from 0 to 100"}}]
 	await _play()
 	check("a 400 isn't retried", _paths().count("/api/sessions/complete") == 1, _paths())
@@ -248,29 +329,26 @@ func _test_no_retry_on_client_error() -> void:
 		reports.size() == 1 and not reports[0][0] and "score is required" in reports[0][1], reports)
 
 
-func _test_not_configured() -> void:
-	reporter.uid = ""
-	reporter.password = ""
+func _test_nobody_signed_in() -> void:
 	await _play()
-	check("with no account set up, nothing is sent", requests.is_empty(), _paths())
+	check("with nobody signed in, nothing is sent", requests.is_empty() and asked.is_empty(), _paths())
 	# The score is in the save on this device, so the panel never says it's lost.
 	check("and the panel says it's saved on this device, and that signing in keeps it in their OCS account", reports.size() == 1
-		and reports[0][1].contains("saved on this device") and reports[0][1].contains("Sign in") and reports[0][1].contains("OCS VR account")
+		and reports[0][1].contains("saved on this device") and reports[0][1].contains("Sign in") and reports[0][1].contains("your OCS account")
 		and not reports[0][1].contains("not saved"), reports)
 
 
 ## Install the RAM can be assigned like any other mission, and the game may not
 ## know yet that it is.
 func _test_practice_is_sent_when_signed_in() -> void:
-	replies = [LOGIN_OK, _session({"module": PRACTICE}), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
+	await _hop()
+	replies = [_session({"module": PRACTICE}), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
 	await _play(PRACTICE)
 	check("signed in, the practice mission sends its score like the others",
-		_paths() == ["/api/authenticate", "/api/sessions/start", "/api/sessions/complete"] and requests[-1].body.get("module") == PRACTICE
+		_paths() == ["/api/sessions/start", "/api/sessions/complete"] and requests[-1].body.get("module") == PRACTICE
 		and reports == [[true, "Score saved to hop's progress."]], [_paths(), reports])
-	requests.clear()
+	_account()
 	reports.clear()
-	reporter.uid = ""
-	reporter.password = ""
 	await _play(PRACTICE)
 	check("signed out, it sends nothing and says nothing", requests.is_empty() and reports.is_empty(), [_paths(), reports])
 
@@ -278,9 +356,10 @@ func _test_practice_is_sent_when_signed_in() -> void:
 ## The panel of the practice mission says how the saving went when there is any.
 func _test_practice_panel_says_it_is_saving() -> void:
 	for signed_in in [true, false]:
-		reporter.api.token = "TOKEN123"
-		reporter.uid = "hop" if signed_in else ""
-		reporter.password = "pw" if signed_in else ""
+		if signed_in:
+			await _hop()
+		else:
+			_account()
 		replies = [_session(), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
 		delay = 0.2
 		var mission: Node = load(manager.registry.mission(PRACTICE).scene).instantiate()
@@ -302,35 +381,45 @@ func _test_practice_panel_says_it_is_saving() -> void:
 
 
 func _test_sign_in_refused() -> void:
-	replies = [{"code": 401, "headers": [], "body": {"message": "Invalid user id or password"}},
-		{"code": 401, "headers": [], "body": {"message": "Invalid user id or password"}}]
+	replies = [{"code": 401, "headers": [], "body": {"message": "Invalid user id or password"}}]
+	var why: String = await root.get_node("OcsAccount").sign_in("hop", "not-it")
+	check("a refused sign-in says why", why == "Wrong user ID or password. Use the ones you use on the OCS website.", why)
 	await _play()
-	check("a refused sign-in sends no scores", not _paths().has("/api/sessions/complete"), _paths())
-	check("and says why", reports.size() == 1 and not reports[0][0] and "Wrong user ID or password. Try again." in reports[0][1], reports)
+	check("and sends no scores", _paths() == ["/api/authenticate"], _paths())
+	check("which the panel says are saved on this device", reports.size() == 1 and not reports[0][0] and "saved on this device" in reports[0][1], reports)
 
 
 ## What a student reads when the server says no: what to do, never a code.
 func _test_refusals_in_plain_words() -> void:
+	await _hop()
+	saves_apart = false
+	var api: Node = root.get_node("OcsAccount").api
 	var out := []
-	for row in [[401, {"message": "Invalid user id or password"}, "Wrong user ID or password. Try again."],
-			[403, {"message": "This account has expired"}, "This account has expired."],
+	for row in [[401, {"message": "Invalid user id or password"}, "Wrong user ID or password. Use the ones you use on the OCS website."],
+			[403, {"message": "This account has expired"}, "This account has expired. Ask your teacher. You can still play locally."],
 			[404, {"message": "Error fetching auth token!"}, "Error fetching auth token."],
-			[400, {}, "The OCS VR server said no. Try again later."],
-			[429, {}, "The OCS VR server is busy. Try again in a minute."],
-			[500, {"message": "KeyError: 'uid'"}, "The OCS VR server had a problem. Try again in a few minutes."],
-			[503, {}, "The OCS VR server had a problem. Try again in a few minutes."]]:
+			[400, {}, "OCS said no. Try again later."],
+			[429, {}, "OCS is busy. Try again in a minute."],
+			[500, {"message": "KeyError: 'uid'"}, "OCS had a problem. Try again in a few minutes."],
+			[503, {}, "OCS had a problem. Try again in a few minutes."]]:
 		replies = [{"code": row[0], "headers": ["Content-Type: application/json"], "body": row[1]}]
-		var said: String = await reporter.api.sign_in("ada", "test-password")
+		var said: String = await api.sign_in("ada", PASSWORD)
 		if said != row[2]:
 			out.append([row[0], said])
 	check("a refused sign-in is said in plain words", out.is_empty(), out)
-	replies = [{"code": 500, "headers": ["Content-Type: application/json"], "body": {"message": "The server had a problem with this request."}}]
-	var reply: Dictionary = await reporter.api.get_profile()
-	check("so is any other request, and its code is kept for the game", not "HTTP" in str(reply.error) and reply.code == 500, reply)
+	out.clear()
+	for row in [[400, {}, "The OCS VR server said no. Try again later."], [429, {}, "The OCS VR server is busy. Try again in a minute."],
+			[500, {"message": "KeyError: 'uid'"}, "The OCS VR server had a problem. Try again in a few minutes."],
+			[503, {}, "The OCS VR server had a problem. Try again in a few minutes."]]:
+		replies = [{"code": row[0], "headers": ["Content-Type: application/json"], "body": row[1]}]
+		var reply: Dictionary = await api.get_profile()
+		if reply != {"error": row[2], "code": row[0]}:
+			out.append(reply)
+	check("so is any other request, and its code is kept for the game", out.is_empty(), out)
 
 
 func _test_start_failed_still_completes() -> void:
-	reporter.api.token = "TOKEN123"
+	await _hop()
 	replies = [{"code": 0, "headers": [], "body": null}, _session({"session_id": "new-1"}),
 		{"code": 200, "headers": [], "body": {"session_id": "new-1", "learner_id": "hop", "status": "completed"}}]
 	await _play()
@@ -341,7 +430,7 @@ func _test_start_failed_still_completes() -> void:
 
 
 func _test_panel_shows_save_status() -> void:
-	reporter.api.token = "TOKEN123"
+	await _hop()
 	replies = [_session(), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
 	var mission := IdentifyComponents.instantiate()
 	root.add_child(mission)
@@ -359,7 +448,7 @@ func _test_panel_shows_save_status() -> void:
 ## A slow score from the last mission, answered while the player is in the
 ## next one, doesn't show on the next one's panel.
 func _test_a_late_result_stays_off_the_next_panel() -> void:
-	reporter.api.token = "TOKEN123"
+	await _hop()
 	replies = [_session()]
 	var mission := IdentifyComponents.instantiate()
 	root.add_child(mission)
@@ -378,19 +467,21 @@ func _test_a_late_result_stays_off_the_next_panel() -> void:
 
 ## Phase 9: a result says which mode it was played in, as an extra field.
 func _test_story_result_says_its_mode() -> void:
-	replies = [LOGIN_OK, _session(), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
+	await _hop()
+	replies = [_session(), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
 	manager.play_mode = "story"
 	manager.story_chapter = "irl"
 	await _play(MISSION, 0)
 	manager.play_mode = ""
 	manager.story_chapter = ""
 	check("a mission played in Story Mode is sent with mode \"story\"",
-		requests.size() == 3 and requests[2].body.get("mode") == "story", requests.map(func(r): return r.body))
+		requests.size() == 2 and requests[1].body.get("mode") == "story", requests.map(func(r): return r.body))
 
 
 ## "I'm stuck" presses go with the score, as an extra field.
 func _test_hints_are_sent() -> void:
-	replies = [LOGIN_OK, _session(), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
+	await _hop()
+	replies = [_session(), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
 	manager.now_ms = func() -> int: return 0
 	manager.begin(MISSION)
 	await process_frame
@@ -401,7 +492,7 @@ func _test_hints_are_sent() -> void:
 	for i in 5:
 		await process_frame
 	check("the result is sent with how many hints were used",
-		requests.size() == 3 and int(requests[2].body.get("hints", -1)) == 2 and '"hints":2' in requests[2].raw,
+		requests.size() == 2 and int(requests[1].body.get("hints", -1)) == 2 and '"hints":2' in requests[1].raw,
 		requests.map(func(r): return r.raw))
 
 
@@ -423,15 +514,13 @@ func _account() -> Node:
 	account.account_path = TEST_ACCOUNT
 	account.assignments.list_path_format = "user://test_ocsvr_assigned_%s.json"
 	account.api.transport = _fake_server
-	account.api.base_url = "http://test.local:8587"
+	account.api.base_url = VR_BACKEND
+	account.api.ocs_url = OCS
 	var saves := root.get_node("SaveService")
 	saves.cloud.guest_path = TEST_GUEST
 	saves.cloud.save_path_format = TEST_LEARNER_SAVE
 	saves.cloud.sync_path_format = TEST_SYNC
-	if account.is_signed_in():
-		account.sign_out()
-	account.api.token = ""
-	account.uid = ""
+	account.sign_out()
 	_clear_files()
 	saves.use_backend(LocalSaveBackend.new(TEST_GUEST))
 	requests.clear()
@@ -449,7 +538,7 @@ func _clear_files() -> void:
 ## sync gets after the sign-in.
 func _sign_in(account: Node, then: Array) -> void:
 	replies = [LOGIN_OK, ME] + then
-	await account.sign_in("ada", "secret-pass")
+	await account.sign_in("ada", PASSWORD)
 	for i in 8:
 		await process_frame
 
@@ -461,14 +550,15 @@ func _profile_reply(data: Dictionary, updated_at: String, code := 200) -> Dictio
 func _test_account_sign_in() -> void:
 	var account := await _account()
 	replies = [LOGIN_OK, ME, {"code": 404, "headers": [], "body": {"message": "none"}}, _profile_reply({}, "2026-12-10T10:00:00Z")]
-	var why: String = await account.sign_in(" ada ", "secret-pass")
+	var why: String = await account.sign_in(" ada ", PASSWORD)
 	check("signing in asks the server who you are, and keeps your uid and name", why == "" and account.is_signed_in()
 		and account.uid == "ada" and account.display_name == "Ada Lovelace", [why, account.uid])
-	check("it's /api/authenticate, then /api/id", _paths().slice(0, 2) == ["/api/authenticate", "/api/id"], _paths())
+	check("it's /api/authenticate at OCS, then /api/id at vr-backend", _paths().slice(0, 2) == ["/api/authenticate", "/api/id"]
+		and requests[0].ocs and not requests[1].ocs, _paths())
 	check("the uid is sent trimmed", requests[0].body.uid == "ada")
 	var kept := FileAccess.get_file_as_string(TEST_ACCOUNT)
 	check("the login is kept on this device, but never the password", kept.contains("TOKEN123") and kept.contains("ada")
-		and not kept.contains("secret-pass"), kept)
+		and not kept.contains(PASSWORD), kept)
 	for i in 8:
 		await process_frame
 	await _account()
@@ -490,6 +580,7 @@ func _test_account_kept_login_expired() -> void:
 	file.set_value("account", "name", "Ada")
 	file.set_value("account", "token", "OLD")
 	file.save(TEST_ACCOUNT)
+	old_logins = ["OLD"]
 	replies = [{"code": 401, "headers": [], "body": {"message": "Token expired"}}]
 	await account.restore()
 	check("a kept login the server no longer takes isn't used, but whose game it is stays", not account.is_signed_in() and account.uid == "ada"
@@ -500,16 +591,14 @@ func _test_account_kept_login_expired() -> void:
 func _test_scores_go_to_the_signed_in_account() -> void:
 	var account := await _account()
 	await _sign_in(account, [{"code": 404, "headers": [], "body": {}}, _profile_reply({}, "2026-12-10T10:00:00Z")])
-	reporter.uid = ""
-	reporter.password = ""
 	requests.clear()
 	replies = [_session(), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "ada", "status": "completed"}}]
 	await _play(MISSION, 0)
 	for i in 6:
 		await process_frame
 	var sessions := requests.filter(func(r) -> bool: return r.path.begins_with("/api/sessions"))
-	check("with nobody configured, a signed-in player's score is sent on their own login",
-		sessions.size() == 2 and sessions.all(func(r) -> bool: return "Authorization: Bearer TOKEN123" in r.headers)
+	check("a signed-in player's score is sent on their own login",
+		sessions.size() == 2 and sessions.all(func(r) -> bool: return "Authorization: OCS TOKEN123" in r.headers)
 		and not _paths().has("/api/authenticate"), _paths())
 	check("and the panel says it went to their progress", reports.back() == [true, "Score saved to ada's progress."], reports)
 	await _account()
@@ -544,7 +633,7 @@ func _test_sync_first_time_sends_the_save() -> void:
 		FileAccess.file_exists(TEST_LEARNER_SAVE % "ada") and saves.task_progress(MISSION).get("best_score") == 88,
 		[FileAccess.file_exists(TEST_LEARNER_SAVE % "ada"), saves.backend.path, saves.task_progress(MISSION), saves.profile.free_play.keys()])
 	check("the save says whose it is", saves.profile.learner_uid == "ada")
-	check("and the Log in page can say it's saved", saves.cloud.status.contains("saved to your OCS VR account"), saves.cloud.status)
+	check("and the Log in page can say it's saved", saves.cloud.status.contains("saved to your OCS account"), saves.cloud.status)
 	await _account()
 
 
@@ -639,6 +728,7 @@ func _test_sign_out_goes_back_to_playing_locally() -> void:
 ## headset needs no cable; a laptop's own backend is still one setting away.
 func _test_default_server_is_the_live_backend() -> void:
 	check("the default server is the live vr-backend, over HTTPS", ScoreReporterScript.DEFAULT_URL == "https://vr-backend.opencodingsociety.com")
+	check("and players sign in at OCS's own, over HTTPS too", ScoreReporterScript.DEFAULT_OCS_URL == "https://flask.opencodingsociety.com")
 	check("and a laptop's own backend is still named for testing", ScoreReporterScript.LOCAL_URL == "http://127.0.0.1:8587")
 	var file := ConfigFile.new()
 	if OS.get_environment("OCSVR_API_URL") == "" and file.load(ScoreReporterScript.CONFIG_PATH) != OK:
@@ -656,7 +746,6 @@ func _test_default_server_is_the_live_backend() -> void:
 
 const DeskAnchor := preload("res://scripts/desk_anchor.gd")
 const SLOW := 0.3
-const CLASS_LOGIN := {"code": 200, "headers": ["Set-Cookie: jwt_python_flask=CLASS456; Path=/"], "body": {"message": "ok"}}
 
 
 ## Waits (up to `seconds`) until `done` is true.
@@ -776,28 +865,32 @@ func _test_slow_sign_out_while_a_save_goes_up() -> void:
 	await _account()
 
 
-func _test_scores_go_back_to_this_computers_account_after_sign_out() -> void:
+## There's no account set up on the computer to fall back to: once somebody has
+## signed out, what's played next is nobody's.
+func _test_nothing_is_sent_after_sign_out() -> void:
 	var account := await _account()
 	await _signed_in_and_synced(account)
+	saves_apart = true
 	replies = [_session({"learner_id": "ada"}), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "ada", "status": "completed"}}]
 	await _play(MISSION, 0)
 	account.sign_out()
 	await process_frame
+	check("signed in, the score was sent", _paths().has("/api/sessions/complete"), _paths())
 	requests.clear()
+	asked.clear()
 	reports.clear()
-	replies = [CLASS_LOGIN, _session(), {"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
 	await _play(MISSION, 0)
-	check("after signing out, scores go to the account set up on this computer, signed in as it",
-		_paths() == ["/api/authenticate", "/api/sessions/start", "/api/sessions/complete"] and requests[0].body.get("uid") == "hop"
-		and "Authorization: Bearer CLASS456" in requests[2].headers, _paths())
-	check("and the panel names that account", reports == [[true, "Score saved to hop's progress."]], reports)
+	check("after signing out, nothing is sent for anybody", requests.is_empty() and asked.is_empty(), _paths())
+	check("and the panel says the score is on this device, and names nobody", reports.size() == 1 and not reports[0][0]
+		and reports[0][1].begins_with("Score saved on this device. Sign in"), reports)
+	check("nor does it wait for the one who was there", reporter.waiting_missions("ada").is_empty(), reporter.waiting_missions("ada"))
 	await _account()
 
 
 ## Leaving a mission while its "start" is still on its way, and playing another:
 ## the late answer is for the first one, so the second isn't saved into it.
 func _test_a_slow_start_never_lands_on_the_next_mission() -> void:
-	reporter.api.token = "TOKEN123"
+	await _hop()
 	# The first request is answered late, so the second takes the first reply.
 	replies = [_session({"session_id": "second", "module": OTHER_MISSION}), _session({"session_id": "first"})]
 	manager.now_ms = func() -> int: return 0
@@ -820,7 +913,7 @@ func _test_a_slow_start_never_lands_on_the_next_mission() -> void:
 ## A mission that ends while its "start" is still on its way is sent with its
 ## own mistakes and mode, though the player is in the next one by then.
 func _test_a_result_is_read_when_the_mission_ends() -> void:
-	reporter.api.token = "TOKEN123"
+	await _hop()
 	replies = [_session(), _session({"session_id": "second"}),
 		{"code": 200, "headers": [], "body": {"session_id": "abc-123", "learner_id": "hop", "status": "completed"}}]
 	delay = SLOW
@@ -897,9 +990,9 @@ func _test_desk_line_up_stays_on_its_headset() -> void:
 func _test_sync_refused_says_why() -> void:
 	var account := await _account()
 	var saves := root.get_node("SaveService")
-	await _sign_in(account, [{"code": 403, "headers": [], "body": {"message": "Forbidden"}}])
-	check("an account the server won't keep a saved game for (403, a guest account) is told so",
-		saves.cloud.status.contains("can't save progress online") and not saves.cloud.status.contains("can't reach"), saves.cloud.status)
+	await _sign_in(account, [{"code": 403, "headers": [], "body": {"message": "This type of account is not allowed to do that."}}])
+	check("an account the server won't keep a saved game for (403, a guest account) reads the server's own reason",
+		saves.cloud.status == "Saved on this device, not online. This type of account is not allowed to do that." and account.is_signed_in(), saves.cloud.status)
 	await _account()
 	await _sign_in(account, [{"code": 401, "headers": [], "body": {"message": "Token expired"}}])
 	check("a sign-in the server no longer takes (401) says to sign in again",
@@ -939,13 +1032,11 @@ func _on_server(uid: String) -> Dictionary:
 
 
 func _school_server(method: int, url: String, headers: PackedStringArray, text: String) -> Dictionary:
-	if url.ends_with("/api/vr/assignments"):
-		return await _assignments_server(headers)
-	var path := url.replace("http://test.local:8587", "")
-	var token := ""
-	for h in headers:
-		if h.begins_with("Authorization: Bearer "):
-			token = h.trim_prefix("Authorization: Bearer ")
+	var to := _watch(method, url, headers, text)
+	if to.path == "/api/vr/assignments":
+		return await _assignments_server(to.token)
+	var path: String = to.path
+	var token: String = to.token
 	var body = JSON.parse_string(text) if text != "" else {}
 	requests.append({"method": method, "path": path, "token": token, "body": body})
 	var says := school_says
@@ -957,15 +1048,18 @@ func _school_server(method: int, url: String, headers: PackedStringArray, text: 
 		return _answer(404, null)
 	if says == "not a save":
 		return _answer(200, {"message": "Welcome to the Wi-Fi"})
-	var out := _school_answer(method, path, token, body, says)
+	var out := _ocs_answer(body) if to.ocs else _school_answer(method, path, token, body, says)
 	return _answer(0, null) if says == "lost reply" and method != HTTPClient.METHOD_GET else out
 
 
+## OCS's sign-in: everybody has the same password.
+func _ocs_answer(body: Dictionary) -> Dictionary:
+	if body.get("password") != PASSWORD:
+		return _answer(401, {"message": "Invalid user id or password"})
+	return {"code": 200, "headers": PackedStringArray(["Set-Cookie: jwt_python_flask=T-%s; Path=/" % body.uid]), "body": {"message": "ok"}}
+
+
 func _school_answer(method: int, path: String, token: String, body, says: String) -> Dictionary:
-	if path == "/api/authenticate":
-		if body.password != "pw":
-			return _answer(401, {"message": "Invalid user id or password"})
-		return {"code": 200, "headers": PackedStringArray(["Set-Cookie: jwt_python_flask=T-%s; Path=/" % body.uid]), "body": {"message": "ok"}}
 	if says == "401" or not token.begins_with("T-"):
 		return _answer(401, {"message": "Token has expired!"})
 	if says == "403":
@@ -1008,16 +1102,13 @@ func _school() -> Node:
 	school_says = ""
 	school_t += 100
 	account.api.transport = _school_server
-	reporter.api.transport = _school_server
-	reporter.uid = ""
-	reporter.password = ""
 	return account
 
 
 ## Signs `uid` in on this headset (or on `there`, a second one).
 func _school_in(uid := "ada", there := []) -> void:
 	var account: Node = there[1] if there else root.get_node("OcsAccount")
-	await account.sign_in(uid, "pw")
+	await account.sign_in(uid, PASSWORD)
 	await _settled(there)
 
 
@@ -1060,7 +1151,8 @@ func _second_headset() -> Array:
 	root.get_node("OcsAccount").changed.disconnect(saves.cloud._on_account_changed)
 	account.changed.connect(saves.cloud._on_account_changed)
 	account.api.transport = _school_server
-	account.api.base_url = "http://test.local:8587"
+	account.api.base_url = VR_BACKEND
+	account.api.ocs_url = OCS
 	saves.cloud._account = account
 	return [saves, account]
 
@@ -1763,7 +1855,7 @@ func _test_bob_signs_in_after_adas_login_ran_out() -> void:
 	await _settled()
 	school_says = ""
 	delay = 0.1
-	account.sign_in("bob", "pw")
+	account.sign_in("bob", PASSWORD)
 	await create_timer(0.15).timeout
 	saves.record_task_result("setup_pc.power_on", 95, 50, 1)
 	await _until(func() -> bool: return account.is_signed_in() and account.uid == "bob")
@@ -1783,9 +1875,9 @@ func _test_sign_in_pressed_twice() -> void:
 	var account := await _school()
 	var saves := root.get_node("SaveService")
 	delay = 0.1
-	account.sign_in("ada", "pw")
+	account.sign_in("ada", PASSWORD)
 	await create_timer(0.15).timeout
-	account.sign_in("ada", "pw")
+	account.sign_in("ada", PASSWORD)
 	await create_timer(0.1).timeout
 	school_says = "down"
 	await create_timer(0.3).timeout
@@ -1808,6 +1900,7 @@ func _test_a_late_answer_about_the_old_login() -> void:
 	file.set_value("account", "name", "old")
 	file.set_value("account", "token", "T-old")
 	file.save(TEST_ACCOUNT)
+	old_logins = ["T-old"]
 	delay = 0.4
 	school_says = "401"
 	account.restore()
@@ -1965,15 +2058,16 @@ func _test_a_score_sent_while_an_older_one_goes() -> void:
 
 ## The server takes a day at most, and would refuse the whole score.
 func _test_a_mission_left_open_for_days() -> void:
-	replies = [LOGIN_OK, _session(), _session({"status": "completed"})]
+	await _hop()
+	replies = [_session(), _session({"status": "completed"})]
 	manager.now_ms = func() -> int: return 0
 	manager.begin(MISSION)
-	await _until(func() -> bool: return requests.size() >= 2)
+	await _until(func() -> bool: return requests.size() >= 1)
 	manager.note_grab()
 	manager.now_ms = func() -> int: return 90000 * 1000
 	manager.complete()
 	await _until(func() -> bool: return not reports.is_empty())
-	check("a mission left open for over a day still sends its score, as a day", requests.size() == 3 and requests[2].body.duration_s == 86400 and reports[0][0],
+	check("a mission left open for over a day still sends its score, as a day", requests.size() == 2 and requests[1].body.duration_s == 86400 and reports[0][0],
 		[requests.map(func(r) -> Variant: return r.body), reports])
 
 
@@ -1995,21 +2089,20 @@ func _test_a_score_survives_quitting() -> void:
 	await _account()
 
 
-## The login ran out: scores wait for that learner. The account set up on this
-## computer never gets them. The list has a limit, and one the server will
+## The login ran out: scores wait for that learner, and go to nobody else. The list has a limit, and one the server will
 ## never take is dropped.
 func _test_scores_wait_for_the_learner() -> void:
 	var account := await _school()
 	await _school_in("ada")
-	reporter.uid = "hop"
-	reporter.password = "pw"
 	school_says = "401"
 	await root.get_node("SaveService").cloud.sync_now()
 	await _settled()
 	school_says = ""
+	requests.clear()
 	await _play_and_wait()
 	check("with the login run out, the score waits and the panel says to sign in again", school_scores.is_empty() and reports.size() == 1
-		and not reports[0][0] and reports[0][1].contains("sign in again"), [school_scores, reports])
+		and not reports[0][0] and reports[0][1].contains("Sign in again"), [school_scores, reports])
+	check("and nothing is sent without a login", requests.is_empty(), _paths())
 	await _school_in("ada")
 	await _until(func() -> bool: return not school_scores.is_empty(), 1.0)
 	check("signing in again sends it to her", school_scores.size() == 1 and school_scores[0][0] == "ada", school_scores)
@@ -2191,8 +2284,6 @@ func _test_an_offline_mission_counts_after_a_restart() -> void:
 	reporter_now.name = "ScoreReporter"
 	reporter_now.queue_path_format = reporter.queue_path_format
 	root.add_child(reporter_now)
-	reporter_now.uid = ""
-	reporter_now.password = ""
 	reporter_now.now = func() -> float: return LocalTime.from_utc("2026-12-25T16:00:00Z")
 	var account_now: Node = Account.new()
 	account_now.name = "OcsAccount"
@@ -2202,7 +2293,8 @@ func _test_an_offline_mission_counts_after_a_restart() -> void:
 	account_now.account_path = file
 	account_now.assignments.list_path_format = account.assignments.list_path_format
 	account_now.api.transport = _school_server
-	account_now.api.base_url = "http://test.local:8587"
+	account_now.api.base_url = VR_BACKEND
+	account_now.api.ocs_url = OCS
 	await account_now.restore()  # as its _ready does
 	await _until(func() -> bool: return not school_scores.is_empty(), 2.0)
 	var sent := _sent_results()
@@ -2432,7 +2524,7 @@ func _test_no_answer_keeps_the_last_list() -> void:
 			and account.is_signed_in() and not FileAccess.file_exists("user://test_ocsvr_assigned_ada.json"), list.items)
 	# A server without the route answers 404 with a web page. Over https that can
 	# only be the server; over http it can be the school's Wi-Fi.
-	for address in [["https://test.local:8587", []], ["http://test.local:8587", [1]]]:
+	for address in [[ScoreReporterScript.DEFAULT_URL, []], [VR_BACKEND, [1]]]:
 		assigned.ada = _list([_work(1)])
 		await list.ask()
 		assigned.ada = {"code": 404, "body": null}
@@ -2501,8 +2593,9 @@ func _test_results_on_their_way() -> void:
 	reporter._write_down("ada", "k3", {"module": MISSION, "score": 90, "duration_s": 5, "attempts": 2, "session_id": "s1-ada"})
 	list._on_queue_changed()
 	check("waiting", list.status_text(list.items[0]) == "Waiting to send")
-	root.get_node("OcsAccount").api.transport = func(_m: int, url: String, headers: PackedStringArray, _b: String) -> Dictionary:
-		return await _assignments_server(headers) if url.ends_with("/api/vr/assignments") else _answer(400, {"message": "no"})
+	root.get_node("OcsAccount").api.transport = func(method: int, url: String, headers: PackedStringArray, body: String) -> Dictionary:
+		var to := _watch(method, url, headers, body)
+		return await _assignments_server(to.token) if to.path == "/api/vr/assignments" else _answer(400, {"message": "no"})
 	await reporter.send_waiting()
 	await _quiet(list)
 	check("a result the server won't take isn't waiting any more", list.status_text(list.items[0]) == "To do" and list.waiting.is_empty(), list.waiting)
@@ -2714,6 +2807,7 @@ var _web_code := 200
 
 func _web_page_server(method: int, url: String, headers: PackedStringArray, text: String) -> Dictionary:
 	if _web_page != "" and url.contains(_web_page):
+		_watch(method, url, headers, text)
 		return _answer(_web_code, null)
 	return await _school_server(method, url, headers, text)
 
@@ -2747,7 +2841,7 @@ func _test_a_web_page_is_not_an_answer() -> void:
 		check("a web page with code %d doesn't sign anybody out, and the save is tried again" % code, account.is_signed_in()
 			and not root.get_node("SaveService").cloud._retry.is_stopped(), root.get_node("SaveService").cloud.status)
 	account.sign_out()
-	var why: String = await account.sign_in("ada", "pw")
+	var why: String = await account.sign_in("ada", PASSWORD)
 	check("signing in through one says what's in the way", why.contains("Wi-Fi") and not account.is_signed_in(), why)
 	_web_page = ""
 	await _account()
@@ -2892,7 +2986,7 @@ func _test_a_late_score_is_not_the_replays() -> void:
 	await _account()
 
 
-## One name for the account everywhere: a student has two, and only this one works here.
+## One name for the account everywhere: it's the student's normal OCS account.
 func _test_the_account_has_one_name() -> void:
 	var found := []
 	var folders := ["res://scripts", "res://data", "res://scenes"]
@@ -2906,7 +3000,8 @@ func _test_the_account_has_one_name() -> void:
 			for line in FileAccess.get_file_as_string(at + "/" + name).split("\n"):
 				if line.strip_edges().begins_with("#"):
 					continue
-				for words in ["OCS account", "OCS user ID", "OCS progress", "OCS server"]:
-					if line.contains(words):
+				for words in ["OCS VR account", "OCS VR user ID", "OCS VR progress"]:
+					# The two lines about an account from before are the only place for its name.
+					if line.replace("An older OCS VR account already", "").replace("The game of the OCS VR account %s", "").contains(words):
 						found.append("%s: %s" % [name, words])
-	check("what a player reads always says OCS VR account, never just OCS account", found.is_empty(), found)
+	check("what a player reads always says OCS account, never OCS VR account", found.is_empty(), found)

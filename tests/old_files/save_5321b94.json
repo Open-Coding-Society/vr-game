@@ -1,0 +1,83 @@
+{
+  "activity": {
+    "days": [
+      "2026-12-28"
+    ],
+    "notes": [],
+    "seen": []
+  },
+  "free_play": {
+    "build_network.connect_two": {
+      "attempts": 3,
+      "best_score": 80,
+      "best_time_s": 97,
+      "completed_at": "2026-12-28T22:10:31.641Z",
+      "completions": 1,
+      "hints": 0,
+      "last_score": 80
+    }
+  },
+  "learner_uid": "ana",
+  "open_world": {
+    "layout": [],
+    "saved_at": "",
+    "unlocked_items": []
+  },
+  "reset_at": {},
+  "schema_version": 2,
+  "settings": {
+    "comfort": "standing",
+    "input": "controllers",
+    "pointer_hand": "right"
+  },
+  "story": {
+    "bridge": {
+      "completed": [],
+      "current": "",
+      "results": {}
+    },
+    "cloud": {
+      "completed": [],
+      "current": "",
+      "results": {}
+    },
+    "irl": {
+      "completed": [
+        "setup_pc.unbox",
+        "setup_pc.connect_peripherals",
+        "setup_pc.power_on"
+      ],
+      "current": "",
+      "results": {
+        "setup_pc.connect_peripherals": {
+          "attempts": 2,
+          "best_score": 90,
+          "best_time_s": 142,
+          "completed_at": "2026-12-28T22:10:31.507Z",
+          "completions": 1,
+          "hints": 0,
+          "last_score": 90
+        },
+        "setup_pc.power_on": {
+          "attempts": 2,
+          "best_score": 90,
+          "best_time_s": 118,
+          "completed_at": "2026-12-28T22:10:31.750Z",
+          "completions": 1,
+          "hints": 0,
+          "last_score": 90
+        },
+        "setup_pc.unbox": {
+          "attempts": 1,
+          "best_score": 100,
+          "best_time_s": 61,
+          "completed_at": "2026-12-28T22:10:31.355Z",
+          "completions": 1,
+          "hints": 0,
+          "last_score": 100
+        }
+      }
+    }
+  },
+  "updated_at": "2026-12-28T22:10:31.750Z"
+}

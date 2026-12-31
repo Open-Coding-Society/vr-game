@@ -1,13 +1,13 @@
 # OCS VR: set it up on your computer
 
-Everything a teammate needs to get the game (and, if you want, the backend and the website) running on their own Mac or Windows PC. Part A is all you need to play and work on the game; B and C are optional.
+Everything you need to get the game (and, if you want, the backend and the website) running on your own Mac or Windows PC. Part A is all you need to play and work on the game; B and C are optional.
 
 | Part | What you get | Time |
 |---|---|---|
-| **A. The game** | The menus, all 30 tasks and Open World, playable with the mouse | ~15 min |
-| B. The backend | Mission scores saved to your own local Flask server | ~15 min |
+| **A. The game** | The menus, all 30 lessons and Open World, playable with the mouse | ~30 min, some of it waiting for the first import |
+| B. The backend | Lesson scores saved to your own local Flask server | ~15 min |
 | C. The website | The OCS VR site's `/capstone/ocsvr/progress/` page showing those scores | ~20 min |
-| D. Building for the Quest | The Android/Quest tools | Follow the team Drive guide |
+| D. Building for the Quest | The Android/Quest tools | See part D |
 
 
 ---
@@ -27,20 +27,43 @@ You don't need the export templates, Java or the Android SDK to play on the lapt
 
 ### 2. Get the project
 
-You need [Git](https://git-scm.com/downloads) and access to the team's repos in the Open Coding Society GitHub org (ask Yash or Aryan). Clone it somewhere **not** synced by iCloud or OneDrive:
+You need [Git](https://git-scm.com/downloads). The repo is public, so you don't have to ask anybody for access. Clone it into the `opencs` folder in your home folder, next to your other OCS repos.
+
+**Mac** (in Terminal):
 
 ```bash
+mkdir -p ~/opencs && cd ~/opencs
 git clone https://github.com/Open-Coding-Society/vr-game.git
-cd vr-game
 ```
+
+**Windows:** Godot is a Windows program, so keep the game on the Windows side, not inside Ubuntu (WSL). With [Git for Windows](https://git-scm.com/download/win), in PowerShell:
+
+```powershell
+mkdir "$HOME\opencs" -Force; cd "$HOME\opencs"
+git clone https://github.com/Open-Coding-Society/vr-game.git
+```
+
+Is Git only in your Ubuntu? Then do it there, with your Windows user name for `YOUR_NAME`:
+
+```bash
+mkdir -p /mnt/c/Users/YOUR_NAME/opencs && cd /mnt/c/Users/YOUR_NAME/opencs
+git clone https://github.com/Open-Coding-Society/vr-game.git
+```
+
+Either way it ends up in `C:\Users\YOUR_NAME\opencs\vr-game`. Keep `opencs` out of folders that iCloud or OneDrive copies.
 
 ### 3. Open and play
 
-1. Open Godot. In the Project Manager click **Import**, pick `vr-game/project.godot`, then **Import & Edit**. The first open takes about 10 to 15 minutes, once, while Godot compresses every model's textures for the laptop and the Quest.
-2. Press **F5** (or the ▶ Play button, top right).
-3. The home menu opens. Choose **Play locally**, then **Free Play** or **Story Mode**, and pick a task. In a mission, **press on a part, drag it, and let go** over where it belongs. After you finish, the game goes back to the menu once you have had time to read what the mission taught, or at once with **Back to menu**.
+1. Open Godot. In the Project Manager click **Import**, choose `project.godot` in `opencs/vr-game`, and click **Import** again.
+2. **Wait for the first import: about 5 to 15 minutes, once,** depending on your computer (4 minutes on a fast laptop), while Godot gets every 3D model ready for the laptop and the Quest. A bar shows how far it is. After that the project opens in seconds.
+3. Click the **▶ Run Project** button at the top right. (The same as F5, on a Mac ⌘B.)
+4. The home menu opens. Sign in with your OCS account, or choose **Play locally**.
+5. The next page says what each way to play is for. New here? Click **Start** beside "Start with Story Mode, IRL, Act 1."
+6. In a lesson, **press on a part, drag it, and let go** over where it belongs. If you're stuck, click **I'm stuck**: hints are free. After you finish, the game goes back to the menu once you have had time to read what the lesson taught, or at once with **Back to menu**.
 
-To play one mission on its own, open its scene in `scenes/build_computer/`, `scenes/setup_pc/` or `scenes/build_pc/` and press **F6**.
+To stop, close the game's window or click **■ Stop** beside ▶.
+
+To play one lesson on its own, open its scene from the FileSystem panel (bottom left), in `scenes/build_computer/`, `scenes/setup_pc/` or `scenes/build_pc/`, and click **Run Current Scene**, the button with the film clapper near ▶. (The same as F6, on a Mac ⌘R.)
 
 ### 4. Run the checks (before you push anything)
 
@@ -56,6 +79,8 @@ $GODOT --headless --script res://tests/run_network_tests.gd
 $GODOT --headless --script res://tests/run_menu_tests.gd
 $GODOT --headless --script res://tests/run_save_tests.gd
 $GODOT --headless --script res://tests/run_api_tests.gd
+$GODOT --headless --script res://tests/run_account_tests.gd
+$GODOT --headless --script res://tests/run_words_tests.gd
 $GODOT --headless --script res://tests/run_tool_tests.gd
 $GODOT --headless --script res://tests/run_open_world_tests.gd
 $GODOT --headless --script res://tests/run_cloud_tests.gd
@@ -78,6 +103,8 @@ $GODOT = "C:\Godot\Godot_v4.7.2-stable_win64_console.exe"
 & $GODOT --headless --script res://tests/run_menu_tests.gd
 & $GODOT --headless --script res://tests/run_save_tests.gd
 & $GODOT --headless --script res://tests/run_api_tests.gd
+& $GODOT --headless --script res://tests/run_account_tests.gd
+& $GODOT --headless --script res://tests/run_words_tests.gd
 & $GODOT --headless --script res://tests/run_tool_tests.gd
 & $GODOT --headless --script res://tests/run_open_world_tests.gd
 & $GODOT --headless --script res://tests/run_cloud_tests.gd
@@ -90,19 +117,20 @@ $GODOT = "C:\Godot\Godot_v4.7.2-stable_win64_console.exe"
 & $GODOT --headless --script res://tools/e2e_menu_flow.gd
 ```
 
-Each of the fifteen suites should end with **`ALL PASSED`**, and the last one, which plays the game through its menus with real scene changes, with **`E2E PASSED`**. Read that line, not just the exit code: Godot exits with 0 even when a test script fails to load. A few `ERROR` lines are expected; they come from tests that feed in bad data on purpose.
+Each of the seventeen suites should end with **`ALL PASSED`**, and the last one, which plays the game through its menus with real scene changes, with **`E2E PASSED`**. Read that line, not just the exit code: Godot exits with 0 even when a test script fails to load. A few `ERROR` lines are expected; they come from tests that feed in bad data on purpose.
 
 ### 5. Working on it
 
-- Make a branch, commit, push, and open a pull request; Aryan merges. Don't push to `main`.
+- Make a branch, commit, push, and open a pull request; Aryan merges. Don't push to `main`. Not in the team? Fork the repo on GitHub first and open the pull request from your fork.
 - Commit as yourself and add `Co-authored-by: Phantom-deploy <154046285+Phantom-deploy@users.noreply.github.com>` for team work.
-- New missions are data: see "Add a mission" in the [README](README.md).
+- After the first import `git status` lists about 670 new files in `models/`. Godot made them on your computer, so leave them out: add only the files you changed (`git add` with their names, not `git add .`).
+- New lessons are data: see "Add a lesson" in the [README](README.md).
 
 ---
 
 ## B. Save scores to your own backend (optional)
 
-The game saves each finished mission through the training API in [Open-Coding-Society/vr-backend](https://github.com/Open-Coding-Society/vr-backend). To see that on your computer, run the backend locally. You need Python 3.10 or newer (on Windows, do this part in WSL Ubuntu).
+The game saves each finished lesson through the training API in [Open-Coding-Society/vr-backend](https://github.com/Open-Coding-Society/vr-backend). To see that on your computer, run the backend locally. You need Python 3.10 or newer (on Windows, do this part in WSL Ubuntu).
 
 ```bash
 git clone https://github.com/Open-Coding-Society/vr-backend.git
@@ -112,36 +140,18 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Make a file named `.env` in that folder (it's ignored by git; never commit it). These are the example test accounts from the OCS README:
-
-```ini
-ADMIN_USER='Thomas Edison'
-ADMIN_UID='toby'
-ADMIN_PASSWORD='123Toby!'
-TEACHER_USER='Nikola Tesla'
-TEACHER_UID='niko'
-TEACHER_PASSWORD='123Niko!'
-USER_NAME='Grace Hopper'
-USER_UID='hop'
-USER_PASSWORD='123Grace!'
-DEFAULT_PASSWORD='123Qwerty!'
-IS_PRODUCTION=false
-SECRET_KEY='any-long-random-text'
-```
-
-Then build the database **once** and start the server:
+Start it together with a stand-in for OCS, so you can sign in with made-up people and never type a real password on a test server:
 
 ```bash
-python scripts/db_init.py      # first time only: it wipes and reseeds the database
-python main.py                 # serves http://localhost:8587 (the game uses http://127.0.0.1:8587)
+python scripts/ocs_stand_in.py --with-backend   # the stand-in on http://localhost:8597, the backend on http://localhost:8587
 ```
 
-If you already had this backend running before the training API was merged, don't run `db_init.py` again; run `python scripts/db_upgrade.py` instead, which adds the new table and keeps your data.
+`scripts/ocs_stand_in.py` comes with vr-backend's change to OCS accounts. If you don't have it yet, pull again. The backend it starts has a throwaway database of its own, new every time (`--keep` keeps it), and needs no `.env`.
 
-**Point the game at it.** Either start Godot with these set:
+**Point the game at both.** Either start Godot with these set:
 
 ```bash
-OCSVR_API_URL=http://127.0.0.1:8587 OCSVR_UID=hop OCSVR_PASSWORD='123Grace!' /Applications/Godot.app/Contents/MacOS/Godot --path .
+OCSVR_API_URL=http://127.0.0.1:8587 OCSVR_OCS_URL=http://127.0.0.1:8597 /Applications/Godot.app/Contents/MacOS/Godot --path .
 ```
 
 or make a settings file Godot reads on its own: `ocsvr_api.cfg` in Godot's user folder for this project (Mac: `~/Library/Application Support/Godot/app_userdata/OCSVR/`; Windows: `%APPDATA%\Godot\app_userdata\OCSVR\`):
@@ -149,17 +159,20 @@ or make a settings file Godot reads on its own: `ocsvr_api.cfg` in Godot's user 
 ```ini
 [api]
 base_url="http://127.0.0.1:8587"
-uid="hop"
-password="123Grace!"
+ocs_url="http://127.0.0.1:8597"
 ```
 
-Finish a mission (not the practice one): the success panel ends with **"Score saved to hop's progress."** To check from the command line, with the backend running:
+Only addresses go in there, of servers on your own computer, never a user ID or a password. If an older guide had you put a `password` line in it, delete that line: the game no longer reads it. Delete the file to go back to the live servers.
+
+**Sign in the way a player does:** Home > Sign in with your OCS account. The user ID is `ocs_ada`. The stand-in takes any password except the word `wrong`, which shows what a wrong one looks like. `user` is somebody whose name an older OCS VR account already has, and http://localhost:8597/stand-in lists everybody.
+
+Finish a lesson: the success panel ends with **"Score saved to ocs_ada's progress."** To check from the command line, with both servers running:
 
 ```bash
-OCSVR_API_URL=http://127.0.0.1:8587 OCSVR_UID=hop OCSVR_PASSWORD='123Grace!' $GODOT --headless --script res://tests/run_live_api_test.gd
+OCSVR_API_URL=http://127.0.0.1:8587 OCSVR_OCS_URL=http://127.0.0.1:8597 OCSVR_UID=ocs_ada OCSVR_PASSWORD=anything $GODOT --headless --script res://tests/run_live_api_test.gd
 ```
 
-It should end with `ALL PASSED` (it adds a real session for `hop`).
+It should end with `ALL PASSED` (it adds real sessions for `ocs_ada`). Only this test reads `OCSVR_UID` and `OCSVR_PASSWORD`, the game never does. Use the stand-in's people, not your own account.
 
 ---
 
@@ -176,7 +189,7 @@ export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 make dev systems/capstone
 ```
 
-Then open http://localhost:4500/capstone/ocsvr/progress/ and sign in as `hop` (or `niko`, the teacher, who can look up any learner). Use `localhost`, not `127.0.0.1`, or the browser drops the sign-in.
+Then open http://localhost:4500/capstone/ocsvr/progress/ and sign in as `admin`, an OCS VR account the stand-in makes, who can look up any learner, such as `ocs_ada`. You choose its password: start part B's servers with `STAND_IN_PASSWORD` set to a made-up one. Use `localhost`, not `127.0.0.1`, or the browser drops the sign-in.
 
 Two gotchas:
 
@@ -187,7 +200,7 @@ Two gotchas:
 
 ## D. Building for the Quest
 
-Building the Android app needs the export templates, Java 17, the Android SDK and a debug keystore. Follow the team Drive guide for your computer (`OCS VR/OCSVR_Godot_Setup_macOS.md` or `OCSVR_Godot_Setup_Windows.md`); the Mac one was tested on Nov 18. The OpenXR settings, the Quest plugin and the "Quest" export preset are already in this repo.
+**The game has not been tried on a Quest yet,** so don't count on it for a class. Building the Android app needs the export templates, Java 17, the Android SDK and a debug keystore: Godot's own guide, [Deploying to Android](https://docs.godotengine.org/en/stable/tutorials/xr/deploying_to_android.html), has the steps. (The team also has a guide for each computer in its Drive, `OCS VR/OCSVR_Godot_Setup_macOS.md` and `OCSVR_Godot_Setup_Windows.md`.) The OpenXR settings, the Quest plugin and the "Quest" export preset are already in this repo.
 
 ---
 
@@ -197,8 +210,13 @@ Building the Android app needs the export templates, Java 17, the Android SDK an
 |---|---|
 | Godot says the project is from another version | You have the wrong Godot. Use 4.7.2 standard. |
 | The game opens but nothing happens when you press a part | Press directly on the part (the label floats above it), hold, drag, then let go. |
-| Panel says "Score saved on this device. Sign in before you play to save scores to your OCS VR account." | Expected without part B. With part B, check the settings file or variables. |
-| "Score kept on this device." and then a reason | The score is sent later. The reason says what to fix. If the sign-in failed: wrong `uid` or password, or the account isn't activated. The seeded `hop` account works. |
-| "Can't reach the OCS VR server" | The backend isn't running, or `base_url` is wrong. Godot's output says which address it tried. |
+| Panel says "Score saved on this device. Sign in before you play to save scores to your OCS account." | Nobody is signed in. Sign in from the menu's Home page, then play. |
+| "Score kept on this device." and then a reason | The score is sent later. The reason says what to fix. |
+| "Wrong user ID or password. Use the ones you use on the OCS website." | It's the OCS account, not an older OCS VR one. With the stand-in, use one of its people, such as `ocs_ada`. |
+| "OCS isn't answering" | With part B: the stand-in isn't running, or `ocs_url` is wrong. Else it's the Wi-Fi, or OCS is down. Godot's output says which address it tried. |
+| "The OCS VR server isn't answering" (when signing in, after "Your password is right.") | The backend isn't running, or `base_url` is wrong. Godot's output says which address it tried. |
+| "Your password is right, but the OCS VR server didn't take the sign-in." | The backend asks another OCS than the game does. Start both with `python scripts/ocs_stand_in.py --with-backend`, and set both addresses in the game. |
+| Godot prints "isn't an https address, so nothing is sent there" | The game sends logins only over https, or to `127.0.0.1` and `localhost`. |
+| "OCS VR now uses your normal OCS account" | The login kept on this device was for an older OCS VR account. Sign in with the OCS account. The game stays on the device. |
 | Models look wrong or load slowly, or `run_perf_tests.gd` says textures aren't compressed | Your copy was imported before Dec 2026, with the old settings. Close Godot, run `git clean -fd models` in `vr-game` (it only removes files Godot made there; add `-n` first to see the list), then open the project again. |
 | Tests print `SCRIPT ERROR` and no `ALL PASSED` | Run `--headless --import` first (after pulling new files), then run the tests again. |

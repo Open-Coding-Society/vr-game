@@ -417,7 +417,7 @@ static func _plain(value, longest: int) -> String:
 # ---------------------------------------------------------------- on this device
 
 func _file() -> LocalSaveBackend:
-	return LocalSaveBackend.new(list_path_format % CloudSync.file_id(_uid))
+	return LocalSaveBackend.new(CloudSync.file_for(list_path_format, _uid))
 
 
 func _keep() -> void:
@@ -427,9 +427,7 @@ func _keep() -> void:
 
 
 func _forget() -> void:
-	var file := _file()
-	DirAccess.remove_absolute(file.path)
-	file.drop_backup()
+	_file().clear()
 
 
 func _load() -> void:

@@ -9,7 +9,8 @@ const MenuTheme := preload("res://scripts/ui/menu_theme.gd")
 const LETTERS := ["1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm"]
 ## Every symbol a real keyboard has: the password rule asks for one of the
 ## first row's, ` or ~ (vr-backend model/user.py), and a password may have any.
-const SYMBOLS := ["1234567890", "!@#$%^&*()", "-_=+.,:;?|", "/\\'\"<>~`[]{}"]
+## Ten a row at most, as the letters have, so the keys stay where they were.
+const SYMBOLS := ["!@#$%^&*()", "-_=+.,:;?|", "/\\'\"<>~`", "[]{}"]
 
 ## The field the keys type into.
 var target: LineEdit
@@ -26,8 +27,7 @@ func _ready() -> void:
 func type(text: String) -> void:
 	if target == null:
 		return
-	if target.has_selection():
-		target.delete_text(target.get_selection_from_column(), target.get_selection_to_column())
+	_delete_selection()
 	target.insert_text_at_caret(text.to_upper() if shifted else text)
 	target.text_changed.emit(target.text)
 	if shifted:
@@ -38,13 +38,22 @@ func type(text: String) -> void:
 func backspace() -> void:
 	if target and target.text != "":
 		var at := target.caret_column
-		if target.has_selection():
-			target.delete_text(target.get_selection_from_column(), target.get_selection_to_column())
+		if _delete_selection():
 			target.text_changed.emit(target.text)
 		elif at > 0:
 			target.text = target.text.substr(0, at - 1) + target.text.substr(at)
 			target.caret_column = at - 1
 			target.text_changed.emit(target.text)
+
+
+## True when there was one. The field would keep it marked: the next key would then
+## delete what has just been typed.
+func _delete_selection() -> bool:
+	if not target.has_selection():
+		return false
+	target.delete_text(target.get_selection_from_column(), target.get_selection_to_column())
+	target.deselect()
+	return true
 
 
 func _build() -> void:

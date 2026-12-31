@@ -1,0 +1,18 @@
+{
+  "learner": "ana",
+  "results": [
+    {
+      "key": "2026-12-28T22:10:31-4792078",
+      "result": {
+        "attempts": 2,
+        "device": "desktop",
+        "duration_s": 118,
+        "hints": 0,
+        "mode": "story",
+        "module": "setup_pc.power_on",
+        "played_at": "2026-12-28T22:10:31Z",
+        "score": 90
+      }
+    }
+  ]
+}
