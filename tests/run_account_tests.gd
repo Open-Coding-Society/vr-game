@@ -76,6 +76,8 @@ class Servers:
 	var sessions := {}
 	## OCS's own, for the levels of a lesson: session_id -> {person, client_id, lesson_id, activity_id, result ({} until it's done)}.
 	var tries := {}
+	## What OCS answers to a start instead ({}: the truth).
+	var odd_session := {}
 	## False for an OCS from before it takes them: those addresses are a 404.
 	var takes_activities := false
 	## Every request: {method, server, path, url, headers, raw, body, token, person, code, answered}.
@@ -136,7 +138,7 @@ class Servers:
 				return _say(503, {"message": NOT_CHECKED})
 			"page":
 				return _say(200, null)
-			"400", "401", "403":
+			"400", "401", "403", "409":
 				return _say(wrong.to_int(), {"message": "No."})
 		var reply := _ocs(entry) if entry.server == "ocs" else _vr(entry) if entry.server == "vr" else _say(0, null)
 		return _say(0, null) if wrong == "lost" else reply
@@ -154,6 +156,8 @@ class Servers:
 		var body: Dictionary = entry.body
 		var keys := body.keys()
 		keys.sort()
+		if entry.path == "/api/activities/sessions" and not odd_session.is_empty():
+			return _say(200, odd_session)
 		if entry.path == "/api/activities/sessions":
 			if keys != ["activity_id", "client_id", "device", "lesson_id", "provider"] or body.provider != "vr":
 				return _say(400, {"message": "Bad body"})
@@ -390,7 +394,7 @@ func _tests() -> Array:
 		_test_sign_out_at_each_step, _test_two_presses, _test_a_slow_answer_for_somebody_before,
 		_test_a_slow_no_about_the_old_login, _test_files_from_before_the_word_lesson,
 		_test_the_levels_of_the_systems_lesson, _test_what_a_level_sends, _test_an_ocs_that_takes_no_results_yet, _test_a_level_and_no_internet,
-		_test_a_level_sent_twice, _test_a_level_and_somebody_else, _test_a_level_left_early, _test_what_ocs_says_no_to, _test_a_level_on_an_older_login,
+		_test_a_level_sent_twice, _test_a_level_and_somebody_else, _test_a_level_left_early, _test_what_ocs_says_no_to, _test_a_level_on_an_older_login, _test_a_lesson_result_goes_again_by_itself, _test_answers_and_lists_that_make_no_sense,
 		_test_one_server_down_does_not_stop_the_other, _test_a_full_list_costs_only_its_own]
 
 
@@ -1945,6 +1949,66 @@ func _test_a_level_on_an_older_login() -> void:
 	_sign_out()
 	await _sign_in("ana")
 	_same("signed in with OCS, it goes", [server.done_for_lessons("ana"), _waiting_for_lessons()], [[1], {}])
+
+
+func _test_a_lesson_result_goes_again_by_itself() -> void:
+	await _with_lessons()
+	reporter.lesson_retry_s = 0.3
+	server.trouble = {"ocs": "500"}
+	await _play_level(LEVELS[0])
+	_same("OCS has a problem: the result waits", _waiting_for_lessons(), {"ana": [1]})
+	await create_timer(0.5).timeout
+	server.trouble.clear()
+	await _until(func() -> bool: return _waiting_for_lessons().is_empty())
+	await _quiet()
+	_same("it goes by itself once OCS is back", server.done_for_lessons("ana"), [1])
+	check("and then nothing more is tried", reporter._lesson_retry.is_stopped())
+
+
+func _test_answers_and_lists_that_make_no_sense() -> void:
+	await _with_lessons()
+	for id in [null, "7", 0, -1, [], {}]:
+		server.odd_session = {"session_id": id}
+		await _play_level(LEVELS[0])
+		check("OCS says its session is %s: the result waits, and isn't said to be saved" % JSON.stringify(id), mark in _waiting_for_lessons().get("ana", []) and _said() == "Score saved to ana's progress.", _said())
+	server.odd_session = {}
+	server.trouble[START] = "409"
+	await _play_level(LEVELS[0])
+	check("so it does with an answer that isn't in the contract", mark in _waiting_for_lessons().ana)
+	server.trouble.clear()
+	# A list somebody edited: a number that isn't one, and a line without its client_id.
+	var list := _json(SCORES % "ana")
+	list.results[1].result.hints = null
+	list.results[2].result.erase("client_id")
+	list.results[2].result.module = "x"
+	list.results[2].key = "edited"
+	var file := FileAccess.open(SCORES % "ana", FileAccess.WRITE)
+	file.store_string(JSON.stringify(list))
+	file.close()
+	reporter.send_waiting()
+	await _quiet()
+	_same("one bad line costs only itself", [server.done_for_lessons("ana"), _waiting_for_lessons()], [[1, 2, 4, 5, 6, 7], {}])
+	level_of.erase(3)
+	# A clock that's five years slow, and a game that starts offline.
+	_sign_out()
+	var slow := func() -> float: return Time.get_unix_time_from_system() - 5 * 365 * 86400.0
+	server.trouble = {"ocs": "offline", "vr": "offline"}
+	await _start_game()
+	server.trouble.clear()
+	await _sign_in("ana")
+	server.trouble = {"ocs": "offline", "vr": "offline"}
+	account.assignments._ahead = 0.0
+	account.assignments._answered = {}
+	account.assignments.now = slow
+	reporter.now = slow
+	await _play_level(LEVELS[0])
+	server.trouble.clear()
+	account.assignments.ask()
+	await _quiet()
+	reporter.send_waiting()
+	await _quiet()
+	var when: String = server.tries.values()[-1].result.get("played_at", "")
+	check("played before the game knew its clock was wrong: sent with the right time", absf(Time.get_unix_time_from_datetime_string(when.trim_suffix("Z")) - 1766500000) < 120.0, when)
 
 
 func _test_one_server_down_does_not_stop_the_other() -> void:
