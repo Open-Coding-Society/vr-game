@@ -78,7 +78,7 @@ The frosted look is cheap on purpose:
 - a static grain texture
 - a rounded-corner rim in one small shader
 
-A panel is drawn again only when something on it changes: a lesson's panel for a few frames after a change, a menu for 0.7 s after a page, the pointer or a click, then five times a second, and never while it's hidden.
+A panel is drawn again only when something on it changes: a level's panel for a few frames after a change, a menu for 0.7 s after a page, the pointer or a click, then five times a second, and never while it's hidden.
 
 There's no real-time blur of the room behind it. One switch, `MenuTheme.solid`, makes every panel solid. It's for the Quest if the VR test shows the see-through panels cost too much, and "Reduce transparency" in Settings turns it on for players who prefer it.
 
@@ -133,14 +133,14 @@ Story Mode's roadmap is one winding path down the page, act by act (`scripts/ui/
 
 - **It opens by itself.** After a sign-in the account's page shows for a moment, while the saved game comes in, and then Choose how to play. It stays when something is wrong, or there's a line about an older account to read.
 - **One short line on each card** says what that way to play is for.
-- **"New here?"** is in the place Continue has later: where to start, and a Start button that opens that lesson. Story Mode's card says "Start here" too. Both go once a Story step is done.
-- With a lesson assigned, only that line is there, as before.
-- **One word:** what a player does is a "lesson", everywhere they read. `tests/run_words_tests.gd` looks for the old words.
+- **"New here?"** is in the place Continue has later: where to start, and a Start button that opens that level. Story Mode's card says "Start here" too. Both go once a Story step is done.
+- With a level assigned, only that line is there, as before.
+- **One word:** what a player does is a "level", everywhere they read. `tests/run_words_tests.gd` looks for the old words.
 - **Settings > Stars and streak: Hide** takes the stars, badges and days away.
 
 ## Assigned
 
-- **Choose how to play** has one line for the assigned lesson that's due first. Its Start is the page's main button only when Continue isn't there. The cards' pictures get smaller when the lines over them need the room.
+- **Choose how to play** has one line for the assigned level that's due first. Its Start is the page's main button only when Continue isn't there. The cards' pictures get smaller when the lines over them need the room.
 - **The Assigned page** has a row for each: picture, name, due date, class and note on the left; status, scores and what a press does on the right. The whole row is the button.
 - **Calm about dates.** Past its date it says "Was due Monday 3:00 PM. You can still do it." in the ordinary text color, never in red.
 - **Offline** one amber line says when the list is from.
@@ -160,7 +160,7 @@ Two small round tables in the menu room show what the player has done (`scripts/
 ![In the headset](polish/menu_bench_headset.png)
 
 - **Only to look at.** Nothing turns or can be grabbed, and the pointer goes past it.
-- **Real size.** The PC is its real size; the towers are the size they are in the Cloud lessons.
+- **Real size.** The PC is its real size; the towers are the size they are in the Cloud levels.
 - **Clear of the menu.** On a laptop the tables stand as near as fits between the menu and the window's edge, and move when the window changes shape. In a window with no room (4 by 3, 3 by 2) there's no bench. In the headset they stand 2.2 m away, 43 degrees to each side.
 - **Light.** One spot light without a shadow for each table, on a layer of its own, so it lights nothing else. A piece can ask for a stronger one with `"light"`: the PC is nearly black.
 - **Cheap.** A full bench is about 30 draw calls. The models load on another thread, so the menu doesn't wait for them.
@@ -168,16 +168,16 @@ Two small round tables in the menu room show what the player has done (`scripts/
 
 ## Instruction panel (Phase 7)
 
-The panel in every lesson (`scripts/ui/info_panel.gd`) is in the same glass look as the menus, and its sizes and colors are `INFO_*` constants in `menu_theme.gd`.
+The panel in every level (`scripts/ui/info_panel.gd`) is in the same glass look as the menus, and its sizes and colors are `INFO_*` constants in `menu_theme.gd`.
 
 - **Title row:** the task's picture (104 px), the act's name in small muted text over the title, and the steps' count with a thin bar on the right.
 - **Steps:** a green circle with a tick for a done step, an accent ring with a dot on a soft accent band for the step you're on, and a faint ring for the rest. Done and waiting steps are muted, and the current step is full white.
 - **Hint:** a quiet box (`SURFACE`) right under the current step, in muted text a little smaller than the steps.
 - **Miss:** a soft red band (`MISS_SOFT`) with a red cross icon (`MISS`) under the steps. It fades out after 4 seconds (0.4 s, or at once with Reduce motion).
-- **Success:** the rim and title turn `DONE` green, and the score, time and mistakes are three soft green tiles (`DONE_SOFT`). Under what the lesson taught, a small muted footer says where the game goes next and how the score was saved.
+- **Success:** the rim and title turn `DONE` green, and the score, time and mistakes are three soft green tiles (`DONE_SOFT`). Under what the level taught, a small muted footer says where the game goes next and how the score was saved.
 - **How long it stays:** 4 seconds plus a third of a second for each word, at least 6. "Back to menu" goes on at once.
 - **Fitting:** the steps shrink from the panel's `body_size` down to 26 px, then fold. The success screen's words shrink too, down to 32 px with big number tiles, then with tiles one line high.
-- **Backing:** the glass sits on a solid backing here, because lessons have light walls.
+- **Backing:** the glass sits on a solid backing here, because levels have light walls.
 
 | | |
 |---|---|
