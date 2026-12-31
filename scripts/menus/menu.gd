@@ -1274,7 +1274,7 @@ func _lineup_page() -> Control:
 		problem.name = "LineupProblem"
 		problem.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		column.add_child(problem)
-	column.add_child(MenuTheme.label("Stand where you'll play. Real desk mode then puts every level on your desk.",
+	column.add_child(MenuTheme.label("Stand where you'll play. Real desk mode then puts the game on your desk.",
 		MenuTheme.SIZE_SMALL, MenuTheme.MUTED))
 	return column
 
