@@ -138,6 +138,8 @@ class Servers:
 				return _say(503, {"message": NOT_CHECKED})
 			"page":
 				return _say(200, null)
+			"404 page":
+				return _say(404, null)
 			"400", "401", "403", "409":
 				return _say(wrong.to_int(), {"message": "No."})
 		var reply := _ocs(entry) if entry.server == "ocs" else _vr(entry) if entry.server == "vr" else _say(0, null)
@@ -1707,6 +1709,7 @@ func _test_files_from_before_the_word_lesson() -> void:
 const LESSON := "/csp/unit-4/build-a-pc"
 const LEVELS := ["build_computer.identify_components", "build_computer.assemble_system", "build_computer.build_your_own"]
 const SAVED_FOR_LESSON := "Result saved. Go back to your lesson on OCS."
+const LESSON_WAITS := "Score saved. OCS isn't answering, so your lesson on OCS gets it later."
 const START := "/api/activities/sessions"
 
 
@@ -1797,7 +1800,7 @@ func _test_an_ocs_that_takes_no_results_yet() -> void:
 	await _start_game()
 	check("each try to send asks once, about the oldest", server.recent().filter(func(r) -> bool: return r.path.begins_with("/api/activities/")).size() <= 6, _to_ocs().size())
 	_same("quitting loses nothing", _waiting_for_lessons(), {"ana": [1, 2]})
-	server.trouble[START] = "page"  # Flask's own 404 page
+	server.trouble[START] = "404 page"  # Flask's own
 	await _play_level(LEVELS[2])
 	_same("nor does an answer that's a web page, and still nobody is told", [_waiting_for_lessons(), _said()], [{"ana": [1, 2, 3]}, "Score saved to ana's progress."])
 	server.trouble.clear()
@@ -1970,7 +1973,7 @@ func _test_answers_and_lists_that_make_no_sense() -> void:
 	for id in [null, "7", 0, -1, [], {}]:
 		server.odd_session = {"session_id": id}
 		await _play_level(LEVELS[0])
-		check("OCS says its session is %s: the result waits, and isn't said to be saved" % JSON.stringify(id), mark in _waiting_for_lessons().get("ana", []) and _said() == "Score saved to ana's progress.", _said())
+		check("OCS says its session is %s: the result waits, and isn't said to be saved" % JSON.stringify(id), mark in _waiting_for_lessons().get("ana", []) and _said() == LESSON_WAITS, _said())
 	server.odd_session = {}
 	server.trouble[START] = "409"
 	await _play_level(LEVELS[0])
@@ -2015,7 +2018,7 @@ func _test_one_server_down_does_not_stop_the_other() -> void:
 	await _with_lessons()
 	server.trouble = {"ocs": "down"}
 	await _play_level(LEVELS[0])
-	_same("OCS down: the score is saved, and the panel says just that", [server.scores("ana"), _said()], [[1], "Score saved to ana's progress."])
+	_same("OCS down: the score is saved, and the panel says the lesson gets it later", [server.scores("ana"), _said()], [[1], LESSON_WAITS])
 	server.trouble = {"vr": "down"}
 	await _play_level(LEVELS[1])
 	_same("vr-backend down: both results for the lesson go", server.done_for_lessons("ana"), [1, 2])
