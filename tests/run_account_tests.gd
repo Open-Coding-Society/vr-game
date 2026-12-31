@@ -46,6 +46,8 @@ var playing := ""
 ## The last mark, and who earned each one ("" for nobody's account).
 var mark := 0
 var earned := {}
+## The level each mark was earned in.
+var level_of := {}
 ## How soon the cloud sync tries again in the next game that starts.
 var retry_s := 30.0
 
@@ -72,6 +74,10 @@ class Servers:
 	var tokens := {}
 	## session_id -> {uid, module, mark, score, done}.
 	var sessions := {}
+	## OCS's own, for the levels of a lesson: session_id -> {person, client_id, lesson_id, activity_id, result ({} until it's done)}.
+	var tries := {}
+	## False for an OCS from before it takes them: those addresses are a 404.
+	var takes_activities := false
 	## Every request: {method, server, path, url, headers, raw, body, token, person, code, answered}.
 	var log: Array = []
 	var log_is_checked := false
@@ -130,13 +136,50 @@ class Servers:
 				return _say(503, {"message": NOT_CHECKED})
 			"page":
 				return _say(200, null)
+			"400", "401", "403":
+				return _say(wrong.to_int(), {"message": "No."})
 		var reply := _ocs(entry) if entry.server == "ocs" else _vr(entry) if entry.server == "vr" else _say(0, null)
 		return _say(0, null) if wrong == "lost" else reply
 
 	func _say(code: int, body, headers := []) -> Dictionary:
 		return {"code": code, "headers": PackedStringArray(["Content-Type: application/json"] + headers), "body": body}
 
+	## POST /api/activities/..., by the rules of CONTRACT.md (Systems lesson).
+	func _activities(entry: Dictionary) -> Dictionary:
+		if not takes_activities:
+			return _say(404, {"message": "The requested URL was not found on the server."})
+		var login: Dictionary = tokens.get(entry.token, {})
+		if login.is_empty() or login.ended or login.kind != "ocs" or entry.scheme != "Bearer":
+			return _say(401, {"message": "Token has expired!"})
+		var body: Dictionary = entry.body
+		var keys := body.keys()
+		keys.sort()
+		if entry.path == "/api/activities/sessions":
+			if keys != ["activity_id", "client_id", "device", "lesson_id", "provider"] or body.provider != "vr":
+				return _say(400, {"message": "Bad body"})
+			for id in tries:
+				if tries[id].client_id == body.client_id and tries[id].person == login.person:
+					return _say(200, {"session_id": id, "client_id": body.client_id, "completed": not tries[id].result.is_empty()})
+			tries[tries.size() + 1] = {"person": login.person, "client_id": body.client_id, "lesson_id": body.lesson_id, "activity_id": body.activity_id, "result": {}}
+			return _say(201, {"session_id": tries.size(), "client_id": body.client_id, "completed": false})
+		var id: int = entry.path.trim_prefix("/api/activities/sessions/").trim_suffix("/complete").to_int()
+		if entry.path != "/api/activities/sessions/%d/complete" % id or not tries.has(id) or tries[id].person != login.person:
+			return _say(404, {"message": "No such session"})
+		if keys != ["duration_s", "hints", "mistakes", "played_at", "score"]:
+			return _say(400, {"message": "Bad body"})
+		if tries[id].result.is_empty():
+			tries[id].result = body
+		return _say(200, tries[id].result)
+
+	## The marks of somebody's finished tries.
+	func done_for_lessons(person: String) -> Array:
+		var out: Array = tries.values().filter(func(t) -> bool: return t.person == person and not t.result.is_empty()).map(func(t) -> int: return int(t.result.duration_s))
+		out.sort()
+		return out
+
 	func _ocs(entry: Dictionary) -> Dictionary:
+		if entry.path.begins_with("/api/activities/") and entry.method == HTTPClient.METHOD_POST:
+			return _activities(entry)
 		if entry.path != "/api/authenticate" or entry.method != HTTPClient.METHOD_POST:
 			return _say(404, {"message": "Not Found"})
 		for person in people:
@@ -345,7 +388,10 @@ func _tests() -> Array:
 		_test_the_servers_uid_is_used, _test_an_answer_without_a_uid, _test_a_uid_that_changed,
 		_test_is_trusted, _test_nothing_goes_to_an_open_address,
 		_test_sign_out_at_each_step, _test_two_presses, _test_a_slow_answer_for_somebody_before,
-		_test_a_slow_no_about_the_old_login, _test_files_from_before_the_word_lesson]
+		_test_a_slow_no_about_the_old_login, _test_files_from_before_the_word_lesson,
+		_test_the_levels_of_the_systems_lesson, _test_what_a_level_sends, _test_an_ocs_that_takes_no_results_yet, _test_a_level_and_no_internet,
+		_test_a_level_sent_twice, _test_a_level_and_somebody_else, _test_a_level_left_early, _test_what_ocs_says_no_to, _test_a_level_on_an_older_login,
+		_test_one_server_down_does_not_stop_the_other, _test_a_full_list_costs_only_its_own]
 
 
 func check(label: String, ok: bool, detail = "") -> void:
@@ -377,6 +423,7 @@ func _reset() -> void:
 			DirAccess.remove_absolute("user://" + d)
 	mark = 0
 	earned.clear()
+	level_of.clear()
 	playing = ""
 	retry_s = 30.0
 	await _start_game()
@@ -463,6 +510,7 @@ func _finish() -> int:
 	var seconds := mark
 	manager.now_ms = func() -> int: return seconds * 1000
 	earned[mark] = playing
+	level_of[mark] = manager.mission.full_id
 	manager.complete()
 	return mark
 
@@ -497,7 +545,19 @@ static func _marks_of(save: Dictionary) -> Array:
 
 
 static func _marks_waiting(list: Dictionary) -> Array:
-	return list.get("results", []).map(func(i) -> int: return int(i.result.duration_s))
+	return list.get("results", []).filter(func(i) -> bool: return i.result.has("module")).map(func(i) -> int: return int(i.result.duration_s))
+
+
+## The marks of the results that wait for OCS, for the levels of a lesson, by uid.
+func _waiting_for_lessons() -> Dictionary:
+	var out := {}
+	for f in DirAccess.get_files_at("user://"):
+		if f.begins_with("test_acct_scores_") and f.ends_with(".json"):
+			var list := _json("user://" + f)
+			var marks: Array = list.get("results", []).filter(func(i) -> bool: return i.result.has("lesson_id")).map(func(i) -> int: return int(i.result.duration_s))
+			if not marks.is_empty():
+				out[list.learner] = marks
+	return out
 
 
 ## What is on the device: who is signed in, and the marks of the scores still to send
@@ -515,7 +575,8 @@ func _device() -> Dictionary:
 			var list := _json("user://" + f)
 			if list.is_empty():
 				continue  # one that couldn't be taken away, emptied
-			out.scores[list.learner] = _marks_waiting(list)
+			if not _marks_waiting(list).is_empty():
+				out.scores[list.learner] = _marks_waiting(list)
 		if f.begins_with("test_acct_save_") and f.ends_with(".json"):
 			var save := _json("user://" + f)
 			out.saves[save.learner_uid] = _marks_of(save)
@@ -558,11 +619,13 @@ func _check_the_log(test: String) -> void:
 		var at := "%s%s" % [r.server, r.path]
 		if at != "ocs/api/authenticate" and passwords.any(func(p) -> bool: return (r.url + "\n".join(r.headers) + r.raw).contains(p)):
 			wrong.append("a password went to " + at)
-		if server.tokens.keys().any(func(t) -> bool: return (r.url + r.raw).contains(t) or (r.server != "vr" and "\n".join(r.headers).contains(t))):
+		if server.tokens.keys().any(func(t) -> bool: return (r.url + r.raw).contains(t) or (r.server != "vr" and not at.begins_with("ocs/api/activities/") and "\n".join(r.headers).contains(t))):
 			wrong.append("a login went to " + at)
 		if r.server == "nobody":
 			wrong.append("something went to " + r.url)
-		if r.token != "" and r.scheme != ("OCS" if server.tokens[r.token].kind == "ocs" else "Bearer"):
+		if r.server == "ocs" and r.token != "" and server.tokens[r.token].kind != "ocs":
+			wrong.append("a login of OCS VR's went to " + at)
+		if r.server == "vr" and r.token != "" and r.scheme != ("OCS" if server.tokens[r.token].kind == "ocs" else "Bearer"):
 			wrong.append("%s for an %s login" % [r.scheme, server.tokens[r.token].kind])
 		if r.scheme == "OCS" and (r.says == "") != (r.path == "/api/id"):
 			wrong.append("%s says it's %s's" % [r.path, r.says if r.says != "" else "nobody"])
@@ -582,6 +645,21 @@ func _check_the_log(test: String) -> void:
 	for m in earned:
 		if earned[m] != "" and m not in counted and m not in waiting:
 			wrong.append("result %d is gone" % m)
+	# The same for the levels of a lesson, on OCS.
+	var lessons := []
+	for t in server.tries.values():
+		if not t.result.is_empty():
+			var m := int(t.result.duration_s)
+			if m in lessons:
+				wrong.append("result %d counted twice for its lesson" % m)
+			lessons.append(m)
+			if earned.get(m) != t.person:
+				wrong.append("result %d of %s's is %s's on OCS" % [m, earned.get(m), t.person])
+	for marks in _waiting_for_lessons().values():
+		lessons += marks
+	for m in level_of:
+		if earned.get(m, "") != "" and manager.registry.mission(level_of[m]).has("lesson_id") and m not in lessons:
+			wrong.append("result %d is gone for its lesson" % m)
 	wrong += server.leaks
 	check("%s: nothing went astray" % test, wrong.is_empty(), wrong)
 
@@ -1451,7 +1529,7 @@ func _test_nothing_goes_to_an_open_address() -> void:
 		server.from_here()
 		account.api.base_url = address
 		var kept := await _play()
-		check("vr-backend at %s: nothing is sent, and she stays signed in" % address, server.recent().is_empty() and account.is_signed_in(), server.recent().size())
+		check("vr-backend at %s: nothing is sent there, and she stays signed in" % address, server.recent().all(func(r) -> bool: return r.server == "ocs") and account.is_signed_in(), server.recent().size())
 		_same("vr-backend at %s: the score waits" % address, _device().scores, {"ana": [kept]})
 		account.api.base_url = Servers.VR
 		await saves.cloud.sync_now()
@@ -1618,3 +1696,286 @@ func _test_files_from_before_the_word_lesson() -> void:
 		body.erase("sent_at")  # when it went, which the old list can't know
 		_same("the waiting score is sent as the old game wrote it", body, old_result)
 	_same("nothing waits any more", _device().scores, {})
+
+
+# ------------------------------------------- the levels of a lesson on OCS (CONTRACT.md, Systems lesson)
+
+const LESSON := "/csp/unit-4/build-a-pc"
+const LEVELS := ["build_computer.identify_components", "build_computer.assemble_system", "build_computer.build_your_own"]
+const SAVED_FOR_LESSON := "Result saved. Go back to your lesson on OCS."
+const START := "/api/activities/sessions"
+
+
+## Starts a level, as somebody opens it.
+func _open(level: String) -> void:
+	mark += 1
+	reports.clear()
+	manager.now_ms = func() -> int: return 0
+	manager.begin(level)
+	manager.note_grab()
+
+
+## A whole level. Returns its mark, which is also how many seconds it took.
+func _play_level(level: String, mistakes := 0, hints := 0) -> int:
+	_open(level)
+	await _quiet()
+	for i in mistakes:
+		manager.note_mistake()
+	for i in hints:
+		manager.note_hint()
+	_finish()
+	await _quiet()
+	return mark
+
+
+## What OCS was asked about levels: [path, body].
+func _to_ocs() -> Array:
+	return server.log.filter(func(r) -> bool: return r.path.begins_with("/api/activities/")).map(func(r) -> Array: return [r.path, r.body])
+
+
+## Somebody signed in, with an OCS that takes results.
+func _with_lessons(person := "ana") -> void:
+	server.takes_activities = true
+	await _sign_in(person)
+
+
+func _test_the_levels_of_the_systems_lesson() -> void:
+	var registry = manager.registry
+	_same("three levels are in the lesson, and no challenge that's like one", registry.missions.keys().filter(func(id) -> bool: return registry.mission(id).has("lesson_id")), LEVELS)
+	check("each says which lesson", LEVELS.all(func(id) -> bool: return registry.mission(id).lesson_id == LESSON))
+	var file := "user://test_acct_modules.json"
+	for bad in ["csp/unit-4", "/csp/unit-4/", "https://pages.opencodingsociety.com/csp", "/csp/unit 4", "", 4]:
+		var data: Dictionary = _json("res://data/modules.json")
+		data.modules[0].missions[1].lesson_id = bad
+		var out := FileAccess.open(file, FileAccess.WRITE)
+		out.store_string(JSON.stringify(data))
+		out.close()
+		check("a lesson_id of %s is said to be wrong" % JSON.stringify(bad), Array(ModuleRegistry.load_from(file).errors).any(func(e) -> bool: return e.contains("identify_components.lesson_id")))
+
+
+func _test_what_a_level_sends() -> void:
+	await _with_lessons()
+	await _play_level(LEVELS[0], 1, 2)
+	var sent: Array = server.log.filter(func(r) -> bool: return r.path.begins_with("/api/activities/"))
+	check("a level sends two requests to OCS", sent.map(func(r) -> String: return r.path) == [START, START + "/1/complete"], sent.map(func(r) -> String: return r.path))
+	if sent.size() != 2:
+		return
+	for r in sent:
+		print("      POST %s\n        Authorization: Bearer <OCS token>\n        %s" % [r.path, r.raw])
+	var id := str(sent[0].body.client_id)
+	check("the client_id is a UUID", RegEx.create_from_string("^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$").search(id) != null, id)
+	_same("it starts the try as the contract says", sent[0].body, {"provider": "vr", "lesson_id": LESSON, "activity_id": LEVELS[0], "client_id": id, "device": "desktop"})
+	var when := str(sent[1].body.played_at)
+	# The fake servers live in 2025: this device's clock is far ahead of theirs.
+	check("played_at is now in UTC, by the server's clock when this device's is wrong", when.ends_with("Z")
+		and absf(Time.get_unix_time_from_datetime_string(when.trim_suffix("Z")) - 1766500000) < 60.0, when)
+	_same("and says how it went: one wrong try is one mistake", sent[1].body, {"score": 90.0, "duration_s": float(mark), "mistakes": 1.0, "hints": 2.0, "played_at": when})
+	check("whole numbers are written as whole numbers", not RegEx.create_from_string(":-?[0-9]+\\.").search(sent[1].raw), sent[1].raw)
+	check("on the normal OCS login", sent.all(func(r) -> bool: return r.scheme == "Bearer" and r.token != "" and r.says == ""))
+	_same("the panel ends with one line about it", _said(), SAVED_FOR_LESSON)
+	check("vr-backend still gets it as before", server.scores("ana") == [mark], server.scores("ana"))
+	_same("nothing waits", [_device().scores, _waiting_for_lessons()], [{}, {}])
+	server.from_here()
+	await _play_level("build_computer.execute_task")
+	check("a level that's in no lesson goes only to vr-backend", server.recent().all(func(r) -> bool: return r.server == "vr") and server.scores("ana").size() == 2)
+	_same("and says what it always said", _said(), "Score saved to ana's progress.")
+	for level in LEVELS.slice(1):
+		await _play_level(level)
+	_same("the other two levels go too", server.tries.values().map(func(t) -> Array: return [t.lesson_id, t.activity_id, t.result.is_empty()]), LEVELS.map(func(l) -> Array: return [LESSON, l, false]))
+
+
+func _test_an_ocs_that_takes_no_results_yet() -> void:
+	await _sign_in("ana")  # its addresses are a 404
+	await _play_level(LEVELS[0])
+	_same("the player reads what they always did", reports, [[true, "Score saved to ana's progress."]])
+	_same("the result waits for OCS", _waiting_for_lessons(), {"ana": [mark]})
+	server.from_here()
+	await _play_level(LEVELS[1])
+	await _start_game()
+	check("each try to send asks once, about the oldest", server.recent().filter(func(r) -> bool: return r.path.begins_with("/api/activities/")).size() <= 6, _to_ocs().size())
+	_same("quitting loses nothing", _waiting_for_lessons(), {"ana": [1, 2]})
+	server.trouble[START] = "page"  # Flask's own 404 page
+	await _play_level(LEVELS[2])
+	_same("nor does an answer that's a web page, and still nobody is told", [_waiting_for_lessons(), _said()], [{"ana": [1, 2, 3]}, "Score saved to ana's progress."])
+	server.trouble.clear()
+	server.takes_activities = true
+	await _play_level("build_computer.execute_task")
+	_same("once OCS takes them, they all go", [server.done_for_lessons("ana"), _waiting_for_lessons()], [[1, 2, 3], {}])
+	_same("under the names they were played as", server.tries.values().map(func(t) -> String: return t.activity_id), LEVELS)
+
+
+func _test_a_level_and_no_internet() -> void:
+	await _with_lessons()
+	for from_the_start in [false, true]:
+		var name := "no internet from the start" if from_the_start else "the internet goes halfway"
+		var before: int = server.tries.size()
+		if from_the_start:
+			server.trouble = {"ocs": "offline", "vr": "offline"}
+		_open(LEVELS[0])
+		await _quiet()
+		server.trouble = {"ocs": "offline", "vr": "offline"}
+		_finish()
+		await _quiet()
+		check("%s: the panel says it's kept, once" % name, reports.size() == 1 and _said().begins_with("Score kept on this device. It will be sent later. There's no internet"), reports)
+		_same("%s: both results wait" % name, [_device().scores, _waiting_for_lessons()], [{"ana": [mark]}, {"ana": [mark]}])
+		await _start_game()
+		server.trouble.clear()
+		reporter.send_waiting()
+		await _quiet()
+		check("%s: after a restart it goes, as one try" % name, server.tries.size() == before + 1 and mark in server.done_for_lessons("ana") and mark in server.scores("ana"), server.tries)
+		_same("%s: nothing waits any more" % name, [_device().scores, _waiting_for_lessons()], [{}, {}])
+
+
+func _test_a_level_sent_twice() -> void:
+	await _with_lessons()
+	server.trouble[START] = "lost"  # OCS started it, and its answer never came
+	await _play_level(LEVELS[0])
+	server.trouble.clear()
+	reporter.send_waiting()
+	await _quiet()
+	check("started twice, it's one try", server.tries.size() == 1 and server.done_for_lessons("ana") == [1], server.tries)
+	server.trouble[START + "/2/complete"] = "lost"  # OCS saved it, and its answer never came
+	await _play_level(LEVELS[0])
+	check("a lost answer to the result is asked for again", server.asked(START + "/2/complete") > 1)
+	server.trouble.clear()
+	await _start_game()
+	reporter.send_waiting()
+	await _quiet()
+	_same("sent again and again, it counts once", [server.tries.size(), server.done_for_lessons("ana"), _waiting_for_lessons()], [2, [1, 2], {}])
+	await _play_level(LEVELS[0])
+	check("the same level played again is a try of its own", server.tries.size() == 3 and server.tries[3].client_id != server.tries[2].client_id)
+
+
+func _test_a_level_and_somebody_else() -> void:
+	await _with_lessons()
+	_open(LEVELS[0])
+	await _quiet()
+	server.trouble = {"ocs": "offline"}
+	_finish()
+	await _quiet()
+	_same("ana's result waits", _waiting_for_lessons(), {"ana": [1]})
+	server.trouble.clear()
+	_sign_out()
+	await _sign_in("bob")
+	check("bob signs in: ana's result doesn't go on his login", server.done_for_lessons("bob") == [] and _waiting_for_lessons() == {"ana": [1]}, _to_ocs())
+	await _play_level(LEVELS[0])
+	_same("bob's own goes", server.done_for_lessons("bob"), [2])
+	_sign_out()
+	await _sign_in("ana")
+	_same("ana is back: hers goes, to her", [server.done_for_lessons("ana"), server.done_for_lessons("bob"), _waiting_for_lessons()], [[1], [2], {}])
+	# They change in the middle of a level.
+	_open(LEVELS[1])
+	await _quiet()
+	var hers: String = server.tries.values()[-1].client_id
+	_sign_out()
+	await _sign_in("bob")
+	_finish()
+	await _quiet()
+	_same("a level bob finished is a try of bob's", server.done_for_lessons("bob"), [2, 3])
+	check("not the one ana started, which stays open", server.tries.values().any(func(t) -> bool: return t.client_id == hers and t.person == "ana" and t.result.is_empty()))
+	_sign_out()
+	await _play_level(LEVELS[0])
+	_same("signed out, nothing goes and nothing waits", [server.done_for_lessons("bob"), _waiting_for_lessons()], [[2, 3], {}])
+
+
+func _test_a_level_left_early() -> void:
+	await _with_lessons()
+	_open(LEVELS[0])
+	await _quiet()
+	manager.leave()
+	await _start_game()
+	check("a level left early has no result, here or there", server.tries.size() == 1 and server.tries[1].result.is_empty() and _waiting_for_lessons() == {}, server.tries)
+	# Quit just as it ends, with the answer still on its way.
+	_open(LEVELS[0])
+	await _quiet()
+	server.hold(START + "/2/complete")
+	_finish()
+	await process_frame
+	await process_frame
+	_same("the result is on the device before it's sent", _waiting_for_lessons(), {"ana": [mark]})
+	server.held.clear()
+	await _start_game()
+	_same("quitting then costs nothing", [server.done_for_lessons("ana"), _waiting_for_lessons()], [[mark], {}])
+
+
+func _test_what_ocs_says_no_to() -> void:
+	await _with_lessons()
+	# OCS's 401 alone: vr-backend knows if the login is really over, and says so itself.
+	server.trouble[START] = "401"
+	await _play_level(LEVELS[0])
+	check("a 401 only from OCS signs nobody out", account.is_signed_in() and _said() == "Score saved to ana's progress.", _said())
+	_same("and the result waits", _waiting_for_lessons(), {"ana": [1]})
+	server.trouble[START] = "403"
+	await _play_level(LEVELS[0])
+	_same("so it does with a 403", [_waiting_for_lessons(), _said()], [{"ana": [1, 2]}, "Score saved to ana's progress."])
+	server.trouble.clear()
+	reporter.send_waiting()
+	await _quiet()
+	_same("later both go", [server.done_for_lessons("ana"), _waiting_for_lessons()], [[1, 2], {}])
+	# OCS forgot the session (its database was made new).
+	_open(LEVELS[1])
+	await _quiet()
+	server.tries.erase(server.tries.size())
+	_finish()
+	await _quiet()
+	_same("a session OCS doesn't know is started again", [server.done_for_lessons("ana"), _waiting_for_lessons(), _said()], [[1, 2, 3], {}, SAVED_FOR_LESSON])
+	server.trouble[START + "/4/complete"] = "400"
+	await _play_level(LEVELS[1])
+	_same("a 400 will never work, so it doesn't wait for ever", [_waiting_for_lessons(), _said()], [{}, "Score saved to ana's progress."])
+	level_of.erase(mark)  # so its lesson isn't looked for it after this test
+	server.trouble.clear()
+	# The login really ran out, in the level.
+	_open(LEVELS[2])
+	await _quiet()
+	server.end_logins("ana")
+	_finish()
+	await _quiet()
+	check("a login that ran out: the panel says to sign in again", _said() == KEPT_RAN_OUT, _said())
+	await _sign_in("ana")
+	_same("and signing in again sends it", [server.done_for_lessons("ana"), _waiting_for_lessons()], [[1, 2, 3, 5], {}])
+
+
+func _test_a_level_on_an_older_login() -> void:
+	server.takes_activities = true
+	server.add_account("old", "ana")
+	await _start_with_old_account("old")
+	await _play_level(LEVELS[0])
+	check("an older OCS VR login never goes to OCS", _to_ocs().is_empty(), _to_ocs())
+	_same("the result waits, and the score is saved as before", [_waiting_for_lessons(), _said()], [{"old": [1]}, "Score saved to old's progress."])
+	server.links["7:ana"] = {"uid": "old", "uid_taken": false}  # staff gave her OCS account the old one
+	_sign_out()
+	await _sign_in("ana")
+	_same("signed in with OCS, it goes", [server.done_for_lessons("ana"), _waiting_for_lessons()], [[1], {}])
+
+
+func _test_one_server_down_does_not_stop_the_other() -> void:
+	await _with_lessons()
+	server.trouble = {"ocs": "down"}
+	await _play_level(LEVELS[0])
+	_same("OCS down: the score is saved, and the panel says just that", [server.scores("ana"), _said()], [[1], "Score saved to ana's progress."])
+	server.trouble = {"vr": "down"}
+	await _play_level(LEVELS[1])
+	_same("vr-backend down: both results for the lesson go", server.done_for_lessons("ana"), [1, 2])
+	check("the panel says what's kept, and to go back to the lesson", _said().begins_with("Score kept on this device. It will be sent later.") and _said().ends_with("\n" + SAVED_FOR_LESSON), _said())
+	server.trouble.clear()
+	reporter.send_waiting()
+	await _quiet()
+	_same("then the score goes too", [server.scores("ana"), _device().scores, _waiting_for_lessons()], [[1, 2], {}, {}])
+
+
+func _test_a_full_list_costs_only_its_own() -> void:
+	await _sign_in("ana")
+	reporter.queue_max = 3
+	for i in 5:
+		await _play_level(LEVELS[0])
+	server.trouble = {"vr": "down"}
+	for i in 2:
+		await _play_level("build_computer.execute_task")
+	_same("results that OCS doesn't take never push a score out", [_device().scores, _waiting_for_lessons()], [{"ana": [6, 7]}, {"ana": [3, 4, 5]}])
+	server.trouble.clear()
+	server.takes_activities = true
+	reporter.send_waiting()
+	await _quiet()
+	_same("all that's kept goes", [server.scores("ana"), server.done_for_lessons("ana")], [[1, 2, 3, 4, 5, 6, 7], [3, 4, 5]])
+	for m in [1, 2]:
+		level_of.erase(m)  # they were the oldest of a full list
