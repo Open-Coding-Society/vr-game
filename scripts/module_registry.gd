@@ -90,7 +90,7 @@ const MESSAGE_DEFAULTS := {
 	"board_handed": "Handed out: {done} of {total} · {kind}: {used}",
 	"bonus_even": "Spread evenly across every {machine}",
 	"bonus_share": "Share the {tiles} evenly between all the {machines}",
-	"result_title": "Lesson complete!",
+	"result_title": "Level complete!",
 	"result_score": "Score: {score}   Time: {time}   Mistakes: {mistakes}",
 	"stat_score": "Score",
 	"stat_time": "Time",
