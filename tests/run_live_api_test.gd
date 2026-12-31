@@ -17,6 +17,10 @@ extends SceneTree
 ## without a mistake, and waits for its status to become done (or late). With
 ## nothing left to do it says so and checks only the list.
 ##
+## Identify components is also a level of a lesson, so its result has to be on OCS too
+## (GET /api/activities/results). An OCS that doesn't take results yet is a 404: then
+## it has to wait on the device, without a word to the player.
+##
 ## For somebody with joined_uids (the stand-in's ana), what waits on the device
 ## under the old name has to arrive too. And with the stand-in as OCS, it's told to
 ## go down for a moment: vr-backend then answers 503, the player stays signed in,
@@ -111,7 +115,8 @@ func _play_a_mission(manager: Node, reporter: Node, account: Node, reports: Arra
 	manager.now_ms = func() -> int: return 123000
 	manager.complete()
 	await _wait(func() -> bool: return not reports.is_empty(), 15.0)
-	check("completing it saves the score", reports.size() == 1 and reports[0][0], reports)
+	check("completing it saves the score", reports.size() >= 1 and reports[0][0], reports)
+	await _find_it_on_ocs(manager, reporter, account, reports)
 
 	var after: Dictionary = await account.api.get_progress(account.uid)
 	var latest: Dictionary = (after.get("recent_sessions", []) + [{}])[0]
@@ -122,6 +127,25 @@ func _play_a_mission(manager: Node, reporter: Node, account: Node, reports: Arra
 			and int(latest.get("duration_s", -1)) == 123 and int(latest.get("attempts", -1)) == 2
 			and latest.get("device") == "desktop" and latest.get("status") == "completed", latest)
 	manager.leave()
+
+
+## The same result, for the lesson on OCS.
+func _find_it_on_ocs(manager: Node, reporter: Node, account: Node, reports: Array) -> void:
+	var lesson: String = manager.mission.lesson_id
+	var waits := func() -> bool: return reporter._waiting(account.uid).any(func(i) -> bool: return i.result.has("lesson_id"))
+	await _wait(func() -> bool: return not reporter._sending.keys().any(func(k) -> bool: return k.ends_with("-ocs")), 20.0)
+	var api: Node = account.api
+	var reply: Dictionary = await api.transport.call(HTTPClient.METHOD_GET, api.ocs_url + "/api/activities/results?lesson_id=" + lesson,
+		PackedStringArray(["Accept: application/json", "Authorization: Bearer " + api.token]), "")
+	if reply.code == 404:
+		print("      this OCS doesn't take results yet")
+		check("the result waits, and the player isn't told", waits.call() and reports.size() == 1 and reports[0][1].begins_with("Score saved to "), reports)
+		return
+	var levels: Array = reply.body.get("activities", []) if reply.body is Dictionary else []
+	print("      %s" % JSON.stringify(reply.body))
+	check("the level is finished on OCS too: 90 points, 123 s, 1 mistake", levels.any(func(l) -> bool:
+		return l.activity_id == MISSION and l.finished and int(l.best_score) == 90 and int(l.duration_s) == 123 and int(l.mistakes) == 1), reply)
+	check("nothing waits for OCS, and the panel says to go back to the lesson", not waits.call() and reports[-1] == [true, "Result saved. Go back to your lesson on OCS."], reports)
 
 
 func _play_an_assigned_mission(manager: Node, account: Node, reports: Array) -> void:
