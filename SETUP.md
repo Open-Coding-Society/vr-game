@@ -164,7 +164,7 @@ Only addresses go in there, of servers on your own computer, never a user ID or 
 
 **Sign in the way a player does:** Home > Sign in with your OCS account. The user ID is `ocs_ada`. The stand-in takes any password except the word `wrong`, which shows what a wrong one looks like. `user` is somebody whose name an older OCS VR account already has, and http://localhost:8597/stand-in lists everybody.
 
-Finish a level: the success panel ends with **"Score saved to ocs_ada's progress."** To check from the command line, with both servers running:
+Finish "Unbox the PC": the success panel ends with **"Score saved to ocs_ada's progress."** To check from the command line, with both servers running:
 
 ```bash
 OCSVR_API_URL=http://127.0.0.1:8587 OCSVR_OCS_URL=http://127.0.0.1:8597 OCSVR_UID=ocs_ada OCSVR_PASSWORD=anything $GODOT --headless --script res://tests/run_live_api_test.gd

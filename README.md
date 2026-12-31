@@ -32,7 +32,7 @@ Sign in with your OCS account, or choose **Play locally**. The next page says wh
 | **Free Play** | Pick any level to practice, in any order |
 | **Open World** | Build anything you like. No levels, no score |
 
-A **level** is one thing to do at the desk, like unboxing a PC or putting in memory. When you finish one, the game shows your score and what it taught, then goes back to the menu, or at once with **Back to menu**. A **lesson** is a page on the OCS website, and some lessons have a few of these levels: then the game also says "Result saved. Go back to your lesson on OCS."
+A **level** is one thing to do at the desk, like unboxing a PC or putting in memory. When you finish one, the game shows your score and what it taught, then goes back to the menu, or at once with **Back to menu**. A **lesson** is a page on the OCS website, and some lessons have a few of these levels. When you're signed in and OCS has your result, the game says "Result saved. Go back to your lesson on OCS."
 
 In the code a level is still called a `mission` (`mission.gd`, `mission_id`, `scripts/missions/`). Those names are in saved games and on the server, so they stay.
 
@@ -198,7 +198,7 @@ godot --headless --script res://tests/run_menu_tests.gd  # menus, Free Play, Sto
 godot --headless --script res://tests/run_save_tests.gd  # local saves
 godot --headless --script res://tests/run_api_tests.gd   # score saving, against a fake server
 godot --headless --script res://tests/run_account_tests.gd     # signing in with an OCS account, when things go wrong
-godot --headless --script res://tests/run_words_tests.gd       # players read "level" everywhere, never the old words
+godot --headless --script res://tests/run_words_tests.gd       # players read "level", and "lesson" only for the page on OCS
 godot --headless --script res://tests/run_network_tests.gd     # Build a Network, the server rack, the Pi cluster
 godot --headless --script res://tests/run_tool_tests.gd        # tools, the tool rack, Swap in an SSD, Reseat the cooler
 godot --headless --script res://tests/run_open_world_tests.gd  # Open World: spawning, placing, the saved desk

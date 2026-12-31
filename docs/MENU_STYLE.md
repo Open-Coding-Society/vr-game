@@ -135,7 +135,7 @@ Story Mode's roadmap is one winding path down the page, act by act (`scripts/ui/
 - **One short line on each card** says what that way to play is for.
 - **"New here?"** is in the place Continue has later: where to start, and a Start button that opens that level. Story Mode's card says "Start here" too. Both go once a Story step is done.
 - With a level assigned, only that line is there, as before.
-- **One word:** what a player does is a "level", everywhere they read. `tests/run_words_tests.gd` looks for the old words.
+- **One word:** what a player does is a "level", everywhere they read. A "lesson" is only the page on OCS. `tests/run_words_tests.gd` looks for the old words.
 - **Settings > Stars and streak: Hide** takes the stars, badges and days away.
 
 ## Assigned
