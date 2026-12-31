@@ -90,7 +90,11 @@ func start_activity(result: Dictionary) -> Dictionary:
 	var body := {"provider": "vr"}
 	for field in ["lesson_id", "activity_id", "client_id", "device"]:
 		body[field] = result[field]
-	return await _send_to_ocs("/api/activities/sessions", body)
+	var session := await _send_to_ocs("/api/activities/sessions", body)
+	var id = session.get("session_id")
+	if not session.has("error") and not ((id is int or id is float) and id >= 1):
+		return {"error": "OCS sent something the game can't read.", "code": 0}
+	return session
 
 
 ## Saves how that try went. A repeat is safe: OCS returns the saved result.
