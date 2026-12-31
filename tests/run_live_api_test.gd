@@ -114,8 +114,9 @@ func _play_a_mission(manager: Node, reporter: Node, account: Node, reports: Arra
 	manager.note_mistake()
 	manager.now_ms = func() -> int: return 123000
 	manager.complete()
-	await _wait(func() -> bool: return not reports.is_empty(), 15.0)
-	check("completing it saves the score", reports.size() >= 1 and reports[0][0], reports)
+	var saved := func() -> bool: return reports.any(func(r) -> bool: return r[0])  # the line about its lesson can come first
+	await _wait(saved, 15.0)
+	check("completing it saves the score", saved.call(), reports)
 	await _find_it_on_ocs(manager, reporter, account, reports)
 
 	var after: Dictionary = await account.api.get_progress(account.uid)
