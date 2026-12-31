@@ -68,6 +68,9 @@ var max_tries := 3
 var retry_wait_s := 1.0
 ## How long the panel may say it's still saving (see _say_if_slow).
 var slow_after_s := 3.0
+## How soon a lesson's result that OCS didn't take is tried again. (vr-backend's scores
+## go again when the saved game syncs, which has a timer of its own.)
+var lesson_retry_s := 60.0
 ## Where the scores still to send wait, per learner, and how many at most (the
 ## oldest go first; the save on this device has every result anyway).
 var queue_path_format := "user://ocsvr_scores_%s.json"
@@ -90,6 +93,7 @@ signal _start_done
 ## leaves those alone.
 var _sending := {}
 var _emptying := false
+var _lesson_retry := Timer.new()
 ## When each result still to send was played in this run of the game, by key:
 ## {ticks, clock, behind} (behind: how slow the clock was, by the server's).
 var _ended := {}
@@ -107,6 +111,9 @@ func _ready() -> void:
 	if _manager:
 		_manager.mission_started.connect(_on_mission_started)
 		_manager.module_completed.connect(_on_module_completed)
+	_lesson_retry.one_shot = true
+	_lesson_retry.timeout.connect(send_waiting)
+	add_child(_lesson_retry)
 	_connect.call_deferred()
 
 
@@ -186,7 +193,7 @@ func _lesson_of(module_id: String) -> String:
 func _start_for_lesson(run: Dictionary, who: Dictionary, module_id: String) -> void:
 	run.activity = {"learner": who.learner, "lesson_id": _lesson_of(module_id), "activity_id": module_id, "client_id": _new_client_id(), "device": device_name()}
 	var session: Dictionary = await who.api.start_activity(run.activity)
-	if int(session.get("session_id", 0)) > 0:
+	if not session.has("error"):
 		run.activity.session_id = int(session.session_id)
 
 
@@ -227,6 +234,7 @@ func _on_module_completed(module_id: String, score: int, duration_s: int) -> voi
 	_sending[key] = true
 	_write_down(whose, key, result)
 	if _lesson_of(module_id) != "":
+		_ended[key + "-ocs"] = _ended[key]
 		_finish_for_lesson(run, whose, key + "-ocs", module_id, {"score": score, "duration_s": result.duration_s,
 			"mistakes": _manager.mistakes, "hints": _manager.hints, "played_at": LocalTime.to_utc(account.assignments.server_now())})
 	_say_if_slow(key, module_id, run)
@@ -261,6 +269,8 @@ func _finish_for_lesson(run: Dictionary, whose: String, key: String, module_id: 
 		run.lesson_line = "Result saved. Go back to your lesson on OCS."
 		_say(run, true, "", module_id)
 		send_waiting()
+	else:
+		_lesson_retry.start(lesson_retry_s)
 
 
 ## A line for the panel about the mission of `run`. Saved for its lesson is all a player
@@ -328,7 +338,7 @@ func _send(who: Dictionary, key: String, result: Dictionary) -> Dictionary:
 		_write_down(who.learner, key, result)
 		if not _still(who):
 			return {"later": true, "why": "%s signed out, so it will be sent when they sign in again." % who.shown}
-	var reply: Dictionary = await who.api.complete_activity(result) if for_lesson else await who.api.complete_session(_as_sent(key, result))
+	var reply: Dictionary = await who.api.complete_activity(_as_sent(key, result)) if for_lesson else await who.api.complete_session(_as_sent(key, result))
 	if int(reply.get("code", 200)) == 404:
 		# The server doesn't have that session (any more): the next try starts one.
 		result.erase("session_id")
@@ -345,24 +355,27 @@ func _send(who: Dictionary, key: String, result: Dictionary) -> Dictionary:
 
 
 ## A result as it goes out now, with when this try is made. That's never on the
-## list: the next try has its own.
+## list: the next try has its own. OCS isn't told when it's made, so a lesson's result
+## has the time it was played by the server's clock.
 func _as_sent(key: String, result: Dictionary) -> Dictionary:
 	var sent := int(now.call())
 	var out := result.duplicate()
 	out.sent_at = LocalTime.to_utc(sent)
+	var account := _account()
+	var there := int(account.assignments.server_now()) if account and _is_for_lesson(result) else sent
 	if _ended.has(key):
 		var then: Dictionary = _ended[key]
 		var by_ticks: float = (ticks.call() - then.ticks) / 1000.0
 		var ago := LocalTime.gone_by(by_ticks, sent - then.clock, then.behind)
-		out.played_at = LocalTime.to_utc(sent - roundi(ago if ago <= LONGEST_AGO_S else by_ticks))
+		out.played_at = LocalTime.to_utc(there - roundi(ago if ago <= LONGEST_AGO_S else by_ticks))
 	return out
 
 
 func _not_sent(who: Dictionary, key: String, reply: Dictionary, for_lesson := false) -> Dictionary:
 	var why := str(reply.get("error", "The server sent something the game can't read."))
 	var code := int(reply.get("code", 0))
-	if for_lesson and code in [401, 404]:
-		return {"later": true, "why": why}  # 404: this OCS doesn't take results yet
+	if for_lesson and code != 400 and code != 0 and code < 500 and code not in [408, 429]:
+		return {"later": true, "why": why}  # e.g. 404: this OCS doesn't take results yet
 	if code == 401:
 		# Again when it was about their last login, and they've signed in since.
 		return {"later": true, "again": _still(who), "why": who.account.why_ran_out()}
@@ -402,6 +415,8 @@ func send_waiting() -> void:
 			if stopped.size() == 2:
 				break
 	_emptying = false
+	if stopped.has(true):
+		_lesson_retry.start(lesson_retry_s)
 	# Somebody else signed in meanwhile: theirs next.
 	if learner() != whose:
 		send_waiting()
@@ -425,13 +440,15 @@ func _waiting(whose: String) -> Array:
 	if str(data.get("learner", "")) != whose or typeof(items) != TYPE_ARRAY:
 		return []
 	items = items.filter(func(i) -> bool:
-		return typeof(i) == TYPE_DICTIONARY and typeof(i.get("key")) == TYPE_STRING and typeof(i.get("result")) == TYPE_DICTIONARY and (i.result.has("module") or i.result.has_all(LESSON_FIELDS)))
+		return typeof(i) == TYPE_DICTIONARY and typeof(i.get("key")) == TYPE_STRING and typeof(i.get("result")) == TYPE_DICTIONARY \
+			and (i.result.has_all(LESSON_FIELDS) if _is_for_lesson(i.result) else i.result.has("module")))
 	for item in items:
 		var numbers := ["score", "duration_s", "attempts"]
 		if _is_for_lesson(item.result):
 			numbers = ["score", "duration_s", "mistakes", "hints"] + (["session_id"] if item.result.has("session_id") else [])
 		for field in numbers:
-			item.result[field] = int(item.result.get(field, 0))  # JSON reads them as floats
+			var number = item.result.get(field)
+			item.result[field] = int(number) if number is float or number is int else 0  # JSON reads them as floats
 		item.result.duration_s = mini(item.result.duration_s, LONGEST_RUN_S)  # an older game kept it as it was
 	return items
 
