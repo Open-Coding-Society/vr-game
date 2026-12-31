@@ -1,7 +1,10 @@
 extends Node
-## Talks to two servers. OCS itself (ocs_url) only for signing in:
+## Talks to two servers. OCS itself (ocs_url) for signing in, and for the results of
+## the levels that belong to an OCS lesson:
 ##
 ##   POST /api/authenticate     {uid, password}  -> the login token (cookie jwt_python_flask)
+##   POST /api/activities/sessions  {provider, lesson_id, activity_id, client_id, device} -> {session_id, ...}
+##   POST /api/activities/sessions/<session_id>/complete {score, duration_s, mistakes, hints, played_at}
 ##
 ## and the team's Flask backend (base_url, Open-Coding-Society/vr-backend) for the rest:
 ##
@@ -12,9 +15,9 @@ extends Node
 ##   GET  /api/vr/assignments   -> {server_time, assignments: [...]}, the signed-in learner's own
 ##
 ## The password goes to OCS and nowhere else. Godot's HTTPRequest doesn't keep
-## cookies, so the token is read out of the login response's Set-Cookie header and
-## sent to vr-backend as `Authorization: OCS <token>`; vr-backend asks OCS whose it
-## is. A login from before that (kind VR) still goes as `Bearer`, until the server
+## cookies, so the token is read out of the login response's Set-Cookie header. It
+## goes back to OCS as `Authorization: Bearer <token>`, and to vr-backend as
+## `Authorization: OCS <token>`; vr-backend asks OCS whose it is. A login from before that (kind VR) still goes as `Bearer`, until the server
 ## no longer takes it.
 ##
 ## Every request goes through `transport`, a Callable that tests can replace
@@ -79,6 +82,32 @@ func start_session(module: String, device: String) -> Dictionary:
 ## server returns the saved result. Returns the session, or {"error": why}.
 func complete_session(result: Dictionary) -> Dictionary:
 	return _result(await _send(HTTPClient.METHOD_POST, "/api/sessions/complete", result))
+
+
+## Starts a try at a level of an OCS lesson, on OCS. The same client_id again gives
+## the same session, so a repeat is safe. Returns {session_id, ...}, or {"error", "code"}.
+func start_activity(result: Dictionary) -> Dictionary:
+	var body := {"provider": "vr"}
+	for field in ["lesson_id", "activity_id", "client_id", "device"]:
+		body[field] = result[field]
+	return await _send_to_ocs("/api/activities/sessions", body)
+
+
+## Saves how that try went. A repeat is safe: OCS returns the saved result.
+func complete_activity(result: Dictionary) -> Dictionary:
+	var body := {}
+	for field in ["score", "duration_s", "mistakes", "hints", "played_at"]:
+		body[field] = result[field]
+	return await _send_to_ocs("/api/activities/sessions/%d/complete" % result.session_id, body)
+
+
+## A signed request to OCS. Its 401 doesn't sign the player out: vr-backend asks OCS
+## about the same login, so it says so too when the login is really over.
+func _send_to_ocs(path: String, body: Dictionary) -> Dictionary:
+	if kind != OCS or token == "":
+		return {"error": "This login isn't an OCS account's.", "code": 401}  # it never leaves for OCS
+	var headers := PackedStringArray(["Accept: application/json", "Content-Type: application/json", "Authorization: Bearer " + token])
+	return _result(await _ask(HTTPClient.METHOD_POST, ocs_url, OCS_SERVER, path, headers, JSON.stringify(body)), "OCS")
 
 
 ## A learner's progress report. Learners get their own; Teachers and Admins anyone's.
@@ -173,10 +202,10 @@ static func _is_web_page(reply: Dictionary) -> bool:
 
 
 ## The API's answer, or {"error": why, "code"}. Code 0 is no answer from it.
-func _result(reply: Dictionary) -> Dictionary:
+func _result(reply: Dictionary, who := "The OCS VR server") -> Dictionary:
 	if reply.code in [200, 201] and typeof(reply.body) == TYPE_DICTIONARY:
 		return reply.body
-	return {"error": _why(reply), "code": 0 if _is_web_page(reply) else reply.code}
+	return {"error": _why(reply, who), "code": 0 if _is_web_page(reply) else reply.code}
 
 
 ## Why a request failed, for the player. `who` is the server they were waiting for.
