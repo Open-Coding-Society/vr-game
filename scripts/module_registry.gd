@@ -227,6 +227,7 @@ func _with_like(module_id: String, m):
 		return m
 	var out: Dictionary = base.duplicate(true)
 	out.erase("like")
+	out.erase("lesson_id")  # a challenge isn't part of the lesson its build is in
 	for key in m:
 		if key != "like":
 			out[key] = m[key]
@@ -278,6 +279,10 @@ func _read_mission(module_id: String, module_title: String, m, category := "comp
 	for field in ["description", "topic", "difficulty", "image"]:
 		if m.has(field) and (typeof(m[field]) != TYPE_STRING or m[field] == ""):
 			errors.append("%s.%s: must be text" % [full_id, field])
+	# The OCS lesson it's a level of: the page's permalink. ScoreReporter sends its
+	# results there too.
+	if m.has("lesson_id") and (typeof(m.lesson_id) != TYPE_STRING or RegEx.create_from_string("^(/[A-Za-z0-9_.-]+)+$").search(m.lesson_id) == null):
+		errors.append("%s.lesson_id: must be the lesson page's permalink, like /csp/unit-4/build-a-pc (no site address, no / at the end)" % full_id)
 	for field in ["intro", "success"]:
 		if not _is_text_list(m.get(field)):
 			errors.append("%s.%s: must be a non-empty list of text" % [full_id, field])
