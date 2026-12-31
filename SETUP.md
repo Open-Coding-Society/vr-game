@@ -4,8 +4,8 @@ Everything you need to get the game (and, if you want, the backend and the websi
 
 | Part | What you get | Time |
 |---|---|---|
-| **A. The game** | The menus, all 30 lessons and Open World, playable with the mouse | ~30 min, some of it waiting for the first import |
-| B. The backend | Lesson scores saved to your own local Flask server | ~15 min |
+| **A. The game** | The menus, all 30 levels and Open World, playable with the mouse | ~30 min, some of it waiting for the first import |
+| B. The backend | Level scores saved to your own local Flask server | ~15 min |
 | C. The website | The OCS VR site's `/capstone/ocsvr/progress/` page showing those scores | ~20 min |
 | D. Building for the Quest | The Android/Quest tools | See part D |
 
@@ -59,11 +59,11 @@ Either way it ends up in `C:\Users\YOUR_NAME\opencs\vr-game`. Keep `opencs` out 
 3. Click the **▶ Run Project** button at the top right. (The same as F5, on a Mac ⌘B.)
 4. The home menu opens. Sign in with your OCS account, or choose **Play locally**.
 5. The next page says what each way to play is for. New here? Click **Start** beside "Start with Story Mode, IRL, Act 1."
-6. In a lesson, **press on a part, drag it, and let go** over where it belongs. If you're stuck, click **I'm stuck**: hints are free. After you finish, the game goes back to the menu once you have had time to read what the lesson taught, or at once with **Back to menu**.
+6. In a level, **press on a part, drag it, and let go** over where it belongs. If you're stuck, click **I'm stuck**: hints are free. After you finish, the game goes back to the menu once you have had time to read what the level taught, or at once with **Back to menu**.
 
 To stop, close the game's window or click **■ Stop** beside ▶.
 
-To play one lesson on its own, open its scene from the FileSystem panel (bottom left), in `scenes/build_computer/`, `scenes/setup_pc/` or `scenes/build_pc/`, and click **Run Current Scene**, the button with the film clapper near ▶. (The same as F6, on a Mac ⌘R.)
+To play one level on its own, open its scene from the FileSystem panel (bottom left), in `scenes/build_computer/`, `scenes/setup_pc/` or `scenes/build_pc/`, and click **Run Current Scene**, the button with the film clapper near ▶. (The same as F6, on a Mac ⌘R.)
 
 ### 4. Run the checks (before you push anything)
 
@@ -122,13 +122,13 @@ Each of the sixteen suites should end with **`ALL PASSED`**, and the last one, w
 - Make a branch, commit, push, and open a pull request; Aryan merges. Don't push to `main`. Not in the team? Fork the repo on GitHub first and open the pull request from your fork.
 - Commit as yourself and add `Co-authored-by: Phantom-deploy <154046285+Phantom-deploy@users.noreply.github.com>` for team work.
 - After the first import `git status` lists about 670 new files in `models/`. Godot made them on your computer, so leave them out: add only the files you changed (`git add` with their names, not `git add .`).
-- New lessons are data: see "Add a lesson" in the [README](README.md).
+- New levels are data: see "Add a level" in the [README](README.md).
 
 ---
 
 ## B. Save scores to your own backend (optional)
 
-The game saves each finished lesson through the training API in [Open-Coding-Society/vr-backend](https://github.com/Open-Coding-Society/vr-backend). To see that on your computer, run the backend locally. You need Python 3.10 or newer (on Windows, do this part in WSL Ubuntu).
+The game saves each finished level through the training API in [Open-Coding-Society/vr-backend](https://github.com/Open-Coding-Society/vr-backend). To see that on your computer, run the backend locally. You need Python 3.10 or newer (on Windows, do this part in WSL Ubuntu).
 
 ```bash
 git clone https://github.com/Open-Coding-Society/vr-backend.git
@@ -164,7 +164,7 @@ Only addresses go in there, of servers on your own computer, never a user ID or 
 
 **Sign in the way a player does:** Home > Sign in with your OCS account. The user ID is `ocs_ada`. The stand-in takes any password except the word `wrong`, which shows what a wrong one looks like. `user` is somebody whose name an older OCS VR account already has, and http://localhost:8597/stand-in lists everybody.
 
-Finish a lesson: the success panel ends with **"Score saved to ocs_ada's progress."** To check from the command line, with both servers running:
+Finish "Unbox the PC": the success panel ends with **"Score saved to ocs_ada's progress."** To check from the command line, with both servers running:
 
 ```bash
 OCSVR_API_URL=http://127.0.0.1:8587 OCSVR_OCS_URL=http://127.0.0.1:8597 OCSVR_UID=ocs_ada OCSVR_PASSWORD=anything $GODOT --headless --script res://tests/run_live_api_test.gd

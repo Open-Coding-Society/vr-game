@@ -111,7 +111,11 @@ func _send_to_ocs(path: String, body: Dictionary) -> Dictionary:
 	if kind != OCS or token == "":
 		return {"error": "This login isn't an OCS account's.", "code": 401}  # it never leaves for OCS
 	var headers := PackedStringArray(["Accept: application/json", "Content-Type: application/json", "Authorization: Bearer " + token])
-	return _result(await _ask(HTTPClient.METHOD_POST, ocs_url, OCS_SERVER, path, headers, JSON.stringify(body)), "OCS")
+	var reply := await _ask(HTTPClient.METHOD_POST, ocs_url, OCS_SERVER, path, headers, JSON.stringify(body))
+	var out := _result(reply, "OCS")
+	if reply.code == 404:
+		out.code = 404  # also as a web page: that's how OCS says it doesn't have this address
+	return out
 
 
 ## A learner's progress report. Learners get their own; Teachers and Admins anyone's.

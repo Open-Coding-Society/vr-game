@@ -265,12 +265,16 @@ func _finish_for_lesson(run: Dictionary, whose: String, key: String, module_id: 
 			result[field] = activity[field]
 	_sending[key] = true
 	_write_down(whose, key, result)
-	if (await _send_now(whose, _account().shown_uid(), key, result)).is_empty():
-		run.lesson_line = "Result saved. Go back to your lesson on OCS."
+	var out := await _send_now(whose, _account().shown_uid(), key, result)
+	if out.is_empty():
+		run.lesson = "saved"
 		_say(run, true, "", module_id)
 		send_waiting()
-	else:
-		_lesson_retry.start(lesson_retry_s)
+		return
+	_lesson_retry.start(lesson_retry_s)
+	if out.get("again", false):
+		run.lesson = "waits"  # OCS isn't answering; one that doesn't take results yet is nothing to tell
+		_say(run, true, "", module_id)
 
 
 ## A line for the panel about the mission of `run`. Saved for its lesson is all a player
@@ -278,9 +282,15 @@ func _finish_for_lesson(run: Dictionary, whose: String, key: String, module_id: 
 func _say(run: Dictionary, ok: bool, message: String, module_id: String) -> void:
 	if message != "":
 		run.problem = "" if ok else message + "\n"
-	if run.has("lesson_line"):
-		message = run.get("problem", "") + run.lesson_line
-		ok = run.get("problem") == ""  # it's about the score, which can still be on its way
+	ok = run.get("problem") == ""  # it's about the score, which can still be on its way
+	match run.get("lesson", ""):
+		"saved":
+			message = run.get("problem", "") + "Result saved. Go back to your lesson on OCS."
+		"waits":
+			if ok:
+				message = "Score saved. OCS isn't answering, so your lesson on OCS gets it later."
+			elif message == "":
+				return
 	if not is_same(run, _run) and _run_module == module_id:
 		module_id = ""  # they're playing it again: this isn't that run's score
 	report_finished.emit(ok, message, module_id)

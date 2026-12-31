@@ -1008,7 +1008,7 @@ func _test_switch_any_ports() -> void:
 	check("switch: any three ports join all three PCs", mission.graph.all_connected(["pc_a", "pc_b", "pc_c"]))
 	check("switch: and that finishes it", manager.state == manager.State.SUCCESS and manager.score == 100, manager.state)
 	check("switch: PC B finds the other two", mission.devices.pc_b.screen().lines.has("PC A, PC C found"), mission.devices.pc_b.screen().lines)
-	check("switch: the panel ticks the goal", "\n".join(mission.panel.lines).contains("Lesson complete") or mission.panel.title == "Lesson complete!", mission.panel.title)
+	check("switch: the panel ticks the goal", "\n".join(mission.panel.lines).contains("Level complete") or mission.panel.title == "Level complete!", mission.panel.title)
 
 
 func _test_router_starts_cabled() -> void:
@@ -1676,7 +1676,7 @@ func _test_finished_jobs_are_announced() -> void:
 			if n == 11:
 				check("distribute: 11 of 12 jobs announce nothing", heard.is_empty(), heard)
 		check("distribute: the last job announces %s, with the success panel up" % [t[1]],
-			heard == [[t[1], "Lesson complete!"]], heard)
+			heard == [[t[1], "Level complete!"]], heard)
 
 
 ## The speedup the time bar claims (0 when it claims none).
