@@ -74,6 +74,7 @@ From the `vr-game` folder. On a Mac, Godot's command-line program is inside the 
 GODOT=/Applications/Godot.app/Contents/MacOS/Godot
 $GODOT --headless --import
 $GODOT --headless --script res://tests/run_tests.gd
+$GODOT --headless --script res://tests/run_drop_tests.gd
 $GODOT --headless --script res://tests/run_mode_tests.gd
 $GODOT --headless --script res://tests/run_network_tests.gd
 $GODOT --headless --script res://tests/run_menu_tests.gd
@@ -97,6 +98,7 @@ $GODOT --headless --script res://tools/e2e_menu_flow.gd
 $GODOT = "C:\Godot\Godot_v4.7.2-stable_win64_console.exe"
 & $GODOT --headless --import
 & $GODOT --headless --script res://tests/run_tests.gd
+& $GODOT --headless --script res://tests/run_drop_tests.gd
 & $GODOT --headless --script res://tests/run_mode_tests.gd
 & $GODOT --headless --script res://tests/run_network_tests.gd
 & $GODOT --headless --script res://tests/run_menu_tests.gd
