@@ -22,6 +22,7 @@ const TrainingApi := preload("res://scripts/net/training_api.gd")
 const ScoreReporterScript := preload("res://scripts/net/score_reporter.gd")
 const Assignments := preload("res://scripts/net/assignments.gd")
 const ACCOUNT_PATH := "user://ocsvr_account.cfg"
+const TEST_ACCOUNT_PATH := "user://test_ocsvr_account.cfg"
 
 ## Signed in or out, or the login ran out.
 signal changed
@@ -72,7 +73,12 @@ func _ready() -> void:
 	assignments = Assignments.new()
 	assignments.name = "Assignments"
 	add_child(assignments)
-	restore()
+	# A test or a tool (godot --script) is never the player: it gets a file of its
+	# own, or its scores would go to whoever is signed in on this computer.
+	if get_tree().get_script():
+		account_path = TEST_ACCOUNT_PATH
+	else:
+		restore()
 
 
 func is_signed_in() -> bool:

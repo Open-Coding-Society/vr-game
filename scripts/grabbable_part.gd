@@ -83,10 +83,12 @@ var _near := NEAR
 
 
 func _ready() -> void:
-	# Kinematic: parts never fall or tumble. Dropping one outside a slot sends it
-	# home instead, so nothing ends up on the floor out of reach (VR rule 2).
+	# Parts never fall or tumble. Dropping one outside a slot sends it home
+	# instead, so nothing ends up on the floor out of reach (VR rule 2).
+	# Static, not kinematic: the physics puts a kinematic body back where it last
+	# saw it, so a part let go on the move ended up in the air beside its slot.
 	freeze = true
-	freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 	home_transform = global_transform
 	if variant != "":
 		apply_variant()
@@ -204,7 +206,8 @@ func drop(at = null, over: Array = []) -> void:
 			move_middle(at)
 		home_transform = global_transform
 		return
-	if is_on_other_place(let_go_at):
+	# A pointer that names slots has looked at those places already (aim_at).
+	if over.is_empty() and is_on_other_place(let_go_at):
 		var own := _own_slot()
 		if own:
 			own.turn_away(self)
@@ -264,12 +267,16 @@ const SOCKETS := {
 const BOARD_PARTS: Array[StringName] = [&"cpu", &"gpu", &"ram", &"storage"]
 ## A plug that stays in its port (scripts/parts/fixed_plug.gd), +Y out of it.
 const STUCK_PLUG := AABB(Vector3(-0.006, -0.004, -0.005), Vector3(0.012, 0.016, 0.01))
+## Let go this near its own slot's place (meters), a part is for that slot, whatever
+## is beside it. The sockets on a board are wide apart, and plugs are not.
+const RIGHT_ON_BOARD := 0.01
+const RIGHT_ON_PORT := 0.004
 ## A slot this near a socket (meters) is that socket's own.
 const SAME_SOCKET := 0.01
 
 
 ## The places around that are plainly for something else and have no slot in
-## this scene: [[where, box], ...]. A drop on one isn't about the slot beside it.
+## this scene: [[where, box, RIGHT_ON_...], ...]. A drop on one isn't about the slot beside it.
 func other_places() -> Array:
 	var out := []
 	if free_placement or not is_inside_tree():
@@ -278,7 +285,7 @@ func other_places() -> Array:
 		for path: NodePath in [cable.fixed_end, cable.fixed_end_b]:
 			var plug := (cable.get_node_or_null(path) if not path.is_empty() else null) as Node3D
 			if plug and "part_type" in plug and not plug.has_method("grab") and plug.is_visible_in_tree():
-				out.append([plug.global_transform, STUCK_PLUG])
+				out.append([plug.global_transform, STUCK_PLUG, RIGHT_ON_PORT])
 	if part_type in BOARD_PARTS:
 		var scene: Node = owner if owner else get_parent()
 		for socket_name in SOCKETS:
@@ -287,7 +294,7 @@ func other_places() -> Array:
 				continue
 			for socket: Node3D in scene.find_children(socket_name, "Node3D", true, false):
 				if socket.is_visible_in_tree() and not is_ancestor_of(socket) and not _has_slot(socket.global_position):
-					out.append([socket.global_transform, AABB(-row[1], row[1] * 2.0)])
+					out.append([socket.global_transform, AABB(-row[1], row[1] * 2.0), RIGHT_ON_BOARD])
 	return out
 
 
@@ -397,9 +404,6 @@ func move_home(at: Transform3D) -> void:
 ## Called by the SnapZone that accepted the part.
 func install(zone: Node3D, at: Transform3D) -> void:
 	global_transform = at
-	# In its slot it's one piece with what the slot is on. A kinematic body
-	# would be put back where the physics last saw it as that is carried away.
-	freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 	var tag := get_node_or_null("Name") as Label3D
 	if tag and not keeps_its_name:
 		# In its slot the part speaks for itself: its name would pile up on
@@ -428,7 +432,6 @@ func _leave_zone() -> void:
 	var zone := installed_zone
 	is_installed = false
 	installed_zone = null
-	freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 	var tag := get_node_or_null("Name") as Label3D
 	if tag and _name_shown and not keeps_its_name:
 		tag.visible = true

@@ -188,11 +188,12 @@ No new code is needed for a level built from these fields. Build your own PC is 
 
 ## Run the checks
 
-From the repo folder, with `godot` meaning your Godot 4.7.2 binary (sixteen suites, then one run through the whole game):
+From the repo folder, with `godot` meaning your Godot 4.7.2 binary (seventeen suites, then one run through the whole game):
 
 ```bash
 godot --headless --import
 godot --headless --script res://tests/run_tests.gd       # game: snap rules, levels, registry
+godot --headless --script res://tests/run_drop_tests.gd  # every level with a real mouse: parts land where they are let go
 godot --headless --script res://tests/run_mode_tests.gd  # cables, Set up a pre-built PC, Build your own PC
 godot --headless --script res://tests/run_menu_tests.gd  # menus, Free Play, Story roadmap
 godot --headless --script res://tests/run_save_tests.gd  # local saves

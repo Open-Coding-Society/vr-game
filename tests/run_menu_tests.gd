@@ -2848,7 +2848,7 @@ func _login_test_setup() -> Node:
 
 func _login_test_files() -> void:
 	for f in DirAccess.get_files_at("user://"):
-		if f.begins_with("test_ocsvr_account") or f.begins_with("test_ocsvr_save_") or f.begins_with("test_ocsvr_sync_") or f.ends_with(".moved"):
+		if f.begins_with("test_ocsvr_account") or f.begins_with("test_ocsvr_save_") or f.begins_with("test_ocsvr_sync_") or (f.begins_with("test_") and f.ends_with(".moved")):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://" + f))
 
 
