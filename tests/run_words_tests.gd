@@ -1,6 +1,7 @@
 extends SceneTree
-## One word for what a player does: "lesson". Looks for "mission" and "adventure" in
-## everything a player can read: the data files, the scenes, and the sentences in the
+## One word for a job in the game: "level". A "lesson" is the page on OCS that has some
+## of them. Looks for "mission", "adventure", and "lesson" anywhere but in "lesson on
+## OCS", in everything a player can read: the data files, the scenes, and the sentences in the
 ## scripts. Ids, file names, save keys and what's sent to the server keep "mission",
 ## and every place left over is printed with the reason.
 ##
@@ -16,10 +17,12 @@ const CONSOLE := ["push_error(", "push_warning(", "print(", "printerr(", "errors
 
 var _errors := ScriptErrors.watch()
 var _failures: Array[String] = []
-var _old_word := RegEx.create_from_string("(?i)\\b(missions?|adventures?)\\b")
-var _any_old_word := RegEx.create_from_string("(?i)(mission|adventure)")
+var _old_word := RegEx.create_from_string("(?i)\\b(missions?|adventures?|lessons?(?! on OCS))\\b")
+var _any_old_word := RegEx.create_from_string("(?i)(mission|adventure|lesson(?! on OCS))")
 ## Why something is left as it is -> how many times.
 var _left := {}
+## Sentences about a lesson on OCS.
+var _lesson_on_ocs := []
 
 
 func _initialize() -> void:
@@ -32,6 +35,9 @@ func _run() -> void:
 	_test_the_scenes()
 	_test_the_scripts()
 	await _test_every_menu_page()
+	print("\nWhere players read \"lesson\", which is the page on OCS:")
+	for place in _lesson_on_ocs:
+		print("  %s" % place)
 	print("\nLeft with an old word, and why nobody reads it in the game:")
 	for why in _left:
 		print("  %4d  %s" % [_left[why].size(), why])
@@ -103,10 +109,10 @@ func _files(folder: String, ending: String) -> Array:
 
 
 func _test_the_search_finds_what_it_should() -> void:
-	var code := "a.text = \"Mission done\"  # a mission\nb = \"next_mission\"\nc = tr('No %s missions yet.')\npush_error(\"no mission\")"
+	var code := "a.text = \"Mission done\"  # a mission\nb = \"next_mission\"\nc = tr('No %s missions yet.')\nd = \"No lessons yet\"\ne = \"Go back to your lesson on OCS.\"\nf = \"lesson_id\"\npush_error(\"no mission\")"
 	var found := _strings_in(code).filter(func(s) -> bool: return _any_old_word.search(s[0]) != null)
-	check("the search reads strings and not comments", found.map(func(s) -> String: return s[0]) == ["Mission done", "next_mission", "No %s missions yet.", "no mission"], found)
-	check("and tells what a player reads from ids and console lines", found.map(func(s) -> bool: return _not_read(s[0], s[1]) == "") == [true, false, true, false], found)
+	check("the search reads strings and not comments", found.map(func(s) -> String: return s[0]) == ["Mission done", "next_mission", "No %s missions yet.", "No lessons yet", "lesson_id", "no mission"], found)
+	check("and tells what a player reads from ids and console lines", found.map(func(s) -> bool: return _not_read(s[0], s[1]) == "") == [true, false, true, true, false, false], found)
 
 
 func _test_the_data_files() -> void:
@@ -155,6 +161,8 @@ func _test_the_scripts() -> void:
 	var files := _files("res://scripts", ".gd")
 	for path in files:
 		for s in _strings_in(FileAccess.get_file_as_string(path)):
+			if s[0].contains("lesson on OCS"):
+				_lesson_on_ocs.append("%s:%d  %s" % [path.trim_prefix("res://"), s[2], s[0]])
 			if _any_old_word.search(s[0]) == null:
 				continue
 			var why := _not_read(s[0], s[1])

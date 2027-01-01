@@ -3215,8 +3215,8 @@ func _test_a_new_player_sees_where_to_start() -> void:
 	var said := {}
 	for card in ["FreePlayCard", "StoryCard", "OpenWorldCard"]:
 		said[card] = _find(menu, card).find_children("*", "Label", true, false).map(func(l) -> String: return l.text)
-	check("each card says what it's for in one short line", said.values().all(func(t) -> bool: return t[1].length() in range(20, 50)) and said.FreePlayCard[1].contains("any lesson")
-		and said.StoryCard[1].contains("in order") and said.OpenWorldCard[1].contains("No lessons, no score"), said)
+	check("each card says what it's for in one short line", said.values().all(func(t) -> bool: return t[1].length() in range(20, 50)) and said.FreePlayCard[1].contains("any level")
+		and said.StoryCard[1].contains("in order") and said.OpenWorldCard[1].contains("No levels, no score"), said)
 	check("only Story Mode's card says to start there", said.StoryCard[2].begins_with("Start here") and said.FreePlayCard[2].begins_with("Open")
 		and said.OpenWorldCard[2].begins_with("Open"), said)
 	check("Start is the page's one main button", menu.find_button("StartHereButton").get_theme_color("font_color") == MenuTheme.ON_PRIMARY and menu.find_button("ContinueButton") == null)
@@ -3224,7 +3224,7 @@ func _test_a_new_player_sees_where_to_start() -> void:
 	check("everything fits", out.is_empty(), out.slice(0, 5))
 	_opened.clear()
 	await _click(menu, "StartHereButton")
-	check("it opens Act 1's first lesson, in Story Mode", _opened == [manager.registry.mission("setup_pc.unbox").scene] and manager.play_mode == "story"
+	check("it opens Act 1's first level, in Story Mode", _opened == [manager.registry.mission("setup_pc.unbox").scene] and manager.play_mode == "story"
 		and manager.story_chapter == "irl" and manager.return_page == "roadmap:irl", [_opened, manager.play_mode, manager.return_page])
 	_forget_mission(manager)
 	saves.record_task_result("setup_pc.unbox", 100, 30, 1)

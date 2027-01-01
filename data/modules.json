@@ -54,7 +54,7 @@
     "board_handed": "Handed out: {done} of {total} · {kind}: {used}",
     "bonus_even": "Spread evenly across every {machine}",
     "bonus_share": "Share the {tiles} evenly between all the {machines}",
-    "result_title": "Lesson complete!",
+    "result_title": "Level complete!",
     "result_score": "Score: {score}   Time: {time}   Mistakes: {mistakes}",
     "stat_score": "Score",
     "stat_time": "Time",
@@ -120,6 +120,7 @@
         },
         {
           "id": "identify_components",
+          "lesson_id": "/csp/unit-4/build-a-pc",
           "title": "Identify the components",
           "description": "Find the CPU, memory, storage and input/output parts and put each where it belongs.",
           "topic": "Components",
@@ -188,6 +189,7 @@
         },
         {
           "id": "assemble_system",
+          "lesson_id": "/csp/unit-4/build-a-pc",
           "title": "Assemble the system",
           "description": "Build a working computer from its parts, in the order that makes it run.",
           "topic": "Assembly",
@@ -492,6 +494,7 @@
         },
         {
           "id": "build_your_own",
+          "lesson_id": "/csp/unit-4/build-a-pc",
           "title": "Build your own PC",
           "description": "Pick parts from three tiers and build a PC that works.",
           "topic": "Compatibility",

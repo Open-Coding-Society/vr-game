@@ -1122,7 +1122,7 @@ func _test_success_panel_order() -> void:
 	await _settle()
 	var lines: PackedStringArray = mission.panel.lines
 	check("the success panel's title, then the score, time and mistakes first",
-		mission.panel.title == "Lesson complete!" and lines[0].begins_with("Score: ") and "Mistakes: 0" in lines[0], str(lines))
+		mission.panel.title == "Level complete!" and lines[0].begins_with("Score: ") and "Mistakes: 0" in lines[0], str(lines))
 	check("then what the mission taught", lines[1] == mission.config.success[0], str(lines))
 	check("then where it goes next, with the saving status last",
 		lines[lines.size() - 2].begins_with("Back to Free Play") and (lines[lines.size() - 1].begins_with("Saving your score") or lines[lines.size() - 1].contains("Score")), str(lines))
