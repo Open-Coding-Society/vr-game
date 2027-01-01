@@ -869,9 +869,6 @@ func try_install(part, zone) -> bool:
 	if not part.is_installed:
 		return false
 	part.reparent(zone, true)
-	# In its slot it goes where that goes. A kinematic body has a place of its
-	# own in physics, and was put back there on every step of a drag.
-	part.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 	_touch()
 	return true
 
@@ -898,7 +895,6 @@ func _on_part_removed(part, _zone) -> void:
 	var home: Node = part.get_meta("cable") if part.has_meta("cable") else items_node
 	if part.get_parent() != home:
 		part.reparent(home, true)
-	part.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 	_touch()
 
 

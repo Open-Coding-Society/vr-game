@@ -1768,7 +1768,7 @@ func _test_a_moved_case_keeps_its_parts() -> void:
 	b.ram.drop()
 	world.room.grabber.part_dropped.emit(b.ram)
 	await _settle()
-	check("and a part still comes out to be moved about", not b.ram.is_installed and b.ram.freeze_mode == RigidBody3D.FREEZE_MODE_KINEMATIC)
+	check("and a part still comes out to be moved about", not b.ram.is_installed and b.ram.global_position.distance_to(b.ram.home_transform.origin) < 0.001)
 
 
 ## A newer desk from the account took the part out of the player's hand.
