@@ -41,8 +41,6 @@ const ON_PLACE := 0.015
 ## A slot whose box the ray only passes through counts when the ray comes this
 ## close to the slot itself (meters).
 const BY_PLACE := 0.035
-## This near a slot's place (meters), nothing beside it has a say.
-const RIGHT_ON := 0.004
 ## Two ports this close together share a word ("USB").
 const SHARED_WORD := 0.05
 ## How far from a wire a press still takes hold of it (pixels).
@@ -210,7 +208,7 @@ func aim_at(screen_pos: Vector2, part: GrabbablePart) -> Dictionary:
 	for place in part.other_places():
 		var to_place: Transform3D = place[0].affine_inverse()
 		var at = place[1].intersects_ray(to_place * origin, to_place.basis * direction)
-		if at != null and nearest_place > RIGHT_ON:
+		if at != null and nearest_place > place[2]:
 			return {"point": place[0] * at, "zones": []}
 	var aimed: Array = on if not on.is_empty() else through.filter(func(a) -> bool: return a.miss <= BY_PLACE and a.zone.can_take(part))
 	if named and not on.any(func(a) -> bool: return a.miss <= ON_PLACE):
