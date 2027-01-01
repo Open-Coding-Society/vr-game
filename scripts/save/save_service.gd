@@ -79,7 +79,8 @@ var _desk_seen = null
 
 func _ready() -> void:
 	if backend == null:
-		use_backend(LocalSaveBackend.new())
+		# A test or a tool (godot --script) never opens the player's own save.
+		use_backend(LocalSaveBackend.new("user://test_ocsvr_save.json") if get_tree().get_script() else LocalSaveBackend.new())
 	cloud = CloudSync.new()
 	cloud.name = "CloudSync"
 	add_child(cloud)
