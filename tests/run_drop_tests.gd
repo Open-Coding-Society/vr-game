@@ -156,8 +156,8 @@ func _play(id: String) -> void:
 	while manager.state != manager.State.SUCCESS and steps < MOST_STEPS:
 		steps += 1
 		var targets: Array = mission.stuck_step().get("targets", [])
-		var part = targets.filter(func(t) -> bool: return t is RigidBody3D).front() if not targets.is_empty() else null
-		var zone = targets.filter(func(t) -> bool: return t is Area3D).front() if not targets.is_empty() else null
+		var part = targets.filter(func(t) -> bool: return t is RigidBody3D).pop_front()
+		var zone = targets.filter(func(t) -> bool: return t is Area3D).pop_front()
 		if part == null and zone != null and zone.installed_part != null:
 			# "Unplug this cable": off onto the empty front of the desk.
 			if await _drag(mission, zone.installed_part, EMPTY):
