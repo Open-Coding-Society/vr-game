@@ -147,6 +147,7 @@ func _sign_in_shots(menu: Node3D, saves: Node, out: String) -> void:
 	_id_says = {"code": 200, "headers": [], "body": {"uid": "ocs_ada", "name": "Ada Example"}}
 	await shoot.call("6_signed_in", "login", "ocs_ada", "secret-pass")
 	await shoot.call("6_signed_in_home", "home")
+	await shoot.call("6_signed_in_modes", "modes")
 	account.sign_out()
 	_id_says = {"code": 200, "headers": [], "body": {"uid": "ocs_ada-ocs", "name": "Ada Example", "uid_taken": true}}
 	await shoot.call("7_signed_in_uid_taken", "login", "ocs_ada", "secret-pass")
