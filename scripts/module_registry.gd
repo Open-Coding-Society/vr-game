@@ -16,8 +16,9 @@ const Tool := preload("res://scripts/tools/tool.gd")
 const BuildStats := preload("res://scripts/parts/build_stats.gd")
 
 const DEFAULT_PATH := "res://data/modules.json"
-## Free Play's two lists. A module says which one its missions go in.
-const CATEGORIES := ["computer", "cloud"]
+## Free Play's two lists, and Troubleshooting's own list (its menu page, not
+## Free Play). A module says which one its missions go in.
+const CATEGORIES := ["computer", "cloud", "troubleshoot"]
 ## What a mission can ask for once its last slot is filled, before the success
 ## panel: "boot" plays its boot_lines on the scene's monitor.
 const ON_COMPLETE := ["boot"]

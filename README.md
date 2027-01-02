@@ -31,6 +31,7 @@ Sign in with your OCS account, or choose **Play locally**. The next page says wh
 | **Story Mode** | Learn step by step: every level, in order. **Start here:** IRL, Act 1 |
 | **Free Play** | Pick any level to practice, in any order |
 | **Open World** | Build anything you like. No levels, no score |
+| **Troubleshoot** | Find and fix one secret fault against the clock |
 
 A **level** is one thing to do at the desk, like unboxing a PC or putting in memory. When you finish one, the game shows your score and what it taught, then goes back to the menu, or at once with **Back to menu**. A **lesson** is a page on the OCS website, and some lessons have a few of these levels. When you're signed in and OCS has your result, the game says "Result saved. Go back to your lesson on OCS."
 
@@ -90,6 +91,8 @@ To play one level on its own, open its scene and click **Run Current Scene**, th
 | `scripts/input/vibration.gd` | What the controllers let the hands feel: a slot, a part going in, a mistake, a menu button. Settings' "Vibration" turns it off |
 | `scripts/tools/tool.gd` | A tool (screwdriver, wrist strap, thermal paste, multimeter, cloth): a part you use, not install. A slot with `"tool"` in the registry is a tool step |
 | `scenes/tools/` | One scene per tool, and the tool rack that holds one of each |
+| `scripts/troubleshoot/` | **Troubleshooting mode** (master issue #51): `troubleshoot_round.gd` picks one secret fault from a seed and runs the clock and speed bonus; `troubleshoot_pc_mission.gd` (Fix the PC: loose RAM, dead PSU, PC or monitor power unplugged, HDMI unplugged) and `troubleshoot_network_mission.gd` (Fix the network: an unplugged or broken cable) break a working setup and check the fix. The faults' text is the `"troubleshoot"` field in `data/modules.json` |
+| `scenes/troubleshoot/` | The two rounds' scenes: Build your own PC's desk with the PC built and cabled, and Interrupt a connection's network with a spare cable and a ping card |
 | `scripts/open_world/open_world.gd` | Open World: the spawn panel, parts that stay where they're put, and the desk saved through `SaveService` |
 | `tools/make_phase5_scenes.gd` | Writes Phase 5's placeholder scenes (the tools, the rack, Swap in an SSD, Reseat the cooler, Open World, the server rack) from code |
 
@@ -115,6 +118,8 @@ Every level has an **I'm stuck** button just right of its instruction panel (mas
 No online AI: the hints come from what the level already knows. A slot level uses the first slot still to fill, the part for it, and, in Build your own PC, the compatibility rule's own words for parts that don't fit. A Build Challenge's PC that would start but is too dear or too slow gets the kind of swap that helps (`scripts/parts/build_advice.gd`), never the power button. Network and Cloud levels use their goal: which device isn't cabled, the cable with a loose end or in the wrong place, where the second path goes, which machine gets the next job. The words are templates in `data/hints.json`, with one "why" sentence per part type and per kind of goal.
 
 Press it with the mouse or **H** on a laptop; in the headset, point at it and pull the trigger, touch it and pull the trigger, or press **A** or **X**. Each press is counted: the save keeps the total for each task (`hints`, added up like `attempts`), and the score report sends it as an extra field the training API ignores today. Hints never cost points.
+
+In a Troubleshooting round the hints never say what's broken, and nothing glows: they say how to test, what the symptom points at, and why testing one thing at a time works. Each fault's `clue` in `data/modules.json` is its second hint.
 
 ## Sign in and save to the backend
 
@@ -209,6 +214,7 @@ godot --headless --script res://tests/run_room_tests.gd        # the lab: the sh
 godot --headless --script res://tests/run_sound_tests.gd       # the sound effects, what plays them, and the volume setting
 godot --headless --script res://tests/run_finale_tests.gd      # the three endings
 godot --headless --script res://tests/run_perf_tests.gd        # light enough for the Quest: textures, lights, draw calls
+godot --headless --script res://tests/run_troubleshoot_tests.gd  # Troubleshooting: every fault, its symptom and its fix, seeds
 godot --headless --script res://tools/e2e_menu_flow.gd         # the menus to every mode and back, with real scene changes
 ```
 

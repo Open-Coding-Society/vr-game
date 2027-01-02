@@ -513,6 +513,9 @@ func _drop_on_every_slot(full_id: String) -> Array:
 		mission.goals.append(never)
 	if "finished" in mission:
 		mission.finished = true
+	# Nor does a troubleshooting round: its power supply counts as dead too.
+	if "dead_psu" in mission:
+		mission.dead_psu = mission.get_node("Case/PsuBay").installed_part
 	# A monitor that turns round once it has power would take the plug with it
 	# just as the check pulls it out.
 	for node in mission.find_children("*", "Node3D", true, false):

@@ -3980,7 +3980,7 @@ func _test_nothing_assigned_shows_nothing() -> void:
 		if at >= 0.0:
 			gaps.append(roundi(item.position.y - at))
 		at = item.position.y
-	check("with nothing assigned the rail has its five items, evenly", rail.get_child_count() == 7 and gaps.min() == gaps.max(), gaps)
+	check("with nothing assigned the rail has its six items, evenly", rail.get_child_count() == 8 and gaps.min() == gaps.max(), gaps)
 	check("and Choose how to play has no line about it", _find(menu, "AssignedLine") == null)
 	menu.show_page("assigned")
 	await process_frame
@@ -3994,7 +3994,7 @@ func _test_nothing_assigned_shows_nothing() -> void:
 	await _list_is_in()
 	var names: Array = _find(menu, "Rail").get_children().slice(2).map(func(n) -> String: return n.name)
 	check("a new one puts Assigned in the rail, over Settings, and leaves the page alone", names == ["Nav_home", "Nav_free_play", "Nav_story",
-		"Nav_open_world", "Nav_assigned", "Nav_settings"] and menu.screen.ui_root.get_child(0) == page, names)
+		"Nav_troubleshoot", "Nav_open_world", "Nav_assigned", "Nav_settings"] and menu.screen.ui_root.get_child(0) == page, names)
 	_assign([])
 	account.assignments._timer.timeout.emit()
 	await _list_is_in()
@@ -4075,8 +4075,8 @@ func _test_assigned_pages_fit() -> void:
 					await process_frame
 				var out := _whats_out(menu)
 				if name == "modes" and state == "one" and not offline:
-					var tall: float = _find(menu, "FreePlayCard").find_child("Image_mode_free_play", true, false).size.y
-					check("  the cards' pictures keep their shape when there's room", tall >= 230.0, tall)
+					var box: Vector2 = _find(menu, "FreePlayCard").find_child("Image_mode_free_play", true, false).size
+					check("  the cards' pictures keep their shape when there's room", absf(box.y / box.x - 680.0 / 860.0) < 0.03, box)
 				check("%s, %s assigned%s: everything fits" % [name, state, ", offline with a note" if offline else ""], out.is_empty(), out.slice(0, 5))
 				check("  and it %s when the list is from" % ("says" if offline and name == "assigned" else "doesn't say"),
 					_label_text(menu, "DueChecked").begins_with("Last checked ") == (offline and name == "assigned"), _label_text(menu, "DueChecked"))
