@@ -54,7 +54,9 @@ func _run() -> void:
 			if not only.is_empty() and not module.id in only:
 				continue
 			_played += 1
-			await _play(id)
+			# In a troubleshooting round "I'm stuck" never says what goes where: that's the answer.
+			if not registry.mission(id).has("troubleshoot"):
+				await _play(id)
 			await _miss(id)
 	check("there was something to play", _played > 0, only)
 	_errors.add_to(_failures)
